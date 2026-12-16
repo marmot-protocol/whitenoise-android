@@ -5,10 +5,12 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,10 +23,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
@@ -42,6 +46,15 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val TRUSTED_PEOPLE_CONTENT_TAG = "trusted-people-content"
+private const val TRUSTED_PEOPLE_DEFAULT_BODY_LARGE_SP = 16f
+private const val TRUSTED_PEOPLE_STACK_ACTION_FONT_SCALE = 1.3f
+
+private fun shouldStackTrustedPersonAction(
+    bodyLargeSp: Float,
+    densityFontScale: Float,
+): Boolean =
+    (bodyLargeSp / TRUSTED_PEOPLE_DEFAULT_BODY_LARGE_SP) * densityFontScale >=
+        TRUSTED_PEOPLE_STACK_ACTION_FONT_SCALE
 
 /** Identity entry rendered in [TrustedPeopleScreen], always pairing display name with stable public key. */
 internal data class TrustedPersonEntry(
@@ -356,9 +369,27 @@ private fun TrustedPeopleListSection(
         return
     }
     val removeLabel = stringResource(R.string.trusted_people_remove_action)
+    val stackAction =
+        shouldStackTrustedPersonAction(
+            MaterialTheme.typography.bodyLarge.fontSize.value,
+            LocalDensity.current.fontScale,
+        )
+    val buttonPadding =
+        if (stackAction) PaddingValues(horizontal = 0.dp, vertical = 4.dp) else ButtonDefaults.TextButtonContentPadding
     Column(Modifier.testTag("trusted_people.list")) {
         entries.forEachIndexed { index, entry ->
             val removeCd = stringResource(R.string.trusted_people_remove_cd, entry.displayName, entry.shortNpub)
+            val actionButton: @Composable () -> Unit = {
+                TextButton(
+                    onClick = { onRemove(entry.pubkeyHex) },
+                    enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
+                    contentPadding = buttonPadding,
+                    modifier =
+                        Modifier
+                            .testTag("trusted_people.remove.${entry.pubkeyHex}")
+                            .semantics { contentDescription = removeCd },
+                ) { Text(removeLabel) }
+            }
             PersonRow(
                 title = entry.displayName,
                 subtitle = entry.shortNpub,
@@ -372,16 +403,8 @@ private fun TrustedPeopleListSection(
                 index = index,
                 count = entries.size,
                 modifier = Modifier.testTag("trusted_people.row.${entry.pubkeyHex}"),
-                trailing = {
-                    TextButton(
-                        onClick = { onRemove(entry.pubkeyHex) },
-                        enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
-                        modifier =
-                            Modifier
-                                .testTag("trusted_people.remove.${entry.pubkeyHex}")
-                                .semantics { contentDescription = removeCd },
-                    ) { Text(removeLabel) }
-                },
+                secondaryContent = actionButton.takeIf { stackAction },
+                trailing = actionButton.takeUnless { stackAction },
             )
         }
     }
@@ -396,9 +419,27 @@ private fun TrustedSuggestionsGroup(
     onRequestAdd: (String) -> Unit,
 ) {
     val addLabel = stringResource(R.string.trusted_people_confirm_action)
+    val stackAction =
+        shouldStackTrustedPersonAction(
+            MaterialTheme.typography.bodyLarge.fontSize.value,
+            LocalDensity.current.fontScale,
+        )
+    val buttonPadding =
+        if (stackAction) PaddingValues(horizontal = 0.dp, vertical = 4.dp) else ButtonDefaults.TextButtonContentPadding
     Column(Modifier.testTag("trusted_people.suggestions")) {
         entries.forEachIndexed { index, entry ->
             val addCd = stringResource(R.string.trusted_people_add_cd, entry.displayName, entry.shortNpub)
+            val actionButton: @Composable () -> Unit = {
+                TextButton(
+                    onClick = { onRequestAdd(entry.pubkeyHex) },
+                    enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
+                    contentPadding = buttonPadding,
+                    modifier =
+                        Modifier
+                            .testTag("trusted_people.add_suggestion.${entry.pubkeyHex}")
+                            .semantics { contentDescription = addCd },
+                ) { Text(addLabel) }
+            }
             PersonRow(
                 title = entry.displayName,
                 subtitle = entry.shortNpub,
@@ -412,16 +453,8 @@ private fun TrustedSuggestionsGroup(
                 index = index,
                 count = entries.size,
                 modifier = Modifier.testTag("trusted_people.suggestion.${entry.pubkeyHex}"),
-                trailing = {
-                    TextButton(
-                        onClick = { onRequestAdd(entry.pubkeyHex) },
-                        enabled = !snapshot.isSenderBusy(entry.pubkeyHex),
-                        modifier =
-                            Modifier
-                                .testTag("trusted_people.add_suggestion.${entry.pubkeyHex}")
-                                .semantics { contentDescription = addCd },
-                    ) { Text(addLabel) }
-                },
+                secondaryContent = actionButton.takeIf { stackAction },
+                trailing = actionButton.takeUnless { stackAction },
             )
         }
     }
