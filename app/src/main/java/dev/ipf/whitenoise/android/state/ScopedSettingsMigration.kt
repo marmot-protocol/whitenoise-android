@@ -72,8 +72,8 @@ internal suspend fun ScopedSettingsStore.migrateScope(
     requireCurrent: Boolean,
     currentOwners: () -> ScopedSettingsOwners,
 ): Result<Unit> {
-    if (migrated(migration, scope)) return Result.success(Unit)
-    val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
+    val marker = ScopedPreferenceKey.encode(scope, migration.markerId)
+    if (marker == null || migrated(migration, scope)) return Result.success(Unit)
     return edit { snapshot, raw ->
         if (marker in snapshot) return@edit null
         val current = currentOwners()
@@ -96,6 +96,36 @@ internal suspend fun ScopedSettingsStore.migrateScope(
         )
     }
 }
+
+/** Settles this family's legacy choice before clearing it, retrying once after a new list is published. */
+internal suspend fun WhiteNoiseAppState.migrateLegacyBeforeClear(
+    key: SettingKey<*>,
+    at: SettingScope,
+): Result<Unit> {
+    val migration = SCOPED_SETTINGS_MIGRATIONS[key.id]
+    if (migration == null || at.level !in migration.legacyLevels) return Result.success(Unit)
+    val scope = if (at is SettingScope.Chat) at.parent else at
+    val imported = migrateScopeForClear(migration, scope)
+    return if (imported.exceptionOrNull() is ScopedSettingsOwnersChanged) {
+        migrateScopeForClear(migration, scope)
+    } else {
+        imported
+    }
+}
+
+private suspend fun WhiteNoiseAppState.migrateScopeForClear(
+    migration: ScopedSettingsMigration,
+    scope: SettingScope,
+): Result<Unit> =
+    scopedSettings.migrateScope(migration, scope, requireCurrent = true) {
+        if (scope == SettingScope.Device) {
+            ScopedSettingsOwners(emptyList())
+        } else {
+            // A refresh can start without changing the owner list visible to this action.
+            val published = accounts
+            ScopedSettingsOwners(scopedSettingOwners(published)) { accounts === published }
+        }
+    }
 
 /**
  * Whether an imported value at [stored] may be written. A shared legacy key also imports for every other account that

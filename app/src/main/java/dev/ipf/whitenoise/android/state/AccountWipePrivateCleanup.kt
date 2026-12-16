@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.AtomicFile
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -17,14 +16,6 @@ import java.io.File
 import java.nio.file.Files
 
 internal class AccountWipeCleanupPending : IllegalStateException("Removed account cleanup is still pending")
-
-internal fun WhiteNoiseAppState.presentAccountWipeCleanupFailure() =
-    presentFailure(
-        R.string.toast_couldnt_sign_in_account,
-        "ACCOUNT_WIPE_CLEANUP",
-        AccountWipeCleanupPending(),
-        detail = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
-    )
 
 /** App-private drafts and editor state a departing account leaves behind. */
 internal data class AccountWipeCleanup(

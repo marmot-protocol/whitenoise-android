@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -50,6 +51,14 @@ internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
     }
     return selected
 }
+
+internal fun WhiteNoiseAppState.presentAccountWipeCleanupFailure() =
+    presentFailure(
+        R.string.toast_couldnt_sign_in_account,
+        "ACCOUNT_WIPE_CLEANUP",
+        AccountWipeCleanupPending(),
+        detail = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+    )
 
 /** The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open. */
 internal suspend fun selectSuccessorAfterWipe(

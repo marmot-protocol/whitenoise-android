@@ -3089,7 +3089,13 @@ class WhiteNoiseAppState private constructor(
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
-            AccountSessionActivationRequest(label, deferUnreadRefresh, shouldActivate, preloadPolicy, onWipeCleanupBlocked),
+            AccountSessionActivationRequest(
+                label,
+                deferUnreadRefresh,
+                shouldActivate,
+                preloadPolicy,
+                onWipeCleanupBlocked,
+            ),
             awaitPostActivationWork,
             {
                 phase = AppPhase.Ready
@@ -3157,12 +3163,15 @@ class WhiteNoiseAppState private constructor(
                 request.onWipeCleanupBlocked?.invoke(generation)
                 return null
             }
-            if (!restoreSignedOutAccountForActivation(target, request)) return null
-            return PreparedAccountSessionActivation(
-                runtimeGeneration,
-                StartupSelfProfilePresentation(revision = null, seeds = emptyList()),
-                snapshot = null,
-            )
+            return if (restoreSignedOutAccountForActivation(target, request)) {
+                PreparedAccountSessionActivation(
+                    runtimeGeneration,
+                    StartupSelfProfilePresentation(revision = null, seeds = emptyList()),
+                    snapshot = null,
+                )
+            } else {
+                null
+            }
         }
 
         /** Reads the selected policy's local profile and rows outside the lifetime gate, before publication. */

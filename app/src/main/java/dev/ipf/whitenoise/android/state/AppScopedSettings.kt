@@ -101,33 +101,9 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     value: T?,
 ): Result<Unit> {
     if (value != null) return scopedSettings.set(key, at, value, this::ownerLive)
-    SCOPED_SETTINGS_MIGRATIONS[key.id]?.takeIf { at.level in it.legacyLevels }?.let { migration ->
-        val scope = if (at is SettingScope.Chat) at.parent else at
-        val imported = migrateScopeForClear(migration, scope)
-        val settled =
-            if (imported.exceptionOrNull() is ScopedSettingsOwnersChanged) {
-                migrateScopeForClear(migration, scope)
-            } else {
-                imported
-            }
-        if (settled.isFailure) return settled
-    }
-    return scopedSettings.clear(key, at)
+    val imported = migrateLegacyBeforeClear(key, at)
+    return if (imported.isFailure) imported else scopedSettings.clear(key, at)
 }
-
-private suspend fun WhiteNoiseAppState.migrateScopeForClear(
-    migration: ScopedSettingsMigration,
-    scope: SettingScope,
-): Result<Unit> =
-    scopedSettings.migrateScope(migration, scope, requireCurrent = true) {
-        if (scope == SettingScope.Device) {
-            ScopedSettingsOwners(emptyList())
-        } else {
-            // A refresh can start without changing the owner list visible to this action.
-            val published = accounts
-            ScopedSettingsOwners(scopedSettingOwners(published)) { accounts === published }
-        }
-    }
 
 /**
  * Removes every setting of chat [groupIdHex] under account [label] and retires its legacy keys in the same commit, so

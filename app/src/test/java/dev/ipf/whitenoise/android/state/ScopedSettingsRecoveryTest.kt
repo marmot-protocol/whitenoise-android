@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -156,7 +155,8 @@ class ScopedSettingsRecoveryTest {
                     }
                 }
                 fixture.update(scope, null) {
-                    !preferences.contains(rawKey) && state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, scope) == null
+                    val explicit = state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, scope)
+                    !preferences.contains(rawKey) && explicit == null
                 }
                 assertEquals(true, state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, twinScope))
                 assertFalse(state.resolveSetting(WIDE_GROUP_MESSAGES_SETTING, scope).value)
@@ -264,27 +264,26 @@ class ScopedSettingsRecoveryTest {
                 state.recordFailedWipe(failing)
                 fixture.runWithMainLooperPumping {
                     withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-                        coroutineScope {
-                            val startup = async { state.bootstrap() }
-                            try {
-                                cleaning.await()
-                                val retiring = state.accountSwitchHandoff.capture()
-                                val newer = async(Dispatchers.Main.immediate) { state.setActiveAccount(available.label) }
-                                while (state.accountSwitchHandoff.isCurrent(retiring)) yield()
-                                resumeCleanup.countDown()
-                                projecting.await()
-                                assertNull(
-                                    "startup completed before the newer projection",
-                                    withTimeoutOrNull(1_000) { startup.await() },
-                                )
-                                assertEquals(AppPhase.Bootstrapping, state.phase)
-                                resumeProjection.countDown()
-                                assertTrue(newer.await())
-                                startup.await()
-                            } finally {
-                                resumeCleanup.countDown()
-                                resumeProjection.countDown()
-                            }
+                        val startup = async { state.bootstrap() }
+                        try {
+                            cleaning.await()
+                            val retiring = state.accountSwitchHandoff.capture()
+                            val newer =
+                                async(Dispatchers.Main.immediate) { state.setActiveAccount(available.label) }
+                            while (state.accountSwitchHandoff.isCurrent(retiring)) yield()
+                            resumeCleanup.countDown()
+                            projecting.await()
+                            assertNull(
+                                "startup completed before the newer projection",
+                                withTimeoutOrNull(1_000) { startup.await() },
+                            )
+                            assertEquals(AppPhase.Bootstrapping, state.phase)
+                            resumeProjection.countDown()
+                            assertTrue(newer.await())
+                            startup.await()
+                        } finally {
+                            resumeCleanup.countDown()
+                            resumeProjection.countDown()
                         }
                     }
                 }
@@ -293,7 +292,7 @@ class ScopedSettingsRecoveryTest {
                 assertTrue(state.readAccountWipeCleanup { pendingFor(blocked.label) }?.removed == true)
                 val settledReads = accountReads.get()
                 fixture.bootstrap()
-                assertEquals("a subsequent bootstrap must reuse the completed activation", settledReads, accountReads.get())
+                assertEquals("subsequent bootstrap reuses the activation", settledReads, accountReads.get())
             }
         }
 

@@ -57,9 +57,10 @@ class StartupUnreadHydrationCoverageTest {
     @Test
     fun bootstrapPublishesReadyOnlyAtTheLocalActivationBoundary() {
         val bootstrap = appStateSource().readText().functionBody("bootstrapLocked")
-        val startup = mainSourceFile("state/AppStateBootstrapStartup.kt").readText().functionBody("activateStartupAccount")
+        val startup =
+            mainSourceFile("state/AppStateBootstrapStartup.kt").readText().functionBody("activateStartupAccount")
         val activate = startup.indexOf("setActiveAccount(")
-        val requireActivation = startup.indexOf("activated -> Unit", startIndex = activate)
+        val requireActivation = startup.indexOf("activated -> return", startIndex = activate)
         assertTrue("bootstrap must pass startup targets through activation", "activateStartupAccount(" in bootstrap)
         assertTrue("startup must select an account before publishing Ready", activate >= 0)
         val activation =

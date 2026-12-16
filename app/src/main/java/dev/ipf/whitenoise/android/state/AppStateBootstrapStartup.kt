@@ -140,37 +140,35 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
     awaitPostActivationWork: suspend () -> Unit,
 ) {
     var blockedSelection: Long? = null
-    for (activationTarget in targets) {
-        if (blockedSelection?.let(accountSwitchHandoff::isCurrent) == false) break
+    val candidates = targets.iterator()
+    while (candidates.hasNext() && blockedSelection?.let(accountSwitchHandoff::isCurrent) != false) {
+        val activationTarget = candidates.next()
         val target = activationTarget.account.label
-        val isFallback = blockedSelection != null
-        val stillSignedIn = {
-            accounts.any { it.label == target && !it.signedOut && (!isFallback || it.isSignedInSigningAccount()) }
+        val requireSigning = blockedSelection != null
+        val stillSignedIn = { startupTargetIsAvailable(target, requireSigning) }
+        if (stillSignedIn()) {
+            var blockedAttempt: Long? = null
+            // Mount the shell on local activation before profile, push, notification and unread warmup.
+            val activated =
+                setActiveAccount(
+                    label = target,
+                    deferUnreadRefresh = true,
+                    shouldActivate = stillSignedIn,
+                    preloadPolicy = activationTarget.preloadPolicy,
+                    awaitPostActivationWork = awaitPostActivationWork,
+                    expectedSelection = blockedSelection,
+                    onWipeCleanupBlocked = { blockedAttempt = it },
+                )
+            when {
+                blockedAttempt != null -> blockedSelection = blockedAttempt
+                activated -> return
+                accountSetup.controller != null -> {
+                    firstRunChats.complete(target)
+                    return
+                }
+                else -> break
+            }
         }
-        if (!stillSignedIn()) continue
-        var blockedAttempt: Long? = null
-        // Mount the shell on local activation before profile, push, notification and unread warmup.
-        val activated =
-            setActiveAccount(
-                label = target,
-                deferUnreadRefresh = true,
-                shouldActivate = stillSignedIn,
-                preloadPolicy = activationTarget.preloadPolicy,
-                awaitPostActivationWork = awaitPostActivationWork,
-                expectedSelection = blockedSelection,
-                onWipeCleanupBlocked = { blockedAttempt = it },
-            )
-        if (blockedAttempt != null) {
-            blockedSelection = blockedAttempt
-            continue
-        }
-        when {
-            activated -> Unit
-            accountSetup.controller != null -> firstRunChats.complete(target)
-            blockedSelection != null -> break
-            else -> error("startup account activation did not complete")
-        }
-        return
     }
     val blocked = checkNotNull(blockedSelection) { "startup account activation did not complete" }
     if (accountSwitchHandoff.isCurrent(blocked)) throw AccountWipeCleanupPending()
@@ -179,6 +177,11 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
     check(startupLandingPublished()) { "startup account activation did not complete" }
     awaitPostActivationWork()
 }
+
+private fun WhiteNoiseAppState.startupTargetIsAvailable(
+    label: String,
+    requireSigning: Boolean,
+): Boolean = accounts.any { it.label == label && !it.signedOut && (!requireSigning || it.isSignedInSigningAccount()) }
 
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
     when (phase) {
