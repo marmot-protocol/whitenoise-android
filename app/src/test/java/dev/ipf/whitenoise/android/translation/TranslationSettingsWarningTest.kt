@@ -97,10 +97,25 @@ class TranslationSettingsWarningTest {
         composeRule.onNodeWithTag("translation.automatic").assertIsOn()
     }
 
-    /** The privacy warning precedes On even in the compact chat picker at double text size. */
+    /** The chat opt-in shows the same provider warning before enabling automatic translation. */
+    @Test
+    fun chatOptInAlsoShowsTheProviderWarning() {
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "en")
+        state.save(chat, enabled = false)
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
+        composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.setting_on)).performClick()
+        awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP).enabled }
+    }
+
+    /**
+     * The privacy warning precedes On even in the compact chat picker at double text size. The choices scroll in a
+     * small viewport there, so this checks order only and the test above covers the save.
+     */
     @Test
     @Config(qualifiers = "en-w320dp-h568dp-mdpi")
-    fun chatOptInAlsoShowsTheProviderWarning() {
+    fun chatPickerShowsTheProviderWarningBeforeOnAtDoubleTextSize() {
         val state = appState()
         state.save(SettingScope.Device, enabled = false, target = "en")
         state.save(chat, enabled = false)
@@ -109,8 +124,6 @@ class TranslationSettingsWarningTest {
         val on = composeRule.onNodeWithText(context.getString(R.string.setting_on))
         warning.assertIsDisplayed()
         assertTrue(warning.getUnclippedBoundsInRoot().bottom <= on.getUnclippedBoundsInRoot().top)
-        on.performScrollTo().performClick()
-        awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP).enabled }
     }
 
     /** Default names the value it follows, and choosing it clears the chat's own choice. */
