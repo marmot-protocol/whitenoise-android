@@ -47,8 +47,10 @@ internal object RecipientPastePolicy {
     // starts attempts only at token starts, so a long token without '@' is scanned once, not per character.
     private val possibleNip05Token = Regex("(?<![^@\\s])[^@\\s]+@[^@\\s]+")
 
-    // Keep URL separators intact so a link's own host never counts as a second recipient.
-    private val domainToken = Regex("""[^\s,;()\[\]{}<>"'“”‘’]+""")
+    // Prose punctuation, including Unicode punctuation, separates candidates. Keep slashes and
+    // @ attached so neither a URL host nor the domain of an explicit address is a bare recipient.
+    private val domainToken = Regex("""[\p{L}\p{M}\p{N}_.@/-]+""")
+
     private val unsupportedNip19Prefixes = listOf("nprofile1", "nsec1", "note1", "nevent1", "naddr1")
     private val nip19Prefixes = listOf(NPUB_PREFIX) + unsupportedNip19Prefixes
     private val bech32DataCharacters = "qpzry9x8gf2tvdw0s3jn54khce6mua7l".toSet()

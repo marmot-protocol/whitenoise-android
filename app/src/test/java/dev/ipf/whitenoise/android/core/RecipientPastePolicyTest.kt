@@ -73,6 +73,10 @@ class RecipientPastePolicyTest {
             "example.com other.org",
             "example.com,other.org",
             "“example.com” $ALICE_NPUB",
+            "example.com—$ALICE_NPUB",
+            "example.com，$ALICE_NPUB",
+            "$ALICE_NPUB or example.com?",
+            "example.com: $ALICE_NPUB",
         ).forEach { input -> assertEquals(input, rejected, evaluate(listOf(input))) }
         assertEquals(
             RecipientPasteDecision.Accept(ALICE_NPUB),
