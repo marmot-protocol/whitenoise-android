@@ -78,7 +78,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun transientTransportFailureReschedulesOnceAndSucceedsOnFollowUp() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             var attempts = 0
             val finished = mutableListOf<Boolean>()
             val notifications = mutableListOf<Int>()
@@ -130,7 +130,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun referenceNotReadyReschedulesOnceAndSucceedsOnFollowUp() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             var attempts = 0
             val finished = mutableListOf<Boolean>()
             val service =
@@ -161,7 +161,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun consecutiveTransientFailuresExhaustRetryBudgetAndClearInteractiveIntent() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             var attempts = 0
             val finished = mutableListOf<Boolean>()
             val service =
@@ -189,7 +189,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(listOf("retrying", "failed"), ledgerLines.endOutcomes())
 
             // A subsequent deliberate user tap gets a fresh retry budget.
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             assertTrue(service.onStartJob(params))
             runCurrent()
             assertEquals(listOf(true, false, true), finished)
@@ -214,8 +214,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
                 )
             for (failure in terminalFailures) {
                 ledgerLines.clear()
-                store.setInteractive(request, interactive = true)
-                store.resetTransientRetry(request)
+                store.armInteractive(request)
                 val finished = mutableListOf<Boolean>()
                 val service = buildService(scope = backgroundScope, finished = finished) { _, _, _ -> throw failure }
 
@@ -239,7 +238,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun nonRetainedBodyTerminatesWithoutRescheduling() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             val finished = mutableListOf<Boolean>()
             val service = buildService(scope = backgroundScope, finished = finished) { _, _, _ -> false }
 
@@ -256,48 +255,71 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             )
         }
 
-    /** System onStopJob preemption preserves interactive intent and retry budget without calling jobFinished. */
+    /** System onStopJob preemption preserves interactive intent and retry state without calling jobFinished. */
     @Test
-    fun onStopJobPreemptionPreservesInteractiveIntentAndRetryBudgetWithoutCallingJobFinished() =
+    fun onStopJobPreemptionPreservesInteractiveIntentAndRetryStateBeforeAndAfterSpendingBudget() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
-            val entered = CompletableDeferred<Unit>()
+            store.armInteractive(request)
+            val firstEntered = CompletableDeferred<Unit>()
+            val thirdEntered = CompletableDeferred<Unit>()
             var attempt = 0
             val finished = mutableListOf<Boolean>()
             val service =
                 buildService(scope = backgroundScope, finished = finished) { _, _, _ ->
                     attempt += 1
-                    if (attempt == 1) {
-                        entered.complete(Unit)
-                        awaitCancellation()
-                    } else {
-                        throw IOException("transient failure after preemption")
+                    when (attempt) {
+                        1 -> {
+                            firstEntered.complete(Unit)
+                            awaitCancellation()
+                        }
+                        2 -> throw IOException("transient failure after first preemption")
+                        3 -> {
+                            thirdEntered.complete(Unit)
+                            awaitCancellation()
+                        }
+                        else -> throw IOException("transient failure after spent-budget preemption")
                     }
                 }
             val params = jobParameters(request)
 
+            // Preemption while retry budget is unspent keeps both interactive intent and the unspent budget.
             assertTrue(service.onStartJob(params))
             runCurrent()
-            entered.await()
+            firstEntered.await()
             assertEquals(1, ledger.liveCount())
-
-            assertTrue("onStopJob must ask Android to reschedule while still interactive", service.onStopJob(params))
+            assertTrue("onStopJob must reschedule while still interactive", service.onStopJob(params))
             runCurrent()
-
             assertTrue("onStopJob preemption must never call jobFinished", finished.isEmpty())
-            assertTrue("preemption must keep interactive intent", store.isInteractive(request))
+            assertTrue(store.isInteractive(request))
             assertFalse("preemption must not burn transient retry budget", store.hasSpentTransientRetry(request))
             assertEquals(0, ledger.liveCount())
-            assertEquals(listOf("stopped"), ledgerLines.endOutcomes())
 
-            // When Android restarts the job later, the full transient retry budget is still available.
+            // Next run spends the single transient retry budget.
             assertTrue(service.onStartJob(params))
             runCurrent()
             assertEquals(listOf(true), finished)
             assertTrue(store.isInteractive(request))
             assertTrue(store.hasSpentTransientRetry(request))
-            assertEquals(listOf("stopped", "retrying"), ledgerLines.endOutcomes())
+
+            // Preemption after retry budget is already spent still reschedules without clearing intent or budget.
+            assertTrue(service.onStartJob(params))
+            runCurrent()
+            thirdEntered.await()
+            assertTrue("preemption with spent budget must still reschedule", service.onStopJob(params))
+            runCurrent()
+            assertEquals(listOf(true), finished)
+            assertTrue(store.isInteractive(request))
+            assertTrue(store.hasSpentTransientRetry(request))
+            assertEquals(0, ledger.liveCount())
+
+            // The resumed attempt after spent-budget preemption exhausts on another transient failure.
+            assertTrue(service.onStartJob(params))
+            runCurrent()
+            assertEquals(listOf(true, false), finished)
+            assertFalse(store.isInteractive(request))
+            assertFalse(store.hasSpentTransientRetry(request))
+            assertEquals(listOf("stopped", "retrying", "stopped", "failed"), ledgerLines.endOutcomes())
         }
 
     /** Explicit user cancel stops and refuses reschedule both on onStopJob and on a racing transient failure. */
@@ -305,7 +327,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun explicitCancelClearsIntentAndPreventsRescheduleBothViaOnStopJobAndTransientRace() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             val entered = CompletableDeferred<Unit>()
             val finishedStop = mutableListOf<Boolean>()
             val stopService =
@@ -329,10 +351,9 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(0, ledger.liveCount())
 
             // Race case: download throws a transient error right after cancelForRequest cleared interactive intent
-            // before onStopJob arrives. The service must not spend retry or request rescheduling.
+            // before onStopJob arrives. Atomic settlement must neither spend retry nor request rescheduling.
             ledgerLines.clear()
-            store.restoreAutomatic(request)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             val releaseFailure = CompletableDeferred<Unit>()
             val finishedRace = mutableListOf<Boolean>()
             val raceService =
@@ -354,12 +375,112 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(listOf("failed"), ledgerLines.endOutcomes())
         }
 
+    /** A stale run whose generation was cancelled and re-armed cannot clear the new tap or burn its retry budget. */
+    @Test
+    fun cancelledThenRearmedGenerationCannotHaveItsIntentClearedOrRetrySpentByStaleRun() =
+        runTest {
+            val store = attachmentIntentStore(appContext)
+            store.armInteractive(request)
+            val releaseStale = CompletableDeferred<Unit>()
+            val finished = mutableListOf<Boolean>()
+            val service =
+                buildService(scope = backgroundScope, finished = finished) { _, _, _ ->
+                    releaseStale.await()
+                    throw IOException("stale generation transient error")
+                }
+
+            assertTrue(service.onStartJob(jobParameters(request)))
+            runCurrent()
+
+            // Cancel old generation, then immediately re-arm a fresh interactive tap before stale run completes.
+            store.revokeTransfer(request)
+            store.armInteractive(request)
+            releaseStale.complete(Unit)
+            runCurrent()
+
+            assertEquals("superseded run must reschedule for the new generation", listOf(true), finished)
+            assertTrue("new generation interactive intent must remain armed", store.isInteractive(request))
+            assertFalse(
+                "stale failure must not spend the new generation's retry budget",
+                store.hasSpentTransientRetry(request),
+            )
+            assertEquals(listOf("retrying"), ledgerLines.endOutcomes())
+        }
+
+    /** Skipped runs finish when still non-interactive and reschedule without burning retry when re-armed. */
+    @Test
+    fun skippedRunCoversBothNonInteractiveFinishAndConcurrentRearmReschedule() =
+        runTest {
+            val store = attachmentIntentStore(appContext)
+            store.setInteractive(request, interactive = false)
+            store.spendTransientRetry(request)
+            var downloads = 0
+            val finished = mutableListOf<Boolean>()
+            val service =
+                buildService(scope = backgroundScope, finished = finished) { _, _, _ ->
+                    downloads += 1
+                    true
+                }
+
+            assertTrue(service.onStartJob(jobParameters(request)))
+            runCurrent()
+            assertEquals(0, downloads)
+            assertEquals(listOf(false), finished)
+            assertFalse(store.isInteractive(request))
+            assertFalse("stale skipped run must clear any stray retry mark", store.hasSpentTransientRetry(request))
+            assertEquals(listOf("completed"), ledgerLines.endOutcomes())
+
+            // Atomic settlement for a skipped run (startedGeneration == null) when a concurrent fresh tap re-armed.
+            store.armInteractive(request)
+            val settlement =
+                store.settleUserInitiatedRun(
+                    request = request,
+                    startedGeneration = null,
+                    outcome = UserInitiatedDownloadOutcome.Skipped,
+                )
+            assertTrue("re-armed skip must reschedule", settlement.wantsReschedule)
+            assertEquals(AttachmentTransferOutcome.Retrying, settlement.ledgerOutcome)
+            assertTrue(store.isInteractive(request))
+            assertFalse("re-armed skip must not burn retry budget", store.hasSpentTransientRetry(request))
+        }
+
+    /** A fresh tap arriving after settlement decided wantsReschedule=false and before jobFinished is re-scheduled. */
+    @Test
+    fun freshTapRacingBetweenSettlementAndJobFinishedIsRescheduledInsteadOfStranded() =
+        runTest {
+            val store = attachmentIntentStore(appContext)
+            store.armInteractive(request)
+            val finished = mutableListOf<Boolean>()
+            val rescheduled = mutableListOf<AttachmentTransferRequest>()
+            val service =
+                buildServiceWithHooks(
+                    scope = backgroundScope,
+                    onCompleteJob = { _, wantsReschedule ->
+                        finished += wantsReschedule
+                        // Simulate a fresh user tap arriving after settlement cleared interactive=false
+                        // and right before JobScheduler removes this finishing job.
+                        store.armInteractive(request)
+                    },
+                    onRescheduleRearmed = { rescheduled += it },
+                ) { _, _, _ ->
+                    throw IllegalStateException("terminal failure")
+                }
+
+            assertTrue(service.onStartJob(jobParameters(request)))
+            runCurrent()
+
+            assertEquals(listOf(false), finished)
+            assertEquals("raced fresh tap must be re-scheduled after jobFinished(false)", listOf(request), rescheduled)
+            assertTrue(store.isInteractive(request))
+            assertFalse(store.hasSpentTransientRetry(request))
+        }
+
     /** A cancelled shared fetch while the job itself stays active ends terminally without rescheduling. */
     @Test
     fun cancelledSharedFetchFinishesJobTerminallyAndClearsInteractiveIntent() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             val finished = mutableListOf<Boolean>()
             val service =
                 buildService(scope = backgroundScope, finished = finished) { _, _, _ ->
@@ -383,7 +504,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     fun replacementJobStartPreventsStaleUnwindingRunFromClearingIntentOrFinishingJob() =
         runTest {
             val store = attachmentIntentStore(appContext)
-            store.setInteractive(request, interactive = true)
+            store.armInteractive(request)
             val releaseOldRun = CompletableDeferred<Unit>()
             val releaseReplacement = CompletableDeferred<Unit>()
             var runNumber = 0
@@ -423,51 +544,96 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(listOf("completed"), ledgerLines.endOutcomes())
         }
 
-    /** A fresh explicit tap resets a stale automatic retry mark, while a duplicate tap during retry keeps it spent. */
+    /** Completion callbacks run outside AttachmentDownloadJobRuns' monitor lock so scheduler calls never block. */
     @Test
-    fun freshExplicitTapResetsStaleAutomaticRetryBudgetWhileDuplicateInteractiveTapDoesNot() {
+    fun jobRunsInvokesCompletionCallbackOutsideItsMonitorLock() =
+        runTest {
+            val runs = AttachmentDownloadJobRuns(backgroundScope)
+            var restartedFromCallback = false
+            runs.start(
+                jobId = 7,
+                download = { "done" },
+                onCancelledFetch = { "cancelled" },
+                onFinished = {
+                    val replacement =
+                        runs.start(
+                            jobId = 8,
+                            download = { awaitCancellation() },
+                            onCancelledFetch = { },
+                            onFinished = {},
+                        )
+                    restartedFromCallback = runs.stop(8) && replacement.isCancelled
+                },
+            )
+            runCurrent()
+            assertTrue(restartedFromCallback)
+        }
+
+    /** Real WhiteNoiseAppState.enqueueAttachmentDownload resets stale automatic retry marks on fresh taps only. */
+    @Test
+    fun appStateFreshExplicitTapResetsStaleAutomaticRetryBudgetWhileDuplicateInteractiveTapDoesNot() {
         val store = attachmentIntentStore(appContext)
         store.setInteractive(request, interactive = false)
         store.spendTransientRetry(request)
         assertTrue(store.hasSpentTransientRetry(request))
 
-        AttachmentDownloadWorker.enqueue(
-            context = appContext,
+        application.appState.enqueueAttachmentDownload(
             request = request,
             priority = AttachmentDownloadPriority.Interactive,
-            userVisible = true,
         )
         assertTrue(store.isInteractive(request))
-        assertFalse("fresh explicit tap must restore retry budget", store.hasSpentTransientRetry(request))
+        assertFalse(
+            "fresh production tap through AppState must reset stale automatic retry budget",
+            store.hasSpentTransientRetry(request),
+        )
 
         store.spendTransientRetry(request)
-        AttachmentDownloadWorker.enqueue(
-            context = appContext,
+        application.appState.enqueueAttachmentDownload(
             request = request,
             priority = AttachmentDownloadPriority.Interactive,
-            userVisible = true,
         )
-        assertTrue("duplicate tap while interactive must not reset spent retry", store.hasSpentTransientRetry(request))
+        assertTrue(
+            "duplicate interactive tap through AppState must preserve spent retry budget",
+            store.hasSpentTransientRetry(request),
+        )
     }
 
-    /** Production service entry points route completion through the shared retry policy and jobFinished reschedule. */
+    /** Production service and app entry points wire atomic retry settlement, re-arm recovery, and jobFinished. */
     @Test
     fun productionServiceWiresSharedRetryPolicyIntoJobFinished() {
-        val source =
+        val serviceSource =
             appModuleSource(
                 "src/main/java/dev/ipf/whitenoise/android/state/AttachmentUserInitiatedDownloadService.kt",
             )
-        val onStartBody = source.functionBody("onStartJob")
-        val finishBody = source.functionBody("finishUserInitiatedAttachmentDownload")
-        val completeBody = source.functionBody("completeJob")
+        val interactiveSource =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadInteractiveState.kt",
+            )
+        val appStateSource =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+            )
+        val onStartBody = serviceSource.functionBody("onStartJob")
+        val finishRunBody = serviceSource.functionBody("finishRun")
+        val completeBody = serviceSource.functionBody("completeJob")
+        val settleFailureBody = interactiveSource.functionBody("settleFailureRunLocked")
+        val enqueueBody = appStateSource.functionBody("enqueueAttachmentDownload")
 
         assertTrue(
-            "onStartJob must commit outcomes via finishUserInitiatedAttachmentDownload",
-            onStartBody.contains("finishUserInitiatedAttachmentDownload("),
+            "onStartJob must pass run completion to finishRun with per-run token",
+            onStartBody.contains("finishRun(request, params, token, runResult)"),
         )
         assertTrue(
-            "onStartJob must pass wantsReschedule into completeJob",
-            onStartBody.contains("completeJob(params, wantsReschedule)"),
+            "finishRun must commit outcomes via finishUserInitiatedAttachmentDownload",
+            finishRunBody.contains("finishUserInitiatedAttachmentDownload("),
+        )
+        assertTrue(
+            "finishRun must pass settlement.wantsReschedule into completeJob",
+            finishRunBody.contains("completeJob(params, settlement.wantsReschedule)"),
+        )
+        assertTrue(
+            "finishRun must re-schedule a fresh tap that raced jobFinished(false)",
+            finishRunBody.contains("rescheduleRearmed(request, store)"),
         )
         assertFalse(
             "onStartJob must not hardcode jobFinished(params, false)",
@@ -478,24 +644,35 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             completeBody.contains("jobFinished(params, wantsReschedule)"),
         )
         assertTrue(
-            "finishUserInitiatedAttachmentDownload must use shared shouldRetryAttachmentDownloadWork",
-            finishBody.contains("shouldRetryAttachmentDownloadWork("),
+            "settleFailureRunLocked must use shared shouldRetryAttachmentDownloadWork",
+            settleFailureBody.contains("shouldRetryAttachmentDownloadWork("),
         )
         assertTrue(
-            "finishUserInitiatedAttachmentDownload must spend transient retry on reschedule",
-            finishBody.contains("store.spendTransientRetry(request)"),
-        )
-        assertTrue(
-            "finishUserInitiatedAttachmentDownload must guard retries on live interactive intent",
-            finishBody.contains("store.isInteractive(request)"),
+            "AppState.enqueueAttachmentDownload must arm interactive transfers atomically",
+            enqueueBody.contains("attachmentDownloadIntents.armInteractive(request)"),
         )
     }
 
-    /** Creates an attached Robolectric [AttachmentUserInitiatedDownloadService] backed by [scope] and [download]. */
+    /** Creates an attached Robolectric [AttachmentUserInitiatedDownloadService] recording completion flags. */
     private fun buildService(
         scope: CoroutineScope,
         finished: MutableList<Boolean>,
         notifications: MutableList<Int> = mutableListOf(),
+        download: PerformDurableAttachmentDownload,
+    ): AttachmentUserInitiatedDownloadService =
+        buildServiceWithHooks(
+            scope = scope,
+            notifications = notifications,
+            onCompleteJob = { _, wantsReschedule -> finished += wantsReschedule },
+            download = download,
+        )
+
+    /** Creates an attached Robolectric [AttachmentUserInitiatedDownloadService] with custom completion hooks. */
+    private fun buildServiceWithHooks(
+        scope: CoroutineScope,
+        notifications: MutableList<Int> = mutableListOf(),
+        onCompleteJob: (JobParameters, Boolean) -> Unit,
+        onRescheduleRearmed: ((AttachmentTransferRequest) -> Unit)? = null,
         download: PerformDurableAttachmentDownload,
     ): AttachmentUserInitiatedDownloadService {
         val service =
@@ -503,7 +680,8 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
                 scope = scope,
                 performDownloadOverride = download,
                 postNotificationOverride = { _, notificationId, _, _ -> notifications += notificationId },
-                finishJobOverride = { _, wantsReschedule -> finished += wantsReschedule },
+                finishJobOverride = onCompleteJob,
+                rescheduleRearmedOverride = onRescheduleRearmed,
             )
         return ServiceController.of(service, null).create().get()
     }

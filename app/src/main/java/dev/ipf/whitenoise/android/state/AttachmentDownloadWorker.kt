@@ -364,9 +364,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 return
             }
             if (priority == AttachmentDownloadPriority.Interactive) {
-                intentStore.restoreAutomatic(request)
-                if (!intentStore.isInteractive(request)) intentStore.resetTransientRetry(request)
-                intentStore.setInteractive(request, interactive = true)
+                intentStore.armInteractive(request)
                 if (
                     attachmentExecutionClass(priority, userVisible, Build.VERSION.SDK_INT) ==
                     AttachmentExecutionClass.UserInitiatedJob &&
@@ -554,11 +552,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
             request: AttachmentTransferRequest,
         ) {
             val appContext = context.applicationContext
-            attachmentIntentStore(appContext).apply {
-                suppressAutomatic(request)
-                setInteractive(request, interactive = false)
-                resetTransientRetry(request)
-            }
+            attachmentIntentStore(appContext).revokeTransfer(request)
             retireWork(appContext, request)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 AttachmentUserInitiatedDownloads.cancel(appContext, request)

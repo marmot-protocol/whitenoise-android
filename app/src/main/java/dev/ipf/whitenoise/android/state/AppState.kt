@@ -2370,7 +2370,7 @@ class WhiteNoiseAppState private constructor(
         onAutomaticNotQueued: (() -> Unit)? = null,
     ) {
         if (priority == AttachmentDownloadPriority.Interactive) {
-            attachmentDownloadIntents.setInteractive(request, interactive = true)
+            attachmentDownloadIntents.armInteractive(request)
             downloads.attachmentDownloadGate.promote(request.cacheKey())
         } else if (attachmentDownloadIntents.isAutomaticSuppressed(request)) {
             onAutomaticNotQueued?.invoke()

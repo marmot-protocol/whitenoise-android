@@ -116,16 +116,26 @@ internal class UserInitiatedTransfers(
 ) {
     private val tokens = java.util.concurrent.ConcurrentHashMap<Int, AttachmentTransferToken>()
 
-    /** Counts the job's transfer as live under this scheduler. */
-    fun began(jobId: Int) {
-        tokens[jobId] = ledger().begin(jobId, AttachmentTransferOwner.UserInitiatedJob)
-    }
+    /** Counts the job's transfer as live under this scheduler and returns its per-run proof token. */
+    fun began(jobId: Int): AttachmentTransferToken =
+        ledger().begin(jobId, AttachmentTransferOwner.UserInitiatedJob).also { token ->
+            tokens[jobId] = token
+        }
 
     /** Ends the job's current run with [outcome]. A run already stopped or replaced changes nothing. */
     fun finished(
         jobId: Int,
         outcome: AttachmentTransferOutcome = AttachmentTransferOutcome.Completed,
     ) = end(jobId, outcome)
+
+    /** Ends only the exact run that began [token] with [outcome], never popping a replacement run's token. */
+    fun finished(
+        token: AttachmentTransferToken,
+        outcome: AttachmentTransferOutcome = AttachmentTransferOutcome.Completed,
+    ) {
+        tokens.remove(token.key, token)
+        ledger().end(token, outcome)
+    }
 
     /** Ends the job's current run because the scheduler stopped it. */
     fun stopped(jobId: Int) = end(jobId, AttachmentTransferOutcome.Stopped)
