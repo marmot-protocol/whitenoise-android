@@ -245,7 +245,10 @@ class ChatFolderArrivalTest {
         assertEquals(1, chatFolderSelectedIndex(homeChips, "work"))
     }
 
-    /** Chips loading for an unchanged unfiltered selection, as after an account switch, neither slide nor drop a tap. */
+    /**
+     * Chips that load for an unchanged unfiltered selection, as after an account switch, keep the page still and
+     * tappable.
+     */
     @Test fun lateHomeChipKeepsTheUnfilteredPageStillAndTappable() {
         var chips by mutableStateOf(emptyList<ChatFolderChipModel>())
         val clicks = mutableListOf<String?>()

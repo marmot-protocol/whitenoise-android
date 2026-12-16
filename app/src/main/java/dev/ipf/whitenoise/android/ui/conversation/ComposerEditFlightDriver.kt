@@ -349,8 +349,7 @@ internal suspend fun runUnifiedEditFlight(
                         .transformWhile { metrics ->
                             emit(metrics)
                             metrics.heldImeBottomPx == null
-                        }
-                        .collect(imeState::measureDock)
+                        }.collect(imeState::measureDock)
                 }
             }
         try {

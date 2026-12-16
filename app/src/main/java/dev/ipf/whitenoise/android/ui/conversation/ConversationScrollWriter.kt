@@ -109,8 +109,10 @@ internal class LazyListConversationScrollWriter(
         cacheWindow?.retainTail { animateTail(index) } ?: animateTail(index)
     }
 
-    private fun isWithinWindow(index: Int): Boolean =
-        abs(index - firstVisibleItemIndex) in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows
+    private fun isWithinWindow(index: Int): Boolean {
+        val distance = abs(index - firstVisibleItemIndex)
+        return distance in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows
+    }
 
     /** A window-sized return keeps the window clock that [animateScrollToItem] chooses. */
     private suspend fun animateTail(index: Int) {
