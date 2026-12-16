@@ -379,6 +379,13 @@ class ConversationTopBarSemanticsTest {
         assertEquals(Int.MAX_VALUE, headerShortcutCapacity(Dp.Infinity, 1f))
     }
 
+    /** Beside the chat list the header has no back arrow, so its slot can hold another button. */
+    @Test
+    fun shortcutCapacityUsesTheBackArrowSlotBesideTheList() {
+        assertEquals(2, headerShortcutCapacity(378.dp, 1f))
+        assertEquals(3, headerShortcutCapacity(378.dp, 1f, backArrow = false))
+    }
+
     /** Members and Add members run their handlers and stay hidden when their handler is absent. */
     @Test
     @Config(qualifiers = "en-w600dp-h780dp-mdpi")

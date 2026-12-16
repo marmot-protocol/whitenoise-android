@@ -154,7 +154,7 @@ internal fun ConversationScreen(
     controller: ConversationController,
     onBack: () -> Unit,
     // False when the chat list is alongside the conversation, where system Back must not close the visible
-    // conversation. Its own inner Back steps and the header arrow still apply (#3685).
+    // conversation. Its own inner Back steps still apply; the header hides its back arrow there (#3685).
     systemBackClosesConversation: Boolean = true,
     // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
     // briefly highlight once the timeline has paged it in. Null for every normal open path.
