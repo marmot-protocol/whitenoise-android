@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkChoices
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkNative
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
+import dev.ipf.whitenoise.android.state.DeviceSecuritySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.deviceLinkInvalidation
 import dev.ipf.whitenoise.android.state.nextMatchingEvent
@@ -77,7 +78,10 @@ internal class RuntimeDeviceLink(
             val account = checkNotNull(appState.activeAccount)
             io {
                 DeviceLinkOffers.shared(appState.appContext).repair(account.accountIdHex).start(
-                    rotate = { rotateKeyPackage(accountRef) },
+                    rotate = {
+                        rotateKeyPackage(accountRef)
+                        DeviceSecuritySignals.notifyChanged()
+                    },
                     pair = { startDeviceLink(accountRef) },
                 )
             }.also { link ->

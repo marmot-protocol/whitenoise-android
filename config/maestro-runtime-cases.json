@@ -266,7 +266,7 @@
     "settings-chat-defaults": {
       "suite": "settings",
       "manual_ids": [
-        "SET-102"
+        "SET-120"
       ],
       "assertions": "Chat defaults opens from Account and its Wide group messages picker offers Default following the device, then On and Off; Back closes the picker and returns through Account without saving a choice.",
       "postcondition": "none"

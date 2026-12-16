@@ -9,7 +9,7 @@
         "anchor": "R.string.setting_on",
         "test_ids": [
           "SET-100",
-          "SET-102"
+          "SET-120"
         ]
       },
       {
@@ -18,7 +18,7 @@
         "anchor": "R.string.setting_off",
         "test_ids": [
           "SET-100",
-          "SET-102"
+          "SET-120"
         ]
       }
     ],
@@ -28,7 +28,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ScopedSettingSpec.kt",
         "anchor": "fun Editor(",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       }
     ]

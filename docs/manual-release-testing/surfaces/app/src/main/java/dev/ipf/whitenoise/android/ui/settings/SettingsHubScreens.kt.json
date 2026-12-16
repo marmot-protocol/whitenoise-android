@@ -332,7 +332,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "R.string.chat_defaults",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       },
       {

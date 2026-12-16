@@ -94,7 +94,10 @@ internal suspend fun WhiteNoiseAppState.deleteKeyPackageWithDependencies(
             },
             delete = { relays -> delete(account, eventIdHex, relays) },
         )
-    return presentKeyPackageDeletionResult(result, AppText.Resource(R.string.error_couldnt_verify_relay_hosts))
+    val deleted =
+        presentKeyPackageDeletionResult(result, AppText.Resource(R.string.error_couldnt_verify_relay_hosts))
+    if (deleted) DeviceSecuritySignals.notifyChanged()
+    return deleted
 }
 
 suspend fun WhiteNoiseAppState.publishNewKeyPackage(accountRef: String? = null): Boolean {
@@ -102,7 +105,10 @@ suspend fun WhiteNoiseAppState.publishNewKeyPackage(accountRef: String? = null):
     return runCatchingCancellable {
         marmotIo { publishNewKeyPackage(owner.account) }
         val current = isCurrentKeyPackageOwner(owner)
-        if (current) presentTransient(R.string.toast_new_key_package_published)
+        if (current) {
+            DeviceSecuritySignals.notifyChanged()
+            presentTransient(R.string.toast_new_key_package_published)
+        }
         current
     }.getOrElse {
         if (isCurrentKeyPackageOwner(owner)) {
@@ -117,7 +123,10 @@ suspend fun WhiteNoiseAppState.republishKeyPackage(accountRef: String? = null): 
     return runCatchingCancellable {
         marmotIo { republishKeyPackage(owner.account) }
         val current = isCurrentKeyPackageOwner(owner)
-        if (current) presentTransient(R.string.toast_key_package_republished)
+        if (current) {
+            DeviceSecuritySignals.notifyChanged()
+            presentTransient(R.string.toast_key_package_republished)
+        }
         current
     }.getOrElse {
         if (isCurrentKeyPackageOwner(owner)) {

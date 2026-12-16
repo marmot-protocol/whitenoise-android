@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppScopedSettings.kt",
         "anchor": "R.string.scoped_setting_save_failed",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       }
     ]

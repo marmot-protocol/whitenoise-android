@@ -9,7 +9,7 @@
         "anchor": "fun ChatScopedSettingPicker(",
         "test_ids": [
           "SET-100",
-          "SET-102"
+          "SET-120"
         ]
       },
       {
@@ -18,7 +18,7 @@
         "anchor": "fun <T : Any> ChatSettingPicker(",
         "test_ids": [
           "SET-100",
-          "SET-102"
+          "SET-120"
         ]
       }
     ]

@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
         "anchor": "R.string.chat_defaults",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
         "anchor": "R.string.account",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       }
     ],
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
         "anchor": "fun ChatDefaultsScreen(",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       },
       {
@@ -34,7 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
         "anchor": "fun <T : Any> AccountSettingPicker(",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
         "anchor": "fun ChatDefaultsGroup(",
         "test_ids": [
-          "SET-102"
+          "SET-120"
         ]
       }
     ]

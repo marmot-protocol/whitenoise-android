@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">Kuantum güvenliğine hazır</string>
+    <string name="quantum_safe_ready_details">Bu cihaz kuantum güvenli şifreli sohbetler için hazır.</string>
+    <string name="quantum_safe_badge">Kuantum güvenli</string>
+    <string name="classical_badge">Klasik</string>
+    <string name="key_package_current_slots">Bu cihaz</string>
+    <string name="key_package_other_relay">Diğer anahtar paketleri</string>
+    <string name="key_package_status_published">Yayınlandı</string>
+    <string name="key_package_status_not_published">Yayınlanmadı</string>
+    <string name="key_package_status_updating">Güncelleniyor…</string>
+    <string name="key_package_previous_key">Önceki anahtar</string>
+    <string name="key_package_d_tag">d-etiketi</string>
+    <string name="key_package_quantum_safe_key">Kuantum güvenli anahtar</string>
+    <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
+    <string name="chat_encryption_quantum_safe_subtitle">Kuantum güvenli şifrelemeye yükseltildi.</string>
+    <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
+    <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
+    <string name="chat_encryption_unavailable_title">Kuantum güvenli yükseltme kullanılamıyor</string>
+    <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet gelmedi.</string>
+    <string name="mls_component_unknown">Bilinmiyor</string>
+    <string name="explanation_settings_quantum_safe_badge">Bu cihazda yayınlanmış bir kuantum güvenli anahtar paketi olup olmadığını gösterir.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Bu anahtar paketindeki hesabın kuantum güvenli anahtar parmak izi.</string>
+</resources>
