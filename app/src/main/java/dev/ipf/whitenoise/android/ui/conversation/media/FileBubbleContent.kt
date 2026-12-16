@@ -83,6 +83,7 @@ internal fun MediaFileBubbleContent(
     onCancelTransfer: (() -> Unit)? = null,
     nativeProgress: NativeAttachmentProgress? = null,
     cancellationState: AttachmentCancellationState = AttachmentCancellationState.None,
+    untrustedSenderBlocked: Boolean = false,
 ) {
     val progressDescription =
         when (cancellationState) {
@@ -93,7 +94,7 @@ internal fun MediaFileBubbleContent(
                     openPending && transferState == AttachmentTransferState.Available ->
                         stringResource(R.string.media_preparing_attachment)
                     transferState == AttachmentTransferState.StorageBlocked -> null
-                    else -> nativeProgressDescription(nativeProgress, transferState)
+                    else -> nativeProgressDescription(nativeProgress, transferState, untrustedSenderBlocked)
                 }
         }
     val metadataText =
@@ -103,6 +104,7 @@ internal fun MediaFileBubbleContent(
             cancellationState = cancellationState,
             openPending = openPending,
             fallbackTypeLabel = attachmentTypeLabel(presentation),
+            untrustedSenderBlocked = untrustedSenderBlocked,
         )
     FileBubbleContent(
         fileName = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },

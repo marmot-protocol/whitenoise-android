@@ -24,6 +24,7 @@ import java.util.Locale
 internal class RuntimeMirrors(
     val attention: AccountAttentionMirror = AccountAttentionMirror(),
     val blocks: BlockListMirror = BlockListMirror(),
+    val trustedFetch: TrustedFetchPolicyMirror = TrustedFetchPolicyMirror(),
     val teamReporting: TeamReportingMirror = TeamReportingMirror(),
     /** Chats already told a rewind restore failed, per account, so a repeat is not shown twice. Main thread only. */
     val shownRewindRestoreFailures: ShownQueuedRefusals = ShownQueuedRefusals(),
@@ -264,9 +265,10 @@ internal fun WhiteNoiseAppState.hasBlockListSource(): Boolean {
     return hasProvider || hasActiveMirror
 }
 
-/** Binds the runtime block-list mirror to [accountRef] using the live MarmotKit subscription. */
+/** Binds the runtime block-list and trusted-fetch mirrors to [accountRef] using the live MarmotKit runtime. */
 internal fun WhiteNoiseAppState.bindBlockListMirror(accountRef: String?) {
     runtimeMirrors.blocks.bind(accountRef, ::openBlockListSubscription)
+    syncTrustedFetchPolicy(accountRef)
 }
 
 /**

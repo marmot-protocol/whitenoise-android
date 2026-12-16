@@ -532,13 +532,22 @@ private fun refreshedState(
 
 /**
  * A transfer MDK parked for lack of free space presents as such, even when a publication step wrapped the native
- * refusal; every other failure is an ordinary failure.
+ * refusal; a policy block or automatic untrusted-sender deferral stays calm ([AttachmentTransferState.Remote]);
+ * every other failure is an ordinary failure.
  */
 internal fun Throwable.failedTransferState(): AttachmentTransferState =
-    if (nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED) {
-        AttachmentTransferState.StorageBlocked
-    } else {
-        AttachmentTransferState.Failed
+    when {
+        isAutomaticUntrustedSenderDeferral() -> AttachmentTransferState.Remote
+        nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED -> AttachmentTransferState.StorageBlocked
+        nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED -> AttachmentTransferState.Remote
+        else -> AttachmentTransferState.Failed
+    }
+
+/** True when [this] or a wrapped cause is a host automatic-download deferral for sender trust policy. */
+internal fun Throwable.isAutomaticUntrustedSenderDeferral(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        val hold = (cause as? AttachmentAutomaticPolicyDeferredException)?.hold
+        hold == AutomaticAttachmentHold.UntrustedSender || hold == AutomaticAttachmentHold.TrustPolicyUnavailable
     }
 
 /** The state a terminal native acquisition ended in, found even when another step wrapped the refusal. */

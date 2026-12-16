@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class NativeAttachmentPermissions {
     private val revision = AtomicLong()
     private val runtimeOwner = AtomicReference<Any?>()
-    private val updates = Mutex()
+    internal val updates = Mutex()
     private val applied = MutableStateFlow(AppliedPermissions(revision = 0L, accounts = emptyMap()))
 
     /** The revision whose refresh is still applying, or 0 when none is. */
@@ -205,6 +205,9 @@ internal class NativeAttachmentPermissions {
         }
     }
 }
+
+/** Serializes direct durable fetch-policy writes against network-class category refreshes. */
+internal suspend fun <T> NativeAttachmentPermissions.lockPolicy(run: suspend () -> T): T = updates.withLock { run() }
 
 /** Whether this applied permission lets MDK fetch [type] automatically. */
 internal fun AttachmentAutomaticPermissionFfi.allows(type: MediaAutoDownloadType): Boolean =

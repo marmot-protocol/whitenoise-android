@@ -223,6 +223,7 @@ internal class MainShellProcessState(
         val controller = chatsEntry?.controller
         chatsEntry = null
         appState.runtimeMirrors.blocks.stop()
+        appState.runtimeMirrors.trustedFetch.stop()
         if (controller != null) {
             appState.attachChatsController(null)
             controller.onCleared()

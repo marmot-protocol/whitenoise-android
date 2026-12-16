@@ -103,15 +103,17 @@ class AttachmentDownloadProductionWiringTest {
         val image = source("MediaImageBubbles.kt").normalized()
         val video = mediaVideoSources().normalized()
         val voice = source("MediaVoice.kt").normalized()
+        val policy = source("AttachmentDownloadPolicy.kt").normalized()
 
         assertTrue("rememberVideoTileLoadState(" in source("MediaVideo.kt").functionBody("MediaVideoBubble"))
         assertTrue("rememberVideoTileLoadState(" in source("MediaVideoGridTile.kt").functionBody("MediaVideoGridTile"))
         assertEquals(1, occurrences(image, "rememberAttachmentMaterializationIntent("))
         assertEquals(1, occurrences(video, "rememberAttachmentMaterializationIntent("))
         assertEquals(1, occurrences(voice, "rememberAttachmentMaterializationIntent("))
-        assertEquals(1, occurrences(image, "afterProducerCancellation("))
-        assertEquals(1, occurrences(video, "afterProducerCancellation("))
-        assertEquals(1, occurrences(voice, "afterProducerCancellation("))
+        assertEquals(1, occurrences(image, "afterMaterializationFailure("))
+        assertEquals(1, occurrences(video, "afterMaterializationFailure("))
+        assertEquals(1, occurrences(voice, "afterMaterializationFailure("))
+        assertTrue("cause is CancellationException -> afterProducerCancellation(cause)" in policy)
     }
 
     /** Only an image already on the device keeps its accessible viewer action; a download offers no open. */

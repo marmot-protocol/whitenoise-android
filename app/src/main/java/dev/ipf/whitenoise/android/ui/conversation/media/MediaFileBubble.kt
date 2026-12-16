@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.hasAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
+import dev.ipf.whitenoise.android.state.isUntrustedRemoteSender
 import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
@@ -196,7 +197,7 @@ internal fun MediaFileBubble(
     // Recomposition re-reads the matrix, so flipping a toggle re-gates an
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderKey.ifBlank { null })
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(senderKey.ifBlank { null })
     // A cancel is persisted per attachment, so recreating this card after
     // navigation or process death cannot let the policy restart what the user
     // stopped. Only an accepted deliberate retry clears it.
@@ -425,6 +426,7 @@ internal fun MediaFileBubble(
                     },
                 ),
     ) {
+        val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
         Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
             MediaFileBubbleContent(
                 reference = reference,
@@ -437,11 +439,8 @@ internal fun MediaFileBubble(
                 openPending = opening,
                 nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
                 cancellationState = cancellationState,
-                // A held own card has no native transfer to cancel.
-                onCancelTransfer =
-                    {
-                        controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex)
-                    }.takeUnless { heldUntilDelivered },
+                untrustedSenderBlocked = controller.isUntrustedRemoteSender(mine, senderKey),
+                onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
             )
         }
     }
