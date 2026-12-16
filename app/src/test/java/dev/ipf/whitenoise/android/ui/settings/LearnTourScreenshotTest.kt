@@ -52,7 +52,8 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
-        val noticeHost = TopNoticeHost(SnackbarHostState(), notice = { null }, present = { res, kind -> notices += res to kind })
+        val noticeHost =
+            TopNoticeHost(SnackbarHostState(), notice = { null }, present = { res, kind -> notices += res to kind })
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalTopNoticeHost provides noticeHost,
@@ -232,7 +233,8 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         }
         composeRule
             .onNodeWithText(
-                "Swipe right on a message to reply by default, or change the gesture in Settings › Chats › Swipe actions.",
+                "Swipe right on a message to reply by default, " +
+                    "or change the gesture in Settings › Chats › Swipe actions.",
             ).assertIsDisplayed()
         assertEquals(emptyList<SettingsDetail>(), opened)
     }

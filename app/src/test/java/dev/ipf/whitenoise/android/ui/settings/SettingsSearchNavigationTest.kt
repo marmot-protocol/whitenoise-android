@@ -477,8 +477,9 @@ class SettingsSearchNavigationTest {
             )
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             WhiteNoiseTheme {
-                var stack by
-                    rememberSaveable(stateSaver = SettingsTestStackSaver) { mutableStateOf(settingsChain(initialDetail)) }
+                var stack by rememberSaveable(stateSaver = SettingsTestStackSaver) {
+                    mutableStateOf(settingsChain(initialDetail))
+                }
                 var viewport by rememberSaveable(
                     stateSaver = SettingsHomeViewport.Saver,
                 ) { mutableStateOf(SettingsHomeViewport.Top) }

@@ -46,30 +46,12 @@
         ]
       },
       {
-        "surface": "LearnScreenFooter",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "fun LearnScreenFooter(",
-        "test_ids": [
-          "SET-071",
-          "ONB-032",
-          "SET-102"
-        ]
-      },
-      {
         "surface": "LearnScreenPage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnScreenPage(",
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-102"
-        ]
-      },
-      {
-        "surface": "LearnScreenProgress",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "fun LearnScreenProgress(",
-        "test_ids": [
           "SET-102"
         ]
       }
@@ -82,14 +64,6 @@
         "test_ids": [
           "SET-071",
           "SET-102"
-        ]
-      },
-      {
-        "surface": "R.string.done",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "R.string.done",
-        "test_ids": [
-          "SET-071"
         ]
       },
       {
@@ -119,23 +93,6 @@
         ]
       },
       {
-        "surface": "R.string.learn_all_topics",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "R.string.learn_all_topics",
-        "test_ids": [
-          "SET-102"
-        ]
-      },
-      {
-        "surface": "R.string.learn_next_chapter",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "R.string.learn_next_chapter",
-        "test_ids": [
-          "SET-102",
-          "ONB-032"
-        ]
-      },
-      {
         "surface": "R.string.learn_open_link",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_open_link",
@@ -157,15 +114,6 @@
         "anchor": "R.string.learn_open_setting",
         "test_ids": [
           "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_screen_position",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
-        "anchor": "R.string.learn_screen_position",
-        "test_ids": [
-          "SET-102",
-          "ONB-032"
         ]
       },
       {
