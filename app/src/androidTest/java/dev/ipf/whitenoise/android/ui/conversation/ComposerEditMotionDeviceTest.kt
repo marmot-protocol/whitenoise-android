@@ -127,7 +127,10 @@ class ComposerEditMotionDeviceTest {
         InstrumentationRegistry.getInstrumentation().addResults(result)
     }
 
-    /** Restore a saved anchor when the list has no authoritative read projection. */
+    /**
+     * Records the saved-anchor entry, used when the list has no authoritative read projection. This traces motion
+     * only; `ConversationScrollRestoreTest` covers which row and offset a saved position restores.
+     */
     @Test
     fun openAndReturnToChatTwice() = exerciseChatRoute(readAtNewest = false)
 

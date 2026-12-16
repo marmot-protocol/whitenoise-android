@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -33,6 +32,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 private val atlasKey = "a1".repeat(32)
@@ -133,7 +133,7 @@ internal class AgentChatMotionFixture(
             }
         val stop = stringResource(R.string.agent_turn_stop)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(Dimens.spaceLg), contentAlignment = Alignment.BottomStart) {
                 ActivityRows()
             }
             ComposerBar(

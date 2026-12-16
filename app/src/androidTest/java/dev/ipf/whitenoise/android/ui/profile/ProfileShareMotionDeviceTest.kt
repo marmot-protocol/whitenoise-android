@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -43,6 +45,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
 import dev.ipf.whitenoise.android.ui.settings.settingsHomeState
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerFullScreen
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -176,6 +179,7 @@ class ProfileShareMotionDeviceTest {
         scene.absent(sheet)
         scene.hold(By.textContains(ROBIN))
         scene.tap(By.clazz("android.widget.EditText"))
+        assertTrue("Keyboard must dock before Back", awaitDockedKeyboard())
         SystemClock.sleep(IME_HOLD_MS)
         scene.find(By.clazz("android.widget.EditText").focused(true))
         assertTrue(device.swipe(edge.x, edge.y, device.displayWidth / 2, edge.y, EDGE_STEPS))
@@ -184,7 +188,20 @@ class ProfileShareMotionDeviceTest {
         scenario.scenario.onActivity { assertTrue(!showing) }
     }
 
+    /** Waits for the real IME inset. Elapsed time alone does not show that the keyboard opened. */
+    private fun awaitDockedKeyboard(): Boolean =
+        waitUntil(IME_TIMEOUT_MS) {
+            var docked = false
+            scenario.scenario.onActivity { activity ->
+                val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                val ime = WindowInsetsCompat.Type.ime()
+                docked = insets?.isVisible(ime) == true && insets.getInsets(ime).bottom > 0
+            }
+            docked
+        }
+
     private companion object {
+        const val IME_TIMEOUT_MS = 5_000L
         const val PREVIEW = "Saturday trail map"
         const val EDGE_STEPS = 48
         const val IME_HOLD_MS = 850L

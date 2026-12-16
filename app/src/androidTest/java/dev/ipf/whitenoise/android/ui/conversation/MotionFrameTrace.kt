@@ -47,15 +47,18 @@ internal fun <A : Activity> ActivityScenario<A>.traceMotionFrames(
     } finally {
         thread.quitSafely()
         thread.join(2_000L)
+        // Publish a failed interaction's evidence too. Its exception still propagates.
+        if (!thread.isAlive) {
+            instrumentation.addResults(
+                Bundle().apply {
+                    putString("motion_actions_$name", actions.toString())
+                    putString("motion_frames_$name", samples.toString())
+                    putString("motion_phases_$name", phases.toString())
+                },
+            )
+        }
     }
     check(!thread.isAlive) { "Frame listener failed to drain" }
-    instrumentation.addResults(
-        Bundle().apply {
-            putString("motion_actions_$name", actions.toString())
-            putString("motion_frames_$name", samples.toString())
-            putString("motion_phases_$name", phases.toString())
-        },
-    )
 }
 
 /** Record phases in callback order. Two distinct draws can report the same intended vsync. */

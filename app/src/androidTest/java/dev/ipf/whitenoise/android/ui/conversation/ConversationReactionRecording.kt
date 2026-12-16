@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.waitUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.lang.reflect.Proxy
@@ -28,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val REACTION = "👍"
+private const val REACTION_TIMEOUT_MS = 5_000L
 
 /** The real menu and optimistic controller mutate only the synthetic account. */
 internal fun ConversationSendMotionDeviceTest.recordReactionChanges() {
@@ -48,6 +50,8 @@ internal fun ConversationSendMotionDeviceTest.recordReactionChanges() {
         mark("addFirst")
         node(By.desc(REACTION)).click()
         SystemClock.sleep(SEND_SETTLE_MS)
+        // Elapsed time does not show that the native call or the measured height landed.
+        waitUntil(REACTION_TIMEOUT_MS) { calls.size == 1 && height.get() > baseline }
         assertEquals(listOf(listOf("reactToMessage") + owner), calls.toList())
         scenario.scenario.onActivity {
             assertEquals(REACTION, controller.reactions[target]?.single()?.emoji)
@@ -58,6 +62,7 @@ internal fun ConversationSendMotionDeviceTest.recordReactionChanges() {
         mark("removeLast")
         node(By.desc(REACTION)).click()
         SystemClock.sleep(SEND_SETTLE_MS)
+        waitUntil(REACTION_TIMEOUT_MS) { calls.size == 2 && height.get() == baseline }
         assertEquals(2, calls.size)
         assertEquals(listOf("unreactFromMessageMatching") + owner, calls.last())
         scenario.scenario.onActivity {

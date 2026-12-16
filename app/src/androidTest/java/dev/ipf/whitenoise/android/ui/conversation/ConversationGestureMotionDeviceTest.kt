@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_COLLAPSE_LINE
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReplySwipeMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageReplySwipeGlyphTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -244,8 +245,18 @@ class ConversationGestureMotionDeviceTest {
         assertReply(fixture, null, keyboard = false)
     }
 
-    /** Check both the controller target and the real window inset after the swipe. */
+    /** Wait for, then check, both the controller target and the real window inset after the swipe. */
     private fun assertReply(
+        fixture: GestureTranscript,
+        target: String?,
+        keyboard: Boolean,
+    ) {
+        // Elapsed time does not show that the keyboard finished opening or closing.
+        waitUntil(GESTURE_WAIT_MS) { runCatching { checkReply(fixture, target, keyboard) }.isSuccess }
+        checkReply(fixture, target, keyboard)
+    }
+
+    private fun checkReply(
         fixture: GestureTranscript,
         target: String?,
         keyboard: Boolean,

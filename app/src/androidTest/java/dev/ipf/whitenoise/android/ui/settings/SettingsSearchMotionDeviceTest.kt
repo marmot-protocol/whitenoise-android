@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
@@ -22,6 +23,7 @@ import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +40,9 @@ class SettingsSearchMotionDeviceTest {
     /** Broaden and refine the same query before following a search hit to the end of a long list. */
     @Test
     fun refineRanksRevealOffscreenFolderAndReturn() {
+        // The queries are English terms and the search documents use the app locale.
+        val locale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.locales[0]
+        assumeTrue("Settings search recording uses English terms", locale.language == "en")
         val revealed = CountDownLatch(1)
         val scene = SettingsRecording(scenario, amoled = false) { FolderSearch { revealed.countDown() } }
         val field = By.clazz("android.widget.EditText")

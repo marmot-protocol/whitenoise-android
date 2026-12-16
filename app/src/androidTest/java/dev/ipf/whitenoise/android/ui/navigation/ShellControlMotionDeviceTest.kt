@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.APP_DICTATION_CONTROL
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -110,7 +111,7 @@ class ShellControlMotionDeviceTest {
             scenario.scenario.onActivity { locked = true }
             scene.absent(text)
             scene.absent(By.clazz("android.widget.EditText"))
-            SystemClock.sleep(550)
+            awaitOnMain { handoff.renderedBounds == null }
             scenario.scenario.onActivity { assertNull(handoff.renderedBounds) }
         }
     }
@@ -166,7 +167,7 @@ class ShellControlMotionDeviceTest {
             mark("cancel")
             scene.tap(By.desc(scene.string(R.string.cancel)))
             scene.absent(capsule)
-            SystemClock.sleep(550)
+            awaitOnMain { controller.state === ConversationDictationState.Idle }
             scenario.scenario.onActivity { assertSame(ConversationDictationState.Idle, controller.state) }
         }
     }
@@ -198,6 +199,15 @@ class ShellControlMotionDeviceTest {
                 assertSame(ConversationDictationState.Idle, controller.state)
                 assertEquals(ConversationDictationControlOwner.Hidden, owner)
             }
+        }
+    }
+
+    /** Polls [condition] on the main thread. Elapsed time alone does not show that the state settled. */
+    private fun awaitOnMain(condition: () -> Boolean) {
+        waitUntil(SETTLE_TIMEOUT_MS) {
+            var held = false
+            scenario.scenario.onActivity { held = condition() }
+            held
         }
     }
 
@@ -326,5 +336,6 @@ class ShellControlMotionDeviceTest {
     private companion object {
         const val ACCOUNT = "fixture"
         const val GROUP = "fixture-origin"
+        const val SETTLE_TIMEOUT_MS = 5_000L
     }
 }
