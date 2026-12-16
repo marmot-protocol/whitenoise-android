@@ -1,19 +1,33 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotPersonRow
+import dev.ipf.whitenoise.android.ui.chats.newchat.GroupCreationPersonRow
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.BRAND_IMPERSONATION_BANNER_TAG
 import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
@@ -149,6 +163,59 @@ class OfficialAccountSurfacesTest {
             }
         }
         composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Only the official account keeps its badge from selection through group setup. */
+    @Test
+    fun newGroupKeepsTheOfficialBadgeThroughSetupAndDropsItForAnImpersonator() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val account = mutableStateOf(hex)
+        val selected = mutableStateOf<Boolean?>(false)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                val candidate = RecipientSearch.Candidate(account.value, "White Noise Support", SupportContact.NPUB)
+                GroupCreationPersonRow(
+                    person = NewMessagePerson(candidate, null, null),
+                    index = 0,
+                    count = 1,
+                    selected = selected.value,
+                    onClick = if (selected.value != null) ({ selected.value = true }) else null,
+                )
+            }
+        }
+        val badge = composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        composeRule.onNodeWithTag("new_group.person.$hex").performClick().assertIsSelected()
+        badge.assertIsDisplayed()
+        composeRule.runOnIdle { selected.value = null }
+        badge.assertIsDisplayed()
+        // The name and displayed npub cannot confer a badge when the underlying account changes.
+        composeRule.runOnIdle { account.value = "b".repeat(64) }
+        badge.assertDoesNotExist()
+    }
+
+    /** A key used as the name appears once, and a matching avatar never confers a badge. */
+    @Test
+    fun keyOnlyRecipientHasOneLabelAndOnlyTheOfficialAccountGetsABadgeInEveryPicker() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val account = mutableStateOf(hex)
+        val short = IdentityFormatter.short(SupportContact.NPUB, prefix = 10, suffix = 8)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                val candidate = RecipientSearch.Candidate(account.value, short, SupportContact.NPUB, isFollowing = true)
+                val person = NewMessagePerson(candidate, short, null)
+                Column {
+                    NewMessagePersonRow(person, 0, 1, enabled = true, creating = false, onClick = {}, onLongClick = {})
+                    FriendsOnMarmotPersonRow(person, 0, 1, creatingHex = null, FriendsOnMarmotFixtures.actions())
+                    GroupCreationPersonRow(person, 0, 1, selected = false, onClick = {})
+                }
+            }
+        }
+        composeRule.onAllNodesWithText(short, useUnmergedTree = true).assertCountEquals(3)
+        val badges = composeRule.onAllNodesWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true)
+        badges.assertCountEquals(3)
+        composeRule.runOnIdle { account.value = "c".repeat(64) }
+        badges.assertCountEquals(0)
     }
 
     private fun appStateWithProfile(

@@ -3015,5 +3015,55 @@
     <string name="profile_contact_settings_subtitle">Notifications, surnom et notes</string>
     <string name="document_save_cancelled">Enregistrement annulé</string>
     <string name="document_save_folder_unavailable">Le dossier enregistré n\'est plus disponible. Choisissez une autre destination.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Télécharger une fois</string>
+    <string name="media_download_untrusted_sender">Expéditeur absent des personnes de confiance. Télécharger une fois.</string>
+    <string name="download_sender_audience">Téléchargements automatiques depuis</string>
+    <string name="download_sender_audience_all">Tous les expéditeurs</string>
+    <string name="download_sender_audience_all_subtitle">Suivre vos règles de réseau et de médias pour toute personne non bloquée</string>
+    <string name="download_sender_audience_trusted">Personnes de confiance uniquement</string>
+    <string name="download_sender_audience_trusted_subtitle">Seules les personnes de votre liste de confiance se téléchargent automatiquement. Une liste vide bloque tous les expéditeurs distants.</string>
+    <string name="download_sender_audience_help">S’applique aux téléchargements automatiques de médias (photos, vidéos, audio, fichiers et avatars d’origine fiable) pour %1$s. Faire confiance à quelqu’un autorise le traitement automatique des médias selon vos règles réseau — cela ne vérifie pas l’identité et ne protège pas contre les failles multimédias. Les aperçus de liens, GIF distants et cartes Nostr utilisent des réglages distincts.</string>
+    <string name="download_manage_trusted_people">Gérer les personnes de confiance</string>
+    <string name="download_trusted_people_empty_restricted">Aucune personne de confiance — téléchargements automatiques bloqués pour tous</string>
+    <string name="download_trusted_people_subtitle">Liste privée pour %1$s, stockée uniquement sur cet appareil</string>
+    <string name="download_trusted_people_loading">Chargement…</string>
+    <string name="download_trusted_people_unavailable">Indisponible — appuyer pour réessayer</string>
+    <string name="download_trusted_people_save_failed">Impossible d’enregistrer le réglage des personnes de confiance</string>
+    <string name="explanation_privacy_data_sender_audience">Choisissez si les téléchargements automatiques de pièces jointes s’appliquent à tous les expéditeurs non bloqués ou uniquement aux personnes de confiance de ce compte.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Choisissez les expéditeurs autorisés à déclencher des téléchargements automatiques de pièces jointes pour ce compte. Stocké en privé sur cet appareil et jamais publié sur Nostr.</string>
+    <string name="trusted_people_title">Personnes de confiance</string>
+    <string name="trusted_people_account_scope">S’applique à %1$s. Stocké en privé sur cet appareil et jamais publié sur Nostr. Faire confiance à quelqu’un autorise le traitement automatique des médias (photos, vidéos, audio, fichiers et avatars d’origine fiable) selon vos règles réseau — pas la vérification d’identité ni l’immunité contre les failles. Les aperçus de liens, GIF distants et cartes Nostr ont des contrôles distincts.</string>
+    <string name="trusted_people_restricted_empty_notice">Le mode Personnes de confiance uniquement est activé et la liste est vide. Tous les expéditeurs distants sont actuellement bloqués pour les téléchargements automatiques.</string>
+    <string name="trusted_people_loading">Chargement des personnes de confiance…</string>
+    <string name="trusted_people_load_failed">Impossible de charger les personnes de confiance pour ce compte.</string>
+    <string name="trusted_people_empty">Aucune personne de confiance</string>
+    <string name="trusted_people_empty_detail">Ajoutez quelqu’un par clé publique ou confirmez une suggestion ci-dessous pour autoriser le téléchargement automatique de ses pièces jointes.</string>
+    <string name="trusted_people_search_placeholder">Rechercher un nom ou une clé publique</string>
+    <string name="trusted_people_add_action">Ajouter une personne</string>
+    <string name="trusted_people_add_title">Ajouter une personne de confiance</string>
+    <string name="trusted_people_add_key_label">Clé publique (npub ou hex)</string>
+    <string name="trusted_people_add_invalid_key">Saisissez un npub valide ou une clé hexadécimale de 64 caractères</string>
+    <string name="trusted_people_add_self_error">Vos propres messages n’ont pas besoin d’être ajoutés</string>
+    <string name="trusted_people_add_already_trusted">Déjà dans les personnes de confiance</string>
+    <string name="trusted_people_confirm_title">Faire confiance pour les téléchargements automatiques ?</string>
+    <string name="trusted_people_confirm_body">Autoriser le téléchargement automatique des pièces jointes et des avatars d’origine fiable de %1$s (%2$s) pour %3$s selon vos règles réseau. Cela autorise le traitement automatique des médias, pas la vérification d’identité ni l’immunité aux failles.</string>
+    <string name="trusted_people_confirm_action">Faire confiance</string>
+    <string name="trusted_people_remove_action">Retirer</string>
+    <string name="trusted_people_remove_cd">Retirer %1$s (%2$s) des personnes de confiance</string>
+    <string name="trusted_people_add_cd">Ajouter %1$s (%2$s) aux personnes de confiance</string>
+    <string name="trusted_people_suggestions_section">Suggestions issues des discussions et abonnements</string>
+    <string name="trusted_people_suggestions_help">Les discussions et abonnements ne sont jamais approuvés automatiquement. Confirmez une personne pour l’ajouter.</string>
+    <string name="trusted_people_clear_all">Effacer toutes les personnes de confiance</string>
+    <string name="trusted_people_clear_all_confirm">Retirer toutes les personnes de confiance pour %1$s ? Lorsque Personnes de confiance uniquement est sélectionné, les téléchargements automatiques en attente s’arrêteront ; les fichiers déjà téléchargés restent sur votre appareil.</string>
+    <string name="trusted_people_save_failed">Impossible de mettre à jour les personnes de confiance</string>
+    <string name="trusted_people_list_section">Expéditeurs de confiance</string>
+    <string name="profile_trusted_auto_download_title">Télécharger automatiquement les pièces jointes</string>
+    <string name="profile_trusted_auto_download_subtitle">Autoriser le téléchargement automatique des pièces jointes et avatars d’origine fiable de cette personne en mode personnes de confiance uniquement</string>
+    <string name="profile_trusted_auto_download_unavailable">Impossible de lire le réglage des personnes de confiance</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d personne</item>
+        <item quantity="other">%d personnes</item>
+    </plurals>
 </resources>
 

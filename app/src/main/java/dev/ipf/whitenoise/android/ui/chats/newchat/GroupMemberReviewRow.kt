@@ -46,7 +46,8 @@ internal fun GroupMemberReviewRow(
     val spoken = groupReviewPersonDescription(person, memberRole)
     val admin = initialAdminIds.any { it.equals(member.accountIdHex, ignoreCase = true) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked = groupReviewStacked(maxWidth)
+        // Give the badge and key the full row before placing the role control.
+        val stacked = groupReviewStacked(maxWidth) || person.official
         val identity: @Composable (Modifier) -> Unit = { modifier ->
             val content: @Composable RowScope.() -> Unit = {
                 Avatar(

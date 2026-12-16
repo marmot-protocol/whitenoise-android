@@ -208,6 +208,7 @@ internal class OfflineRecoveryControlledFixture(
     fun releaseConnectionHold(hold: LoopbackNostrRelay.ConnectionHold) {
         if (relay.connectionHold === hold) relay.connectionHold = null
         hold.close()
+        check(!hold.hadTimeout) { "ConnectionHold timed out before release" }
     }
 
     /** Waits until the production banner records [phase] on [surface]'s recovery diagnostics. */
@@ -282,7 +283,7 @@ internal class OfflineRecoveryControlledFixture(
         surface: ReceiverSurface,
         settledAt: Long,
     ): BannerRecoveryTiming =
-        kotlinx.coroutines.withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+        kotlinx.coroutines.withTimeoutOrNull(BANNER_CYCLE_TIMEOUT_MILLIS) {
             while (true) {
                 surface.composeRule.waitForIdle()
                 val outcome =
@@ -723,6 +724,7 @@ internal class OfflineRecoveryControlledFixture(
         private const val DELETE_ATTEMPTS = 50
         private const val SETUP_TIMEOUT_MILLIS = 40_000L
         private const val DELIVERY_TIMEOUT_MILLIS = 30_000L
+        private const val BANNER_CYCLE_TIMEOUT_MILLIS = 45_000L
     }
 }
 

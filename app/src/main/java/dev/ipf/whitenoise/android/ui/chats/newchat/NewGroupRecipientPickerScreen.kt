@@ -17,7 +17,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.account.startingAccount
@@ -204,18 +203,3 @@ private fun applyRecipientQrScan(
         else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
     }
 }
-
-/** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
-private fun groupPickerPerson(
-    appState: WhiteNoiseAppState,
-    candidate: RecipientSearch.Candidate,
-    subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
-) = GroupCreationPerson(
-    candidate.copy(
-        displayName = selectedMemberDisplayName(candidate, appState),
-        npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
-    ),
-    subtitle,
-    appState.contactAvatarSource(candidate.accountIdHex)
-        ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
-)

@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -88,7 +87,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceSendingIndicator
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -297,21 +295,16 @@ internal fun MediaVoiceBubble(
     val epoch = reference.sourceEpoch
     val pillKey = voicePlaybackKey(messageIdHex, attachmentIndex, epoch)
 
-    var localFile by
-        rememberCachedVoiceAttachmentFileState(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-        )
-    // MDK-retained bytes from a background download count as local, so the clip plays offline (#3308).
-    val cachedPlaintextOnEntry by
+    val cachedVoice = rememberCachedVoiceAttachmentFileState(context, messageIdHex, attachmentIndex, reference)
+    var localFile by cachedVoice.file
+    val retained =
         rememberLocalAttachmentAvailability(
             controller,
             messageIdHex,
             attachmentIndex,
             Triple(pillKey, epoch, reference.mediaType),
         )
+    val cachedPlaintextOnEntry by retained
     val retainedPlaintextOnEntry =
         mine && controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
     var totalDurationMs by remember(pillKey, epoch) { mutableIntStateOf(0) }
@@ -332,7 +325,7 @@ internal fun MediaVoiceBubble(
     // a fake Download affordance. Policy can grant an idle intent but cannot
     // revoke accepted work; a tap promotes the intent so manual fetch/playback
     // remains available even when auto-download is off.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender, messageIdHex)
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val policyAllowsMaterialization =
@@ -359,8 +352,11 @@ internal fun MediaVoiceBubble(
     ) {
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
+    val hasLocal = localFile != null || cachedPlaintextOnEntry || retainedPlaintextOnEntry
+    val probesReady = cachedVoice.resolved.value && retained.resolved.value
+    val idleRemote = isIdleRemoteAttachment(startDownload, probesReady, hasLocal)
     val transfer =
-        rememberTileTransfer(
+        rememberVoiceTileTransfer(
             controller,
             messageIdHex,
             attachmentIndex,
@@ -368,6 +364,7 @@ internal fun MediaVoiceBubble(
             mine,
             cancelledByReader,
             startDownload,
+            idleRemote,
         )
     var reloadToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
@@ -493,12 +490,11 @@ internal fun MediaVoiceBubble(
             localFile = file
             failed = false
         }.onFailure {
-            if (it is kotlinx.coroutines.CancellationException) {
-                materializationIntent = materializationIntent.afterProducerCancellation(it)
-            } else {
-                Log.w("MediaVoiceBubble", "voice_auto_materialize_failed")
-                markFailed(it)
-            }
+            materializationIntent =
+                materializationIntent.afterMaterializationFailure(it) { cause ->
+                    Log.w("MediaVoiceBubble", "voice_auto_materialize_failed")
+                    markFailed(cause)
+                }
         }
         loading = false
     }
@@ -555,7 +551,7 @@ internal fun MediaVoiceBubble(
                 },
             onCycleSpeed = presentationRuntime::cycleSpeed,
             onLongPress = onLongPress,
-            transfer = transfer,
+            transfer = transfer.takeUnless { localFile != null },
             sending = sending,
             onRetryTransfer = {
                 controller.retryAttachmentTransfer(
@@ -980,24 +976,24 @@ private fun rememberCachedVoiceAttachmentFileState(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): MutableState<java.io.File?> {
-    val cachedFile =
+): VoiceCachedFileState {
+    val file =
         remember(messageIdHex, attachmentIndex, reference.sourceEpoch, reference.mediaType) {
             mutableStateOf<java.io.File?>(null)
         }
+    val resolved =
+        remember(messageIdHex, attachmentIndex, reference.sourceEpoch, reference.mediaType) {
+            mutableStateOf(false)
+        }
     LaunchedEffect(messageIdHex, attachmentIndex, reference.sourceEpoch, reference.mediaType) {
-        val file =
+        val loaded =
             withContext(Dispatchers.IO) {
-                cachedVoiceAttachmentFile(
-                    context = context,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                )
+                cachedVoiceAttachmentFile(context, messageIdHex, attachmentIndex, reference)
             }
-        if (cachedFile.value == null) cachedFile.value = file
+        if (file.value == null) file.value = loaded
+        resolved.value = true
     }
-    return cachedFile
+    return VoiceCachedFileState(file, resolved)
 }
 
 internal fun shouldStartVoiceAttachmentDownload(

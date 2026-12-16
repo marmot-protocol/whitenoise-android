@@ -24,6 +24,12 @@ TEST = ("dev.ipf.whitenoise.android.media.IncomingAttachmentBackgroundDownloadAn
 INSTRUMENT_TIMEOUT_SECONDS = 900
 DISCONNECT_WAIT_SECONDS = 15
 STAGES = ("main", "resume")
+# The closed wait names and failure reasons BackgroundReceiptFixtureWaits.kt reports; anything else stays unnamed.
+WAIT_LABELS = frozenset({
+    "image-ready", "network-work-queued", "network-work-succeeded", "stopped-work-enqueued", "resumed-work",
+    "host-policy", "native-approval", "activities-stopped", "album-ready", "ledger", "wifi-snapshot", "durable-owner",
+})
+WAIT_FAILURES = frozenset({"expired", "work-finished-unsuccessfully", "resumed-runs-exhausted"})
 
 
 def instrument(adb, serial, ports, stage, session, wifi_ssid_hex):
@@ -40,6 +46,19 @@ def instrument(adb, serial, ports, stage, session, wifi_ssid_hex):
     ]
     return subprocess.run(command, check=False, capture_output=True, text=True,
                           timeout=INSTRUMENT_TIMEOUT_SECONDS).stdout
+
+
+def wait_failure(output):
+    """The last wait the fixture reported as failed, as closed names and a bounded duration, or None."""
+    rows = [m for m in metrics_of(output) if m.get("phase") == "background-receipt-wait-failed"]
+    if not rows:
+        return None
+    wait, reason, bound = rows[-1].get("wait"), rows[-1].get("reason"), rows[-1].get("bound_ms")
+    bounded = (isinstance(bound, int) and not isinstance(bound, bool)
+               and 0 <= bound <= INSTRUMENT_TIMEOUT_SECONDS * 1000)
+    return {"wait": wait if isinstance(wait, str) and wait in WAIT_LABELS else "unlisted",
+            "reason": reason if isinstance(reason, str) and reason in WAIT_FAILURES else "unlisted",
+            "bound_ms": bound if bounded else None}
 
 
 def failure_diagnostics(output):
@@ -64,6 +83,10 @@ def failure_diagnostics(output):
         boundaries.extend({"boundary": label, "line": int(line)} for line in set(lines))
     if boundaries:
         result["boundary_lines"] = sorted(boundaries, key=lambda row: (row["boundary"], row["line"]))[:6]
+    # A timeout's stack can hold no fixture frame at all, so the fixture names the wait that failed.
+    failed_wait = wait_failure(output)
+    if failed_wait is not None:
+        result["wait_failure"] = failed_wait
     return result
 
 

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
@@ -115,7 +113,6 @@ internal fun FriendsOnMarmotPartialCallout(
 }
 
 /** A ready follow: tap starts or opens the chat, long-press opens the profile, the trailing glyph shows the action. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming")
 internal fun FriendsOnMarmotPersonRow(
@@ -128,25 +125,17 @@ internal fun FriendsOnMarmotPersonRow(
     val candidate = person.candidate
     val (chatModifier, chatClick) = rememberMeasuredControlClick { origin -> actions.chat(candidate, origin) }
     val (profileModifier, profileClick) = rememberMeasuredControlClick { origin -> actions.profile(candidate, origin) }
-    val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
-    PersonRow(
-        title = candidate.displayName,
-        subtitle = key.subtitle,
-        avatarSeed = candidate.accountIdHex,
-        avatarUrl = person.avatarUrl,
+    RecipientPersonRow(
+        person = person,
         modifier =
             chatModifier
                 .then(profileModifier)
                 .testTag("friends_on_marmot.person.${candidate.accountIdHex}"),
         index = index,
         count = count,
-        isFollowed = candidate.isFollowing,
-        officialAccount = candidate.accountIdHex,
         enabled = creatingHex == null,
         onClick = chatClick,
         onLongClick = profileClick,
-        publicKey = key.publicKey,
-        publicKeyInTitle = key.inTitle,
         trailing = {
             if (creatingHex == candidate.accountIdHex) {
                 CircularProgressIndicator(
@@ -157,7 +146,6 @@ internal fun FriendsOnMarmotPersonRow(
                 Icon(painterResource(R.drawable.ic_chat), contentDescription = null)
             }
         },
-        avatarDomain = AvatarImageLoader.publicProfiles(),
     )
 }
 

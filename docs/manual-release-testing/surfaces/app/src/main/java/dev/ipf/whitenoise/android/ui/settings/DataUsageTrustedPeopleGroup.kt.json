@@ -1,0 +1,181 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "DataUsageDetailRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "fun DataUsageDetailRoute(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "DataUsageTrustedPeopleGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "fun DataUsageTrustedPeopleGroup(",
+        "test_ids": [
+          "SET-101",
+          "MED-091"
+        ]
+      },
+      {
+        "surface": "SenderAudienceChoiceDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "fun SenderAudienceChoiceDialog(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "DataUsageStopConfirmationDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "fun DataUsageStopConfirmationDialog(",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.download_manage_trusted_people",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_manage_trusted_people",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience_all",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience_all_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience_all_subtitle",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience_help",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience_trusted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience_trusted",
+        "test_ids": [
+          "SET-101",
+          "MED-091"
+        ]
+      },
+      {
+        "surface": "R.string.download_sender_audience_trusted_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_sender_audience_trusted_subtitle",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_trusted_people_empty_restricted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_trusted_people_empty_restricted",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_trusted_people_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_trusted_people_loading",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_trusted_people_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_trusted_people_save_failed",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_trusted_people_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_trusted_people_subtitle",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_trusted_people_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_trusted_people_unavailable",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_manage_trusted_people",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.explanation_privacy_data_manage_trusted_people",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_sender_audience",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.explanation_privacy_data_sender_audience",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_stop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_stop",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.download_stop_confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.download_stop_confirmation",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

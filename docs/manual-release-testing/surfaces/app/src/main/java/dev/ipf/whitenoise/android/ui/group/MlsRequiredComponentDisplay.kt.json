@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MlsRequiredComponentDisplay.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MlsRequiredComponentsSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MlsRequiredComponentDisplay.kt",
+        "anchor": "fun MlsRequiredComponentsSection(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-057"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:required_components",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MlsRequiredComponentDisplay.kt",
+        "anchor": "R.string.required_components",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-007",
+          "GRP-057"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.mls_component_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MlsRequiredComponentDisplay.kt",
+        "anchor": "R.string.mls_component_unknown",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,29 +1,31 @@
-// The file names its primary composable; its row/action model stays colocated.
-@file:Suppress("MatchingDeclarationName")
-
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
-/** Current native person reference plus sanitized display data; this is not a discovery cache. */
-internal data class GroupCreationPerson(
-    val candidate: RecipientSearch.Candidate,
-    val subtitle: String?,
-    val avatarUrl: String?,
+/** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
+internal fun groupPickerPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
+) = NewMessagePerson(
+    candidate.copy(
+        displayName = selectedMemberDisplayName(candidate, appState),
+        npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
+    ),
+    subtitle,
+    selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
 )
 
 /** Checked rows lead with the shared checkbox and keep long-press profile preview; setup rows are read-only. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming", "LongMethod") // Native measurement and input callbacks belong to the same row.
+@Suppress("FunctionNaming")
 internal fun GroupCreationPersonRow(
-    person: GroupCreationPerson,
+    person: NewMessagePerson,
     index: Int,
     count: Int,
     selected: Boolean?,
@@ -32,13 +34,9 @@ internal fun GroupCreationPersonRow(
     onLongClick: ((Rect?) -> Unit)? = null,
 ) {
     val candidate = person.candidate
-    val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
     val (profileModifier, profileClick) = rememberMeasuredControlClick { origin -> onLongClick?.invoke(origin) }
-    PersonRow(
-        title = candidate.displayName,
-        subtitle = key.subtitle,
-        avatarSeed = candidate.accountIdHex,
-        avatarUrl = person.avatarUrl,
+    RecipientPersonRow(
+        person = person,
         modifier = profileModifier.testTag("new_group.person.${candidate.accountIdHex}"),
         index = index,
         count = count,
@@ -52,8 +50,5 @@ internal fun GroupCreationPersonRow(
         nativeDestination = candidate.accountIdHex,
         onClick = onClick,
         onLongClick = profileClick.takeIf { onLongClick != null },
-        publicKey = key.publicKey,
-        publicKeyInTitle = key.inTitle,
-        avatarDomain = AvatarImageLoader.publicProfiles(),
     )
 }

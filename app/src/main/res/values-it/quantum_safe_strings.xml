@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">Pronto per la sicurezza quantistica</string>
+    <string name="quantum_safe_ready_details">Questo dispositivo è pronto per le chat con crittografia a sicurezza quantistica.</string>
+    <string name="quantum_safe_badge">Sicurezza quantistica</string>
+    <string name="classical_badge">Classico</string>
+    <string name="key_package_current_slots">Questo dispositivo</string>
+    <string name="key_package_other_relay">Altri pacchetti chiavi</string>
+    <string name="key_package_status_published">Pubblicato</string>
+    <string name="key_package_status_not_published">Non pubblicato</string>
+    <string name="key_package_status_updating">Aggiornamento…</string>
+    <string name="key_package_previous_key">Chiave precedente</string>
+    <string name="key_package_d_tag">Tag d</string>
+    <string name="key_package_quantum_safe_key">Chiave a sicurezza quantistica</string>
+    <string name="chat_encryption_quantum_safe_title">Crittografia a sicurezza quantistica</string>
+    <string name="chat_encryption_quantum_safe_subtitle">Aggiornata alla crittografia a sicurezza quantistica.</string>
+    <string name="chat_encryption_upgrading_title">Aggiornamento alla sicurezza quantistica…</string>
+    <string name="chat_encryption_upgrading_subtitle">In attesa della chat aggiornata.</string>
+    <string name="chat_encryption_unavailable_title">Aggiornamento a sicurezza quantistica non disponibile</string>
+    <string name="chat_encryption_not_received_subtitle">La chat aggiornata non è arrivata.</string>
+    <string name="mls_component_unknown">Sconosciuto</string>
+    <string name="explanation_settings_quantum_safe_badge">Mostra se questo dispositivo ha un pacchetto chiavi a sicurezza quantistica pubblicato.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Impronta della chiave a sicurezza quantistica dell’account inclusa in questo pacchetto chiavi.</string>
+</resources>

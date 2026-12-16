@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
@@ -25,14 +26,17 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.emojiPlainText
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Public identity without repeating technical labels or exposing operational references. */
 @Composable
@@ -63,6 +67,7 @@ internal data class GroupReviewPerson(
     val publicName: String?,
     val nickname: String?,
     val picture: String?,
+    val official: Boolean,
 )
 
 /** The member's public name, picture and npub as the active account currently sees them. */
@@ -85,7 +90,8 @@ internal fun rememberGroupReviewPerson(
             ?.takeIf { it != publicName }
             ?.let(::reviewMemberPublicName)
     val picture = ProfileSanitizer.protocolImageUrl(profile?.picture ?: member.searchProfile?.picture)
-    return GroupReviewPerson(identifier, publicName, nickname, picture)
+    val official = OfficialAccounts.isOfficialAccount(member.accountIdHex)
+    return GroupReviewPerson(identifier, publicName, nickname, picture, official)
 }
 
 /**
@@ -99,7 +105,19 @@ internal fun GroupReviewPersonText(
     role: String,
     copyable: Boolean = true,
 ) {
-    person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
+    if (person.official) {
+        // The enclosing copy action already announces the public name and official status.
+        val merged = !copyable && person.identifier.isNotBlank()
+        FlowRow(
+            modifier = if (merged) Modifier.clearAndSetSemantics {} else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        ) {
+            person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
+            OfficialVerifiedBadge(compact = true)
+        }
+    } else {
+        person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
+    }
     groupReviewNicknameLabel(person)?.let { EmojiLabel(it) }
     if (person.identifier.isNotBlank()) {
         if (copyable) {
@@ -155,7 +173,8 @@ internal fun groupReviewPersonDescription(
     role: String,
 ): String {
     val nickname = groupReviewNicknameLabel(person)
-    return emojiPlainText(listOfNotNull(person.publicName, nickname, role, person.identifier).joinToString(", "))
+    val badge = if (person.official) stringResource(R.string.official_account_badge_content_description) else null
+    return emojiPlainText(listOfNotNull(person.publicName, badge, nickname, role, person.identifier).joinToString(", "))
 }
 
 /** A small visible label with a full-size copy target and complete spoken identity. */

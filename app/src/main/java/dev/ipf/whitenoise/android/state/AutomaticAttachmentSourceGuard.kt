@@ -37,11 +37,13 @@ internal suspend fun WhiteNoiseAppState.automaticAttachmentSenderHold(
     if (sender == null) {
         return if (requireSender) AutomaticAttachmentHold.BlockedSender else null
     }
-    return when (isUserBlocked(accountRef, sender)) {
-        false -> null
-        true -> AutomaticAttachmentHold.BlockedSender
-        null -> AutomaticAttachmentHold.BlockStateUnavailable
-    }
+    val blockHold =
+        when (isUserBlocked(accountRef, sender)) {
+            false -> null
+            true -> AutomaticAttachmentHold.BlockedSender
+            null -> AutomaticAttachmentHold.BlockStateUnavailable
+        }
+    return blockHold ?: automaticAttachmentTrustedSenderHold(accountRef, sender, requireSender)
 }
 
 /**
@@ -60,15 +62,17 @@ internal suspend fun WhiteNoiseAppState.automaticAttachmentSourceHold(
 
 /**
  * Maps a source-authorization hold to the durable worker exception that matches its permanence:
- * transient read failures ([AutomaticAttachmentHold.GroupUnavailable] and
- * [AutomaticAttachmentHold.BlockStateUnavailable]) throw [AttachmentSourceUnavailableException] so the worker
- * fails closed and retries once, while confirmed refusals ([AutomaticAttachmentHold.PendingInvite] and
- * [AutomaticAttachmentHold.BlockedSender]) throw [AttachmentAutomaticPolicyDeferredException] and finish cleanly.
+ * transient read failures ([AutomaticAttachmentHold.GroupUnavailable],
+ * [AutomaticAttachmentHold.BlockStateUnavailable], and [AutomaticAttachmentHold.TrustPolicyUnavailable]) throw
+ * [AttachmentSourceUnavailableException] so the worker fails closed and retries once, while confirmed refusals
+ * ([AutomaticAttachmentHold.PendingInvite], [AutomaticAttachmentHold.BlockedSender], and
+ * [AutomaticAttachmentHold.UntrustedSender]) throw [AttachmentAutomaticPolicyDeferredException] and finish cleanly.
  */
 internal fun AutomaticAttachmentHold.toDurableException(type: MediaAutoDownloadType?): Throwable =
     when (this) {
         AutomaticAttachmentHold.GroupUnavailable,
         AutomaticAttachmentHold.BlockStateUnavailable,
+        AutomaticAttachmentHold.TrustPolicyUnavailable,
         -> AttachmentSourceUnavailableException(this)
         else -> AttachmentAutomaticPolicyDeferredException(type = type, hold = this)
     }
@@ -198,7 +202,9 @@ private suspend fun WhiteNoiseAppState.filterUnblockedReceiptAttachments(
             }
         when (hold) {
             null -> allowed.add(attachment)
-            AutomaticAttachmentHold.BlockStateUnavailable -> hadTransientFailure = true
+            AutomaticAttachmentHold.BlockStateUnavailable,
+            AutomaticAttachmentHold.TrustPolicyUnavailable,
+            -> hadTransientFailure = true
             else -> Unit
         }
     }

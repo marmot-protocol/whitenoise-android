@@ -12,7 +12,18 @@
           "SET-011",
           "MED-005",
           "SET-047",
-          "SET-096"
+          "SET-096",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "DataUsageDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageDialogs(",
+        "test_ids": [
+          "SET-010",
+          "SET-011",
+          "MED-005"
         ]
       },
       {
@@ -114,16 +125,6 @@
         "anchor": "row(\"erase_all_app_data\")",
         "test_ids": [
           "SET-096"
-        ]
-      },
-      {
-        "surface": "string:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "SET-010",
-          "SET-011",
-          "MED-005"
         ]
       },
       {
@@ -290,16 +291,6 @@
         "surface": "string:download_stop",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
         "anchor": "R.string.download_stop",
-        "test_ids": [
-          "SET-010",
-          "SET-011",
-          "MED-005"
-        ]
-      },
-      {
-        "surface": "string:download_stop_confirmation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
-        "anchor": "R.string.download_stop_confirmation",
         "test_ids": [
           "SET-010",
           "SET-011",

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
@@ -29,6 +30,14 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
 
     /** RTL at 200 %: wrapping summaries and mirrored chevrons. */
     @Test fun dataUsageRtlLargeFont() = capture("data_usage_rtl_large_font", ShotsLook.LargeRtl)
+
+    /** Restricted audience with zero trusted people clearly warns that auto-downloads are blocked (#3375). */
+    @Test fun dataUsageTrustedOnlyEmptyLight() =
+        capture(
+            name = "data_usage_trusted_only_empty_light",
+            scrollToTag = "data_usage.trusted_people.group",
+            senderAudience = AutoFetchSenderAudienceFfi.TRUSTED_ONLY,
+        )
 
     @Test fun dataUsagePreviewLight() = capture("data_usage_preview_light", scrollToTag = PREVIEW_TAG)
 
@@ -49,8 +58,9 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
         look: ShotsLook = ShotsLook.Light,
         scrollToTag: String? = null,
         networkDialog: Boolean = false,
+        senderAudience: AutoFetchSenderAudienceFfi = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
     ) {
-        val appState = testAppState(name)
+        val appState = testAppState(name, senderAudience)
         composeRule.setThemedContent(look) { DataUsageScreen(appState = appState, onBack = {}) }
         composeRule.waitForIdle()
         if (scrollToTag != null) {
@@ -66,16 +76,25 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    private fun testAppState(name: String): WhiteNoiseAppState {
+    private fun testAppState(
+        name: String,
+        senderAudience: AutoFetchSenderAudienceFfi,
+    ): WhiteNoiseAppState {
         ShotsSettingsFixtures.clearedPrefs(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, context)
         ShotsSettingsFixtures.clearedPrefs(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, context)
         val preferences = ShotsSettingsFixtures.clearedPrefs("data-usage-screenshot-$name", context)
-        return ShotsSettingsFixtures.settingsAppState(
-            activeAccountRef = ACCOUNT_REF,
-            accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
-            context = context,
-            preferences = preferences,
-        )
+        return ShotsSettingsFixtures
+            .settingsAppState(
+                activeAccountRef = ACCOUNT_REF,
+                accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
+                context = context,
+                preferences = preferences,
+            ).also { state ->
+                state.runtimeMirrors.trustedFetch.installForTest(
+                    accountRef = ACCOUNT_REF,
+                    senderAudience = senderAudience,
+                )
+            }
     }
 
     private companion object {

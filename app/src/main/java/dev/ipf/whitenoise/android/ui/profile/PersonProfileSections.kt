@@ -209,6 +209,7 @@ internal fun PersonProfileContactSettingsScreen(
     notificationSummary: String?,
     contactNickname: String? = null,
     hasPrivateNotes: Boolean,
+    trustedSender: ProfileTrustedSenderRowState? = null,
     busy: Boolean,
     onNotifications: () -> Unit,
     onPrivateDetails: () -> Unit,
@@ -258,6 +259,7 @@ internal fun PersonProfileContactSettingsScreen(
                             modifier = Modifier.testTag("person_profile.private_details"),
                         )
                     }
+                    trustedSender?.let { profileTrustedSenderRow(it) }
                 }
             }
         }

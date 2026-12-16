@@ -298,6 +298,15 @@ class ChatListConnectivityBannerTest {
             assertNotNull(resumeWake.await())
         }
 
+    @Test fun noAttemptResetDuringConnectedFlashNeverMarksFlashCompleted() {
+        val connected = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected)
+        assertEquals(ConnectivityBannerState.JustConnected, connected.displayed)
+        assertFalse(connected.connectedFlashCompleted)
+        val reset = connectivityBannerNext(connected, ConnectivityBannerTarget.NoAttempt)
+        assertEquals(ConnectivityBannerState.Hidden, reset.displayed)
+        assertFalse(reset.connectedFlashCompleted)
+    }
+
     @Test fun relayHealthIsFallbackEvidenceOnly() {
         assertEquals(false, relaysConnectedFromHealth(connectedRelays = 0, totalRelays = 4))
         assertEquals(true, relaysConnectedFromHealth(connectedRelays = 1, totalRelays = 4))

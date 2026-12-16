@@ -10,6 +10,14 @@
         "test_ids": [
           "CHL-030"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ReconnectLatencyMeasurement.kt",
+        "surface": "Monotonic banner recovery timing evaluation for completed and interrupted Connected flashes",
+        "anchor": "internal fun evaluateBannerRecoveryTiming(",
+        "test_ids": [
+          "CHL-030"
+        ]
       }
     ]
   },

@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.SearchCollapse
@@ -303,12 +304,8 @@ private fun SettingsDetailRoute(
             )
         SettingsDetail.EmojiSetPreview -> EmojiSetsScreen(appState, onBack = onBack, previewCoordinate = arg)
         SettingsDetail.Data ->
-            DataUsageScreen(
-                appState,
-                onBack = onBack,
-                onOpenHistoryBackups = { onDetailChange(SettingsDetail.HistoryBackups) },
-                onOpenManageStorage = { onDetailChange(SettingsDetail.ManageStorage) },
-            )
+            DataUsageDetailRoute(appState, onBack = onBack, onDetailChange = onDetailChange)
+        SettingsDetail.TrustedPeople -> TrustedPeopleScreen(appState, onBack = onBack)
         SettingsDetail.ManageStorage ->
             ManageStorageScreen(
                 appState,
@@ -426,6 +423,7 @@ internal data class SettingsHomeAccount(
     val seed: String,
     val pictureUrl: String?,
     val npub: String = "",
+    val quantumSafeReady: Boolean = false,
 )
 
 /** The Settings hub. */
@@ -472,24 +470,7 @@ private fun SettingsHomeScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val eligibility = searchEligibility
     val homeConfiguration = LocalConfiguration.current
-    // Query edits retain the existing header presentation without invoking cold identity/profile helpers.
-    val homeAccount =
-        remember(
-            activeAccount,
-            appState.runtimeGeneration,
-            appState.profileRevisionForCompose,
-            homeConfiguration,
-        ) {
-            activeAccount?.let { account ->
-                SettingsHomeAccount(
-                    title = appState.displayName(account.accountIdHex),
-                    subtitle = appState.shortNpub(account.accountIdHex),
-                    seed = account.accountIdHex,
-                    pictureUrl = appState.avatarUrl(account.accountIdHex),
-                    npub = appState.npubForDisplay(account.accountIdHex),
-                )
-            }
-        }
+    val homeAccount = rememberSettingsHomeAccount(appState, activeAccount, homeConfiguration)
     SettingsHomeContent(
         searchOpen = searchOpen,
         searchQuery = searchQuery,
@@ -810,6 +791,7 @@ private fun SettingsProfileRow(
     val avatarExplanation = stringResource(R.string.explanation_settings_profile_picture)
     val profileExplanation = stringResource(R.string.explanation_settings_profile_row)
     var keyExpanded by rememberSaveable(account.npub) { mutableStateOf(false) }
+    val badgeHold = remember { HoldClaim() }
     Surface(
         color = context.containerColor,
         shape = context.shapes.shape,
@@ -870,11 +852,11 @@ private fun SettingsProfileRow(
                         Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
                     }
                 },
-                trailingContent = { SettingsProfileTrailing() },
+                trailingContent = { SettingsProfileTrailing(account.quantumSafeReady, badgeHold) },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .explainOnLongPress(Explanation(account.title, profileExplanation))
+                        .explainOnLongPress(Explanation(account.title, profileExplanation), holdClaim = badgeHold)
                         .clickable(onClick = onClick)
                         .testTag("settings.active_profile")
                         .semantics {
