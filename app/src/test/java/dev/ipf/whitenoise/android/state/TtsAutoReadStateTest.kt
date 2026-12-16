@@ -170,6 +170,8 @@ class TtsAutoReadStateTest {
             assertTrue(seed.commit())
             val wrappedContext = context.overrideSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME) { separate }
             val before = appState(accounts = listOf(departing), appContext = wrappedContext)
+            // The departing identity imported the shared legacy choice before its wipe.
+            before.migrateScopedSettings().getOrThrow()
             before.saveSetting(TTS_AUTO_READ_SETTING, wipedChat, false).getOrThrow()
             val cleanup = AccountWipeCleanup(departing.label, shareAccount = null, removed = true)
             val absent = appState(accounts = listOf(surviving), appContext = wrappedContext)
