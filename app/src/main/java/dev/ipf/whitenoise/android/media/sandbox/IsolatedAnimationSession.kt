@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
@@ -199,34 +197,27 @@ internal class IsolatedAnimationSession private constructor(
     }
 
     private val connection =
-        object : ServiceConnection {
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            onConnected = { service ->
                 try {
                     service.linkToDeath({ workerDied() }, 0)
                 } catch (_: android.os.RemoteException) {
                     workerDied()
-                    return
+                    return@serviceConnection
                 }
                 synchronized(lock) { remote = Messenger(service) }
                 connected.countDown()
                 if (closed) retireAndUnbind()
-            }
-
-            override fun onServiceDisconnected(name: ComponentName) = bindingUnavailable()
-
-            override fun onBindingDied(name: ComponentName) = bindingUnavailable()
-
-            override fun onNullBinding(name: ComponentName) {
+            },
+            onUnavailable = ::bindingUnavailable,
+            onNull = {
                 // A null binding cannot have received OPEN or any source capability.
                 // A null callback proves no OPEN reached this binding. It also completes cancellation cleanup.
                 closeWithReason(AnimationTermination.TransportUnavailable)
                 releaseLease()
                 retireAndUnbind()
-            }
-        }
+            },
+        )
 
     /** Stages only while the original admission budget and capability are both current. */
     private fun open(bytes: ByteArray): IsolatedAnimationDrawable? {
@@ -339,10 +330,7 @@ internal class IsolatedAnimationSession private constructor(
                             writeViewerAnimationOutput(this, viewerOutput)
                             putParcelable("input", input)
                             putParcelable("output", output)
-                            if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
-                                val canary = java.io.File(context.filesDir, "media-containment-canary")
-                                if (canary.isFile) putString("canaryPath", canary.absolutePath)
-                            }
+                            MediaDecodeReply.putDebugCanaryPath(this, context)
                         }
                 }
             if (!startupAvailable()) return@synchronized false

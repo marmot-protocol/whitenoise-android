@@ -77,45 +77,17 @@ class MediaDecodeService : Service() {
 
     @Suppress("DEPRECATION", "ReturnCount") // Legacy framework descriptors and fail-closed operation guards.
     private fun execute(data: Bundle): Bundle {
-        val response = isolationResponse(data)
+        val response = MediaDecodeReply.workerIsolationBundle(this, data.getString("canaryPath"), includeUid = true)
         val input = data.getParcelable<ParcelFileDescriptor>("input") ?: return response
         val output = data.getParcelable<SharedMemory>("output") ?: return response.also { input.close() }
         input.use {
             output.use {
                 if (data.getInt("version") != MediaDecodePolicy.VERSION) return response
-                response.putInt("inputWriteErrno", readOnlyInputErrno(input))
+                response.putInt("inputWriteErrno", MediaDecodeReply.readOnlyInputErrno(input))
                 return imageOperation(input, output, data, response)
             }
         }
     }
-
-    private fun readOnlyInputErrno(input: ParcelFileDescriptor): Int {
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
-        return try {
-            android.system.Os.write(input.fileDescriptor, byteArrayOf(0), 0, 1)
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
-        }
-    }
-
-    private fun isolationResponse(data: Bundle): Bundle =
-        Bundle().apply {
-            putInt("uid", Process.myUid())
-            putBoolean("isolated", Process.isIsolated())
-            val canaryErrno = privateCanaryErrno(data)
-            putInt("privateCanaryErrno", canaryErrno)
-            putBoolean(
-                "privateCanaryDenied",
-                canaryErrno == android.system.OsConstants.EACCES ||
-                    canaryErrno == android.system.OsConstants.EPERM ||
-                    canaryErrno == android.system.OsConstants.ENOENT,
-            )
-            val app = application as dev.ipf.whitenoise.android.WhiteNoiseApplication
-            putBoolean("runtimeInitialized", app.initializedAppState() != null)
-            val permission = checkSelfPermission(android.Manifest.permission.INTERNET)
-            putBoolean("internetGranted", permission == android.content.pm.PackageManager.PERMISSION_GRANTED)
-        }
 
     // Each metadata-only operation returns before pixel allocation.
     @Suppress("ReturnCount", "CyclomaticComplexMethod")
@@ -221,18 +193,6 @@ class MediaDecodeService : Service() {
             }
         } finally {
             recycle()
-        }
-    }
-
-    private fun privateCanaryErrno(data: Bundle): Int {
-        val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-        return try {
-            val descriptor = android.system.Os.open(path, android.system.OsConstants.O_RDONLY, 0)
-            android.system.Os.close(descriptor)
-            0
-        } catch (error: android.system.ErrnoException) {
-            error.errno
         }
     }
 

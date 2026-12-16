@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media.pdf
 import java.util.Locale
 
 private val EMPTY_LITERAL = ascii("()")
+
 private val EMPTY_HEX = ascii("<>")
 
 /** The metadata kind of one document-information dictionary [key]. */

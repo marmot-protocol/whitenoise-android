@@ -54,9 +54,13 @@ internal data class ImageUploadDraft(
 }
 
 internal const val REMOVE_GROUP_IMAGE_MUTATION_KEY = "remove"
+
 private const val UPLOAD_GROUP_IMAGE_MUTATION_KEY_PREFIX = "upload:"
+
 private const val MUTATION_KEY_FIELD_SEPARATOR: Byte = 0
+
 private const val HEX_CHARACTERS_PER_BYTE = 2
+
 private const val UNSIGNED_BYTE_MASK = 0xff
 
 /**
