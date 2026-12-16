@@ -2983,8 +2983,6 @@
     <string name="explanation_privacy_data_low_data_mode">Reduz o uso de dados pausando downloads automáticos de mídia, limitando a qualidade de fotos, áudios e vídeos da câmera enviados para Baixa, desativando o pré-carregamento de avatares em segundo plano e adiando verificações automáticas de atualização. Suas configurações salvas retornam ao desativar.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Configurações da conversa</string>
-    <string name="chat_reading_and_language">Leitura e idioma</string>
-    <string name="chat_reading_default">Padrão</string>
     <string name="group_management_title">Gerenciamento do grupo</string>
     <string name="group_policy_section">Política do grupo</string>
     <string name="group_policy_admin_only_hint">Somente administradores podem alterar a política do grupo.</string>

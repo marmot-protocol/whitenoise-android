@@ -375,7 +375,6 @@ internal fun GroupDetailsScreen(
                 showGroupInfo -> "group-info"
                 subScreens.current == ChatDetailsDestination.ChatSettings -> "chat-settings"
                 subScreens.current == ChatDetailsDestination.DmGroups && isDm -> "dm-groups"
-                subScreens.current == ChatDetailsDestination.ReadingAndLanguage -> "reading-language"
                 subScreens.current == ChatDetailsDestination.GroupManagement && !isDm -> "group-management"
                 else -> "details"
             }
@@ -404,7 +403,7 @@ internal fun GroupDetailsScreen(
         val detailsDepth =
             when (detailsDestination) {
                 "details" -> 0
-                "edit", "notifications", "reading-language", "create-folder", "add-to-groups" -> 2
+                "edit", "notifications", "create-folder", "add-to-groups" -> 2
                 "add-members" -> if (membersExpanded) 2 else 1
                 "relays" -> if (isDm) 1 else 2
                 else -> 1

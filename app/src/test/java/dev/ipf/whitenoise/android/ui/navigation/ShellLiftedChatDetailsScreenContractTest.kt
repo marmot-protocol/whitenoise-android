@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.ui.group.CHAT_READING_LANGUAGE_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.CHAT_SETTINGS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.group.GROUP_MANAGEMENT_SCREEN_TAG
@@ -227,14 +226,6 @@ class ShellLiftedChatDetailsScreenContractTest(
             entryTag = null,
             entryText = R.string.notifications,
             screenTag = MUTE_SWITCH_ROW_TAG,
-            screenText = null,
-            parentEntryTag = "chat_info.chat_settings",
-        ),
-        ReadingAndLanguage(
-            destination = ChatDetailsDestination.ReadingAndLanguage,
-            entryTag = "chat_info.reading_language",
-            entryText = null,
-            screenTag = CHAT_READING_LANGUAGE_SCREEN_TAG,
             screenText = null,
             parentEntryTag = "chat_info.chat_settings",
         ),

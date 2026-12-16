@@ -69,10 +69,6 @@ internal fun GroupDetailsContentRoute(
             BackHandler { subScreens.close() }
             inputs.sheets.detailsRoute { DmGroupsRoute(inputs, subScreens::close) }
         }
-        current == ChatDetailsDestination.ReadingAndLanguage -> {
-            BackHandler { subScreens.close() }
-            inputs.sheets.detailsRoute { ChatReadingLanguageScreen(inputs, subScreens::close) }
-        }
         current == ChatDetailsDestination.GroupManagement && !isDm -> {
             BackHandler { subScreens.close() }
             inputs.sheets.detailsRoute {
@@ -157,7 +153,7 @@ internal fun ChatSettingsScreen(
     }
 }
 
-/** Preferences card on Layer 2 Chat settings: notifications, scoped settings, reading, folders. */
+/** Preferences card on Layer 2 Chat settings: notifications, scoped settings, folders. */
 @Composable
 private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
@@ -168,9 +164,6 @@ private fun ChatSettingsPreferencesGroup(
 ) {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
-    val defaultReadingLabel = stringResource(R.string.chat_reading_default)
-    val readingLanguageValue =
-        chatReadingLanguageSummary().takeUnless { it == defaultReadingLabel }
     val scopedRows = chatScopedRowStates(appState, controller, inputs.sheets.isDm)
     SettingsGroup(
         modifier = Modifier.testTag("chat_info.actions"),
@@ -179,9 +172,6 @@ private fun ChatSettingsPreferencesGroup(
     ) {
         notificationsRow(inputs) { onOpenChild(ChatDetailsDestination.NotificationSettings) }
         chatScopedSettingRows(scopedRows, onOpenScopedSetting)
-        readingAndLanguageRow(readingLanguageValue) {
-            onOpenChild(ChatDetailsDestination.ReadingAndLanguage)
-        }
         row("folders") { rowContext ->
             SettingsLink(
                 context = rowContext,
@@ -385,25 +375,6 @@ private fun SettingsGroupScope.notificationsRow(
                     inputs.conversationNotifyMode,
                 ),
             leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
-        )
-    }
-}
-
-/** Renders the Reading & language navigation row with any active local reading overrides. */
-private fun SettingsGroupScope.readingAndLanguageRow(
-    summary: String?,
-    onOpen: () -> Unit,
-) {
-    row("reading_language") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.chat_reading_and_language),
-            value = summary,
-            explanation = stringResource(R.string.explanation_chat_info_reading_language),
-            routeKey = "reading-language",
-            onClick = onOpen,
-            modifier = Modifier.testTag("chat_info.reading_language"),
-            leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
         )
     }
 }

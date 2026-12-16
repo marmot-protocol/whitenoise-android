@@ -3067,8 +3067,6 @@
     <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Keskustelun asetukset</string>
-    <string name="chat_reading_and_language">Lukeminen ja kieli</string>
-    <string name="chat_reading_default">Oletus</string>
     <string name="group_management_title">Ryhmän hallinta</string>
     <string name="group_policy_section">Ryhmän käytännöt</string>
     <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>

@@ -2920,8 +2920,6 @@
     <string name="explanation_privacy_data_low_data_mode">通过暂停自动下载媒体、将发送的照片、语音和拍摄视频质量限制为低、关闭后台头像预加载并延后自动应用更新检查来减少流量消耗。关闭后会恢复你保存的下载与画质设置。</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">聊天设置</string>
-    <string name="chat_reading_and_language">阅读与语言</string>
-    <string name="chat_reading_default">默认</string>
     <string name="group_management_title">群组管理</string>
     <string name="group_policy_section">群组策略</string>
     <string name="group_policy_admin_only_hint">只有管理员可以更改群组策略。</string>

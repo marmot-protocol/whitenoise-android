@@ -3101,8 +3101,6 @@
     <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Настройки чата</string>
-    <string name="chat_reading_and_language">Чтение и язык</string>
-    <string name="chat_reading_default">По умолчанию</string>
     <string name="group_management_title">Управление группой</string>
     <string name="group_policy_section">Правила группы</string>
     <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>

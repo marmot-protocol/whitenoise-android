@@ -18,14 +18,11 @@ internal enum class ChatDetailsDestination {
     /** The chat's sounds and notifications screen. */
     NotificationSettings,
 
-    /** Per-chat preferences and actions (notifications, scoped settings, reading & language, folders, actions). */
+    /** Per-chat preferences and actions (notifications, scoped settings, folders, actions). */
     ChatSettings,
 
     /** Shared groups and group-creation actions for a direct message peer. */
     DmGroups,
-
-    /** Per-chat reading, read-aloud and automatic translation settings. */
-    ReadingAndLanguage,
 
     /** Group-wide policy, relays, linked devices and administration controls. */
     GroupManagement,

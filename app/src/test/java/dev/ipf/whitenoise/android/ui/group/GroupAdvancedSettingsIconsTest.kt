@@ -219,7 +219,7 @@ class GroupAdvancedSettingsIconsTest {
         const val GROUP_HEX = "group-a"
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
 
-        /** The Sounds & notifications, Reading & language and Folders links. */
-        const val OTHER_BUTTON_ROWS = 3
+        /** The Sounds & notifications and Folders links. */
+        const val OTHER_BUTTON_ROWS = 2
     }
 }

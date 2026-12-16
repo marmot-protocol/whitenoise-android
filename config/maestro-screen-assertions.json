@@ -8060,22 +8060,6 @@
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-      "symbol": "ChatReadingLanguageScreen",
-      "bindings": [
-        {
-          "case": "groups-notifications-back",
-          "selector": {
-            "id": "chat_reading_language.group"
-          },
-          "scope": "Layer 2 Reading & language screen opened from Chat settings and dismissed with Back.",
-          "opened_by": {
-            "text": "Reading & language"
-          }
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
       "symbol": "LocalDeleteConfirmDialog",
       "bindings": [

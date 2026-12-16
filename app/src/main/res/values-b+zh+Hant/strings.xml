@@ -2920,8 +2920,6 @@
     <string name="explanation_privacy_data_low_data_mode">透過暫停自動下載媒體、將傳送的照片、語音與相機影片畫質限制為低、停用背景頭像預先載入並延後自動應用程式更新檢查來減少流量消耗。關閉後會恢復你儲存的下載與畫質設定。</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">聊天設定</string>
-    <string name="chat_reading_and_language">閱讀與語言</string>
-    <string name="chat_reading_default">預設</string>
     <string name="group_management_title">群組管理</string>
     <string name="group_policy_section">群組原則</string>
     <string name="group_policy_admin_only_hint">只有管理員可以變更群組原則。</string>

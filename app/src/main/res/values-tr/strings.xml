@@ -2975,8 +2975,6 @@
     <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Sohbet ayarları</string>
-    <string name="chat_reading_and_language">Okuma ve dil</string>
-    <string name="chat_reading_default">Varsayılan</string>
     <string name="group_management_title">Grup yönetimi</string>
     <string name="group_policy_section">Grup politikası</string>
     <string name="group_policy_admin_only_hint">Grup politikasını yalnızca yöneticiler değiştirebilir.</string>
