@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Choisit si White Noise suit le réglage clair ou sombre de votre appareil, ou utilise toujours Clair, Sombre ou AMOLED (noir pur). Ce choix s\'applique uniquement sur cet appareil et prend effet immédiatement.</string>
     <string name="explanation_appearance_action_color">Définit la couleur d\'accent des boutons et des éléments mis en avant pour le thème actuel. Elle s\'applique au profil actif sur cet appareil, et les arrière-plans et surfaces restent neutres. Vous pouvez la rétablir par défaut.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Définit les couleurs de vos bulles de message et de celles des autres personnes pour le thème actuel. Chaque compte et chaque discussion peut choisir les siennes.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Définit les couleurs de vos bulles de message et de celles des autres personnes pour le thème actuel. Chaque compte et chaque discussion peut choisir les siennes. Enregistrer Par défaut supprime les couleurs choisies ici dans tous les thèmes.</string>
     <string name="explanation_appearance_app_font">Ouvre une liste de polices pour tout le texte de White Noise. Ce choix s\'applique uniquement sur cet appareil et prend effet immédiatement. Système utilise la police de votre appareil, et les autres polices sont intégrées à l\'application.</string>
     <string name="explanation_appearance_font_size">Ouvre les choix de taille du texte de White Noise. La taille s\'ajoute à la taille de police de votre système Android, donc les deux réglages influencent la taille du texte. Elle s\'applique uniquement sur cet appareil et prend effet immédiatement.</string>
     <string name="explanation_appearance_date_time">Ouvre les choix d\'écriture des heures et des dates, comme le format 12 ou 24 heures et l\'ordre du jour, du mois et de l\'année. Ce choix s\'applique uniquement sur cet appareil et prend effet immédiatement.</string>
@@ -57,6 +57,6 @@
     <string name="explanation_appearance_color_brightness">Définit la clarté ou l\'obscurité de la couleur. Faites glisser le curseur en dessous pour la changer. Rien n\'est enregistré tant que vous n\'appuyez pas sur Enregistrer.</string>
     <string name="explanation_appearance_action_color_save">Enregistre cette couleur d\'action pour le profil actif et le thème actuel sur cet appareil. Disponible quand la couleur est valide et différente de celle enregistrée.</string>
     <string name="explanation_appearance_action_color_reset">Supprime votre couleur d\'action personnalisée pour le thème actuel et revient à celle par défaut. Elle s\'applique au profil actif sur cet appareil.</string>
-    <string name="explanation_appearance_bubble_colors_save">Enregistre les couleurs de bulle choisies.</string>
+    <string name="explanation_appearance_bubble_colors_save">Enregistre les couleurs de bulle choisies pour le thème actuel. Enregistrer Par défaut supprime les couleurs choisies ici dans tous les thèmes.</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text transcrit sur cet appareil. Le bouton à côté du message permet de masquer la transcription.</string>
 </resources>

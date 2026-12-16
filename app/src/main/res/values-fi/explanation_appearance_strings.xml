@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Valitsee, seuraako White Noise laitteesi vaaleaa tai tummaa asetusta vai käyttääkö se aina Vaaleaa, Tummaa tai AMOLEDia (puhdas musta). Valinta koskee vain tätä laitetta ja tulee voimaan heti.</string>
     <string name="explanation_appearance_action_color">Määrittää painikkeiden ja korostusten korostusvärin nykyiselle teemalle. Se koskee aktiivista profiilia tällä laitteella, ja taustat ja pinnat pysyvät neutraaleina. Voit palauttaa oletuksen.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Määrittää omien viestikupliesi ja muiden kuplien värit nykyiselle teemalle. Jokainen tili ja keskustelu voi valita omansa.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Määrittää omien viestikupliesi ja muiden kuplien värit nykyiselle teemalle. Jokainen tili ja keskustelu voi valita omansa. Oletuksen tallentaminen poistaa tässä valitut värit kaikista teemoista.</string>
     <string name="explanation_appearance_app_font">Avaa luettelon kirjasintyypeistä, joita voi käyttää kaikkeen White Noisen tekstiin. Valinta koskee vain tätä laitetta ja tulee voimaan heti. Järjestelmä käyttää laitteesi omaa fonttia, ja muut kirjasintyypit sisältyvät sovellukseen.</string>
     <string name="explanation_appearance_font_size">Avaa White Noisen tekstikoon vaihtoehdot. Koko lisätään Androidin järjestelmän fonttikoon päälle, joten molemmat asetukset vaikuttavat tekstin kokoon. Se koskee vain tätä laitetta ja tulee voimaan heti.</string>
     <string name="explanation_appearance_date_time">Avaa vaihtoehdot sille, miten kellonajat ja päivämäärät kirjoitetaan, kuten 12 tai 24 tunnin kello ja päivän, kuukauden ja vuoden järjestys. Valinta koskee vain tätä laitetta ja tulee voimaan heti.</string>
@@ -58,5 +58,5 @@
     <string name="explanation_appearance_color_brightness">Määrittää, kuinka vaalea tai tumma väri on. Muuta sitä vetämällä alla olevaa liukusäädintä. Mitään ei tallenneta ennen kuin painat Tallenna.</string>
     <string name="explanation_appearance_action_color_save">Tallentaa tämän toimintovärin aktiiviselle profiilille ja nykyiselle teemalle tällä laitteella. Se on käytettävissä, kun väri on kelvollinen ja eri kuin tallennettu.</string>
     <string name="explanation_appearance_action_color_reset">Poistaa nykyisen teeman mukautetun toimintovärin ja palaa oletukseen. Se koskee aktiivista profiilia tällä laitteella.</string>
-    <string name="explanation_appearance_bubble_colors_save">Tallentaa valitut kuplien värit.</string>
+    <string name="explanation_appearance_bubble_colors_save">Tallentaa valitut kuplien värit nykyiselle teemalle. Oletuksen tallentaminen poistaa tässä valitut värit kaikista teemoista.</string>
 </resources>

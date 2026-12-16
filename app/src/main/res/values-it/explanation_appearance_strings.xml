@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Sceglie se White Noise segue l\'impostazione chiara o scura del dispositivo oppure usa sempre Chiaro, Scuro o AMOLED (nero puro). La scelta vale solo su questo dispositivo e ha effetto subito.</string>
     <string name="explanation_appearance_action_color">Imposta il colore d\'accento di pulsanti ed elementi evidenziati per il tema attuale. Vale per il profilo attivo su questo dispositivo, mentre sfondi e superfici restano neutri. Puoi ripristinare quello predefinito.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Imposta i colori dei tuoi fumetti e di quelli delle altre persone per il tema attuale. Ogni account e ogni chat può scegliere i propri.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Imposta i colori dei tuoi fumetti e di quelli delle altre persone per il tema attuale. Ogni account e ogni chat può scegliere i propri. Salvare Predefinito rimuove i colori scelti qui in tutti i temi.</string>
     <string name="explanation_appearance_app_font">Apre un elenco di caratteri per tutto il testo di White Noise. La scelta vale solo su questo dispositivo e ha effetto subito. Sistema usa il carattere del dispositivo, mentre gli altri sono inclusi nell\'app.</string>
     <string name="explanation_appearance_font_size">Apre le scelte per la dimensione del testo di White Noise. La dimensione si somma a quella del carattere di sistema di Android, quindi entrambe le impostazioni influiscono su quanto appare grande il testo. Vale solo su questo dispositivo e ha effetto subito.</string>
     <string name="explanation_appearance_date_time">Apre le scelte su come vengono scritti orari e date, come il formato a 12 o 24 ore e l\'ordine di giorno, mese e anno. La scelta vale solo su questo dispositivo e ha effetto subito.</string>
@@ -57,6 +57,6 @@
     <string name="explanation_appearance_color_brightness">Imposta quanto è chiaro o scuro il colore. Trascina il cursore sotto per cambiarlo. Nulla viene salvato finché non tocchi Salva.</string>
     <string name="explanation_appearance_action_color_save">Salva questo colore di azione per il profilo attivo e il tema attuale su questo dispositivo. Disponibile quando il colore è valido e diverso da quello salvato.</string>
     <string name="explanation_appearance_action_color_reset">Rimuove il tuo colore di azione personalizzato per il tema attuale e torna a quello predefinito. Vale per il profilo attivo su questo dispositivo.</string>
-    <string name="explanation_appearance_bubble_colors_save">Salva i colori dei fumetti scelti.</string>
+    <string name="explanation_appearance_bubble_colors_save">Salva i colori dei fumetti scelti per il tema attuale. Salvare Predefinito rimuove i colori scelti qui in tutti i temi.</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text trascrive su questo dispositivo. Usa il pulsante accanto al messaggio per nascondere la trascrizione.</string>
 </resources>
