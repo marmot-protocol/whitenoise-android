@@ -370,9 +370,9 @@ class AndroidCiGateTest(unittest.TestCase):
         """Nightly test-source lint gets its own budget; every lint stops early enough to upload dumps."""
         nightly = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
         header = self.static_analysis.split('    steps:', 1)[0]
-        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 90 || 45 }}}}', header)
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 90 || 50 }}}}', header)
         anchor = self.named_step(self.static_analysis, 'Reserve lint diagnostics and upload time')
-        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 87 || 42 }}}}', anchor)
+        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', anchor)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
         self.assertLess(self.static_analysis.index('      - name: Reserve lint'),
                         self.static_analysis.index('      - name: Checkout'))
