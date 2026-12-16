@@ -295,6 +295,22 @@ jobs:
             python3 scripts/check_oversized_growth.py --base "$BASE_SHA" "${develop[@]}"
           fi
 
+      # Fast, Gradle-free checks for develop PRs: at least 80% of the functions a PR
+      # touches carry KDoc or a docstring, and new or edited English strings pass
+      # SentenceCaseStringsTest, which ordinary PRs otherwise run only when the test changes.
+      - name: Check touched-function KDoc and English sentence case
+        env:
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
+          TARGET_REF: ${{ github.base_ref }}
+        run: |
+          python3 -m unittest scripts/test_check_kdoc_coverage.py scripts/test_check_sentence_case_strings.py
+          if [[ "$TARGET_REF" == develop && -n "$PR_BASE_SHA" ]]; then
+            status=0
+            python3 scripts/check_kdoc_coverage.py --base "$PR_BASE_SHA" || status=1
+            python3 scripts/check_sentence_case_strings.py --base "$PR_BASE_SHA" || status=1
+            exit "$status"
+          fi
+
       - name: Assemble the source-bound manual testing guide
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
