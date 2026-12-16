@@ -18,8 +18,12 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 
 /** Current slot winners first, then superseded events newest first, so a stale relay copy is easy to spot. */
-internal fun relayHistoryRows(events: List<AccountKeyPackageRelayEventFfi>): List<AccountKeyPackageRelayEventFfi> {
-    val order = compareByDescending<AccountKeyPackageRelayEventFfi> { it.isCurrent }.thenByDescending { it.createdAt }
+internal fun relayHistoryRows(
+    events: List<AccountKeyPackageRelayEventFfi>,
+    isCurrentEvent: (AccountKeyPackageRelayEventFfi) -> Boolean = { it.isCurrent },
+): List<AccountKeyPackageRelayEventFfi> {
+    val order =
+        compareByDescending<AccountKeyPackageRelayEventFfi> { isCurrentEvent(it) }.thenByDescending { it.createdAt }
     return events.sortedWith(order)
 }
 
@@ -33,6 +37,7 @@ internal fun relayHistoryRows(events: List<AccountKeyPackageRelayEventFfi>): Lis
 internal fun KeyPackageRelayHistory(
     events: List<AccountKeyPackageRelayEventFfi>,
     kindForEvent: ((AccountKeyPackageRelayEventFfi) -> KeyPackageKind)? = null,
+    isCurrentEvent: (AccountKeyPackageRelayEventFfi) -> Boolean = { it.isCurrent },
 ) {
     SettingsSection(stringResource(R.string.key_package_relay_history))
     if (events.isEmpty()) {
@@ -40,9 +45,14 @@ internal fun KeyPackageRelayHistory(
         return
     }
     SettingsGroup {
-        relayHistoryRows(events).forEachIndexed { index, event ->
+        relayHistoryRows(events, isCurrentEvent).forEachIndexed { index, event ->
             row("relay_event.$index.${event.eventIdHex}") { context ->
-                KeyPackageRelayEventRow(context, event, kind = kindForEvent?.invoke(event))
+                KeyPackageRelayEventRow(
+                    context = context,
+                    event = event,
+                    kind = kindForEvent?.invoke(event),
+                    isCurrent = isCurrentEvent(event),
+                )
             }
         }
     }
@@ -55,6 +65,7 @@ internal fun KeyPackageRelayEventRow(
     context: SettingsRowContext,
     event: AccountKeyPackageRelayEventFfi,
     kind: KeyPackageKind? = null,
+    isCurrent: Boolean = event.isCurrent,
 ) {
     val publishedAt =
         IdentityFormatter
@@ -63,7 +74,7 @@ internal fun KeyPackageRelayEventRow(
     val relays = event.sourceRelays.joinToString().ifEmpty { "—" }
     val statusRes =
         when {
-            event.isCurrent -> R.string.key_package_current
+            isCurrent -> R.string.key_package_current
             kind != null -> R.string.key_package_previous_key
             else -> R.string.key_package_superseded
         }
@@ -95,7 +106,7 @@ internal fun KeyPackageRelayEventRow(
                     stringResource(statusRes),
                     style = MaterialTheme.typography.labelMedium,
                     color =
-                        if (event.isCurrent) {
+                        if (isCurrent) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant

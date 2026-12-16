@@ -152,6 +152,7 @@ internal fun LazyListScope.keyPackageInventoryItems(
         KeyPackageRelayHistory(
             events = relayEvents,
             kindForEvent = if (presentation.hasCurrentSlots) presentation::kindForRelayEvent else null,
+            isCurrentEvent = presentation::isCurrentRelayEvent,
         )
     }
     retainedKeyPackageItems(state, presentation)

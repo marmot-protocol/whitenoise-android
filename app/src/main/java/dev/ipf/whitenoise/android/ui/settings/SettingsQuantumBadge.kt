@@ -102,7 +102,7 @@ internal suspend fun collectSerializedQuantumSafeReadiness(
     signalFlow: Flow<Long>,
     followEvents: suspend (onTrigger: () -> Unit) -> Unit,
     fetchStatus: suspend () -> DeviceSecurityStatusFfi?,
-    onStatus: (DeviceSecurityStatusFfi) -> Unit,
+    onStatus: (DeviceSecurityStatusFfi?) -> Unit,
 ) {
     coroutineScope {
         val triggers = Channel<Unit>(Channel.CONFLATED)
@@ -114,8 +114,7 @@ internal suspend fun collectSerializedQuantumSafeReadiness(
                         signalFlow.drop(1).collect { triggers.trySend(Unit) }
                     }
                     for (ignored in triggers) {
-                        val status = fetchStatus()
-                        if (status != null) onStatus(status)
+                        onStatus(fetchStatus())
                     }
                 }
             }

@@ -170,6 +170,45 @@ class QuantumSafeReadinessTest {
             }
         }
 
+    /** Clears readiness back to false when a refresh fails and returns null. */
+    @Test fun failedReadinessRefreshClearsPreviouslyReadyBadge() =
+        runBlocking {
+            withTimeout(5_000L) {
+                val registry = startedLifecycleRegistry()
+                val signals = MutableStateFlow(0L)
+                val readyPublished = CompletableDeferred<Unit>()
+                val cleared = CompletableDeferred<Unit>()
+                val calls = AtomicInteger(0)
+                val observed = mutableListOf<Boolean>()
+                val readyStatus =
+                    DeviceSecurityStatusFfi(
+                        deviceGroup = null,
+                        accountPqKeyHashHex = "ab".repeat(32),
+                        keyPackageSlots = listOf(slot(0x0020u, false, true, "ab".repeat(32))),
+                    )
+                val job =
+                    launch {
+                        collectSerializedQuantumSafeReadiness(
+                            lifecycle = registry,
+                            signalFlow = signals,
+                            followEvents = {},
+                            fetchStatus = { if (calls.incrementAndGet() == 1) readyStatus else null },
+                            onStatus = { status ->
+                                val ready = QuantumSafeReadiness.isReady(status)
+                                observed += ready
+                                if (ready) readyPublished.complete(Unit) else cleared.complete(Unit)
+                            },
+                        )
+                    }
+                readyPublished.await()
+                signals.value = 1L
+                cleared.await()
+                registry.currentState = Lifecycle.State.DESTROYED
+                job.cancelAndJoin()
+                assertEquals(listOf(true, false), observed)
+            }
+        }
+
     private fun startedLifecycleRegistry(): LifecycleRegistry {
         lateinit var registry: LifecycleRegistry
         val owner =

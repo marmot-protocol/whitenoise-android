@@ -84,6 +84,7 @@ internal data class KeyPackagesPresentation(
     val retained: List<AccountKeyPackageInventoryEntryFfi>,
     private val kindByEventIdLower: Map<String, KeyPackageKind>,
     private val kindBySlotIdLower: Map<String, KeyPackageKind>,
+    private val currentEventIdsLower: Set<String> = emptySet(),
 ) {
     val hasCurrentSlots: Boolean get() = currentSlots.isNotEmpty()
 
@@ -107,7 +108,15 @@ internal data class KeyPackagesPresentation(
             eventIdHex = event.eventIdHex,
             keyPackageId = event.keyPackageId,
         )
+
+    /** True when MDK marks [event] current or its event ID matches an active slot or local current entry. */
+    fun isCurrentRelayEvent(event: AccountKeyPackageRelayEventFfi): Boolean {
+        val normalizedId = normalizedHexOrNull(event.eventIdHex)
+        return event.isCurrent || (normalizedId != null && normalizedId in currentEventIdsLower)
+    }
 }
+
+private fun normalizedHexOrNull(raw: String?): String? = raw?.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)
 
 /** Builds [KeyPackagesPresentation] from MDK's inventory and optional device security status. */
 internal fun buildKeyPackagesPresentation(
@@ -115,6 +124,11 @@ internal fun buildKeyPackagesPresentation(
     deviceSecurityStatus: DeviceSecurityStatusFfi?,
 ): KeyPackagesPresentation {
     val retained = inventory.filter { it.localState != AccountKeyPackageLocalStateFfi.NOT_LOCAL && !it.record.relay }
+    val localCurrentEventIds =
+        inventory
+            .filter { it.localState == AccountKeyPackageLocalStateFfi.CURRENT }
+            .mapNotNull { normalizedHexOrNull(it.record.eventIdHex) }
+            .toSet()
     val rawSlots = deviceSecurityStatus?.keyPackageSlots.orEmpty()
     if (rawSlots.isEmpty()) {
         return KeyPackagesPresentation(
@@ -123,30 +137,13 @@ internal fun buildKeyPackagesPresentation(
             retained = retained,
             kindByEventIdLower = emptyMap(),
             kindBySlotIdLower = emptyMap(),
+            currentEventIdsLower = localCurrentEventIds,
         )
     }
     val currentSlots =
         rawSlots
             .map { slot -> buildCurrentSlot(slot, inventory) }
             .sortedWith(compareBy<KeyPackageCurrentSlot> { it.kind.sortOrder }.thenBy { it.ciphersuite })
-    val kindByEventIdLower =
-        buildMap {
-            currentSlots.forEach { slot ->
-                slot.eventIdHex
-                    ?.takeIf(String::isNotBlank)
-                    ?.lowercase(Locale.ROOT)
-                    ?.let { put(it, slot.kind) }
-            }
-        }
-    val kindBySlotIdLower =
-        buildMap {
-            currentSlots.forEach { slot ->
-                slot.slotIdHex
-                    ?.takeIf(String::isNotBlank)
-                    ?.lowercase(Locale.ROOT)
-                    ?.let { put(it, slot.kind) }
-            }
-        }
     val matchedEntries = currentSlots.mapNotNull { it.matchedEntry }.toSet()
     val publishedCurrentEventIds =
         currentSlots
@@ -163,10 +160,21 @@ internal fun buildKeyPackagesPresentation(
         currentSlots = currentSlots,
         otherPublished = otherPublished,
         retained = retained,
-        kindByEventIdLower = kindByEventIdLower,
-        kindBySlotIdLower = kindBySlotIdLower,
+        kindByEventIdLower = slotKindLookup(currentSlots) { it.eventIdHex },
+        kindBySlotIdLower = slotKindLookup(currentSlots) { it.slotIdHex },
+        currentEventIdsLower = localCurrentEventIds + publishedCurrentEventIds,
     )
 }
+
+private fun slotKindLookup(
+    slots: List<KeyPackageCurrentSlot>,
+    keyOf: (KeyPackageCurrentSlot) -> String?,
+): Map<String, KeyPackageKind> =
+    buildMap {
+        slots.forEach { slot ->
+            keyOf(slot)?.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT)?.let { put(it, slot.kind) }
+        }
+    }
 
 /** Maps one native [KeyPackageSlotStatusFfi] into display state paired with any matching inventory entry. */
 private fun buildCurrentSlot(

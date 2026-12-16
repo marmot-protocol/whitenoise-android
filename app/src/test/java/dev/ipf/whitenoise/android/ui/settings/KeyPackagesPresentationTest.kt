@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -175,6 +176,34 @@ class KeyPackagesPresentationTest {
 
         assertEquals(null, presentation.currentSlots.single().matchedEntry)
         assertEquals(listOf(rotatedEventId, retiredEventId), presentation.otherPublished.map { it.record.eventIdHex })
+    }
+
+    /** Treats relay events matching an active slot or local CURRENT entry as current even when `isCurrent` is false. */
+    @Test fun relayHistoryCurrentDetectionMatchesActiveSlotAndLocalCurrentEventIds() {
+        val pqEventId = "aa".repeat(32)
+        val localCurrentEventId = "bb".repeat(32)
+        val olderEventId = "cc".repeat(32)
+        val status =
+            DeviceSecurityStatusFfi(
+                deviceGroup = null,
+                accountPqKeyHashHex = "ee".repeat(32),
+                keyPackageSlots =
+                    listOf(
+                        slot(0x0020u, primary = false, slotIdHex = "slot-pq", published = true, eventIdHex = pqEventId),
+                    ),
+            )
+        val inventory =
+            listOf(
+                entry(
+                    record(keyPackageId = "slot-local", eventIdHex = localCurrentEventId, relay = true),
+                    AccountKeyPackageLocalStateFfi.CURRENT,
+                ),
+            )
+        val presentation = buildKeyPackagesPresentation(inventory, status)
+
+        assertTrue(presentation.isCurrentRelayEvent(relayEvent(pqEventId.uppercase(), "slot-pq", 2400uL)))
+        assertTrue(presentation.isCurrentRelayEvent(relayEvent(localCurrentEventId, "slot-local", 2400uL)))
+        assertFalse(presentation.isCurrentRelayEvent(relayEvent(olderEventId, "slot-pq", 2400uL)))
     }
 
     private fun slot(
