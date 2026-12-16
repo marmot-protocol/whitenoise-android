@@ -84,22 +84,28 @@ class AgentModelAliasTest {
     /** A held draft is released once, and is forgotten when the choice that held it is finished. */
     @Test
     fun aHeldDraftIsReleasedOnceAndForgottenWithItsChoice() {
+        val composer = Any()
+        val change = selection("sonnet")
+        val replacement = change.copy(value = "opus")
+        val choices = AgentModelPromptChoices(setOf(AGENT), listOf(change))
+        val settled = choices.copy(models = listOf(replacement))
+        val prompt = HeldAgentModelPrompt("hello", choices, composer) { true }
         val held = AgentModelHeldSend()
-        held.release()
+        held.release(change, replacement)
         assertEquals("nothing was held, so nothing is released", 0L, held.releases)
 
-        held.hold("hello")
-        held.release()
+        held.hold(prompt)
+        held.release(change, replacement)
         assertEquals(1L, held.releases)
-        assertEquals("hello", held.take())
-        assertNull(held.take())
+        assertEquals(settled, held.take("hello", settled, composer)?.choices)
+        assertNull(held.take("hello", settled, composer))
 
         val progress = AgentRequestProgress()
-        val change = selection("sonnet")
         progress.beginModelChange(change)
-        progress.heldSend.hold("hello")
+        progress.heldSend.hold(prompt)
         progress.finishModelPrompt(change)
-        assertNull(progress.heldSend.take())
+        progress.heldSend.release(change, replacement)
+        assertEquals(0L, progress.heldSend.releases)
     }
 
     private fun selection(model: String): AgentModelChange =

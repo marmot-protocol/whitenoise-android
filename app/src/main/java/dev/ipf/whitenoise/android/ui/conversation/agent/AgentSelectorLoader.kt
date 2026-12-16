@@ -36,14 +36,21 @@ internal fun rememberAgentSelectorAgents(
     val account = controller.conversationAccountRef
     val blocks = appState.runtimeMirrors.blocks
     if (account == null || knownAgents.isEmpty()) return emptyList()
-    val allowedKnown = knownAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }
+    val roster = controller.verifiedAgentRoster()
+
+    fun allowed(agent: String): Boolean {
+        if (roster != null && agent.lowercase() !in roster) return false
+        return !blocks.isBlockedOrUnresolved(account, agent)
+    }
+
+    val allowedKnown = knownAgents.filter(::allowed)
     val viewer = controller.conversationAccountIdHex
     val timeline = controller.timeline
     val deleted = controller.deletedMessageIds
     val items by produceState<List<AgentItem>?>(null, timeline, deleted) {
         value = withContext(Dispatchers.Default) { windowAgentItems(timeline, deleted) }
     }
-    val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val allowedItems = items?.filter { allowed(it.agentPubkeyHex) }
     val agents =
         remember(allowedKnown, allowedItems, viewer) {
             (allowedKnown + allowedItems.orEmpty().map { it.agentPubkeyHex })

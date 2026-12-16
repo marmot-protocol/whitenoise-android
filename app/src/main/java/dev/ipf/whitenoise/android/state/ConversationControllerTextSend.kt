@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -12,6 +13,33 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import kotlinx.coroutines.CancellationException
+
+/** Reuse durable acceptance, or check the live model immediately before publishing a new send. */
+@Suppress("LongParameterList")
+internal suspend fun ConversationController.publishAdmittedComposerText(
+    account: String,
+    replyTarget: String?,
+    text: String,
+    clientToken: String,
+    probeExistingAdmission: Boolean,
+    input: ComposerSendInput,
+    optimisticKey: String,
+    checkModel: (suspend () -> Unit)?,
+): SendSummaryFfi {
+    input.recovered?.let { return it }
+    if (input.artwork.isEmpty() || textPublisher != null) checkModel?.invoke()
+    return textPublisher?.invoke(replyTarget, account, group.groupIdHex, text)
+        ?: publishComposerTextOnce(
+            account,
+            replyTarget,
+            text,
+            clientToken,
+            probeExistingAdmission,
+            input.artwork,
+            optimisticKey,
+            checkModel,
+        )
+}
 
 /**
  * The account a composer text send runs as, or null when a guard refuses it. Every guard runs before any
@@ -262,6 +290,6 @@ private fun ConversationController.failTextSend(
     )
     appState.pendingSendDiagnostics.forget(row.tempId)
     sendHostAttempt.failure()
-    presentSendFailure(appState, throwable, sendFailureAttempt(row.key))
+    if (throwable !is AgentModelPromptHeld) presentSendFailure(appState, throwable, sendFailureAttempt(row.key))
     onTerminalFailure()
 }

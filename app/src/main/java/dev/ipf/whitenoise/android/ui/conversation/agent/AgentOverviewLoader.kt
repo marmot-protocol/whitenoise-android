@@ -51,15 +51,14 @@ internal fun rememberAgentOverviews(
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedKnown = knownAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }
+    val roster = controller.verifiedAgentRoster()
     val senders =
-        remember(allowedItems, allowedKnown, viewer) {
+        remember(allowedItems, allowedKnown, viewer, roster) {
             allowedItems
                 ?.map { it.agentPubkeyHex }
-                .orEmpty()
-                .plus(allowedKnown)
-                .distinctBy { it.lowercase() }
-                .filterNot { it.equals(viewer, ignoreCase = true) }
-                .takeIf { allowedItems != null }
+                ?.plus(allowedKnown)
+                ?.distinctBy { it.lowercase() }
+                ?.filter { !it.equals(viewer, ignoreCase = true) && (roster == null || it.lowercase() in roster) }
         }
     LaunchedEffect(account, senders) {
         if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)

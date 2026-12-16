@@ -11,12 +11,11 @@ import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
-import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
-import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
@@ -193,6 +192,7 @@ internal class ConversationMediaSender(
         onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
+        releasedModelChoices: AgentModelPromptChoices? = null,
     ) {
         val completion = StagedMediaSendCompletion(onAccepted, onRejected, onSettled)
         val replyTarget = controller.replyingTo?.messageIdHex
@@ -219,6 +219,7 @@ internal class ConversationMediaSender(
                     preparedDocumentAttachments,
                     pendingDraftClear,
                     keepPdfMetadata,
+                    releasedModelChoices,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -244,17 +245,16 @@ internal class ConversationMediaSender(
                         allowFileBacked = replyTarget == null,
                         staging = FileBackedSendStaging { stagedSources += it },
                         keepPdfMetadata = keepPdfMetadata,
-                    )
-                val ready =
-                    preparedForReplySend(prepared, imageSlots.size, documentUris.size, replyTarget != null)
+                    ).let { preparedForReplySend(it, imageSlots.size, documentUris.size, replyTarget != null) }
                         ?: return@launchMutation
                 val seeded =
                     seedPreparedAttachments(
-                        ready,
+                        prepared,
                         trimmedCaption,
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,
+                        releasedModelChoices = releasedModelChoices,
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)
                 if (seeded.isEmpty()) return@launchMutation
@@ -299,45 +299,6 @@ internal class ConversationMediaSender(
             prepared.copy(documents = documents)
         } else {
             null
-        }
-    }
-
-    /** A rejected attempt releases its UI claim while retry retains separate exact-shelf settlement. */
-    private suspend fun settleStagedUpload(
-        seeded: List<ConversationController.QueuedAttachmentSend>,
-        releases: List<() -> Unit>?,
-        pendingClear: dev.ipf.whitenoise.android.state.DraftSendClearToken?,
-        isReply: Boolean,
-        completion: StagedMediaSendCompletion,
-    ) {
-        var replyAccepted = false
-        val uploads = seeded.mapNotNull { controller.retainedMediaUploads.get(it.key) }
-        uploads.forEach { it.draftSendClearToken = pendingClear }
-        val sendsStoredFiles = uploads.any { it.isDraftStored }
-        uploadStagedAttachments(seeded, releases) {
-            if (isReply) {
-                replyAccepted = true
-                completion.accept()
-            }
-            pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
-        }
-        if (isReply && !replyAccepted) completion.reject()
-    }
-
-    /** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */
-    private suspend fun uploadStagedAttachments(
-        seeded: List<ConversationController.QueuedAttachmentSend>,
-        releases: List<() -> Unit>?,
-        clearDraft: (() -> Unit)?,
-    ) {
-        seeded.forEachIndexed { index, queued ->
-            controller.uploadQueued(
-                seeded = queued,
-                onDurablyAccepted = {
-                    if (index == 0) clearDraft?.invoke()
-                    releases?.get(index)?.invoke()
-                },
-            )
         }
     }
 

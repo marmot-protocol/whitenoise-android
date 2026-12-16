@@ -163,10 +163,7 @@ internal fun ComposerAgentModelStatus(
         currentModel = current?.model?.takeIf { mayPrompt },
         onUseCurrent =
             current?.takeIf { mayPrompt }?.let { session ->
-                {
-                    progress.useCurrentModel(selected, session)
-                    progress.heldSend.release()
-                }
+                { progress.useCurrentModel(selected, session) }
             },
         onRetry = retry,
         onDismiss =

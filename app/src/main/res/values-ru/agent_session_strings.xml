@@ -102,7 +102,7 @@
         <item quantity="many">%1$d агентов работают</item>
         <item quantity="other">%1$d агента работают</item>
     </plurals>
-    <string name="agent_working_show_stops">Показать «Стоп» для каждого агента</string>
+    <string name="agent_working_show_stops">Показать кнопку остановки для каждого агента</string>
     <string name="agent_working_description">Работают: %1$s</string>
     <string name="agent_needs_you_review">Открыть</string>
     <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>

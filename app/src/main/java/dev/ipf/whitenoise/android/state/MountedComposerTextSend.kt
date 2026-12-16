@@ -8,6 +8,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     onPresentationAccepted: (String) -> Unit = {},
     onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
     allowAgentFollowUp: Boolean = false,
+    composerPrompt: ComposerAgentPrompt? = null,
     onAccepted: () -> Unit = {},
 ): Boolean {
     val account = controller.boundAccountRef ?: return false
@@ -15,13 +16,13 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     val pendingClear = captureDraftForSend(account, group)
     val progress = controller.retainedAgentRequestProgress()
     val prompt =
-        prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp)
-            ?: return false.also { progress.heldSend.hold(text) }
+        prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp, composerPrompt)
+            ?: return false
     var accepted = false
     var durablyAccepted = false
     controller.send(
         text = prompt.text,
-        draft = pendingClear,
+        draft = ComposerTextDraftAdmission(pendingClear, composerPrompt?.released?.choices),
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
             accepted = true

@@ -217,8 +217,8 @@ class AgentModelPromptCoverageTest {
         assertTrue("rejectDictationDispatchBeforeTransport(request)" in dictation)
         assertTrue("request.onDispatchRejectedBeforeTransport()" in detached)
         assertTrue("allowFollowUp = false" in detached)
-        val composerCheck = composer.indexOf("modelCheck?.blocks(outgoing")
-        assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
+        val composerCheck = composer.indexOf("modelCheck.submissionFor(outgoing")
+        assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(prompt"))
         assertTrue("else submitMessage()" in composer)
     }
 
@@ -230,7 +230,7 @@ class AgentModelPromptCoverageTest {
         val prepare = source.functionBody("prepareAgentAddressedComposerPrompt")
         val address = prepare.indexOf("addressGroupTextForAgent(")
         val gate = prepare.indexOf("prepareMountedAgentModelPrompt(")
-        val recheck = prepare.indexOf("target == currentControllerTargetHex(controller)")
+        val recheck = prepare.indexOf("takeIf { sameRoute() }")
         assertTrue(address in 0 until gate)
         assertTrue(gate in 0 until recheck)
         val prepareCaption = caption.indexOf("prepareAgentAddressedComposerPrompt(")
@@ -240,6 +240,22 @@ class AgentModelPromptCoverageTest {
         assertTrue(upload.indexOf("uploadComposerMediaWithToken(") in 0 until upload.indexOf("publishQueuedMedia("))
         val media = appModuleSource("$MAIN/state/AgentModelMediaSend.kt").functionBody("publishQueuedMedia")
         assertTrue(media.indexOf("admitComposerMediaAgentPrompt(") in 0 until media.indexOf("admitRetainedMedia("))
+    }
+
+    /** Both a recovered Send and a fresh Retry check the actual model inside the publication boundary. */
+    @Test
+    fun textRetryUsesTheLiveModelGateAgain() {
+        val source = appModuleSource("$MAIN/state/ConversationControllerSend.kt")
+        val send = source.functionBody("publishTextWithRetry")
+        assertTrue("expectedModelChoices != null || retrying" in send)
+        assertTrue(send.indexOf("commitLockUnless(") in 0 until send.indexOf("publishAdmittedComposerText("))
+        val publication =
+            appModuleSource("$MAIN/state/ConversationControllerTextSend.kt").functionBody("publishAdmittedComposerText")
+        val publicationCheck = publication.indexOf("checkModel?.invoke()")
+        assertTrue(publicationCheck in 0 until publication.indexOf("publishComposerTextOnce("))
+        val emoji = source.functionBody("commitPublishLock")
+        assertTrue(emoji.indexOf("withGroupCommitLock(") in 0 until emoji.indexOf("checkModel?.let"))
+        assertTrue(emoji.indexOf("checkModel?.let") in 0 until emoji.indexOf("publish()"))
     }
 
     /** Creates a pending change with a fixed timeout relative to the test clock. */
