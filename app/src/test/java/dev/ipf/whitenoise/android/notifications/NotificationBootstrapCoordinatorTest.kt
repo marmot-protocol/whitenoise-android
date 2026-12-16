@@ -186,7 +186,7 @@ class NotificationBootstrapCoordinatorTest {
             assertTrue(host.releasedStartIds.isEmpty())
         }
 
-    /** Intermediate exhaustion clears cached fallback readiness so a fresh join waits for the successor round. */
+    /** Intermediate exhaustion invalidates acknowledged generations while keeping fresh joins waiting. */
     @Test
     fun intermediateExhaustionClearsCachedFallbackReadinessBeforeSuccessorRoundStarts() =
         runTest {
@@ -198,6 +198,7 @@ class NotificationBootstrapCoordinatorTest {
                     stopWhenFinished = false,
                     setup = { state ->
                         state.backgroundConnectionEnabled = true
+                        state.capabilityFallbackRequests.register(15L)
                         state.capabilityFallbackRequests.onRuntimeStarted()
                     },
                     onRoundStart = { round, state ->
@@ -215,9 +216,70 @@ class NotificationBootstrapCoordinatorTest {
 
             assertTrue("a fallback joining during recovery must not acknowledge early", earlyAckOnJoin.isEmpty())
             assertEquals(listOf(4, 1), host.roundAttempts)
+            assertEquals(listOf(15L), host.fallbackUnavailable)
             assertEquals(listOf(27L), host.fallbackStarted)
-            assertTrue(host.fallbackUnavailable.isEmpty())
             assertTrue(host.releasedStartIds.isEmpty())
+        }
+
+    /** A deferred push wake still runs a non-push follow-up when only the durable sync flag is set. */
+    @Test
+    fun deferredPushWakeWithDurableSyncFlagAndClearInMemoryFlagRunsNonPushFollowUp() =
+        runTest {
+            var durableSyncDrained = false
+            val host =
+                runCoordinatorScenario(
+                    setup = { state ->
+                        state.durableNativePushSyncPending = true
+                        state.pendingNativePushRegistrationSync = false
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { round, _, _ ->
+                        if (round == 1) {
+                            false
+                        } else {
+                            durableSyncDrained = true
+                            true
+                        }
+                    },
+                )
+
+            assertEquals(
+                listOf(ForegroundStartTrigger.PushWake, ForegroundStartTrigger.SystemWake),
+                host.roundTriggers,
+            )
+            assertEquals(listOf(1, 1), host.roundAttempts)
+            assertTrue(durableSyncDrained)
+            assertEquals(NotificationRuntimeBootstrapAction.Finish, host.finalAction)
+            assertEquals(listOf(1), host.releasedStartIds)
+        }
+
+    /** An exhausted push wake also runs a non-push follow-up when only the durable sync flag is set. */
+    @Test
+    fun exhaustedPushWakeWithDurableSyncFlagAndClearInMemoryFlagRunsNonPushFollowUp() =
+        runTest {
+            var durableSyncDrained = false
+            val host =
+                runCoordinatorScenario(
+                    setup = { state ->
+                        state.durableNativePushSyncPending = true
+                        state.pendingNativePushRegistrationSync = false
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { round, _, attempt ->
+                        if (round == 1 || attempt == 1) error("transient")
+                        durableSyncDrained = true
+                        true
+                    },
+                )
+
+            assertEquals(
+                listOf(ForegroundStartTrigger.PushWake, ForegroundStartTrigger.SystemWake),
+                host.roundTriggers,
+            )
+            assertEquals(listOf(1, 2), host.roundAttempts)
+            assertTrue(durableSyncDrained)
+            assertEquals(NotificationRuntimeBootstrapAction.Finish, host.finalAction)
+            assertEquals(listOf(1), host.releasedStartIds)
         }
 
     /** A solitary push wake failing with no queued work finishes, notifies unavailable, and releases foreground. */
@@ -293,8 +355,11 @@ class NotificationBootstrapCoordinatorTest {
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override var pendingNativePushRegistrationSync = false
+        var durableNativePushSyncPending = false
         override var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        override suspend fun durablePushSyncPending() = durableNativePushSyncPending
 
         val roundTriggers = mutableListOf<ForegroundStartTrigger>()
         val roundAttempts = mutableListOf<Int>()

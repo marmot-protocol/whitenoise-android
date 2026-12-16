@@ -197,6 +197,7 @@ class NotificationPushWakeDrainCoverageTest {
             listOf(
                 "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
                 "capabilityFallbackRequests",
+                "durablePushSyncPending()",
                 "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
                 "application.notifyCapabilityFallbackStarted(generations)",
                 "application.notifyCapabilityFallbackUnavailable(generations)",
@@ -206,6 +207,16 @@ class NotificationPushWakeDrainCoverageTest {
             ).forEach { expected ->
                 assertTrue("bootstrapHost must wire $expected", expected in host)
             }
+            val durableSync =
+                appModuleSource(SERVICE_PATH).requiredSection(
+                    "private suspend fun durablePushSyncPending(",
+                    "private suspend fun startNotificationRuntimeForTrigger(",
+                )
+            assertTrue(
+                "durableNativePushRegistrationSyncPending must read PushTokenStore off-main",
+                "withContext(Dispatchers.IO)" in durableSync &&
+                    "PushTokenStore.create(context).nativePushRegistrationSyncPending()" in durableSync,
+            )
             val attempt =
                 appModuleSource(SERVICE_PATH).requiredSection(
                     "private suspend fun superviseRuntimeAttempt(",

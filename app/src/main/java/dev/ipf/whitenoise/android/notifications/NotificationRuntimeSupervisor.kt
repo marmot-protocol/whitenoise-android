@@ -76,6 +76,9 @@ internal interface NotificationBootstrapHost {
     val backgroundConnectionEnabled: Boolean
     val capabilityFallbackRequests: CapabilityFallbackServiceRequests
 
+    /** Reads the durable native-push sync flag off-main when a push wake did not run the drain step. */
+    suspend fun durablePushSyncPending(): Boolean = false
+
     suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome
 
     fun onCapabilityFallbackStarted(generations: Set<Long>)
@@ -138,11 +141,23 @@ internal class NotificationBootstrapCoordinator(
     }
 
     /** Applies one supervision outcome against live service state and returns the next loop action. */
-    private fun applyOutcome(
+    private suspend fun applyOutcome(
         outcome: NotificationRuntimeSupervisionOutcome,
         attemptedStartId: Int,
         attemptedPushWakeGeneration: Long?,
     ): NotificationRuntimeBootstrapAction {
+        val checkDurablePushSync =
+            attemptedPushWakeGeneration != null &&
+                (
+                    outcome is NotificationRuntimeSupervisionOutcome.Deferred ||
+                        outcome is NotificationRuntimeSupervisionOutcome.Exhausted
+                )
+        val durablePushSync =
+            if (checkDurablePushSync && !host.pendingNativePushRegistrationSync) {
+                host.durablePushSyncPending()
+            } else {
+                false
+            }
         val decision =
             decideNotificationRuntimeBootstrap(
                 outcome = outcome,
@@ -153,7 +168,8 @@ internal class NotificationBootstrapCoordinator(
                         attemptedPushWakeGeneration = attemptedPushWakeGeneration,
                         pendingPushWakeGeneration = host.pendingPushWakeGeneration,
                         completedPushWakeGeneration = host.completedPushWakeGeneration,
-                        pendingNativePushRegistrationSync = host.pendingNativePushRegistrationSync,
+                        pendingNativePushRegistrationSync =
+                            host.pendingNativePushRegistrationSync || durablePushSync,
                         pendingUserOwnedStart = host.pendingUserOwnedStart,
                         backgroundConnectionEnabled = host.backgroundConnectionEnabled,
                         pendingCapabilityFallback = host.capabilityFallbackRequests.hasPendingRequest,
@@ -190,14 +206,15 @@ internal class NotificationBootstrapCoordinator(
         }
     }
 
-    /** Clears cached readiness on intermediate handoffs and tears down cleanly on terminal failures. */
+    /** Clears cached readiness and invalidates stale acknowledgements on handoff; tears down on terminal failure. */
     private fun handleIncompleteOutcome(
         decision: NotificationRuntimeBootstrapDecision,
         attemptedStartId: Int,
         exhaustedAttempts: Int?,
     ) {
         if (decision.action == NotificationRuntimeBootstrapAction.Continue) {
-            host.capabilityFallbackRequests.clearRuntimeReady()
+            val invalidated = host.capabilityFallbackRequests.clearRuntimeReady()
+            if (invalidated.isNotEmpty()) host.onCapabilityFallbackUnavailable(invalidated)
             return
         }
         host.onCapabilityFallbackUnavailable(host.capabilityFallbackRequests.onRuntimeUnavailable())

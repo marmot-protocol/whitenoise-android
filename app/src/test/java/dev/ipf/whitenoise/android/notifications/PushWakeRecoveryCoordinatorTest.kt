@@ -228,6 +228,126 @@ class PushWakeRecoveryCoordinatorTest {
             assertTrue(host.releasedStartIds.isEmpty())
         }
 
+    /** A backoff-deferred push wake still drains a durable registration-sync flag when in-memory sync is clear. */
+    @Test
+    fun deferredPushWakeDuringBackoffDrainsDurableRegistrationSyncWithClearInMemoryFlag() =
+        runTest {
+            val now = 1_000L
+            store.recordPendingPushWakeCatchUp()
+            assertTrue(store.claimPushWakeAttempt(now) != null)
+            assertTrue(store.deferPushWakeRetry(now))
+            store.recordPendingNativePushRegistrationSync()
+            var pushStarts = 0
+            var nonPushStarts = 0
+            var syncCalls = 0
+            val controller =
+                PushWakeRecoveryController(
+                    pushTokenStore = store,
+                    pushWakeStorageDispatcher = Dispatchers.Unconfined,
+                    pushWakeNowMs = { now },
+                    schedulePushWakeRecovery = { true },
+                    notificationScope = backgroundScope,
+                    catchUpWindow = NotificationCatchUpWindow(clock = { now }),
+                    host =
+                        testPushWakeRecoveryHost(
+                            onPushDrain = {
+                                pushStarts += 1
+                                true
+                            },
+                            onEnsureRuntime = {
+                                nonPushStarts += 1
+                                true
+                            },
+                        ),
+                )
+            val host =
+                DurableSyncDeferralBootstrapHost(
+                    store = store,
+                    controller = controller,
+                    onEnsureAndSync = {
+                        nonPushStarts += 1
+                        if (store.nativePushRegistrationSyncPending()) {
+                            syncCalls += 1
+                            store.clearPendingNativePushRegistrationSync()
+                        }
+                        true
+                    },
+                )
+
+            val action =
+                NotificationBootstrapCoordinator(host).run(
+                    initialTrigger = ForegroundStartTrigger.PushWake,
+                    bootstrapStartId = 1,
+                    stopWhenFinished = true,
+                )
+
+            assertEquals(NotificationRuntimeBootstrapAction.Finish, action)
+            assertEquals(
+                listOf(ForegroundStartTrigger.PushWake, ForegroundStartTrigger.SystemWake),
+                host.triggers,
+            )
+            assertEquals(0, pushStarts)
+            assertEquals(1, nonPushStarts)
+            assertEquals(1, syncCalls)
+            assertFalse(store.nativePushRegistrationSyncPending())
+            assertEquals(listOf(1), host.releasedStartIds)
+        }
+
+    private class DurableSyncDeferralBootstrapHost(
+        private val store: PushTokenStore,
+        private val controller: PushWakeRecoveryController,
+        private val onEnsureAndSync: suspend () -> Boolean,
+    ) : NotificationBootstrapHost {
+        private val pushSupervisor = NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 1)) {}
+        private val runtimeSupervisor =
+            NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 4)) {}
+
+        override val latestStartId = 1
+        override val pendingPushWakeGeneration = 1L
+        override var completedPushWakeGeneration = 0L
+        override var pendingUserOwnedStart = false
+        override val pendingNativePushRegistrationSync = false
+        override val backgroundConnectionEnabled = false
+        override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        val triggers = mutableListOf<ForegroundStartTrigger>()
+        val releasedStartIds = mutableListOf<Int>()
+
+        override suspend fun durablePushSyncPending() = store.nativePushRegistrationSyncPending()
+
+        override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome {
+            triggers += trigger
+            val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushSupervisor else runtimeSupervisor
+            return supervisor.superviseAttempt(
+                recoveryAllowed = { true },
+                startRuntime = {
+                    if (trigger == ForegroundStartTrigger.PushWake) {
+                        controller.runPushWakeRecoveryAttempt()
+                    } else {
+                        onEnsureAndSync()
+                    }
+                },
+            )
+        }
+
+        override fun onCapabilityFallbackStarted(generations: Set<Long>) = Unit
+
+        override fun onCapabilityFallbackUnavailable(generations: Set<Long>) = Unit
+
+        override fun onUserOwnedRuntimeExhausted() = Unit
+
+        override fun recordPendingPushWakeCatchUp() = Unit
+
+        override fun releaseConnection(startId: Int) {
+            if (startId !in releasedStartIds) releasedStartIds += startId
+        }
+
+        override fun onDiagnostic(
+            event: NotificationBootstrapDiagnostic,
+            attempts: Int,
+        ) = Unit
+    }
+
     private fun testPushWakeRecoveryHost(
         onPushDrain: suspend () -> Boolean,
         onEnsureRuntime: suspend () -> Boolean,

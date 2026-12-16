@@ -249,6 +249,8 @@ class NotificationStreamForegroundService : Service() {
             override val capabilityFallbackRequests
                 get() = this@NotificationStreamForegroundService.capabilityFallbackRequests
 
+            override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
+
             override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): SupervisionOutcome =
                 superviseRuntimeAttempt(appState, recoveryGeneration, trigger)
 
@@ -576,6 +578,14 @@ private fun Application.notifyCapabilityFallbackUnavailable(generations: Set<Lon
 private suspend fun backgroundConnectionEnabledOffMain(context: Context): Boolean =
     withContext(Dispatchers.IO) {
         BackgroundConnectionPreferences.isEnabled(context)
+    }
+
+/** Reads the durable native-push sync marker off-main when a push wake did not run the drain step. */
+private suspend fun durablePushSyncPending(context: Context): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            PushTokenStore.create(context).nativePushRegistrationSyncPending()
+        }.getOrDefault(false)
     }
 
 private suspend fun startNotificationRuntimeForTrigger(

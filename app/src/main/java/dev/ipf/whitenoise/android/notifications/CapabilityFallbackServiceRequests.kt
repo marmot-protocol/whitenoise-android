@@ -51,9 +51,18 @@ internal class CapabilityFallbackServiceRequests {
         return setOf(generation)
     }
 
-    /** Clears cached readiness after an intermediate failure while preserving pending requests for the next round. */
-    fun clearRuntimeReady() {
+    /**
+     * Clears cached readiness after an intermediate failure and returns any previously acknowledged
+     * generation to invalidate in AppState, while retaining an unacknowledged request for the next round.
+     */
+    fun clearRuntimeReady(): Set<Long> {
         runtimeStarted = false
+        val invalidated = acknowledged?.let(::setOf).orEmpty()
+        if (registered == acknowledged) {
+            registered = null
+        }
+        acknowledged = null
+        return invalidated
     }
 
     /** Invalidates every generation owned by an unavailable or destroyed service instance. */
