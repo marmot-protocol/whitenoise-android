@@ -70,7 +70,8 @@ private fun chatMoveEdit(
     val removes = mutableSetOf<String>()
     snapshot.forEach { (key, value) ->
         val settingId = ScopedPreferenceKey.parse(key)?.takeIf { it.scope == source }?.settingId ?: return@forEach
-        if (!successorHolds(settingId)) puts[ScopedPreferenceKey.encode(destination, settingId)] = value
+        val target = ScopedPreferenceKey.encode(destination, settingId) ?: return@forEach
+        if (!successorHolds(settingId)) puts[target] = value
         removes += key
     }
     val legacyPuts = mutableMapOf<String, Any>()
