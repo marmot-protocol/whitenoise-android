@@ -154,6 +154,31 @@ class ScopedSettingsStoreTest {
             assertEquals(false, preferences.all[legacyChat("f7")])
         }
 
+    /** The successor's own choice wins over the predecessor's in the other format, in either direction. */
+    @Test
+    fun chatMoveKeepsSuccessorChoiceAcrossFormats() =
+        runBlocking {
+            val store = store()
+            val wide = WIDE_GROUP_MESSAGES_SETTING
+            store.set(wide, SettingScope.Chat(alice, "a1"), true).getOrThrow()
+            store.set(wide, SettingScope.Chat(alice, "d4"), false).getOrThrow()
+            preferences
+                .edit()
+                .putBoolean(legacyChat("b2"), false)
+                .putBoolean(legacyChat("c3"), true)
+                .commit()
+
+            store.moveChat(alice, "a1", "b2", migrations) { true }.getOrThrow()
+            store.moveChat(alice, "c3", "d4", migrations) { true }.getOrThrow()
+
+            val reloaded = store()
+            assertNull(reloaded.explicit(wide, SettingScope.Chat(alice, "b2")))
+            assertEquals(false, preferences.all[legacyChat("b2")])
+            assertEquals(false, reloaded.explicit(wide, SettingScope.Chat(alice, "d4")))
+            assertFalse(preferences.contains(legacyChat("d4")) || preferences.contains(legacyChat("c3")))
+            assertEquals(setOf("d4"), reloaded.chatIds(alice))
+        }
+
     /** A failed move leaves the predecessor's values and legacy choice in place, so the next attempt can finish. */
     @Test
     fun failedChatMoveStaysRetryable() =
@@ -225,7 +250,7 @@ class ScopedSettingsStoreTest {
     /** A fresh store over the test preferences that commits on the calling thread. */
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
 
-    private val migrations = listOf(WideGroupMessagesPreferences.migration)
+    private val migrations = mapOf(WIDE_GROUP_MESSAGES_SETTING.id to WideGroupMessagesPreferences.migration)
 
     private fun legacyChat(groupIdHex: String): String {
         val prefix = WideGroupMessagesPreferences.CHAT_KEY_PREFIX

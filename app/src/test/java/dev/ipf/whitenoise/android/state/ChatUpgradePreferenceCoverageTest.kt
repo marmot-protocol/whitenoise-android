@@ -238,7 +238,7 @@ class ChatUpgradePreferenceCoverageTest {
         )
         val mover = settings.functionBody("moveChatSettings")
         assertTrue("moveChatSettings must keep save order", "scopedSettings.saveOrder.withLock" in mover)
-        assertTrue("moveChatSettings must carry every legacy family", "SCOPED_SETTINGS_MIGRATIONS.values" in mover)
+        assertTrue("moveChatSettings must carry every legacy family", "SCOPED_SETTINGS_MIGRATIONS, current)" in mover)
         assertTrue(
             "restoreChatUpgrades must discover chats with canonical scoped values",
             "scopedSettings.chatIds(" in upgrade.functionBody("restoreChatUpgrades"),

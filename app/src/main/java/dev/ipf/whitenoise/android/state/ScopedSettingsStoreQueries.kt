@@ -27,14 +27,16 @@ internal fun ScopedSettingsStore.chatIds(owner: SettingOwner): Set<String> {
 
 /**
  * Moves [owner]'s chat values from [previousId] to its verified successor [currentId] in one commit, together with
- * the chat's pending legacy choices under [owner]'s label. A value already stored on the successor wins. Another
- * account ID bound to the same label keeps its own values. Nothing is written once [current] fails under the lock.
+ * the chat's pending legacy choices under [owner]'s label. A choice the successor already holds wins, whether it is a
+ * scoped value or a pending legacy one, so neither format of the predecessor's choice can shadow it. [migrations] is
+ * keyed by setting ID. Another account ID bound to the same label keeps its own values. Nothing is written once
+ * [current] fails under the lock.
  */
 internal suspend fun ScopedSettingsStore.moveChat(
     owner: SettingOwner,
     previousId: String,
     currentId: String,
-    migrations: Collection<ScopedSettingsMigration>,
+    migrations: Map<String, ScopedSettingsMigration>,
     current: () -> Boolean,
 ): Result<Unit> {
     val normalized = ScopedPreferenceKey.normalizedOwner(owner)
@@ -44,30 +46,45 @@ internal suspend fun ScopedSettingsStore.moveChat(
     val source = SettingScope.Chat(normalized, previous)
     val destination = SettingScope.Chat(normalized, target)
     return edit { snapshot, raw ->
-        val puts = mutableMapOf<String, String>()
-        val removes = mutableSetOf<String>()
-        snapshot.forEach { (key, value) ->
-            val parsed = ScopedPreferenceKey.parse(key)
-            val moved =
-                parsed?.takeIf { it.scope == source }?.let { ScopedPreferenceKey.encode(destination, it.settingId) }
-            if (moved != null) {
-                if (moved !in snapshot) puts[moved] = value
-                removes += key
-            }
-        }
-        val legacyPuts = mutableMapOf<String, Any>()
-        migrations.forEach { migration ->
-            val from = migration.chatKeys(owner.label, previous).sorted()
-            val to = migration.chatKeys(owner.label, target).sorted()
-            from.zip(to).forEach { (old, new) ->
-                // A string set never held a chat choice and has no typed rewrite here.
-                val value = raw[old]?.takeIf { it !is Set<*> } ?: return@forEach
-                if (new !in raw) legacyPuts[new] = value
-                removes += old
-            }
-        }
-        ScopedSettingsEdit(puts, removes, legacyPuts).takeIf { removes.isNotEmpty() && current() }
+        chatMoveEdit(snapshot, raw, owner.label, source, destination, migrations)
+            .takeIf { it.removes.isNotEmpty() && current() }
     }
+}
+
+/** The [moveChat] commit from [source] to [destination]; a choice either format already holds on [destination] wins. */
+private fun chatMoveEdit(
+    snapshot: Map<String, String>,
+    raw: Map<String, *>,
+    label: String,
+    source: SettingScope.Chat,
+    destination: SettingScope.Chat,
+    migrations: Map<String, ScopedSettingsMigration>,
+): ScopedSettingsEdit {
+    // A string set never held a chat choice and has no typed rewrite here.
+    fun legacyChoice(key: String) = raw[key]?.takeIf { it !is Set<*> }
+
+    fun successorHolds(settingId: String) =
+        ScopedPreferenceKey.encode(destination, settingId) in snapshot ||
+            migrations[settingId]?.chatKeys(label, destination.groupIdHex).orEmpty().any { legacyChoice(it) != null }
+    val puts = mutableMapOf<String, String>()
+    val removes = mutableSetOf<String>()
+    snapshot.forEach { (key, value) ->
+        val settingId = ScopedPreferenceKey.parse(key)?.takeIf { it.scope == source }?.settingId ?: return@forEach
+        if (!successorHolds(settingId)) puts[ScopedPreferenceKey.encode(destination, settingId)] = value
+        removes += key
+    }
+    val legacyPuts = mutableMapOf<String, Any>()
+    migrations.forEach { (settingId, migration) ->
+        val keep = successorHolds(settingId)
+        val from = migration.chatKeys(label, source.groupIdHex).sorted()
+        val to = migration.chatKeys(label, destination.groupIdHex).sorted()
+        from.zip(to).forEach { (old, new) ->
+            val value = legacyChoice(old) ?: return@forEach
+            if (!keep) legacyPuts[new] = value
+            removes += old
+        }
+    }
+    return ScopedSettingsEdit(puts, removes, legacyPuts)
 }
 
 /**
