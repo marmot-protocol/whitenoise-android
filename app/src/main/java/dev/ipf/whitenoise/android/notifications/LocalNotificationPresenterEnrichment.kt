@@ -2,13 +2,16 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.app.Notification
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.LocusIdCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+import dev.ipf.whitenoise.android.state.restrictNotificationAvatarSource
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -143,6 +146,7 @@ internal suspend fun LocalNotificationPresenter.resolveAvatars(
 private const val AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS = 2_500L
 
 /** Only a group's own URL is public. MDK checks each profile URL against the sender and receiving account. */
+@Suppress("ReturnCount") // Local cache hits and locked-mode restrictions exit before any remote load.
 private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
     url: String,
     domain: MediaTrustDomain,
@@ -150,12 +154,21 @@ private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
     publicUrl: Boolean = false,
 ): Bitmap? =
     withContext(MediaTrustScope.element(domain)) {
-        avatarBitmapResolver?.let { return@withContext it(url) }
         if (url.isBlank()) return@withContext null
+        val allowed = allowRemoteAvatarFetch()
+        val restricted = restrictNotificationAvatarSource(url, allowed)
+        if (!allowed) {
+            return@withContext if (restricted != null && PrivateContactAvatarLoader.isPrivate(restricted)) {
+                PrivateContactAvatarLoader.load(restricted, profileOwner = owner)?.asAndroidBitmap()
+            } else {
+                AvatarImageLoader.peekBitmap(url)
+            }
+        }
+        avatarBitmapResolver?.let { return@withContext it(url) }
         AvatarImageLoader.peekBitmap(url)
             ?: withTimeoutOrNull(AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS) {
                 AvatarImageLoader.loadBitmap(url, domain, owner, publicUrl)
-            }
+            }?.takeIf { allowRemoteAvatarFetch() }
     }
 
 /** Runs one late picture loader within its bound; a failure yields no picture, never a crash. */

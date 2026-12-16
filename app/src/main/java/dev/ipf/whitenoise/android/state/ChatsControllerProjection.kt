@@ -344,6 +344,7 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
  * both immediately and on deferred profile-URL arrival.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
+    if (!appState.notificationRemoteAvatarFetchAllowed()) return
     val blocks = appState.runtimeMirrors.blocks
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
     if (eligibility.pendingInvite) return
@@ -353,7 +354,8 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
     val groupIdHex = item.group.groupIdHex
     val allowConversationPreWarm: () -> Boolean = {
         val current = currentChatListItemForPreWarm(groupIdHex) ?: item
-        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+        appState.notificationRemoteAvatarFetchAllowed() &&
+            appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
     }
     if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =

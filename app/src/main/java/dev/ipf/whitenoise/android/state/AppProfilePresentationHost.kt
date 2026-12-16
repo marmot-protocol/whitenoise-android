@@ -68,7 +68,9 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
         override fun isProfileAvatarPreWarmBlocked(
             accountRef: String?,
             accountIdHex: String,
-        ): Boolean = runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, accountIdHex)
+        ): Boolean =
+            !state.notificationRemoteAvatarFetchAllowed() ||
+                runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, accountIdHex)
 
         override fun onProfilePresentationChanged(
             accountIdHex: String,

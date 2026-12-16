@@ -45,9 +45,14 @@ internal class AppLockController(
     private val stopVoiceRecording: () -> Unit = {},
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
+    var required by mutableStateOf(
+        runCatching { preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false) }.getOrDefault(true),
+    )
         private set
-    var lockDelay by mutableStateOf(AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)))
+    var lockDelay by mutableStateOf(
+        runCatching { AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)) }
+            .getOrDefault(AppLockDelay.Immediately),
+    )
         private set
     var credentialAvailable by mutableStateOf(required)
         private set

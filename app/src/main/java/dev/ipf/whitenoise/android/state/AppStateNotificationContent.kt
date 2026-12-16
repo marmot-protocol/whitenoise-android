@@ -557,7 +557,7 @@ private fun WhiteNoiseAppState.latePictureLoader(
     sender: String?,
     group: Boolean,
 ): suspend () -> Bitmap? =
-    lockCheckedPictureLoader(url, domain, { appLock.screenVisible }) { target, trust ->
+    lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
         AvatarImageLoader.loadBitmap(target, trust, sender, publicUrl = group)
     }
 
@@ -622,11 +622,9 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
 }
 
 /**
- * #3311: loads a group's Marmot encrypted picture, which has no URL, through the same MDK download and decoded
- * cache the group avatar uses on screen, or null when the group record carries no such picture. Nothing is
- * decrypted while the app lock shows, and a picture that finishes after the lock appears is dropped. A failed
- * read or download yields no picture, so the late refresh still applies a sender picture that did arrive, while
- * cancellation still propagates.
+ * #3311: loads a group's Marmot encrypted picture through the group avatar cache, or null when the group has none.
+ * Returns null while the lock screen shows, uses only cached imagery when device/App Lock blocks remote fetches,
+ * and drops a download that finishes after locking. Failures yield null; cancellation still propagates.
  */
 private suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): (suspend () -> Bitmap?)? {
     val group =
@@ -635,15 +633,16 @@ private suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Noti
             ?.takeUnless { it.pendingConfirmation }
     val key = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } ?: return null
     return {
-        if (appLock.screenVisible) {
-            null
-        } else {
-            runCatchingCancellable {
-                GroupAvatarImageLoader
-                    .load(key) { marmotIo { downloadGroupBlossomImage(update.accountRef, group.groupIdHex) } }
-                    ?.asAndroidBitmap()
-                    ?.takeUnless { appLock.screenVisible }
-            }.getOrNull()
+        when {
+            appLock.screenVisible -> null
+            !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
+            else ->
+                runCatchingCancellable {
+                    GroupAvatarImageLoader
+                        .load(key) { marmotIo { downloadGroupBlossomImage(update.accountRef, group.groupIdHex) } }
+                        ?.asAndroidBitmap()
+                        ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
+                }.getOrNull()
         }
     }
 }
