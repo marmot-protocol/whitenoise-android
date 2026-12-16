@@ -16,6 +16,59 @@ internal fun ScopedSettingsStore.overrideCount(
         }.size
 }
 
+/** Chats holding a canonical value for this exact [owner], including a predecessor missing from a fresh group list. */
+internal fun ScopedSettingsStore.chatIds(owner: SettingOwner): Set<String> {
+    val normalized = ScopedPreferenceKey.normalizedOwner(owner) ?: return emptySet()
+    return snapshot.keys.mapNotNullTo(mutableSetOf()) { key ->
+        val scope = ScopedPreferenceKey.parse(key)?.scope as? SettingScope.Chat
+        scope?.groupIdHex?.takeIf { scope.owner == normalized }
+    }
+}
+
+/**
+ * Moves [owner]'s chat values from [previousId] to its verified successor [currentId] in one commit, together with
+ * the chat's pending legacy choices under [owner]'s label. A value already stored on the successor wins. Another
+ * account ID bound to the same label keeps its own values. Nothing is written once [current] fails under the lock.
+ */
+internal suspend fun ScopedSettingsStore.moveChat(
+    owner: SettingOwner,
+    previousId: String,
+    currentId: String,
+    migrations: Collection<ScopedSettingsMigration>,
+    current: () -> Boolean,
+): Result<Unit> {
+    val normalized = ScopedPreferenceKey.normalizedOwner(owner)
+    val previous = ScopedPreferenceKey.normalizedId(previousId)
+    val target = ScopedPreferenceKey.normalizedId(currentId)
+    if (normalized == null || previous == null || target == null || previous == target) return Result.success(Unit)
+    val source = SettingScope.Chat(normalized, previous)
+    val destination = SettingScope.Chat(normalized, target)
+    return edit { snapshot, raw ->
+        val puts = mutableMapOf<String, String>()
+        val removes = mutableSetOf<String>()
+        snapshot.forEach { (key, value) ->
+            val parsed = ScopedPreferenceKey.parse(key)
+            val moved = parsed?.takeIf { it.scope == source }?.let { ScopedPreferenceKey.encode(destination, it.settingId) }
+            if (moved != null) {
+                if (moved !in snapshot) puts[moved] = value
+                removes += key
+            }
+        }
+        val legacyPuts = mutableMapOf<String, Any>()
+        migrations.forEach { migration ->
+            val from = migration.chatKeys(owner.label, previous).sorted()
+            val to = migration.chatKeys(owner.label, target).sorted()
+            from.zip(to).forEach { (old, new) ->
+                // A string set never held a chat choice and has no typed rewrite here.
+                val value = raw[old]?.takeIf { it !is Set<*> } ?: return@forEach
+                if (new !in raw) legacyPuts[new] = value
+                removes += old
+            }
+        }
+        ScopedSettingsEdit(puts, removes, legacyPuts).takeIf { removes.isNotEmpty() && current() }
+    }
+}
+
 /**
  * Removes settings belonging to accounts accepted by [match]. An explicit wipe preserves an unimported choice
  * for any loaded owner who shared its old key. Retention's [current] check runs under the commit lock.

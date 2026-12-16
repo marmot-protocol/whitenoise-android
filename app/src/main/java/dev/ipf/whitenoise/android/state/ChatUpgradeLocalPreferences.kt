@@ -22,7 +22,6 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
         listOf(
             { moveChatBubbleColors(account, previousId, target) },
             { longMessageCollapseState.moveGroup(account, previousId, target) },
-            { wideGroupMessagesState.moveGroup(account, previousId, target) },
             { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
             { moveWaveHiDismissals(appContext, account, previousId, target) },
             { moveTranslationChoices(appContext, account, previousId, target) },

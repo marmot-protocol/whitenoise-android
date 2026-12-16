@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Committed-only reads, persistence, observation and owner cleanup of the scoped settings store. */
 @RunWith(RobolectricTestRunner::class)
@@ -108,6 +109,74 @@ class ScopedSettingsStoreTest {
             assertEquals(0, reloaded.overrideCount(SettingOwner("alice", "cc"), setOf(WIDE_GROUP_MESSAGES_SETTING)))
         }
 
+    /**
+     * A verified successor keeps its own choice and receives the predecessor's other values, including a pending
+     * legacy choice. Nothing moves once the owner is stale, and another account ID bound to the label keeps its own.
+     */
+    @Test
+    fun movesChatChoicesToSuccessor() =
+        runBlocking {
+            val store = store()
+            val reused = SettingOwner(alice.label, "cc")
+            val wide = WIDE_GROUP_MESSAGES_SETTING
+            store.set(wide, SettingScope.Chat(alice, "a1"), true).getOrThrow()
+            store.set(wide, SettingScope.Chat(alice, "b2"), false).getOrThrow()
+            store.set(wide, SettingScope.Chat(alice, "c3"), true).getOrThrow()
+            store.set(wide, SettingScope.Chat(reused, "a1"), true).getOrThrow()
+            preferences
+                .edit()
+                .putBoolean(legacyChat("e5"), false)
+                .putBoolean(legacyChat("f6"), true)
+                .putBoolean(legacyChat("f7"), false)
+                .commit()
+
+            store.moveChat(alice, "a1", "b2", migrations) { false }.getOrThrow()
+            assertEquals(true, store.explicit(wide, SettingScope.Chat(alice, "a1")))
+            assertEquals(setOf("a1", "b2", "c3"), store.chatIds(alice))
+            assertEquals(setOf("a1"), store.chatIds(reused))
+
+            repeat(2) { store.moveChat(alice, " A1", "B2 ", migrations) { true }.getOrThrow() }
+            store.moveChat(alice, "c3", "d4", migrations) { true }.getOrThrow()
+            store.moveChat(alice, "e5", "e6", migrations) { true }.getOrThrow()
+            store.moveChat(alice, "f6", "f7", migrations) { true }.getOrThrow()
+            assertEquals(false, store.legacy[legacyChat("e6")])
+            assertFalse(legacyChat("e5") in store.legacy)
+
+            val reloaded = store()
+            assertNull(reloaded.explicit(wide, SettingScope.Chat(alice, "a1")))
+            assertEquals(false, reloaded.explicit(wide, SettingScope.Chat(alice, "b2")))
+            assertEquals(true, reloaded.explicit(wide, SettingScope.Chat(alice, "d4")))
+            assertEquals(true, reloaded.explicit(wide, SettingScope.Chat(reused, "a1")))
+            assertEquals(setOf("b2", "d4"), reloaded.chatIds(alice))
+            assertEquals(setOf("a1"), reloaded.chatIds(reused))
+            assertFalse(preferences.contains(legacyChat("e5")) || preferences.contains(legacyChat("f6")))
+            assertEquals(false, preferences.all[legacyChat("e6")])
+            assertEquals(false, preferences.all[legacyChat("f7")])
+        }
+
+    /** A failed move leaves the predecessor's values and legacy choice in place, so the next attempt can finish. */
+    @Test
+    fun failedChatMoveStaysRetryable() =
+        runBlocking {
+            store().set(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "a1"), true).getOrThrow()
+            preferences.edit().putBoolean(legacyChat("c3"), true).commit()
+            val failing = AtomicBoolean(true)
+            val store = ScopedSettingsStore(FailingScopedCommits(preferences) { failing.get() }, Mutex(), Dispatchers.Unconfined)
+
+            assertTrue(store.moveChat(alice, "a1", "b2", migrations) { true }.isFailure)
+            assertTrue(store.moveChat(alice, "c3", "d4", migrations) { true }.isFailure)
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "a1")))
+            assertEquals(true, preferences.all[legacyChat("c3")])
+            assertFalse(preferences.contains(legacyChat("d4")) || preferences.contains("ss1:c:5:alice:aa:b2:wide_group_messages"))
+
+            failing.set(false)
+            store.moveChat(alice, "a1", "b2", migrations) { true }.getOrThrow()
+            store.moveChat(alice, "c3", "d4", migrations) { true }.getOrThrow()
+            assertEquals(setOf("b2"), store().chatIds(alice))
+            assertEquals(true, preferences.all[legacyChat("d4")])
+            assertFalse(preferences.contains(legacyChat("c3")))
+        }
+
     /** Two accounts sharing a group keep separate values; removing one chat or owner leaves the other. */
     @Test
     fun removesOnlyTheMatchingAccountChatAndOwner() =
@@ -153,6 +222,10 @@ class ScopedSettingsStoreTest {
 
     /** A fresh store over the test preferences that commits on the calling thread. */
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
+
+    private val migrations = listOf(WideGroupMessagesPreferences.migration)
+
+    private fun legacyChat(groupIdHex: String) = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}${alice.label}:$groupIdHex"
 
     /** Every owner that still has a stored key in [store]. */
     private fun owners(store: ScopedSettingsStore): Set<SettingOwner> {

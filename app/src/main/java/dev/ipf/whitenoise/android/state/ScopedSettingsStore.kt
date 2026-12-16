@@ -21,10 +21,14 @@ import kotlinx.coroutines.withContext
 /** Namespace of every scoped setting key in the main `whitenoise` preferences; see [ScopedPreferenceKey]. */
 internal const val SCOPED_SETTINGS_KEY_PREFIX = "ss1:"
 
-/** One atomic change: [puts] are `ss1:` values, [removes] may also retire legacy keys in the same commit. */
+/**
+ * One atomic change: [puts] are `ss1:` values, [removes] may also retire legacy keys in the same commit, and
+ * [legacyPuts] rewrites pending legacy values with their stored type, such as when a chat moves to its successor.
+ */
 internal data class ScopedSettingsEdit(
     val puts: Map<String, String> = emptyMap(),
     val removes: Set<String> = emptySet(),
+    val legacyPuts: Map<String, Any> = emptyMap(),
 )
 
 /** Builds one store edit from the committed `ss1:` snapshot and the raw preferences, or null for nothing to do. */
@@ -140,7 +144,9 @@ internal class ScopedSettingsStore(
             when {
                 edit == null -> Result.success(Unit)
                 commit(edit, raw) ->
-                    Result.success(Unit).also { publish(current - edit.removes + edit.puts, raw - edit.removes) }
+                    Result.success(Unit).also {
+                        publish(current - edit.removes + edit.puts, raw - edit.removes + edit.legacyPuts)
+                    }
                 else -> Result.failure(IllegalStateException("scoped settings not saved"))
             }
         }
@@ -157,25 +163,18 @@ internal class ScopedSettingsStore(
                     .apply {
                         edit.removes.forEach(::remove)
                         edit.puts.forEach { (key, value) -> putString(key, value) }
+                        edit.legacyPuts.forEach { (key, value) -> putTyped(key, value) }
                     }.commit()
             }.getOrDefault(false)
-        if (!saved) runCatching { restore((edit.removes + edit.puts.keys).associateWith(raw::get)) }
+        val touched = edit.removes + edit.puts.keys + edit.legacyPuts.keys
+        if (!saved) runCatching { restore(touched.associateWith(raw::get)) }
         return saved
     }
 
     /** SharedPreferences applies an edit to memory before a failed disk write reports it; put the old values back. */
     private fun restore(previous: Map<String, Any?>) {
         val editor = preferences.edit()
-        previous.forEach { (key, value) ->
-            when (value) {
-                null -> editor.remove(key)
-                is String -> editor.putString(key, value)
-                is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Float -> editor.putFloat(key, value)
-            }
-        }
+        previous.forEach { (key, value) -> if (value == null) editor.remove(key) else editor.putTyped(key, value) }
         editor.commit()
     }
 
@@ -194,6 +193,20 @@ internal class ScopedSettingsStore(
     private fun loadPreferences(): Map<String, *> {
         val loaded = runCatching { preferences.all }
         return loaded.getOrDefault(emptyMap<String, Any?>())
+    }
+}
+
+/** Writes [value] with its own preference type; other types are not stored in the main preferences. */
+private fun SharedPreferences.Editor.putTyped(
+    key: String,
+    value: Any,
+) {
+    when (value) {
+        is String -> putString(key, value)
+        is Boolean -> putBoolean(key, value)
+        is Int -> putInt(key, value)
+        is Long -> putLong(key, value)
+        is Float -> putFloat(key, value)
     }
 }
 
