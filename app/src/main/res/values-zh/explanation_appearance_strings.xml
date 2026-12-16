@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">选择 White Noise 是跟随设备的浅色或深色设置，还是始终使用浅色、深色或 AMOLED（纯黑）。该选择仅适用于此设备，并立即生效。</string>
     <string name="explanation_appearance_action_color">设置当前主题下按钮和强调元素的强调色。它适用于此设备上的当前个人资料，背景和表面保持中性。你可以将其重置为默认值。</string>
-    <string name="explanation_appearance_chat_bubble_colors">设置当前主题下你自己的消息气泡和其他人的消息气泡的默认颜色。它适用于此设备上的当前个人资料。每个聊天仍然可以有自己的颜色。</string>
+    <string name="explanation_appearance_chat_bubble_colors">设置当前主题下你自己的消息气泡和其他人的消息气泡的颜色。每个账户和聊天都可以选择自己的颜色。保存“默认”会移除此处在所有主题中选择的颜色。</string>
     <string name="explanation_appearance_app_font">打开一个字体列表，用于 White Noise 中的所有文字。该选择仅适用于此设备，并立即生效。“跟随系统”使用设备自带的字体，其他字体内置于应用中。</string>
     <string name="explanation_appearance_font_size">打开 White Noise 的文字大小选项。该大小会叠加在 Android 系统字体大小之上，因此两项设置都会影响文字显示的大小。仅适用于此设备，并立即生效。</string>
     <string name="explanation_appearance_date_time">打开时间和日期写法的选项，例如 12 小时制或 24 小时制，以及日、月、年的顺序。该选择仅适用于此设备，并立即生效。</string>
@@ -53,7 +53,6 @@
     <string name="explanation_appearance_color_brightness">设置颜色的明暗程度。拖动下方的滑块来更改。在你点按“保存”之前不会保存任何内容。</string>
     <string name="explanation_appearance_action_color_save">为此设备上的当前个人资料和当前主题保存此操作颜色。当颜色有效且与已保存的颜色不同时可用。</string>
     <string name="explanation_appearance_action_color_reset">移除当前主题下你自定义的操作颜色并恢复为默认值。它适用于此设备上的当前个人资料。</string>
-    <string name="explanation_appearance_bubble_colors_save">保存所选的气泡颜色。它们适用于此设备上的当前个人资料；如果你是从某个聊天打开此屏幕的，则仅适用于该聊天。</string>
-    <string name="explanation_appearance_bubble_colors_reset">清除你在此处自定义的气泡颜色并恢复为默认颜色；在聊天中则恢复为你的全局颜色。保存前不会有任何更改。</string>
+    <string name="explanation_appearance_bubble_colors_save">保存当前主题所选的气泡颜色。保存“默认”会移除此处在所有主题中选择的颜色。</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text 在此设备上进行转写。使用消息旁的按钮可隐藏转写文本。</string>
 </resources>

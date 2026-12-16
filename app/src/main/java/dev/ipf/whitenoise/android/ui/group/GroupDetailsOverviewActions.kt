@@ -157,7 +157,7 @@ internal fun ChatSettingsScreen(
     }
 }
 
-/** Preferences card on Layer 2 Chat settings: notifications, bubble colors, scoped settings, reading, folders. */
+/** Preferences card on Layer 2 Chat settings: notifications, scoped settings, reading, folders. */
 @Composable
 private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
@@ -178,16 +178,6 @@ private fun ChatSettingsPreferencesGroup(
         surface = "chat-preferences",
     ) {
         notificationsRow(inputs) { onOpenChild(ChatDetailsDestination.NotificationSettings) }
-        row("bubble_colors") { rowContext ->
-            SettingsLink(
-                context = rowContext,
-                title = stringResource(R.string.chat_bubble_colors),
-                explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
-                routeKey = "bubble-colors",
-                onClick = { onOpenChild(ChatDetailsDestination.BubbleColors) },
-                leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
-            )
-        }
         chatScopedSettingRows(scopedRows, onOpenScopedSetting)
         readingAndLanguageRow(readingLanguageValue) {
             onOpenChild(ChatDetailsDestination.ReadingAndLanguage)

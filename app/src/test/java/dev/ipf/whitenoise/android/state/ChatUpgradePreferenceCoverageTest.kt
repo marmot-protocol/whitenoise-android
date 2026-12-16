@@ -158,12 +158,12 @@ class ChatUpgradePreferenceCoverageTest {
                     "agentMessageTargetPreferences.chatGroupIds(owner)",
                 ),
             ActionColorPreferences.PREFIX to Decision.NotPerChat("per-account global action color"),
-            BubbleColorPreferences.CHAT_PREFIX to
+            LegacyBubbleColors.CHAT_PREFIX to
                 Decision.Migrated(
-                    "moveChatBubbleColors(account, previousId, target)",
-                    "BubbleColorPreferences.chatGroupIds(preferences, owner)",
+                    "moveChatSettings(owner, previousId, target, current)",
+                    "LegacyBubbleColors.chatGroupIds(preferences.all, owner)",
                 ),
-            BubbleColorPreferences.GLOBAL_PREFIX to Decision.NotPerChat("per-account global bubble color"),
+            LegacyBubbleColors.GLOBAL_PREFIX to Decision.NotPerChat("per-account global bubble color"),
         )
 
     @Test

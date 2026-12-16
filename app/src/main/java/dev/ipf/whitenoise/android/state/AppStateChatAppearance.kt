@@ -10,63 +10,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class AccountBubbleColorSlot(
-    val accountRef: String,
-    val theme: BubbleTheme,
-    val side: BubbleSide,
-)
-
-internal data class AccountActionColorSlot(
-    val accountRef: String,
-    val theme: BubbleTheme,
-)
-
-internal fun WhiteNoiseAppState.globalBubbleColorArgb(
-    theme: BubbleTheme,
-    side: BubbleSide,
-): Long? {
-    val account = activeAccountRef?.trim()?.takeIf(String::isNotEmpty) ?: return null
-    val slot = AccountBubbleColorSlot(account, theme, side)
-    return globalBubbleColors
-        .getOrPut(slot) {
-            mutableStateOf(BubbleColorPreferences.readGlobalColor(preferences, account, theme, side))
-        }.value
-}
-
-internal val chatBubbleColorMutationLock = Any()
-
-internal fun WhiteNoiseAppState.chatBubbleColorArgb(
-    groupIdHex: String,
-    side: BubbleSide,
-): Long? {
-    val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return null
-    return synchronized(chatBubbleColorMutationLock) {
-        chatBubbleColors
-            .getOrPut(key) {
-                mutableStateOf(BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side))
-            }.value
-    }
-}
-
-internal fun WhiteNoiseAppState.effectiveBubbleColorArgb(
-    theme: BubbleTheme,
-    side: BubbleSide,
-    groupIdHex: String,
-): Long? = chatBubbleColorArgb(groupIdHex, side) ?: globalBubbleColorArgb(theme, side)
-
-internal fun WhiteNoiseAppState.updateGlobalBubbleColor(
-    theme: BubbleTheme,
-    side: BubbleSide,
-    argb: Long?,
-) {
-    val account = activeAccountRef?.trim()?.takeIf(String::isNotEmpty) ?: return
-    BubbleColorPreferences.writeGlobalColor(preferences, account, theme, side, argb)
-    val color = BubbleColorPreferences.readGlobalColor(preferences, account, theme, side)
-    globalBubbleColors
-        .getOrPut(AccountBubbleColorSlot(account, theme, side)) { mutableStateOf(color) }
-        .value = color
-}
-
 internal fun WhiteNoiseAppState.actionColorArgb(
     theme: BubbleTheme,
     accountRef: String? = activeAccountRef,
@@ -89,19 +32,6 @@ internal fun WhiteNoiseAppState.updateActionColor(
     actionColors
         .getOrPut(AccountActionColorSlot(account, theme)) { mutableStateOf(color) }
         .value = color
-}
-
-internal fun WhiteNoiseAppState.updateChatBubbleColor(
-    groupIdHex: String,
-    side: BubbleSide,
-    argb: Long?,
-) {
-    val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return
-    synchronized(chatBubbleColorMutationLock) {
-        BubbleColorPreferences.writeChatColor(preferences, activeAccountRef, groupIdHex, side, argb)
-        val color = BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side)
-        chatBubbleColors.getOrPut(key) { mutableStateOf(color) }.value = color
-    }
 }
 
 /** Creates the immutable target channel before making it the persisted active choice. */

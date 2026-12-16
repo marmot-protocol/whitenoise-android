@@ -1727,6 +1727,8 @@
     <string name="notification_channel_account_security_global_description">Android-Benachrichtigungsverhalten für unbekannte Anmeldungen und Sicherheitswarnungen</string>
 
     <string name="chat_bubble_colors">Farben der Chatblasen</string>
+    <string name="bubble_colors_theme">Designfarben</string>
+    <string name="bubble_colors_custom">Eigene Farben</string>
     <string name="custom_emoji">Eigene Emoji</string>
     <string name="emoji_sets_title">Emoji-Sets</string>
     <string name="emoji_sets_account_required">Wähle ein Profil, um Emoji-Sets zu durchsuchen und zu installieren.</string>
@@ -1803,12 +1805,9 @@
     <string name="color_hex">Hex-Farbe</string>
     <string name="color_hex_error">Gib sechs Hexadezimalziffern ein, zum Beispiel #1D4ED8.</string>
     <string name="action_color_detail">Aktionsakzent für das Design „%1$s“. Hintergründe und Flächen bleiben neutral.</string>
-    <string name="chat_bubble_colors_global_detail">Standard-Nachrichtenfarben für das Design „%1$s“.</string>
-    <string name="chat_bubble_colors_chat_detail">Überschreibt diesen Chat in jedem Design. Zurücksetzen nutzt die Standardwerte von „%1$s“.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Standard-Umrissfarben für AMOLED. Blasen bleiben innen tiefschwarz.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Überschreibt diesen Chat in jedem Design: Umrisse in AMOLED, Füllungen in Hell und Dunkel. Zurücksetzen nutzt die AMOLED-Kontostandards.</string>
+    <string name="chat_bubble_colors_global_detail">Nachrichtenfarben für das Design „%1$s“.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Umrissfarben für AMOLED. Blasen bleiben innen tiefschwarz.</string>
     <string name="more_options">Weitere Optionen</string>
-    <string name="reset_to_global_colors">Auf globale Farben zurücksetzen</string>
 
     <string name="tts_warning_title">Externe Sprachausgabe</string>
     <string name="tts_warning_message">Die ausgewählte Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server des Entwicklers senden kann. Für Sprache auf dem Gerät installieren Sie RHVoice oder eSpeak NG über F-Droid oder Zapstore und wählen es in den Einstellungen.</string>

@@ -1926,6 +1926,8 @@
     <string name="notification_channel_account_security_global">Tilin turvallisuus · Koko sovellus</string>
     <string name="notification_channel_account_security_global_description">Androidin ilmoitusten toiminta tuntemattomille kirjautumisille ja tietoturvavaroituksille</string>
     <string name="chat_bubble_colors">Keskustelukuplien värit</string>
+    <string name="bubble_colors_theme">Teeman värit</string>
+    <string name="bubble_colors_custom">Omat värit</string>
     <string name="custom_emoji">Mukautettu emoji</string>
     <string name="emoji_sets_title">Emojisarjat</string>
     <string name="emoji_sets_account_required">Valitse profiili, niin voit selata ja asentaa emojisarjoja.</string>
@@ -2002,12 +2004,9 @@
     <string name="color_hex">Hex-väri</string>
     <string name="color_hex_error">Syötä kuusi heksadesimaalinumeroa, esimerkiksi #1D4ED8.</string>
     <string name="action_color_detail">Toimintojen korostusväri teemalle %1$s. Taustat ja pinnat pysyvät neutraaleina.</string>
-    <string name="chat_bubble_colors_global_detail">Viestien oletusvärit teemalle %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa. Palauta, niin käytetään oletuksia: %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen oletusvärit. Kuplat pysyvät sisältä puhtaan mustina.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa: ääriviivat AMOLEDissa, täytöt vaaleassa ja tummassa teemassa. Palauta, niin käytetään tilin AMOLED-oletuksia.</string>
+    <string name="chat_bubble_colors_global_detail">Viestien värit teemalle %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
-    <string name="reset_to_global_colors">Palauta yleiset värit</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
     <string name="tts_warning_message">Valittu tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat puheen laitteella, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>

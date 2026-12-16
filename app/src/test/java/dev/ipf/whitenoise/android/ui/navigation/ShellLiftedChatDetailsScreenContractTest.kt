@@ -230,14 +230,6 @@ class ShellLiftedChatDetailsScreenContractTest(
             screenText = null,
             parentEntryTag = "chat_info.chat_settings",
         ),
-        BubbleColors(
-            destination = ChatDetailsDestination.BubbleColors,
-            entryTag = null,
-            entryText = R.string.chat_bubble_colors,
-            screenTag = "bubble_colors.mine.picker",
-            screenText = null,
-            parentEntryTag = "chat_info.chat_settings",
-        ),
         ReadingAndLanguage(
             destination = ChatDetailsDestination.ReadingAndLanguage,
             entryTag = "chat_info.reading_language",

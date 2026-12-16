@@ -1721,6 +1721,8 @@
     <string name="notification_channel_account_security_global_description">Comportamiento de alertas de Android para inicios de sesión desconocidos y advertencias de seguridad</string>
 
     <string name="chat_bubble_colors">Colores de las burbujas</string>
+    <string name="bubble_colors_theme">Colores del tema</string>
+    <string name="bubble_colors_custom">Colores personalizados</string>
     <string name="custom_emoji">Emoji personalizados</string>
     <string name="emoji_sets_title">Conjuntos de emoji</string>
     <string name="emoji_sets_account_required">Elige un perfil para explorar e instalar conjuntos de emoji.</string>
@@ -1797,12 +1799,9 @@
     <string name="color_hex">Color hexadecimal</string>
     <string name="color_hex_error">Introduce seis dígitos hexadecimales, como #1D4ED8.</string>
     <string name="action_color_detail">Acento de acción para el tema %1$s. Fondos y superficies siguen neutros.</string>
-    <string name="chat_bubble_colors_global_detail">Colores de mensaje predeterminados para el tema %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Sustituye los de este chat en todos los temas. Restablecer usa los valores predeterminados de %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Colores de contorno predeterminados en AMOLED. Las burbujas siguen negras por dentro.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Sustituye los de este chat en todos los temas: contornos en AMOLED, rellenos en claro y oscuro. Restablecer usa los valores AMOLED de la cuenta.</string>
+    <string name="chat_bubble_colors_global_detail">Colores de mensaje para el tema %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Colores de contorno en AMOLED. Las burbujas siguen negras por dentro.</string>
     <string name="more_options">Más opciones</string>
-    <string name="reset_to_global_colors">Restablecer a los colores globales</string>
 
     <string name="tts_warning_title">Motor de texto a voz externo</string>
     <string name="tts_warning_message">El motor de texto a voz seleccionado es una aplicación aparte que puede enviar el texto descifrado del mensaje a los servidores de su desarrollador. Para voz en el dispositivo, instala RHVoice o eSpeak NG desde F-Droid o Zapstore y elígelo en Ajustes.</string>

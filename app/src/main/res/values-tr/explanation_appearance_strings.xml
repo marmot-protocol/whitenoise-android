@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">White Noise\'ın cihazınızın açık veya koyu ayarını izlemesini ya da her zaman Açık, Koyu veya AMOLED (saf siyah) kullanmasını seçer. Seçim yalnızca bu cihazda geçerlidir ve hemen etkili olur.</string>
     <string name="explanation_appearance_action_color">Geçerli tema için düğmelerin ve vurgulanan öğelerin vurgu rengini belirler. Bu cihazda etkin profil için geçerlidir; arka planlar ve yüzeyler nötr kalır. Varsayılana sıfırlayabilirsiniz.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Geçerli tema için kendi mesaj balonlarınızın ve diğer kişilerin balonlarının varsayılan renklerini belirler. Bu cihazda etkin profil için geçerlidir. Her sohbet yine de kendi renklerine sahip olabilir.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Geçerli tema için kendi mesaj balonlarınızın ve diğer kişilerin balonlarının renklerini belirler. Her hesap ve sohbet kendi renklerini seçebilir. Varsayılan\'ı kaydetmek, burada seçilen renkleri tüm temalarda kaldırır.</string>
     <string name="explanation_appearance_app_font">White Noise\'daki tüm metin için bir yazı tipi listesi açar. Seçim yalnızca bu cihazda geçerlidir ve hemen etkili olur. Sistem, cihazınızın kendi yazı tipini kullanır; diğer yazı tipleri uygulamaya yerleşiktir.</string>
     <string name="explanation_appearance_font_size">White Noise\'ın metin boyutu seçeneklerini açar. Boyut, Android sistem yazı boyutunuzun üzerine eklenir; bu yüzden metnin ne kadar büyük göründüğünü iki ayar da etkiler. Yalnızca bu cihazda geçerlidir ve hemen etkili olur.</string>
     <string name="explanation_appearance_date_time">Saat ve tarihlerin nasıl yazılacağına ilişkin seçenekleri açar; örneğin 12 veya 24 saatlik biçim ile gün, ay ve yıl sırası. Seçim yalnızca bu cihazda geçerlidir ve hemen etkili olur.</string>
@@ -53,7 +53,6 @@
     <string name="explanation_appearance_color_brightness">Rengin ne kadar açık veya koyu olduğunu belirler. Değiştirmek için aşağıdaki kaydırıcıyı sürükleyin. Kaydet\'e dokunana kadar hiçbir şey kaydedilmez.</string>
     <string name="explanation_appearance_action_color_save">Bu eylem rengini bu cihazda etkin profil ve geçerli tema için kaydeder. Renk geçerliyse ve kaydedilenden farklıysa kullanılabilir.</string>
     <string name="explanation_appearance_action_color_reset">Geçerli tema için kendi eylem renginizi kaldırır ve varsayılana döner. Bu cihazda etkin profil için geçerlidir.</string>
-    <string name="explanation_appearance_bubble_colors_save">Seçtiğiniz balon renklerini kaydeder. Bu cihazda etkin profil için geçerlidir; ekranı bir sohbetten açtıysanız yalnızca o sohbet için geçerlidir.</string>
-    <string name="explanation_appearance_bubble_colors_reset">Burada kendi balon renklerinizi siler ve varsayılan renklere, bir sohbette ise genel renklerinize döner. Kaydedene kadar hiçbir şey değişmez.</string>
+    <string name="explanation_appearance_bubble_colors_save">Seçtiğiniz balon renklerini geçerli tema için kaydeder. Varsayılan\'ı kaydetmek, burada seçilen renkleri tüm temalarda kaldırır.</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text, dökümü bu cihazda oluşturur. Dökümü gizlemek için mesajın yanındaki düğmeyi kullanın.</string>
 </resources>

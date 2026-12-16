@@ -1815,6 +1815,8 @@
     <string name="notification_channel_account_security_global_description">Уведомления Android о неизвестных входах и предупреждениях о безопасности</string>
 
     <string name="chat_bubble_colors">Цвета сообщений</string>
+    <string name="bubble_colors_theme">Цвета темы</string>
+    <string name="bubble_colors_custom">Свои цвета</string>
     <string name="custom_emoji">Свои эмодзи</string>
     <string name="emoji_sets_title">Наборы эмодзи</string>
     <string name="emoji_sets_account_required">Выберите профиль, чтобы просматривать и устанавливать наборы эмодзи.</string>
@@ -1899,12 +1901,9 @@
     <string name="color_hex">Шестнадцатеричный цвет</string>
     <string name="color_hex_error">Введите шесть шестнадцатеричных цифр, например #1D4ED8.</string>
     <string name="action_color_detail">Акцент действий для темы %1$s. Фоны и поверхности остаются нейтральными.</string>
-    <string name="chat_bubble_colors_global_detail">Цвета сообщений по умолчанию для темы %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Переопределяет этот чат во всех темах. Сбросьте, чтобы вернуть настройки %1$s по умолчанию.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Цвета контуров по умолчанию для AMOLED. Внутри сообщения остаются чисто чёрными.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Переопределяет этот чат во всех темах: контуры в AMOLED, заливка в светлой и тёмной. Сбросьте, чтобы вернуть настройки AMOLED аккаунта.</string>
+    <string name="chat_bubble_colors_global_detail">Цвета сообщений для темы %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Цвета контуров для AMOLED. Внутри сообщения остаются чисто чёрными.</string>
     <string name="more_options">Больше возможностей</string>
-    <string name="reset_to_global_colors">Сброс к глобальным цветам</string>
 
     <string name="tts_warning_title">Внешний движок синтеза речи</string>
     <string name="tts_warning_message">Выбранный движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщения на серверы разработчика. Для речи на устройстве установите RHVoice или eSpeak NG из F-Droid или Zapstore и выберите его в настройках.</string>

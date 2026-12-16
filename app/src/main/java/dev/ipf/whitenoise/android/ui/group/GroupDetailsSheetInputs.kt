@@ -25,7 +25,6 @@ internal data class GroupDetailsSheetInputs(
     val conversationTitle: String,
     val isDm: Boolean,
     val conversationVibrationPattern: ConversationVibrationPattern,
-    val showBubbleColors: Boolean,
     val showNotificationSettings: Boolean,
     val showGroupInfo: Boolean,
     val showVibrationPatternDialogState: MutableState<Boolean>,

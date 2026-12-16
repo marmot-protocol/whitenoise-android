@@ -203,7 +203,6 @@ internal fun GroupDetailsScreen(
         var showDmAddToGroups by showDmAddToGroupsState
         val mediaLibraryCategoryState = remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
         var mediaLibraryCategory by mediaLibraryCategoryState
-        val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showFolderCreate by showFolderCreateState
         val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
@@ -367,7 +366,6 @@ internal fun GroupDetailsScreen(
             when {
                 showDmAddToGroups && dmPeerAccountIdHex != null -> "add-to-groups"
                 mediaLibraryCategory != null -> "shared-content"
-                showBubbleColors -> "bubble-colors"
                 showNotificationSettings -> "notifications"
                 showEditGroup -> "edit"
                 showFolderCreate -> "create-folder"
@@ -406,7 +404,7 @@ internal fun GroupDetailsScreen(
         val detailsDepth =
             when (detailsDestination) {
                 "details" -> 0
-                "edit", "notifications", "bubble-colors", "reading-language", "create-folder", "add-to-groups" -> 2
+                "edit", "notifications", "reading-language", "create-folder", "add-to-groups" -> 2
                 "add-members" -> if (membersExpanded) 2 else 1
                 "relays" -> if (isDm) 1 else 2
                 else -> 1
@@ -612,7 +610,6 @@ internal fun GroupDetailsScreen(
                 conversationTitle = conversationTitle,
                 isDm = isDm,
                 conversationVibrationPattern = conversationVibrationPattern,
-                showBubbleColors = showBubbleColors,
                 showNotificationSettings = showNotificationSettings,
                 showGroupInfo = showGroupInfo,
                 showVibrationPatternDialogState = showVibrationPatternDialogState,

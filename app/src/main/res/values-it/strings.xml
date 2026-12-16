@@ -1732,6 +1732,8 @@
     <string name="notification_channel_account_security_global_description">Comportamento degli avvisi Android per accessi sconosciuti e avvisi di sicurezza</string>
 
     <string name="chat_bubble_colors">Colori dei fumetti</string>
+    <string name="bubble_colors_theme">Colori del tema</string>
+    <string name="bubble_colors_custom">Colori personalizzati</string>
     <string name="custom_emoji">Emoji personalizzate</string>
     <string name="emoji_sets_title">Set di emoji</string>
     <string name="emoji_sets_account_required">Scegli un profilo per sfogliare e installare set di emoji.</string>
@@ -1808,12 +1810,9 @@
     <string name="color_hex">Colore esadecimale</string>
     <string name="color_hex_error">Inserisci sei cifre esadecimali, ad esempio #1D4ED8.</string>
     <string name="action_color_detail">Accento delle azioni per il tema %1$s. Sfondi e superfici restano neutri.</string>
-    <string name="chat_bubble_colors_global_detail">Colori predefiniti dei messaggi per il tema %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Sostituisce questa chat in ogni tema. Reimposta per usare i valori predefiniti di %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Colori predefiniti dei contorni per AMOLED. L’interno dei fumetti resta nero puro.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Sostituisce questa chat in ogni tema: contorni in AMOLED, riempimenti in Chiaro e Scuro. Reimposta per usare i valori AMOLED dell’account.</string>
+    <string name="chat_bubble_colors_global_detail">Colori dei messaggi per il tema %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Colori dei contorni per AMOLED. L’interno dei fumetti resta nero puro.</string>
     <string name="more_options">Altre opzioni</string>
-    <string name="reset_to_global_colors">Ripristina i colori globali</string>
 
     <string name="tts_warning_title">Motore di sintesi vocale esterno</string>
     <string name="tts_warning_message">Il motore di sintesi vocale selezionato è un\'app separata che può inviare il testo decifrato del messaggio ai server del suo sviluppatore. Per la voce sul dispositivo, installa RHVoice o eSpeak NG da F-Droid o Zapstore e sceglilo nelle impostazioni.</string>
