@@ -1,1310 +1,156 @@
 name: Android Instrumented Tests
 
-# Runs app/src/androidTest on an emulator (connectedDevZapstoreDebugAndroidTest).
-# Zapstore debug exercises the direct-distribution manifest/config (self-update
-# permissions). These tests are slow and need a booted emulator + KVM, so they live in their own
-# workflow off the fast unit/ktlint path (see android-ci.yml). Ordinary PRs do
-# not run it, but MarmotKit artifact-integration changes must prove the pinned
-# x86_64 native library loads before merge.
-#
-# On PRs the `changes` job narrows the path-filtered run to the emulator lane(s)
-# the diff can affect, runs the attachment fixture for Zapstore only and skips
-# draft PRs until they are marked ready. master pushes run both lanes and both
-# distributions; an unreadable diff runs both lanes.
-#
-# Ordinary runs use dev debug. The opt-in review demo and document matrix use
-# unsigned isolated preview debug builds and disposable identities. Dispatch the
-# Android PR APK run with include_isolated=true; previews are stable-only by default.
-
-on:
-  workflow_dispatch:
-    inputs:
-      physical_fixture_sha:
-        description: Build only the isolated ARM64 attachment fixture APK pair at this full source SHA
-        required: false
-        type: string
-      mdk_qualification:
-        description: Populated MarmotKit 0.19.0 upgrade, cold restart and both recovery modes
-        required: false
-        type: boolean
-        default: false
-      mdk_preview_qualification:
-        description: Qualify the unchanged trusted PR3371 signed preview pair through release UI
-        required: false
-        type: boolean
-        default: false
-      mdk_preview_build_run:
-        description: Successful trusted-dispatch Android PR APK run for this exact candidate, dispatched with include_isolated=true
-        required: false
-        type: string
-      mdk_adoption_only:
-        description: Run real Welcome roles and explicitly enabled native diagnostic export acceptance
-        required: false
-        type: boolean
-        default: false
-      outbound_share_only:
-        description: Run only implicit share discovery and URI grants in primary and secondary users
-        required: false
-        type: boolean
-        default: false
-      outbound_share_api:
-        description: Android API for focused share visibility qualification
-        required: false
-        type: choice
-        options: ['30', '34', '37.0']
-        default: '34'
-      media_sandbox_only:
-        description: Run only codec isolation and recovery on the selected Android API
-        required: false
-        type: boolean
-        default: false
-      media_startup_trace:
-        description: Trace a fixed synthetic media case on a hosted emulator
-        required: false
-        type: boolean
-        default: false
-      media_trace_target:
-        description: Fixed trace case; AV measures sampled RSS on unchanged tiny inputs
-        required: false
-        type: choice
-        options: [healthy, av]
-        default: healthy
-      media_sandbox_api:
-        description: Android API for focused decoder compatibility
-        required: false
-        type: choice
-        options: ['30', '34', '36']
-        default: '30'
-      range_selection_only:
-        description: Run only real-window held-pointer range-selection regression
-        required: false
-        type: boolean
-        default: false
-      range_selection_api:
-        description: Android API for real-window held-pointer qualification
-        required: false
-        type: choice
-        options: ['34', '37.0']
-        default: '34'
-      responsiveness_only:
-        description: Run only retained transcript and connectivity responsiveness acceptance
-        required: false
-        type: boolean
-        default: false
-      maestro_pilot:
-        description: Run only Maestro against a retained APK (no build or connected tests)
-        required: false
-        type: boolean
-        default: false
-      maestro_artifact_id:
-        description: Artifact ID of a maestro-dev-apk output from successful Android CI
-        required: false
-        type: string
-      maestro_source_sha:
-        description: Full source commit SHA displayed by the producer Android CI run
-        required: false
-        type: string
-      maestro_suite:
-        description: Offline retained-APK coverage or opt-in generated-account runtime slice
-        required: false
-        type: choice
-        options: [onboarding, offline, offline-signin, offline-signup, offline-edge, runtime-navigation, runtime-settings, runtime-conversation, runtime-preferences, runtime-advanced, runtime-connectors, runtime-groups, runtime-creation, runtime-actions, runtime-polls, runtime-folders, runtime-nested, runtime-reader, runtime-composer, runtime-developer, runtime-support, runtime-ballots, runtime-profiles, runtime-chats, runtime-chatstate, runtime-consent, runtime-keys, runtime-search, runtime-permissions, runtime-reports, runtime-acquisition, runtime-speech, runtime-speech-validation, runtime-dictation, runtime-reactions, runtime-alert-dialogs, runtime-smart-folders, runtime-account-guards, runtime-account-actions, runtime-app-lock, runtime-settings-lifecycle, runtime-speech-persistence, runtime-profile-text, runtime-folder-rules, runtime-relay-validation, runtime-inbound-share, runtime-presentation, runtime-modals, runtime-all]
-        default: onboarding
-      maestro_repetitions:
-        description: Suite repetitions (onboarding 1–20, offline 1–3, focused suites 1)
-        required: false
-        type: string
-        default: '1'
-      maestro_negative_control:
-        description: Append an impossible assertion to verify failure reporting (job must fail)
-        required: false
-        type: boolean
-        default: false
-      maestro_android_api:
-        description: Android version for the manual generated-account campaign
-        required: false
-        type: choice
-        options: ['33', '34', '36', '37.0']
-        default: '34'
-      maestro_navigation_mode:
-        description: Observed system navigation and reactor Back action in the manual runtime campaign
-        required: false
-        type: choice
-        options: [button, gesture]
-        default: button
-      review_demo_e2e:
-        description: Run the opt-in isolated-preview real-relay demo test
-        required: true
-        type: boolean
-        default: false
-      document_provider_matrix:
-        description: Run the opt-in isolated-preview real provider and relay matrix
-        required: true
-        type: boolean
-        default: false
-      connected_shards:
-        description: Split the full connected suite across two emulators, as master pushes do
-        required: false
-        type: boolean
-        default: false
-  push:
-    branches: [master]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '.github/workflows/android-instrumented.yml'
-      - 'scripts/select_instrumented_lanes.py'
-      - 'scripts/media-latency.init.gradle'
-      - 'app/build.gradle.kts'
-      # Avatar loaders feed cached profile and cold-start direct-chat presentation.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupAvatarImageLoader.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/PrivateContactAvatarLoader.kt'
-      # The location picker and its map run in LocationPickerDeviceTest.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMap*.kt'
-      - 'app/src/androidTest/AndroidManifest.xml'
-      # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/audio/AttachmentPcmDecoderDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ProfileImageDialSafetyIntegrationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentOpenDispatchDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentProgressDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/HighBitDepthImageDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/OutgoingMediaNamesDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/TranscriptSaveStagingDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationActionDeviceLockDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareFixtureContentsDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/PinnedConversationShortcutsDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/PrivateSharePlatformPersistenceDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ShareShortcutSkipDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AppLockCredentialAvailabilityDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ClocklessDropdownMenuAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNativeForegroundMeasureAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/KeptMediaCardDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/PdfPreparationAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentCollectionPdfConsentAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunTourDeviceTest.kt'
-      - 'app/src/androidTest/assets/pdf-preparation/**'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/pdf/**'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentPdfMetadata.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileBackedPicks.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/StagedDocumentRead.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareFiles.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/share/PrivateShareProvider.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPlacementAndroidTest.kt'
-      # The reactor card is a popup window placed against the composer edge in real window coordinates.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsBottomEdge.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReplyConstraintSafetyAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/medialibrary/AccountAttachmentLibraryFfiIntegrationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsImeTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysAccessibilityAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsSecureFlagAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsRecoveryWordsHostAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
-      # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
-      # shared dialog width and renderers; Robolectric gives dialog windows the full screen, so only the emulator
-      # sees the narrowed window.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/DialogWidthBounds.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedAlertDialog.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListContinuityAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListAvatarFirstFrameDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderFadeFrameProbe.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPills.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEdgeFade.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowLayout.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSelectionStrip.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatUnreadBadgeMotion.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/AppNavigationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/navigation/NavigationControlAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/FolderDragAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderDragOwnerAndroidTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderDragState.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderDragPlacements.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt'
-      - 'app/src/main/AndroidManifest.xml'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MessageOutboundShare.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/OutboundShareDeviceContractTest.kt'
-      - 'scripts/outbound-share-fixture/**'
-      - 'scripts/install-outbound-share-fixture.sh'
-      - 'scripts/run-outbound-share-contract.sh'
-      # Scroll masks must preserve real IME geometry and Android accessibility export.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/VerticalEdgeFade.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/ScrollEdgeFade.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ScrollEdgeFadeImeAndroidTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseScrollContainers.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseScaffold.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerResizeAccessibilityAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditImeNoticeTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerDraftNavigationAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisualDraftRemovalDeviceTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerExplanationEdge.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/LongPressExplanation.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerExplanationKeyboardAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerExplanationBackAndroidTest.kt'
-      - 'app/src/debug/java/dev/ipf/whitenoise/android/BackOptInFixtureActivity.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageImeTest.kt'
-      - 'app/src/main/marmotkit/**'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/WarmResumeFirstUsefulFrameTest.kt'
-      # Retained content and banner assertions inspect actual Android draws at foreground handoff.
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRetainedTranscriptFirstFrameAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFirstFrameAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationDragSelectionPopupAndroidTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnchoredDragSelection.kt'
-      - 'config/range-selection-required-cases.txt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/common/DirectionalSwipe.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDoubleTapSeek.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/design/KeyboardSafePopup.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/chats/ChatListConnectionResumeDeviceTest.kt'
-      - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/state/ConversationLiveSubscriptionsTestSupport.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineHandoff.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptDrawProbe.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationHapticVisualTimingDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationCatchUpAlertDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/LegacyNotificationActionCleanupDeviceTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionAccountWork.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionWorkData.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/core/ForwardMediaReferenceFfiIntegrationTest.kt'
-      # Read-aloud highlights are geometry over real font metrics, which
-      # Robolectric only simulates. Device evidence must gate changes to them.
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRowTtsHighlightPaintAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/TtsHighlightPlacementAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/TtsRichLeafPlacementAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/LongCjkBubbleScrollAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListRegressionAndroidTest.kt'
-      - 'app/src/testSupport/kotlin/dev/ipf/whitenoise/android/ui/conversation/messages/ComposeRectListReuseFixture.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/TtsReadAloudHighlight.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaReferenceSupportFuzzIntegrationTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaReferenceSupport.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/AnimationSource*.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaPipeline.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AnimatedAttachmentImage.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AnimationSourceAdmissionDeviceTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/**'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/sandbox/**'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo*.kt'
-      # Rendered-size thumbnail allocation must be measured through the real isolated Android codec.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaThumbnail.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ThumbnailDecodeRequest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaThumbnailDecodeDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AttachmentFixturePublicationDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/FixtureHostPublication.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentVideoPauseAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationVideoRotationAndroidTest.kt'
-      # The viewer controls device test asserts real decoded frames and Media3 control geometry on CI's emulator.
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerVideoControlsAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerVideoDeviceFixture.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerFrameProbe.kt'
-      - 'app/src/androidTest/assets/edge-*.mp4.b64'
-      # Outgoing video metadata removal is qualified through Android's own retriever and extractor (#3376).
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/VideoMetadataScrubber.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/VideoScrubStore.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/IsoBmffMetadataScrubber.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/IsoBoxEditor.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/IsoSampleZeroing.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MatroskaMetadataScrubber.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/VideoMetadataScrubberDeviceTest.kt'
-      - 'app/src/androidTest/assets/video-metadata/**'
-      # The focused attachment-fixture scenario sends tagged videos through the sender and receives them (#3376).
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/VideoContentClassifier.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/UncleanableContainerStreams.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoMetadataRemoval.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoMetadataFixtureDeviceTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoMetadataFixtureEvidence.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/GeneratedVideoDocuments.java'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/GeneratedDocumentProvider.java'
-      - 'cryptoBenchmark/**'
-      - 'settings.gradle.kts'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/nostr/NostrEvent.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/core/nostr/NostrEventVerifier.kt'
-      - 'gradle/libs.versions.toml'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareDispatchActivity.java'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ExternalShareTestFileProvider.java'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/InboundShareTaskReuseDeviceTest.kt'
-      - 'scripts/prepare_marmotkit_artifact.py'
-      - 'scripts/test_prepare_marmotkit_artifact.py'
-      - 'scripts/run-android-instrumented-tests.sh'
-      - 'scripts/run-controlled-attachment-fixture.sh'
-      - 'tools/attachment-fixture/**'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/ControlledAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaAttachmentLatencyProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/NativePhaseAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/AndroidAttachmentFixtureSender.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MediaLifecycleAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/ForwardAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/FixtureMediaAssets.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/ApkInstallerAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/FixtureSession.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MatrixAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/IncomingAttachmentBackgroundDownloadAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptFixtureSupport.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptNetworkDiagnostics.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/PlatformInterruptedAttachmentProbe.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/PlatformResumeLedger.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/PlatformResumeHostDiagnostics.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptSchedulingDiagnostics.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/PlatformResumePermissionSetup.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptPolicyDiagnostics.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptProcessStopDiagnostics.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptPolicyDiagnosticsAndroidTest.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentPlaintextResolver.kt'
-      # Receipt scheduling and durable admission (#3308) are proven by the background receipt fixture.
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/IncomingAttachmentScheduling.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AutomaticAttachmentPolicy.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentPermissions.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadWorker.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentDownloadWork.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AutomaticAttachmentNetworkWaits.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/AppStateForwardTransport.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/state/MessageForwarding.kt'
-      # Stored direct-peer title and membership separation (#2149) against the real native runtime.
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/ChatListColdStartDirectPeerPresentationFfiIntegrationTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/LoopbackNostrRelay.kt'
-      - 'scripts/check_instrumented_required_cases.py'
-      - 'config/instrumented-required-cases.txt'
-
-# Cancel superseded runs on the same ref so a force-push or rapid re-push does
-# not pile up redundant (and expensive) emulator runs.
-concurrency:
-  group: ${{ inputs.physical_fixture_sha && format('android-physical-attachment-apks-{0}', github.ref) || github.event_name == 'workflow_dispatch' && inputs.media_startup_trace && 'android-media-startup-trace' || github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && 'android-maestro-pilot' || format('android-instrumented-{0}-{1}-{2}', github.workflow, github.ref, inputs.mdk_preview_qualification && 'mdk-signed-preview' || inputs.mdk_qualification && 'mdk-qualification' || inputs.outbound_share_only && format('outbound-share-{0}', inputs.outbound_share_api) || inputs.range_selection_only && 'range-selection' || inputs.connected_shards && 'sharded' || inputs.responsiveness_only && 'responsiveness' || 'standard') }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.maestro_pilot || inputs.media_startup_trace || inputs.mdk_qualification || inputs.mdk_preview_qualification)) }}
+on: workflow_dispatch
 
 permissions:
   contents: read
 
 jobs:
-  physical-attachment-apks:
-    name: Isolated physical attachment fixture APKs
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.physical_fixture_sha }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - name: Verify requested source
-        env:
-          REQUESTED_SHA: ${{ inputs.physical_fixture_sha }}
-        run: |
-          [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ && "$REQUESTED_SHA" == "$GITHUB_SHA" ]]
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-      - name: Assemble the isolated fixture pair
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          ./gradlew --init-script scripts/media-latency.init.gradle \
-            -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=true \
-            :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest --no-daemon
-          shopt -s nullglob
-          app_apks=(app/build/{outputs,intermediates}/apk/devZapstore/debug/*arm64-v8a*.apk)
-          test_apks=(app/build/{outputs,intermediates}/apk/androidTest/devZapstore/debug/*.apk)
-          [[ ${#app_apks[@]} == 1 && ${#test_apks[@]} == 1 ]]
-          mkdir -p build/physical-attachment-apks
-          cp "${app_apks[0]}" build/physical-attachment-apks/app.apk
-          cp "${test_apks[0]}" build/physical-attachment-apks/test.apk
-          cp app/src/main/marmotkit/MARMOT_VERSION build/physical-attachment-apks/
-          cd build/physical-attachment-apks
-          printf '%s\n' "$GITHUB_SHA" > source-sha.txt
-          sha256sum app.apk test.apk MARMOT_VERSION source-sha.txt > SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: physical-attachment-apks-${{ github.sha }}-${{ github.run_attempt }}
-          path: build/physical-attachment-apks/
-          if-no-files-found: error
-          retention-days: 7
-
-  # Draft PRs boot no emulators; ready_for_review starts the run.
-  changes:
-    name: Select emulator lanes
-    if: ${{ !inputs.physical_fixture_sha && ((!github.event.pull_request.draft && !inputs.mdk_preview_qualification) || (inputs.media_trace_target && inputs.media_trace_target != 'healthy')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      attachment_fixture: ${{ steps.select.outputs.attachment_fixture }}
-      attachment_fixture_scope: ${{ steps.select.outputs.attachment_fixture_scope }}
-      connected: ${{ steps.select.outputs.connected }}
-      connected_shards: ${{ steps.shards.outputs.count }}
-      media_trace_allowed: ${{ steps.media-trace-selection.outputs.allowed }}
-    steps:
-      - name: Validate media trace selection before checkout or campaigns
-        id: media-trace-selection
-        env:
-          TRACE_MODE_VALID: ${{ (!inputs.media_trace_target || inputs.media_trace_target == 'healthy' || (github.event_name == 'workflow_dispatch' && inputs.media_trace_target == 'av' && inputs.media_startup_trace && inputs.media_sandbox_only && (inputs.media_sandbox_api == '30' || inputs.media_sandbox_api == '36') && !inputs.range_selection_only && !inputs.maestro_pilot && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_adoption_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && !inputs.review_demo_e2e && !inputs.document_provider_matrix)) }}
-        run: |
-          [[ "$TRACE_MODE_VALID" == "true" ]] || exit 1
-          echo 'allowed=true' >> "$GITHUB_OUTPUT"
-      - name: Select connected shard count
-        id: shards
-        env:
-          CI_EVENT: ${{ github.event_name }}
-          SHARDS_REQUESTED: ${{ inputs.connected_shards }}
-          FOCUSED_SUITE: ${{ inputs.media_startup_trace || inputs.media_sandbox_only || inputs.range_selection_only || inputs.responsiveness_only || inputs.outbound_share_only || inputs.mdk_adoption_only || inputs.maestro_pilot || inputs.review_demo_e2e || inputs.document_provider_matrix || inputs.mdk_qualification || inputs.mdk_preview_qualification }}
-        run: |
-          count=1
-          if [[ "$CI_EVENT" == push ]]; then
-            count=2
-          elif [[ "$CI_EVENT" == workflow_dispatch && "$SHARDS_REQUESTED" == true ]]; then
-            [[ "$FOCUSED_SUITE" != true ]] || { echo "connected_shards splits only the full connected suite" >&2; exit 1; }
-            count=2
-          fi
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Select lanes from the complete PR diff
-        id: select
-        env:
-          CI_EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 -m scripts.select_instrumented_lanes --event "$CI_EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
-
-  attachment-fixture:
-    needs: changes
-    if: ${{ needs.changes.outputs.media_trace_allowed == 'true' && (!inputs.media_startup_trace && needs.changes.outputs.attachment_fixture == 'true' && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.outbound_share_only && !inputs.media_sandbox_only && (github.event_name != 'workflow_dispatch' || (!inputs.maestro_pilot && !inputs.media_sandbox_only && !inputs.responsiveness_only)) && !inputs.mdk_qualification && !inputs.mdk_preview_qualification) }}
-    name: Controlled attachment fixture (${{ matrix.distribution }})
+  sheet-dismissal:
+    name: Agent activity sheet dismissal (API 34)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # Zapstore carries the self-updater/installer paths the APK probes
-        # exercise; Play runs on master pushes and manual dispatches.
-        distribution: ${{ fromJSON(github.event_name == 'pull_request' && '["Zapstore"]' || '["Play", "Zapstore"]') }}
+    env:
+      EXPECTED_REF: refs/heads/verify/5452-agent-sheet-android-back
+      SOURCE_SHA: a39ad8c538820e571eb27b35ba2927317748a1cf
+      BASE_SHA: a96f7e9b16b4f88c51848d2b1e96cbf8b4c95ef2
+      INTEGRATION_TREE: 6be1876acf892684fa6bdf45a4374d53f591bef0
+      FIXTURE_TREE: 7c98ef40c592abbb473c7cac40c9f57f33f8326e
+      DEVICE_TEST: dev.ipf.whitenoise.android.state.AgentActivitySheetDismissalDeviceTest#closingDepartedAgentsSettingsLetsTranscriptThreadBackReturnToChat
+      APP_ID: dev.ipf.whitenoise.android.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: ${{ matrix.distribution != 'Zapstore' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        env:
-          # A PR whose fixture inputs are only the video-metadata scenario's runs that scenario alone.
-          FIXTURE_SCOPE: ${{ needs.changes.outputs.attachment_fixture_scope }}
-          # The first scenario builds the APK pair with the emulator already booted;
-          # the rest reinstall it. Background receipt keeps its Gradle pass: without
-          # that pause Wi-Fi did not become the default network in two of three runs.
-          WN_FIXTURE_REUSE_APKS: '1'
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64
-            [ "$FIXTURE_SCOPE" = video-metadata ] || python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report app/build/reports/attachment-fixture/photo-collection-recovery.txt
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-resume
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-resume-changed
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-unknown-length
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-background
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-lock
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-automatic-resume
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-phases
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-media
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-tile-transfer
-            [ "$FIXTURE_SCOPE" = video-metadata ] || WN_FIXTURE_REUSE_APKS=0 bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-background-receipt
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-apk
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-matrix unshaped,quick
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-apk-recreation
-            [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-forward
-            bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-video-metadata
-      - name: Preserve redacted ledger and measurements on success or failure
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: attachment-fixture-${{ matrix.distribution }}
-          path: app/build/reports/attachment-fixture/
-          if-no-files-found: error
-          retention-days: 7
-
-  instrumented:
-    needs: changes
-    if: ${{ needs.changes.outputs.media_trace_allowed == 'true' && (needs.changes.outputs.connected == 'true' && (inputs.media_startup_trace || github.event_name != 'workflow_dispatch' || !inputs.maestro_pilot || inputs.responsiveness_only || inputs.media_sandbox_only || inputs.outbound_share_only || inputs.mdk_adoption_only || inputs.range_selection_only) && !inputs.mdk_qualification && !inputs.mdk_preview_qualification) }}
-    name: Connected Android tests (emulator${{ needs.changes.outputs.connected_shards == '2' && format(', shard {0}', matrix.shard) || '' }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        # Master pushes (and dispatches with connected_shards) split the full suite
-        # across two emulators; instrumented-required-cases checks the merged
-        # results. PR smoke and other dispatched suites stay single-job.
-        shard: ${{ fromJSON(needs.changes.outputs.connected_shards == '2' && '[0, 1]' || '[0]') }}
-    env:
-      INSTRUMENTED_SHARD_COUNT: ${{ needs.changes.outputs.connected_shards }}
-      INSTRUMENTED_SHARD_INDEX: ${{ matrix.shard }}
-      OUTBOUND_SHARE_ANDROID_API: ${{ inputs.outbound_share_api || '34' }}
-      RELEASE_VERIFY_REPORT_DIR: app/build/reports/outbound-share-contract
-
-    steps:
-      - name: Reject AV trace selection without explicit trace dispatch
-        if: inputs.media_trace_target == 'av' && (!inputs.media_startup_trace || github.event_name != 'workflow_dispatch')
-        run: exit 2
-
-      - name: Reject incompatible startup trace inputs
-        if: inputs.media_startup_trace && (github.event_name != 'workflow_dispatch' || !inputs.media_sandbox_only || ((inputs.media_trace_target != 'av' && inputs.media_sandbox_api != '30') || (inputs.media_trace_target == 'av' && inputs.media_sandbox_api != '30' && inputs.media_sandbox_api != '36')) || inputs.maestro_pilot || inputs.responsiveness_only || inputs.outbound_share_only || inputs.mdk_adoption_only || inputs.review_demo_e2e || inputs.document_provider_matrix)
-        run: exit 2
-
-      - name: Reject incompatible MDK acceptance inputs
-        if: inputs.mdk_adoption_only && (inputs.maestro_pilot || inputs.media_sandbox_only || inputs.responsiveness_only || inputs.outbound_share_only || inputs.review_demo_e2e || inputs.document_provider_matrix)
-        run: |
-          echo "Select one focused instrumented suite per dispatch" >&2
-          exit 2
-
-      - name: Reject incompatible focused share inputs
-        if: inputs.outbound_share_only && (inputs.maestro_pilot || inputs.media_sandbox_only || inputs.responsiveness_only || inputs.review_demo_e2e || inputs.document_provider_matrix)
-        run: |
-          echo "Select one focused instrumented suite per dispatch" >&2
-          exit 2
-
-      - name: Reject incompatible manual suites
-        if: github.event_name == 'workflow_dispatch' && inputs.responsiveness_only && inputs.maestro_pilot
-        run: |
-          echo "Select responsiveness acceptance or Maestro, not both" >&2
-          exit 2
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Configure MarmotKit cache directory
-        shell: bash
-        run: printf 'WHITENOISE_MARMOTKIT_CACHE_DIR=%s\n' "$RUNNER_TEMP/marmotkit-cache" >> "$GITHUB_ENV"
-
-      # AGP 9.x / Gradle 9.4.1 require JDK 17 (matches android-ci.yml).
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: ${{ matrix.shard != 0 || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
-
-      - name: Read MarmotKit artifact pin
-        id: marmotkit
-        shell: bash
-        run: |
-          sha="$(awk -F= '$1 == "artifact-sha256" { print $2 }' app/src/main/marmotkit/MARMOT_VERSION)"
-          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid MarmotKit artifact SHA-256" >&2; exit 1; }
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-
-      - name: Restore MarmotKit artifact
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/marmotkit-cache
-          key: marmotkit-${{ runner.os }}-${{ steps.marmotkit.outputs.sha }}
-
-      # KVM lets the emulator run hardware-accelerated on the GitHub-hosted
-      # ubuntu runner; without it the AVD boot is far slower or fails.
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Reject incompatible focused decoder inputs
-        if: inputs.media_sandbox_only && (inputs.maestro_pilot || inputs.responsiveness_only || inputs.review_demo_e2e || inputs.document_provider_matrix)
-        run: |
-          echo "Select one focused instrumented suite per dispatch" >&2
-          exit 2
-
-      - name: Update SDK cmdline-tools for focused API 37 qualification
-        if: ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0'))
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
-          set +o pipefail
-          yes | "$sdk_root/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;latest' > /dev/null
-          set -o pipefail
-          # The action prepends latest/bin internally, overriding GITHUB_PATH.
-          cmdline_tools_bin="$(python3 scripts/select_android_cmdline_tools.py "$sdk_root" --activate-latest)"
-          "$cmdline_tools_bin/avdmanager" list device > /dev/null
-          cat "$cmdline_tools_bin/../source.properties"
-          printf '%s\n' "$cmdline_tools_bin" >> "$GITHUB_PATH"
-
-      - name: Retry Android 17 input-service readiness for focused qualification
-        if: ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0'))
-        shell: bash
-        run: |
-          set -euo pipefail
-          real_adb="${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb"
-          test -x "$real_adb"
-          wrapper_dir="$RUNNER_TEMP/android17-share-adb-wrapper"
-          mkdir -p "$wrapper_dir"
-          ln -s "$GITHUB_WORKSPACE/scripts/android17-adb-wrapper.sh" "$wrapper_dir/adb"
-          printf 'ANDROID17_REAL_ADB=%s\n' "$real_adb" >> "$GITHUB_ENV"
-          printf '%s\n' "$wrapper_dir" >> "$GITHUB_PATH"
-
-      - name: Reject overlapping range-selection dispatches
-        if: inputs.range_selection_only && (inputs.mdk_adoption_only || inputs.mdk_qualification || inputs.mdk_preview_qualification || inputs.maestro_pilot || inputs.media_sandbox_only || inputs.responsiveness_only || inputs.outbound_share_only || inputs.review_demo_e2e || inputs.document_provider_matrix)
-        run: |
-          echo "Select one focused instrumented suite per dispatch" >&2
-          exit 2
-
-      - name: Run connected Android tests
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: ${{ inputs.range_selection_only && inputs.range_selection_api || inputs.outbound_share_only && inputs.outbound_share_api || inputs.media_sandbox_only && inputs.media_sandbox_api || 34 }}
-          target: ${{ ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0')) && 'google_apis_ps16k' || 'google_apis' }}
-          arch: x86_64
-          profile: ${{ ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0')) && 'pixel_6' || '' }}
-          ram-size: ${{ (inputs.range_selection_only || inputs.outbound_share_only) && '4096M' || '2048M' }}
-          disk-size: ${{ (inputs.range_selection_only || inputs.outbound_share_only) && '8G' || '' }}
-          pre-emulator-launch-script: ${{ ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0')) && './scripts/stabilize-android17-emulator.sh' || 'true' }}
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu ${{ ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0')) && 'swangle' || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back none ${{ ((inputs.outbound_share_only && inputs.outbound_share_api == '37.0') || (inputs.range_selection_only && inputs.range_selection_api == '37.0')) && '-feature GLDirectMem' || '' }}
-          disable-animations: true
-          # android-emulator-runner executes this input through /bin/sh. Keep it
-          # to one command and delegate conditional selection to the executable.
-          script: ./scripts/run-android-instrumented-tests.sh "${{ github.event_name }}" "${{ inputs.review_demo_e2e }}" "${{ inputs.document_provider_matrix }}" "${{ inputs.responsiveness_only }}" "${{ inputs.media_sandbox_only }}" "${{ inputs.outbound_share_only }}" "${{ inputs.mdk_adoption_only }}" "${{ inputs.media_startup_trace }}" "${{ inputs.media_sandbox_api }}" "${{ inputs.range_selection_only }}" "${{ inputs.media_trace_target || 'healthy' }}"
-
-      - name: Upload instrumented test reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-instrumented-reports${{ matrix.shard != 0 && format('-shard-{0}', matrix.shard) || '' }}
-          path: |
-            app/build/reports/androidTests/
-            app/build/outputs/androidTest-results/
-            app/build/outputs/connected_android_test_additional_output/
-            cryptoBenchmark/build/reports/androidTests/
-            cryptoBenchmark/build/outputs/androidTest-results/
-            app/build/reports/document-provider-matrix/
-            app/build/reports/outbound-share-contract/
-            app/build/reports/media-startup-trace/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Record instrumentation checkout revision
-        id: instrumentation_apk_revision
-        if: success() || (failure() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.media_sandbox_only)
-        shell: bash
-        env:
-          RETAIN_FAILED_MEDIA: ${{ job.status != 'success' }}
-          RETAIN_STARTUP_TRACE: ${{ inputs.media_startup_trace && inputs.media_trace_target != 'av' }}
-        run: |
-          if [[ "$RETAIN_FAILED_MEDIA" == 'true' ]]; then
-            shopt -s nullglob
-            if [[ "$RETAIN_STARTUP_TRACE" == 'true' ]]; then
-              app_apks=(app/build/outputs/apk/devZapstore/benchmarkRelease/*-universal-*.apk)
-              test_apks=(app/build/outputs/apk/androidTest/devZapstore/benchmarkRelease/*.apk)
-            else
-              app_apks=(app/build/outputs/apk/devZapstore/debug/*-universal-debug.apk)
-              test_apks=(app/build/outputs/apk/androidTest/devZapstore/debug/*.apk)
-            fi
-            if [[ ${#app_apks[@]} != 1 || ${#test_apks[@]} != 1 ]]; then
-              echo "Focused failure capture requires exactly one built app and test APK" >&2
-              exit 1
-            fi
-            [[ -f "${app_apks[0]}" && -f "${test_apks[0]}" ]]
-          fi
-          git rev-parse HEAD > app/build/outputs/apk/source-revision.txt
-
-      - name: Retain built-revision instrumentation APKs
-        if: matrix.shard == 0 && (success() || (failure() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.media_sandbox_only && steps.instrumentation_apk_revision.outcome == 'success'))
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-instrumented-apks-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/apk/source-revision.txt
-            app/build/outputs/mapping/devZapstoreBenchmarkRelease*/mapping.txt
-            scripts/outbound-share-fixture/build/fixture.apk
-            scripts/outbound-share-fixture/build/control.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  instrumented-required-cases:
-    needs: [changes, instrumented]
-    # Sharded runs check every declared case against both shards' results,
-    # whenever the connected job was admitted, including after a shard failure.
-    if: ${{ !cancelled() && needs.changes.outputs.connected_shards == '2' && needs.changes.outputs.media_trace_allowed == 'true' && needs.changes.outputs.connected == 'true' && !inputs.mdk_qualification && !inputs.mdk_preview_qualification }}
-    name: Required connected cases (all shards)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: android-instrumented-reports*
-          path: ${{ runner.temp }}/shards
-      - name: Check shards are disjoint and required cases ran
-        shell: bash
-        run: |
-          set -euo pipefail
-          merged="$RUNNER_TEMP/connected"
-          mkdir -p "$merged"
-          # upload-artifact roots each artifact at its files' common ancestor, so a
-          # shard without cryptoBenchmark results is rooted at app/build instead.
-          shards=()
-          for artifact in "$RUNNER_TEMP"/shards/*/; do
-            mapfile -t found < <(find "$artifact" -type d -path '*/androidTest-results/connected' ! -path '*/cryptoBenchmark/*' -prune)
-            [[ ${#found[@]} == 1 ]] || { echo "Expected one app connected result directory in $artifact, found ${#found[@]}" >&2; exit 1; }
-            shards+=("${found[0]}")
-          done
-          [[ ${#shards[@]} == 2 ]] || { echo "Expected connected results from 2 shards, found ${#shards[@]}" >&2; exit 1; }
-          for index in "${!shards[@]}"; do cp -R "${shards[$index]}" "$merged/shard-$index"; done
-          python3 scripts/compare_instrumented_shards.py "$merged"/shard-*
-          python3 scripts/check_instrumented_required_cases.py "$merged"
-
-  maestro-pilot:
-    needs: changes
-    name: Optional Maestro onboarding pilot
-    if: ${{ !cancelled() && needs.changes.outputs.media_trace_allowed == 'true' && (!inputs.media_startup_trace && github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && !startsWith(inputs.maestro_suite, 'runtime-')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    env:
-      MAESTRO_SUITE: ${{ inputs.maestro_suite }}
-      MAESTRO_ANDROID_API: ${{ inputs.maestro_android_api || '34' }}
-      MAESTRO_NAVIGATION_MODE: ${{ inputs.maestro_navigation_mode || 'button' }}
-      MAESTRO_REPETITIONS: ${{ inputs.maestro_repetitions }}
-      MAESTRO_NEGATIVE_CONTROL: ${{ inputs.maestro_negative_control }}
-      MAESTRO_CLI_NO_ANALYTICS: 'true'
-      MAESTRO_DISABLE_UPDATE_CHECK: 'true'
-      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
-    steps:
-      - name: Checkout the selected flow revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Validate selection and retained APK provenance
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ inputs.maestro_artifact_id }}
-          SOURCE_SHA: ${{ inputs.maestro_source_sha }}
-          REVIEW_DEMO: ${{ inputs.review_demo_e2e }}
-          DOCUMENT_MATRIX: ${{ inputs.document_provider_matrix }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build/maestro-pilot
-          printf 'setup_started_at=%s\n' "$(date +%s)" > build/maestro-pilot/timings.env
-          [[ "$REVIEW_DEMO" != true && "$DOCUMENT_MATRIX" != true ]] || { echo 'Select only the Maestro pilot'; exit 2; }
-          [[ "$MAESTRO_ANDROID_API" == 34 && "$MAESTRO_NAVIGATION_MODE" == button ]] || { echo 'OS/navigation qualification requires a runtime suite'; exit 2; }
-          python3 -m unittest scripts/test_maestro_apk.py scripts/test_maestro_suite.py scripts/test_maestro_offline_batches.py
-          python3 scripts/maestro_suite.py validate --suite "$MAESTRO_SUITE" \
-            --repetitions "$MAESTRO_REPETITIONS" --negative "$MAESTRO_NEGATIVE_CONTROL"
-          python3 scripts/maestro_apk.py fetch --artifact-id "$ARTIFACT_ID" --source "$SOURCE_SHA" \
-            --repetitions "$MAESTRO_REPETITIONS" --destination build/maestro-pilot/apk
-
-      - name: Require the expected dev package and API 34 compatibility
-        shell: bash
-        run: |
-          set -euo pipefail
-          aapt=$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name aapt | sort -V | tail -1)
-          test -x "$aapt"
-          "$aapt" dump badging build/maestro-pilot/apk/app.apk > build/maestro-pilot/apk-badging.txt
-          grep -q "^package: name='dev.ipf.whitenoise.android.dev' " build/maestro-pilot/apk-badging.txt
-          min_sdk=$(sed -n "s/^sdkVersion:'\([0-9]*\)'$/\1/p" build/maestro-pilot/apk-badging.txt)
-          [[ "$min_sdk" =~ ^[0-9]+$ && "$min_sdk" -le 34 ]]
-
-      - name: Set up Java for Maestro
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Reuse the checksummed Maestro distribution
-        id: maestro-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/maestro.zip
-          key: maestro-cli-${{ runner.os }}-2.11.0-5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-
-      - name: Install the pinned Maestro CLI
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! -f "$RUNNER_TEMP/maestro.zip" ]]; then
-            curl --fail --location --retry 2 --max-time 120 \
-              https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.11.0/maestro.zip \
-              --output "$RUNNER_TEMP/maestro.zip"
-          fi
-          echo '5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a  '"$RUNNER_TEMP/maestro.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
-          printf '%s\n' "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
-
-      - name: Save checksummed Maestro distribution
-        if: >-
-          ${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
-              steps.maestro-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/maestro.zip
-          key: maestro-cli-${{ runner.os }}-2.11.0-5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-
-      - name: Enable KVM
-        shell: bash
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run the offline journey against the installed APK
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/run-maestro-pilot.sh
-
-      - name: Retain pilot results on success or failure
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: maestro-pilot-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            build/maestro-pilot/*.json
-            build/maestro-pilot/*.xml
-            build/maestro-pilot/*.txt
-            build/maestro-pilot/*.env
-            build/maestro-pilot/batches/
-            build/maestro-pilot/debug/
-            build/maestro-pilot/screenshots/
-          if-no-files-found: warn
-          retention-days: 7
-
-  maestro-runtime-build:
-    needs: changes
-    name: Build isolated Maestro fixture pair
-    if: ${{ !cancelled() && needs.changes.outputs.media_trace_allowed == 'true' && (!inputs.media_startup_trace && github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && startsWith(inputs.maestro_suite, 'runtime-')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      slices: ${{ steps.selection.outputs.slices }}
-      pair_artifact: ${{ steps.fixture.outputs.pair_artifact }}
-      pair_attempt: ${{ steps.fixture.outputs.pair_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Validate explicit fixture selection
-        id: selection
-        env:
-          SELECTED: ${{ inputs.maestro_suite }}
-          REPEATS: ${{ inputs.maestro_repetitions }}
-          NEGATIVE: ${{ inputs.maestro_negative_control }}
-          DEMO: ${{ inputs.review_demo_e2e }}
-          DOCUMENTS: ${{ inputs.document_provider_matrix }}
-          ANDROID_API: ${{ inputs.maestro_android_api || '34' }}
-          NAVIGATION: ${{ inputs.maestro_navigation_mode || 'button' }}
-        run: |
-          [[ "$REPEATS" == 1 && "$NEGATIVE" == false && "$DEMO" == false && "$DOCUMENTS" == false ]] || exit 2
-          python3 scripts/maestro_environment.py validate --api "$ANDROID_API" --navigation "$NAVIGATION"
-          python3 -m scripts.maestro_runtime_selection "$SELECTED" "$ANDROID_API" >> "$GITHUB_OUTPUT"
-          python3 -m unittest scripts/test_maestro_runtime.py scripts/test_maestro_screen_coverage.py scripts/test_maestro_suite.py scripts/test_maestro_apk.py scripts/test_maestro_environment.py scripts/test_maestro_host_pressure.py
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          # An unrelated release cache must not consume this optional pair's build budget.
-          gradle-home-cache-strict-match: true
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
-      - name: Build app and test APK once for this source revision
-        id: fixture
-        run: |
-          ./gradlew --init-script scripts/maestro-runtime.init.gradle -Pandroid.injected.testOnly=true :app:assembleDevZapstoreDebug :app:assembleDevZapstoreDebugAndroidTest --no-daemon
-          mkdir -p build/maestro-runtime-pair
-          app_apks=(app/build/outputs/apk/devZapstore/debug/*-universal-debug.apk)
-          test_apks=(app/build/outputs/apk/androidTest/devZapstore/debug/*.apk)
-          [[ ${#app_apks[@]} == 1 && ${#test_apks[@]} == 1 ]]
-          cp "${app_apks[0]}" build/maestro-runtime-pair/app.apk
-          cp "${test_apks[0]}" build/maestro-runtime-pair/test.apk
-          python3 scripts/maestro_runtime_pair.py stage build/maestro-runtime-pair
-          printf 'pair_artifact=maestro-runtime-pair-%s-%s-%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          printf 'pair_attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ steps.fixture.outputs.pair_artifact }}
-          path: build/maestro-runtime-pair/
-          if-no-files-found: error
-          retention-days: 7
-
-  maestro-runtime:
-    if: ${{ !cancelled() && needs.maestro-runtime-build.result == 'success' && needs.changes.outputs.media_trace_allowed == 'true' && (!inputs.media_startup_trace) }}
-    name: Maestro generated accounts (${{ matrix.slice }} ${{ matrix.partition }}/${{ matrix.partitions }})
-    needs: [changes, maestro-runtime-build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 65
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include: ${{ fromJSON(needs.maestro-runtime-build.outputs.slices) }}
-    env:
-      MAESTRO_CLI_NO_ANALYTICS: 'true'
-      MAESTRO_DISABLE_UPDATE_CHECK: 'true'
-      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
-      MAESTRO_PAIR_PRODUCER_ATTEMPT: ${{ needs.maestro-runtime-build.outputs.pair_attempt }}
-      MAESTRO_ANDROID_API: ${{ inputs.maestro_android_api || '34' }}
-      MAESTRO_NAVIGATION_MODE: ${{ inputs.maestro_navigation_mode || 'button' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ${{ needs.maestro-runtime-build.outputs.pair_artifact }}
-          path: build/maestro-runtime-pair
-      - name: Verify the matching app and instrumentation pair
-        run: python3 scripts/maestro_runtime_pair.py verify build/maestro-runtime-pair
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Reuse the checksummed Maestro distribution
-        id: maestro-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/maestro.zip
-          key: maestro-cli-${{ runner.os }}-2.11.0-5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-
-      - name: Install the pinned Maestro CLI
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! -f "$RUNNER_TEMP/maestro.zip" ]]; then
-            curl --fail --location --retry 2 --max-time 120 \
-              https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.11.0/maestro.zip \
-              --output "$RUNNER_TEMP/maestro.zip"
-          fi
-          echo '5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a  '"$RUNNER_TEMP/maestro.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-cli"
-          printf '%s\n' "$RUNNER_TEMP/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
-
-      - name: Save checksummed Maestro distribution
-        if: >-
-          ${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
-              steps.maestro-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/maestro.zip
-          key: maestro-cli-${{ runner.os }}-2.11.0-5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-
-      - name: Enable KVM
-        shell: bash
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Update SDK cmdline-tools for API 37
-        if: inputs.maestro_android_api == '37.0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
-          set +o pipefail
-          yes | "$sdk_root/cmdline-tools/latest/bin/sdkmanager" \
-            --install 'cmdline-tools;latest' > /dev/null
-          set -o pipefail
-          mapfile -t cmdline_tools_bins < <(
-            find "$sdk_root/cmdline-tools" \
-              -mindepth 2 -maxdepth 2 -type d -name bin \
-              -path '*/latest*/bin' -print \
-              | sort -V
-          )
-          if [[ ${#cmdline_tools_bins[@]} -eq 0 ]]; then
-            printf 'Updated Android SDK cmdline-tools were not found\n' >&2
-            exit 1
-          fi
-          cmdline_tools_bin="${cmdline_tools_bins[${#cmdline_tools_bins[@]} - 1]}"
-          "$cmdline_tools_bin/avdmanager" list device > /dev/null
-          printf '%s\n' "$cmdline_tools_bin" >> "$GITHUB_PATH"
-
-      - name: Retry Android 17 input-service readiness
-        if: inputs.maestro_android_api == '37.0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          real_adb="$sdk_root/platform-tools/adb"
-          test -x "$real_adb"
-          wrapper_dir="$RUNNER_TEMP/android17-adb-wrapper"
-          mkdir -p "$wrapper_dir"
-          ln -s "$GITHUB_WORKSPACE/scripts/android17-adb-wrapper.sh" "$wrapper_dir/adb"
-          printf 'ANDROID17_REAL_ADB=%s\n' "$real_adb" >> "$GITHUB_ENV"
-          printf '%s\n' "$wrapper_dir" >> "$GITHUB_PATH"
-
-      - name: Test Android 17 stabilization handshake
-        if: inputs.maestro_android_api == '37.0'
-        run: ./scripts/test-android17-emulator-stabilization.sh
-
-      - name: Verify the emulator system image before launch
-        run: python3 scripts/maestro_sdk_image.py --api "$MAESTRO_ANDROID_API" --reports build/maestro-sdk-image
-
-      - name: Run generated native-account UI cases
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          emulator-boot-timeout: 300
-          api-level: ${{ inputs.maestro_android_api || '34' }}
-          target: ${{ inputs.maestro_android_api == '37.0' && 'google_apis_ps16k' || 'google_apis' }}
-          arch: x86_64
-          profile: ${{ inputs.maestro_android_api == '37.0' && 'pixel_6' || '' }}
-          ram-size: 4096M
-          disk-size: 8G
-          pre-emulator-launch-script: ${{ inputs.maestro_android_api == '37.0' && './scripts/stabilize-android17-emulator.sh' || 'true' }}
-          disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none ${{ inputs.maestro_android_api == '37.0' && '-feature GLDirectMem' || '' }}
-          script: |
-            python3 scripts/maestro_environment.py configure --api "$MAESTRO_ANDROID_API" --navigation "$MAESTRO_NAVIGATION_MODE" --output build/maestro-runtime-environment.json
-            python3 scripts/maestro_apk.py locale
-            python3 scripts/maestro_apk.py offline
-            adb -s emulator-5554 install -r -t build/maestro-runtime-pair/app.apk
-            adb -s emulator-5554 install -r -t build/maestro-runtime-pair/test.apk
-            python3 scripts/maestro_runtime.py --suite "${{ matrix.slice }}" --partition "${{ matrix.partition }}" --reports "build/maestro-runtime-${{ matrix.slice }}-${{ matrix.partition }}"
-      - name: Retain runtime results, including failed or incomplete cases
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: maestro-runtime-results-${{ matrix.slice }}-${{ matrix.partition }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            build/maestro-runtime-${{ matrix.slice }}-${{ matrix.partition }}/
-            build/maestro-runtime-pair/pair.json
-            build/maestro-runtime-environment.json
-            build/maestro-sdk-image/
-          if-no-files-found: warn
-          retention-days: 7
-
-  maestro-runtime-summary:
-    name: Reconcile every selected Maestro runtime case
-    if: ${{ needs.changes.outputs.media_trace_allowed == 'true' && (!inputs.media_startup_trace && always() && github.event_name == 'workflow_dispatch' && inputs.maestro_pilot && !inputs.mdk_adoption_only && !inputs.range_selection_only && !inputs.media_sandbox_only && !inputs.responsiveness_only && !inputs.outbound_share_only && !inputs.mdk_qualification && !inputs.mdk_preview_qualification && startsWith(inputs.maestro_suite, 'runtime-')) }}
-    needs: [changes, maestro-runtime-build, maestro-runtime]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      MAESTRO_ANDROID_API: ${{ inputs.maestro_android_api || '34' }}
-      MAESTRO_NAVIGATION_MODE: ${{ inputs.maestro_navigation_mode || 'button' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Collect selected runtime shard evidence
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: maestro-runtime-results-*-${{ github.run_id }}-*
-          path: build/maestro-campaign-shards
-      - name: Reconcile UI and native evidence for every selected case
-        run: >-
-          python3 scripts/maestro_runtime_summary.py
-          --artifacts build/maestro-campaign-shards
-          --suite "${{ inputs.maestro_suite }}"
-          --output build/maestro-campaign-summary.json
-      - name: Retain the complete campaign verdict
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: maestro-campaign-summary-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/maestro-campaign-summary.json
-          if-no-files-found: error
-          retention-days: 7
-
-  mdk-qualification:
-    needs: changes
-    name: Populated MarmotKit upgrade and recovery (audit ${{ matrix.audit-choice }})
-    if: ${{ !cancelled() && needs.changes.outputs.media_trace_allowed == 'true' && (github.event_name == 'workflow_dispatch' && inputs.mdk_qualification && !inputs.mdk_preview_qualification) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        audit-choice: [enabled, declined]
-    env:
-      QUALIFICATION_AUDIT_CHOICE: ${{ matrix.audit-choice }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    steps:
-      - name: Reject mixed campaigns
-        if: inputs.media_startup_trace || inputs.range_selection_only || inputs.mdk_adoption_only || inputs.maestro_pilot || inputs.media_sandbox_only || inputs.responsiveness_only || inputs.outbound_share_only || inputs.review_demo_e2e || inputs.document_provider_matrix
-        run: exit 2
-      - name: Checkout exact candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
-      - name: Verify qualification evidence contracts
-        run: python3 -m unittest scripts.test_mdk_qualification scripts.test_maestro_apk
-      - name: Build baseline and candidate with one disposable signer
-        run: ./scripts/build-mdk-qualification.sh
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Qualify retained data and recovery
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          ram-size: 4096M
-          disk-size: 8G
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: python3 scripts/run_mdk_qualification.py
-      - name: Retain sanitized qualification evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mdk-qualification-${{ github.sha }}-${{ matrix.audit-choice }}
-          path: build/mdk-qualification/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain exact disposable qualification APKs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mdk-qualification-apks-${{ github.sha }}-${{ matrix.audit-choice }}
-          path: build/mdk-pair/
-          if-no-files-found: warn
-          retention-days: 30
-
-  mdk-signed-preview:
-    name: Exact trusted preview upgrade and cold restart
-    if: ${{ !inputs.physical_fixture_sha && (!inputs.media_trace_target || inputs.media_trace_target == 'healthy') && (github.event_name == 'workflow_dispatch' && inputs.mdk_preview_qualification) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      PREVIEW_EMULATOR_OPTIONS: -no-snapshot-save -no-window -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -camera-back none
-      PREVIEW_EMULATOR_REVISION: '37.1.11'
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Reject mixed campaigns
-        if: inputs.media_startup_trace || inputs.range_selection_only || inputs.mdk_qualification || inputs.mdk_adoption_only || inputs.maestro_pilot || inputs.media_sandbox_only || inputs.responsiveness_only || inputs.outbound_share_only || inputs.review_demo_e2e || inputs.document_provider_matrix
-        run: exit 2
-      - name: Checkout exact candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Verify qualification and emulator observer contracts
-        run: python3 -m unittest scripts.test_mdk_qualification scripts.test_maestro_apk
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Retain exact unsigned build provenance for comparison with the trusted signed APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREVIEW_BUILD_RUN: ${{ inputs.mdk_preview_build_run }}
+      - name: Verify the proof ref and assemble the exact test checkout
+        shell: bash
         run: |
           set -euo pipefail
-          [[ "$PREVIEW_BUILD_RUN" =~ ^[1-9][0-9]*$ ]]
-          mkdir -p build/mdk-preview-unsigned
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_BUILD_RUN" > build/mdk-preview-build-run.json
-          gh run download "$PREVIEW_BUILD_RUN" --repo "$GITHUB_REPOSITORY" -n pr-preview-isolated -D build/mdk-preview-unsigned
+          test "$GITHUB_REPOSITORY" = marmot-protocol/whitenoise-android
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = "$EXPECTED_REF"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $SOURCE_SHA"
+          test "$(git merge-tree --write-tree "$BASE_SHA" "$SOURCE_SHA")" = "$INTEGRATION_TREE"
+          fixture=app/src/androidTest/java/dev/ipf/whitenoise/android/state
+          fixtures=(
+            "$fixture/AgentActivityRelayDeviceTest.kt"
+            "$fixture/AgentActivityRelayFixture.kt"
+            "$fixture/AgentActivitySheetDismissalDeviceTest.kt"
+          )
+          test "$(git diff --name-only "$SOURCE_SHA" "$GITHUB_SHA")" = "$(printf '%s\n' .github/workflows/android-instrumented.yml "${fixtures[@]}")"
+          git diff --check "$SOURCE_SHA" "$GITHUB_SHA"
+          git read-tree --reset -u "$INTEGRATION_TREE"
+          git restore --source="$GITHUB_SHA" --staged --worktree -- "${fixtures[@]}"
+          test "$(git diff --cached --name-only "$INTEGRATION_TREE")" = "$(printf '%s\n' "${fixtures[@]}")"
+          git diff --exit-code
+          test "$(git write-tree)" = "$FIXTURE_TREE"
+          mkdir -p build/agent-sheet-proof
+          printf '%s\n' "proof=$GITHUB_SHA" "source=$SOURCE_SHA" "base=$BASE_SHA" "integration=$INTEGRATION_TREE" \
+            "fixture_tree=$FIXTURE_TREE" "run=$GITHUB_RUN_ID" "attempt=$GITHUB_RUN_ATTEMPT" "method=$DEVICE_TEST" \
+            > build/agent-sheet-proof/source.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
       - name: Enable KVM
+        shell: bash
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exercise unchanged ARM64 release bytes through ordinary UI
+      - name: Write the exact method runner
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/agent-sheet-proof.sh" <<'RUNNER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          report=build/agent-sheet-proof
+          serial=emulator-5554
+          test "$(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          test "$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')" = x86_64
+          printf 'sdk=34\nabi=x86_64\n' > "$report/emulator.txt"
+          connected=0
+          PREVIEW_HEAD_SHA="$SOURCE_SHA" GITHUB_SHA="$SOURCE_SHA" \
+            timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDevZapstoreDebugAndroidTest \
+              "-Pandroid.testInstrumentationRunnerArguments.class=$DEVICE_TEST" \
+              -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true 2>&1 | tee "$report/gradle.txt" || connected=$?
+          printf 'gradle_exit_status=%s\n' "$connected" > "$report/connected-status.txt"
+
+          shopt -s nullglob
+          app=(app/build/outputs/apk/devZapstore/debug/*-universal-debug.apk)
+          test_app=(app/build/outputs/apk/androidTest/devZapstore/debug/*.apk)
+          if [[ "${#app[@]}" = 1 && "${#test_app[@]}" = 1 ]]; then
+            sha256sum "${app[0]}" "${test_app[0]}" > "$report/apk-sha256sums.txt"
+          fi
+
+          cleanup_probe=0
+          stores=$(timeout 30s adb -s "$serial" shell "run-as $APP_ID sh -c 'test -d cache/agent-activity && ls -A cache/agent-activity'" | tr -d '\r') || cleanup_probe=$?
+          printf 'probe_exit_status=%s\n' "$cleanup_probe" > "$report/cleanup.txt"
+          if (( cleanup_probe == 0 )); then
+            remaining=0
+            if [[ -n "$stores" ]]; then
+              remaining=$(printf '%s\n' "$stores" | wc -l)
+            fi
+            printf 'generated_runtime_stores_remaining=%s\n' "$remaining" >> "$report/cleanup.txt"
+          fi
+
+          if (( connected != 0 )); then
+            exit "$connected"
+          fi
+          test -s "$report/apk-sha256sums.txt"
+          test "$cleanup_probe" = 0
+          test -z "$stores"
+          printf '%s\n' "$DEVICE_TEST" > "$report/required.txt"
+          results=app/build/outputs/androidTest-results/connected
+          python3 scripts/check_instrumented_required_cases.py "$results" --required "$report/required.txt"
+          python3 - "$results" "$DEVICE_TEST" <<'PY'
+          import sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          directory, expected = sys.argv[1:]
+          cases = [
+              f"{case.get('classname')}#{case.get('name')}"
+              for xml in Path(directory).rglob('*.xml')
+              for case in ElementTree.parse(xml).iter('testcase')
+          ]
+          assert cases == [expected], cases
+          PY
+          cp -a -- "$results" "$report/results"
+          RUNNER
+      - name: Run the one named production route
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          # Retain the version used by the passing explicit ANGLE/SwiftShader comparison.
-          emulator-build: '15917651'
           api-level: 34
           target: google_apis
           arch: x86_64
-          ram-size: 4096M
-          disk-size: 8G
-          emulator-options: ${{ env.PREVIEW_EMULATOR_OPTIONS }}
+          profile: pixel_6
+          ram-size: 3072M
           disable-animations: true
-          pre-emulator-launch-script: python3 scripts/observe_preview_emulator.py install
-          script: python3 scripts/observe_preview_emulator.py driver
-      - name: Retain preview host diagnostics
-        if: always()
-        run: |
-          mkdir -p build/mdk-signed-preview
-          free -m > build/mdk-signed-preview/host-memory.txt || true
-          ps -eo pid,comm,rss --sort=-rss > build/mdk-signed-preview/host-processes.txt || true
-          sudo dmesg --ctime | tail -n 200 > build/mdk-signed-preview/host-kernel.txt || true
-      - name: Retain signed preview qualification evidence
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash "$RUNNER_TEMP/agent-sheet-proof.sh"
+      - name: Retain the exact source, fixture and connected result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: mdk-signed-preview-${{ github.sha }}
-          path: build/mdk-signed-preview/
+          name: agent-sheet-dismissal-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/agent-sheet-proof/
+            app/build/outputs/androidTest-results/connected/
           if-no-files-found: error
-          retention-days: 30
-      - name: Retain exact signed preview pair
-        if: always()
+          retention-days: 7
+      - name: Retain built app and instrumentation APKs
+        if: always() && hashFiles('build/agent-sheet-proof/apk-sha256sums.txt') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: mdk-signed-preview-apks-${{ github.sha }}
-          path: build/mdk-signed-preview-apks/
-          if-no-files-found: warn
-          retention-days: 30
+          name: agent-sheet-dismissal-apks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/apk/devZapstore/debug/*-universal-debug.apk
+            app/build/outputs/apk/androidTest/devZapstore/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
