@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
+import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
@@ -68,10 +69,13 @@ open class WhiteNoiseApplication :
         )
     }
 
-    // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
+    // The scheduler reaches WorkManager only for a durable, non-exhausted wake or push-sync marker.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
-            applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+            applicationScope.launch(Dispatchers.IO) {
+                PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication)
+                NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication)
+            }
         }
 
     /**
@@ -113,7 +117,12 @@ open class WhiteNoiseApplication :
     }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
-    internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
+    internal open fun initializedAppState(): WhiteNoiseAppState? =
+        if (appStateDelegate.isInitialized()) {
+            appState
+        } else {
+            null
+        }
 
     val recentEmojiRecentsOwner by lazy {
         createRecentEmojiRecentsOwner()

@@ -152,20 +152,14 @@ class NotificationStreamForegroundService : Service() {
                 if (shouldReconcileBackgroundConnectionRejection(trigger)) {
                     (application as? WhiteNoiseApplication)?.appState?.onBackgroundConnectionStartRejected()
                 }
-                if (recordPendingPushWakeCatchUp) {
-                    foreground.releaseConnection(startId)
-                    recordPendingPushWakeCatchUpAfterStop()
-                } else {
-                    foreground.releaseConnection(startId)
-                }
+                foreground.releaseConnection(startId)
+                if (recordPendingPushWakeCatchUp) recordPendingPushWakeCatchUpAfterStop()
                 return START_NOT_STICKY
             }
             ForegroundStartDecision.RejectNativePushSyncAndStop -> {
-                // A one-shot native-push sync nudge is not a Keep Connected
-                // request. The durable pending flag was recorded before the
-                // start intent was queued, so stop without flipping the user's
-                // background-connection preference or showing the #164 toast.
+                // One-shot native-push sync is not Keep Connected; stop cleanly and hand off durable work.
                 foreground.releaseConnection(startId)
+                recordPendingPushWakeCatchUpAfterStop()
                 return START_NOT_STICKY
             }
             ForegroundStartDecision.BootstrapAndKeep -> {
@@ -361,10 +355,13 @@ class NotificationStreamForegroundService : Service() {
         pendingNativePushRegistrationSync = false
     }
 
-    /** The callback already persisted the generation; rejection transfers it without inventing another wake. */
+    /** The callback already persisted the marker; rejection transfers pending wake and push sync off main. */
     private fun recordPendingPushWakeCatchUpAfterStop() {
         val application = application as? WhiteNoiseApplication ?: return
-        application.applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(applicationContext) }
+        application.applicationScope.launch(Dispatchers.IO) {
+            PushWakeRecoveryScheduler.schedule(applicationContext)
+            NativePushRegistrationSyncScheduler.schedule(applicationContext)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

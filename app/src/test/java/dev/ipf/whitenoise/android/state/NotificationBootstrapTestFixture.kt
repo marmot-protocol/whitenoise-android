@@ -185,6 +185,7 @@ internal class NotificationBootstrapTestFixture(
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     pushWakeStorageDispatcher: CoroutineDispatcher = Dispatchers.IO,
     schedulePushWakeRecovery: () -> Boolean = { true },
+    scheduleNativePushRegistrationSync: () -> Boolean = { true },
     groupIdHex: String = "group-a",
 ) : AutoCloseable {
     init {
@@ -527,7 +528,9 @@ internal class NotificationBootstrapTestFixture(
             fcmTokenReader = fcmTokenReader,
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
-        )
+        ).apply {
+            notificationDelivery.scheduleNativePushRegistrationSync = scheduleNativePushRegistrationSync
+        }
 
     private fun handleSetNativePushEnabled(
         accountRef: String,
