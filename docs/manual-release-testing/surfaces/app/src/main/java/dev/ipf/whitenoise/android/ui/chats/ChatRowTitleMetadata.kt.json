@@ -24,6 +24,39 @@
           "CHL-016",
           "FIND-003"
         ]
+      },
+      {
+        "surface": "ChatRowVoiceStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "fun ChatRowVoiceStatus(",
+        "test_ids": [
+          "MED-061"
+        ]
+      },
+      {
+        "surface": "ChatRowDictationStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "fun ChatRowDictationStatus(",
+        "test_ids": [
+          "CHL-038"
+        ]
+      },
+      {
+        "surface": "Chat row dictation listening status",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.dictation_listening",
+        "test_ids": [
+          "CHL-038"
+        ]
+      },
+      {
+        "surface": "Chat row dictation transcribing status",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.dictation_processing",
+        "test_ids": [
+          "CHL-038",
+          "DIC-024"
+        ]
       }
     ],
     "settings_controls": [
@@ -41,6 +74,24 @@
         "anchor": "R.string.disappearing_messages",
         "test_ids": [
           "CHL-002"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.voice_row_recording",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.voice_row_recording",
+        "test_ids": [
+          "MED-061"
+        ]
+      },
+      {
+        "surface": "R.string.voice_row_unsent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.voice_row_unsent",
+        "test_ids": [
+          "MED-061"
         ]
       }
     ]

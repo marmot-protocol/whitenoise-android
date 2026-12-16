@@ -26,8 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -97,10 +95,7 @@ internal fun CompromiseAlert(
     onHide: () -> Unit,
     onNotNow: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onNotNow,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    DeviceFullScreenDialog(onDismiss = onNotNow) {
         CompromiseAlertContent(warning, hiding, onReview, onHide, onNotNow)
     }
 }

@@ -12,6 +12,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -24,6 +27,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.TeamReportOutcome
+import dev.ipf.whitenoise.android.state.ToastMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.reportToTeam
+import dev.ipf.whitenoise.android.ui.conversation.messages.ReportAudience
+import dev.ipf.whitenoise.android.ui.conversation.messages.ReportFormState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageSheet
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -297,17 +307,15 @@ internal fun PersonProfileGroupsHubScreen(
                     if (showSharedGroups) {
                         profileSharedGroupsRow(sharedGroupCount, busy, sharedAvatars, onGroupEntry)
                     }
-                    row("add_to_group") { row ->
-                        SettingsLink(
-                            row,
-                            stringResource(R.string.person_add_to_group),
-                            onAddToGroup,
-                            routeKey = ProfileSheetPage.ADD_TO_GROUPS,
-                            enabled = !busy,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add) },
-                            modifier = Modifier.testTag("person_profile.add_to_group"),
-                        )
-                    }
+                    linkRow(
+                        "add_to_group",
+                        R.string.person_add_to_group,
+                        onAddToGroup,
+                        iconRes = R.drawable.ic_playlist_add,
+                        modifier = Modifier.testTag("person_profile.add_to_group"),
+                        enabled = !busy,
+                        routeKey = ProfileSheetPage.ADD_TO_GROUPS,
+                    )
                     row("start_group") { row ->
                         val launch =
                             rememberMeasuredContourClick { origin, contour ->
@@ -324,17 +332,15 @@ internal fun PersonProfileGroupsHubScreen(
                         )
                     }
                     if (canPromote) {
-                        row("promote") { row ->
-                            SettingsLink(
-                                row,
-                                stringResource(R.string.person_promote_groups),
-                                onPromote,
-                                routeKey = ProfileSheetPage.MAKE_ADMIN,
-                                enabled = !busy,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_admin_panel_settings) },
-                                modifier = Modifier.testTag("person_profile.promote_groups"),
-                            )
-                        }
+                        linkRow(
+                            "promote",
+                            R.string.person_promote_groups,
+                            onPromote,
+                            iconRes = R.drawable.ic_admin_panel_settings,
+                            modifier = Modifier.testTag("person_profile.promote_groups"),
+                            enabled = !busy,
+                            routeKey = ProfileSheetPage.MAKE_ADMIN,
+                        )
                     }
                 }
             }
@@ -410,15 +416,99 @@ internal fun PersonProfileSafetySection(
             }
         }
         if (onTeamReport != null) {
-            row("team_report") { row ->
-                SettingsAction(
-                    row,
-                    stringResource(R.string.report_team_action),
-                    onTeamReport,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_emoji_flags) },
-                    modifier = Modifier.testTag(PROFILE_TEAM_REPORT_ACTION_TAG),
-                )
-            }
+            actionRow(
+                "team_report",
+                R.string.report_team_action,
+                onTeamReport,
+                iconRes = R.drawable.ic_emoji_flags,
+                modifier = Modifier.testTag(PROFILE_TEAM_REPORT_ACTION_TAG),
+            )
         }
     }
 }
+
+internal const val PROFILE_TEAM_REPORT_ACTION_TAG = "person_profile.team_report"
+
+/**
+ * The profile's report to the White Noise team, held by the profile rather than the sheet, so dismissing and reopening
+ * the sheet cannot start a second report while one is sending, and an answer after dismissal is still shown.
+ */
+internal class ProfileTeamReportState {
+    var open by mutableStateOf(false)
+    var sending by mutableStateOf(false)
+    var error by mutableStateOf<Int?>(null)
+
+    /** Closes the sheet and forgets its last error. */
+    fun close() {
+        open = false
+        error = null
+    }
+}
+
+/**
+ * Privately reports the person at [targetHex] to the White Noise team from [accountRef]. A failure keeps the sheet
+ * open with its reason so the reader can retry, or is shown as feedback when the reader already dismissed it. Nothing
+ * is posted in any chat, a second submit while one is sending does nothing, and a late answer after [canAct] turns
+ * false is dropped.
+ */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun ProfileTeamReportSheet(
+    appState: WhiteNoiseAppState,
+    accountRef: String,
+    targetHex: String,
+    canAct: () -> Boolean,
+    state: ProfileTeamReportState,
+    onFeedback: (ToastMessage?) -> Unit,
+) {
+    ReportMessageSheet(
+        onDismissRequest = state::close,
+        onSubmit = submit@{ reason, explanation, finishExit ->
+            if (state.sending) return@submit
+            state.sending = true
+            state.error = null
+            appState.launchMutation {
+                try {
+                    val outcome = appState.reportToTeam(accountRef, targetHex, reason, explanation)
+                    if (canAct()) presentProfileReportOutcome(appState, state, outcome, onFeedback, finishExit)
+                } finally {
+                    state.sending = false
+                }
+            }
+        },
+        ownerKey = Triple(accountRef, targetHex, appState.runtimeGeneration),
+        audience = ReportAudience.TeamProfile,
+        form = ReportFormState(state.sending, error = state.error),
+    )
+}
+
+/** Closes the sheet on success, keeps a failure on an open sheet, and shows it as feedback once dismissed. */
+private fun presentProfileReportOutcome(
+    appState: WhiteNoiseAppState,
+    state: ProfileTeamReportState,
+    outcome: TeamReportOutcome,
+    onFeedback: (ToastMessage?) -> Unit,
+    finishExit: () -> Unit,
+) {
+    val message =
+        when (outcome) {
+            is TeamReportOutcome.Accepted -> outcome.message
+            is TeamReportOutcome.Failed -> outcome.message
+        }
+    if (outcome is TeamReportOutcome.Failed && state.open) {
+        state.error = message
+    } else {
+        finishExit()
+        appState.present(message)
+        onFeedback(appState.toast)
+    }
+}
+
+/** Block row state: MDK's confirmed block state for the target, and whether a request is in flight. */
+internal data class ProfileBlockRowState(
+    val blocked: Boolean,
+    val inProgress: Boolean,
+    val enabled: Boolean,
+)
+
+internal const val PROFILE_BLOCK_ACTION_TAG = "person_profile.block"

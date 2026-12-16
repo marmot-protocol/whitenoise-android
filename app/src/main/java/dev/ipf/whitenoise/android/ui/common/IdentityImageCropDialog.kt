@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -25,8 +26,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,11 +40,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -49,7 +61,10 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.IdentityImageCrop
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
+import dev.ipf.whitenoise.android.media.IdentityImageCropSource
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
+import dev.ipf.whitenoise.android.media.loadIdentityImageCropSource
+import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlin.math.roundToInt
 
@@ -241,5 +256,76 @@ private fun IdentityImageCropActions(onRotate: () -> Unit) {
                 contentDescription = stringResource(R.string.photo_editor_rotate_clockwise),
             )
         }
+    }
+}
+
+/** Fullscreen windows without a valid launch control fade; they never invent a popup-sized origin. */
+@Composable
+internal fun fullScreenSurfaceMotion(
+    surface: PopupSurfaceMotion,
+    fade: () -> Boolean = { true },
+): Modifier {
+    DialogWindowMotion(surface.presence, dimAmount = 0f)
+    // Composition changes only when the surface settles, not on every frame of its fade.
+    val settled by remember(surface.presence) { derivedStateOf { surface.presence.value >= 1f } }
+    val acceptsInput = surface.acceptsInput && settled
+    return Modifier
+        .graphicsLayer { alpha = if (fade()) surface.presence.value else 1f }
+        .then(if (acceptsInput) Modifier else Modifier.clearAndSetSemantics {})
+        .onPreviewKeyEvent { !acceptsInput && it.key != Key.Back }
+        .pointerInput(surface) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (!surface.acceptsInput || surface.presence.value < 1f) event.changes.forEach { it.consume() }
+                }
+            }
+        }
+}
+
+/**
+ * Puts a crop between picking a picture and publishing it as an identity image.
+ *
+ * [onCropped] receives the original bytes alongside the chosen crop rather than a finished draft,
+ * so each screen keeps the loading, failure and cancellation handling it already had around its own
+ * upload. A picture that cannot be read dismisses straight away and leaves that handling to run.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun IdentityImageCropFlow(
+    uri: Uri?,
+    shape: IdentityImageCropShape,
+    onDismiss: () -> Unit,
+    onUnreadable: (Uri) -> Unit,
+    onCropped: (ByteArray, IdentityImageCrop) -> Unit,
+) {
+    val context = LocalContext.current
+    var source by remember(uri) { mutableStateOf<IdentityImageCropSource?>(null) }
+    LaunchedEffect(uri) {
+        if (uri == null) return@LaunchedEffect
+        val loaded =
+            loadIdentityImageCropSource(
+                context.contentResolver,
+                uri,
+                // RoundedSquare is the group-image surface; profile avatars retain their existing decoder.
+                prepareGroupImage = shape == IdentityImageCropShape.RoundedSquare,
+            )
+        if (loaded == null) {
+            onDismiss()
+            onUnreadable(uri)
+        } else {
+            source = loaded
+        }
+    }
+    val ready = source
+    if (uri != null && ready != null) {
+        IdentityImageCropDialog(
+            preview = ready.preview.asImageBitmap(),
+            sourceSize = ready.orientedSize,
+            shape = shape,
+            ownerKey = uri to ready,
+            onDismiss = onDismiss,
+            onConfirm = { crop -> onCropped(ready.bytes, crop) },
+        )
     }
 }

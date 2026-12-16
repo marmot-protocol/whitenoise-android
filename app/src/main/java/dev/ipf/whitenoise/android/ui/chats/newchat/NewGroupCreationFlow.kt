@@ -148,3 +148,7 @@ private val GroupMemberSelectionSaver =
             }
         },
     )
+
+internal enum class NewGroupCreateStage {
+    Creating,
+}

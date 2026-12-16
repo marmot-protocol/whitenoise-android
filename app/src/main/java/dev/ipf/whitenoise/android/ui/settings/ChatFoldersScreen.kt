@@ -50,7 +50,6 @@ import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
@@ -252,12 +251,7 @@ internal fun ChatFoldersContent(
                 IconButton(
                     onClick = onCreate,
                     modifier =
-                        Modifier.explainOnLongPress(
-                            Explanation(
-                                createLabel,
-                                stringResource(R.string.explanation_organize_folder_create),
-                            ),
-                        ),
+                        Modifier.explainOnLongPress(createLabel, R.string.explanation_organize_folder_create),
                 ) {
                     Icon(painterResource(R.drawable.ic_add), createLabel)
                 }
@@ -313,16 +307,14 @@ private fun ChatFolderRestoreDefaults(
         destination = SettingsDetail.ChatFolders,
         surface = "folder-management-actions",
     ) {
-        row("restore") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.folder_restore_defaults),
-                onClick = onRestoreDefaults,
-                explanation = stringResource(R.string.explanation_organize_folder_restore_defaults),
-                enabled = defaultsMissing,
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_backup_restore) },
-            )
-        }
+        actionRow(
+            "restore",
+            R.string.folder_restore_defaults,
+            onRestoreDefaults,
+            iconRes = R.drawable.ic_settings_backup_restore,
+            explanationRes = R.string.explanation_organize_folder_restore_defaults,
+            enabled = defaultsMissing,
+        )
     }
     SettingsExplainer(stringResource(R.string.folder_restore_hint))
 }
@@ -408,12 +400,7 @@ private fun FolderManageRow(
                     IconButton(
                         onClick = { menu = true },
                         modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    actionsTitle,
-                                    stringResource(R.string.explanation_organize_folder_actions),
-                                ),
-                            ),
+                            Modifier.explainOnLongPress(actionsTitle, R.string.explanation_organize_folder_actions),
                     ) {
                         Icon(painterResource(R.drawable.ic_more_vert), actionsLabel)
                     }

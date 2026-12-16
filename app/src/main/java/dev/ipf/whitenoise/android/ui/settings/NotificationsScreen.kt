@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
+import dev.ipf.whitenoise.android.notifications.SpokenAudioAlertPreferences
 import dev.ipf.whitenoise.android.notifications.appNotificationSettingsIntent
 import dev.ipf.whitenoise.android.notifications.defaultConversationNotificationSettingsTrace
 import dev.ipf.whitenoise.android.notifications.launchNotificationSettingsIntent
@@ -471,4 +473,74 @@ internal fun GlobalNotificationCategories(
 private fun openAppNotificationSettings(context: Context) {
     val trace = defaultConversationNotificationSettingsTrace
     launchNotificationSettingsIntent(context, appNotificationSettingsIntent(context), trace.clickReceived(), trace)
+}
+
+/** Explains retained push recovery work without exposing identity, tokens, exceptions, or a destructive reset. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PushStorageRecoveryControl(
+    state: PushStorageRecovery,
+    busy: Boolean,
+    onRetry: () -> Unit,
+) {
+    val detail = state.detailResource() ?: return
+    SettingsGroup {
+        row("push-storage-recovery") { context ->
+            SettingsAction(
+                context = context,
+                title = stringResource(R.string.retry),
+                subtitle = stringResource(detail),
+                enabled = !busy,
+                onClick = onRetry,
+                explanation = stringResource(R.string.explanation_privacy_notif_push_retry),
+                leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
+            )
+        }
+    }
+}
+
+/** Keeps unreadable saved state, incomplete import, and unrecoverable historical cleanup distinct. */
+@StringRes
+private fun PushStorageRecovery.detailResource(): Int? =
+    when (this) {
+        PushStorageRecovery.Checking, PushStorageRecovery.Ready -> null
+        PushStorageRecovery.StorageUnavailable -> R.string.notification_push_storage_unavailable
+        PushStorageRecovery.LegacyImportPending -> R.string.notification_push_import_pending
+        PushStorageRecovery.CleanupReconciliationRequired -> R.string.notification_push_cleanup_unknown
+    }
+
+/** The device-wide choice to keep message alerts silent while a podcast or audiobook plays (#1717). */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SpokenAudioAlertControl() {
+    val context = LocalContext.current
+    var enabled by remember(context) { mutableStateOf(SpokenAudioAlertPreferences.enabled(context)) }
+    SpokenAudioAlertSwitch(
+        checked = enabled,
+        onCheckedChange = { value ->
+            SpokenAudioAlertPreferences.setEnabled(context, value)
+            enabled = value
+        },
+    )
+}
+
+/** One switch row; the caller owns the stored value. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SpokenAudioAlertSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SettingsGroup {
+        switchRow(
+            "spoken-audio",
+            R.string.notification_quiet_during_spoken_audio,
+            checked,
+            onCheckedChange,
+            iconRes = R.drawable.ic_record_voice_over,
+            explanationRes = R.string.explanation_appearance_spoken_audio_alert,
+            subtitleRes = R.string.notification_quiet_during_spoken_audio_detail,
+            modifier = Modifier.testTag("notification-quiet-spoken-audio"),
+        )
+    }
 }

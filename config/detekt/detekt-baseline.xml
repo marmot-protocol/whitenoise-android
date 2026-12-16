@@ -116,7 +116,6 @@
     <ID>FunctionNaming:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
     <ID>FunctionNaming:CopyableValueRow.kt:@Composable internal fun CopyableValueRow</ID>
     <ID>FunctionNaming:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>FunctionNaming:DisappearingMessages.kt:@Composable private fun DisappearingCustomDialog</ID>
     <ID>FunctionNaming:EmojiPicker.kt:@Composable internal fun ComposerEmojiPickerPane</ID>
     <ID>FunctionNaming:EmojiPicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EmojiPickerSheet</ID>
     <ID>FunctionNaming:GroupDetailsScreen.kt:@Composable internal fun GroupDetailsLocalDeleteControl</ID>
@@ -130,8 +129,7 @@
     <ID>FunctionNaming:GroupImageSearch.kt:@Composable private fun ImageSourceButton</ID>
     <ID>FunctionNaming:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
     <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun GroupMemberIdentityRows</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SoleAdminDeletePicker</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun TransferAdminSheet</ID>
+    <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
     <ID>FunctionNaming:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
     <ID>FunctionNaming:IncognitoKeyboard.kt:@Composable fun IncognitoKeyboardScope</ID>
     <ID>FunctionNaming:InvitePreview.kt:@Composable internal fun InvitePreviewPlaceholder</ID>
@@ -191,7 +189,7 @@
     <ID>FunctionNaming:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SettingsScreen</ID>
     <ID>FunctionNaming:Snackbar.kt:@Composable fun SwipeDismissibleSnackbar</ID>
     <ID>FunctionNaming:Snackbar.kt:@Composable fun WhiteNoiseSnackbarHost</ID>
-    <ID>FunctionNaming:StickyFormActionBar.kt:@Composable internal fun StickyFormActionBar</ID>
+    <ID>FunctionNaming:WhiteNoiseSelection.kt:@Composable internal fun StickyFormActionBar</ID>
     <ID>FunctionNaming:StreamDebug.kt:@Composable internal fun MessageDebugRow</ID>
     <ID>FunctionNaming:Theme.kt:@Composable fun WhiteNoiseTheme</ID>
     <ID>FunctionNaming:TtsTrustWarning.kt:@Composable fun TtsTrustWarningDialog</ID>
@@ -235,7 +233,6 @@
     <ID>LongMethod:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
     <ID>LongMethod:ConversationTranscriptExportTest.kt:ConversationTranscriptExportTest$@Test fun documentEncodesTimelineMetadataInChronologicalOrder</ID>
     <ID>LongMethod:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>LongMethod:DisappearingMessages.kt:@Composable private fun DisappearingCustomDialog</ID>
     <ID>LongMethod:DiskByteCache.kt:DiskByteCache$fun put</ID>
     <ID>LongMethod:DiskByteCache.kt:DiskByteCache$private fun buildHydratedIndex: HydratedIndex</ID>
     <ID>LongMethod:GroupDetailsDiagnostics.kt:@Composable internal fun PushDeliveryDebugSection</ID>
@@ -244,7 +241,7 @@
     <ID>LongMethod:GroupEmojiImagePicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEmojiImagePickerSheet</ID>
     <ID>LongMethod:GroupImageSearchTile.kt:@Composable internal fun GroupImageSearchTile</ID>
     <ID>LongMethod:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
-    <ID>LongMethod:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun TransferAdminSheet</ID>
+    <ID>LongMethod:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
     <ID>LongMethod:GroupSystemEvents.kt:GroupSystemEvents$fun summary: String</ID>
     <ID>LongMethod:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
     <ID>LongMethod:LocalNotificationPresenter.kt:LocalNotificationPresenter$@SuppressLint("MissingPermission") suspend fun show: Boolean</ID>

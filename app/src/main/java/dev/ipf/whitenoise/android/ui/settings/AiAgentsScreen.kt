@@ -35,7 +35,6 @@ import androidx.core.net.toUri
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -155,26 +154,22 @@ internal fun AiAgentsContent(
             item(key = "search.AiAgents.7") {
                 WithOutcome(outcomeOf(guideOutcomes), feedbackEvent) {
                     SettingsGroup(modifier = Modifier.testTag("ai_agents.manual")) {
-                        row("review_agent_key") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.ai_agent_review_key),
-                                onClick = onReviewKey,
-                                enabled = npub != null,
-                                modifier = Modifier.testTag("ai_agents.review_key"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_cable) },
-                            )
-                        }
-                        row("docs") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.ai_agents_setup_guide),
-                                onClick = { report(documentationOutcome(onOpenDocs())) },
-                                modifier = Modifier.testTag("ai_agents.docs"),
-                                explanation = stringResource(R.string.explanation_organize_ai_setup_guide),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_menu_book) },
-                            )
-                        }
+                        linkRow(
+                            "review_agent_key",
+                            R.string.ai_agent_review_key,
+                            onReviewKey,
+                            iconRes = R.drawable.ic_cable,
+                            modifier = Modifier.testTag("ai_agents.review_key"),
+                            enabled = npub != null,
+                        )
+                        linkRow(
+                            "docs",
+                            R.string.ai_agents_setup_guide,
+                            { report(documentationOutcome(onOpenDocs())) },
+                            iconRes = R.drawable.ic_menu_book,
+                            explanationRes = R.string.explanation_organize_ai_setup_guide,
+                            modifier = Modifier.testTag("ai_agents.docs"),
+                        )
                     }
                 }
             }
@@ -197,9 +192,7 @@ private fun CopySetupPromptButton(
                 .fillMaxWidth()
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                 .testTag("ai_agents.copy_setup_prompt")
-                .explainOnLongPress(
-                    Explanation(copyLabel, stringResource(R.string.explanation_organize_ai_setup_prompt)),
-                ),
+                .explainOnLongPress(copyLabel, R.string.explanation_organize_ai_setup_prompt),
         enabled = enabled,
     ) {
         Icon(

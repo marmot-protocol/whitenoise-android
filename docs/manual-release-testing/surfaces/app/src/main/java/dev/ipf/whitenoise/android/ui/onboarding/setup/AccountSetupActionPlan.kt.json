@@ -10,8 +10,26 @@
         "test_ids": [
           "ONB-017"
         ]
+      },
+      {
+        "surface": "Profile edit-or-skip decision remains visible while follows advance automatically",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupActionPlan.kt",
+        "anchor": "internal val AccountSetupState.optionalMetadataPending",
+        "test_ids": [
+          "ONB-013",
+          "ONB-014"
+        ]
+      },
+      {
+        "surface": "Routine device notice hides redundant retry and exit controls while recovery preserves them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupActionPlan.kt",
+        "anchor": "internal val AccountSetupState.routineDeviceNotice",
+        "test_ids": [
+          "ONB-018",
+          "ONB-019",
+          "ONB-021"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

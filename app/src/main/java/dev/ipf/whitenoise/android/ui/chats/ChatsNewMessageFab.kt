@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
@@ -43,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSearchFocus
 import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
+import dev.ipf.whitenoise.android.ui.common.NativeFeedbackDialog
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphSource
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseContentMaxWidth
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -305,3 +307,17 @@ private fun chatsFabElevation() =
         focusedElevation = WhiteNoiseElevation.None,
         hoveredElevation = WhiteNoiseElevation.None,
     )
+
+/** Keeps the native relay mutation result visible above the secure full-screen window, including safe-report Copy. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatRelayFeedbackDialog(
+    feedback: ToastMessage,
+    onDismiss: () -> Unit,
+    securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
+) = NativeFeedbackDialog(
+    feedback = feedback,
+    onDismiss = onDismiss,
+    tagPrefix = "chat-relay-feedback",
+    securePolicy = securePolicy,
+)

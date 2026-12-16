@@ -10,6 +10,17 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "GroupMembersScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "fun GroupMembersScreen(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-006",
+          "GRP-049"
+        ]
       }
     ],
     "settings_controls": [
@@ -18,7 +29,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         "anchor": "R.string.members",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "GRP-004",
+          "GRP-006"
         ]
       },
       {
@@ -65,6 +78,18 @@
         "test_ids": [
           "GRP-001",
           "GRP-051"
+        ]
+      },
+      {
+        "surface": "Scroll boundaries: GroupMembersScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": ".trackWhiteNoiseHeader(listState)",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004",
+          "GRP-049"
         ]
       }
     ]

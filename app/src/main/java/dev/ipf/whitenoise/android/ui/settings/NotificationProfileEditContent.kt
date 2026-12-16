@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -223,17 +224,15 @@ private fun ScheduleSection(
             )
         }
         if (schedule.enabled) {
-            row("start") { context ->
-                SettingsLink(
-                    context = context,
-                    enabled = enabled,
-                    title = stringResource(R.string.notification_profile_schedule_start),
-                    value = notificationProfileClock(schedule.startMinuteOfDay),
-                    onClick = actions.onEditStart,
-                    modifier = Modifier.testTag("notification-profile.start"),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_notifications_paused) },
-                )
-            }
+            linkRow(
+                "start",
+                R.string.notification_profile_schedule_start,
+                actions.onEditStart,
+                iconRes = R.drawable.ic_notifications_paused,
+                value = { notificationProfileClock(schedule.startMinuteOfDay) },
+                modifier = Modifier.testTag("notification-profile.start"),
+                enabled = enabled,
+            )
             row("end") { context ->
                 val end = notificationProfileClock(schedule.endMinuteOfDay)
                 SettingsLink(
@@ -380,17 +379,15 @@ private fun DeleteProfileGroup(
     enabled: Boolean,
 ) {
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Section)) {
-        row("delete") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.notification_profile_delete),
-                onClick = onDelete,
-                enabled = enabled,
-                destructive = true,
-                modifier = Modifier.testTag("notification-profile.delete"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error) },
-            )
-        }
+        actionRow(
+            "delete",
+            R.string.notification_profile_delete,
+            onDelete,
+            iconRes = R.drawable.ic_delete,
+            modifier = Modifier.testTag("notification-profile.delete"),
+            enabled = enabled,
+            destructive = true,
+        )
     }
 }
 
@@ -424,4 +421,98 @@ internal fun NotificationProfileTimeDialog(
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Who and what still notifies while the profile is on: chats, people and the switchable exceptions. */
+@Suppress("FunctionNaming", "LongMethod")
+@Composable
+internal fun AllowedNotificationsSection(
+    state: NotificationProfileEditFormState,
+    actions: NotificationProfileEditActions,
+) {
+    val enabled = !state.busy
+    val none = stringResource(R.string.notification_profile_allowed_none)
+    SettingsSection(stringResource(R.string.notification_profile_allowed_section))
+    SettingsGroup {
+        linkRow(
+            "chats",
+            R.string.notification_profile_allowed_chats,
+            actions.onOpenChats,
+            iconRes = R.drawable.ic_forum,
+            value = {
+                if (state.allowedChatCount == 0) {
+                    none
+                } else {
+                    pluralStringResource(
+                        R.plurals.chat_folder_chat_count,
+                        state.allowedChatCount,
+                        state.allowedChatCount,
+                    )
+                }
+            },
+            modifier = Modifier.testTag("notification-profile.chats"),
+            enabled = enabled,
+        )
+        linkRow(
+            "people",
+            R.string.notification_profile_allowed_people,
+            actions.onOpenPeople,
+            iconRes = R.drawable.ic_person,
+            value = {
+                if (state.allowedPeopleCount == 0) {
+                    none
+                } else {
+                    pluralStringResource(
+                        R.plurals.notification_profile_people_count,
+                        state.allowedPeopleCount,
+                        state.allowedPeopleCount,
+                    )
+                }
+            },
+            modifier = Modifier.testTag("notification-profile.people"),
+            enabled = enabled,
+        )
+        switchRow(
+            "dms",
+            R.string.notification_profile_all_dms,
+            state.allowAllDirectMessages,
+            actions.onDirectMessagesChange,
+            R.drawable.ic_chat,
+            subtitleRes = R.string.notification_profile_all_dms_detail,
+            modifier = Modifier.testTag("notification-profile.dms"),
+            enabled = enabled,
+        )
+        switchRow(
+            "mentions",
+            R.string.notification_profile_mentions,
+            state.allowMentions,
+            actions.onMentionsChange,
+            R.drawable.ic_alternate_email,
+            subtitleRes = R.string.notification_profile_mentions_detail,
+            modifier = Modifier.testTag("notification-profile.mentions"),
+            enabled = enabled,
+        )
+        switchRow(
+            "repeated",
+            R.string.notification_profile_repeated,
+            state.allowRepeatedMessages,
+            actions.onRepeatedChange,
+            R.drawable.ic_replay,
+            subtitleRes = R.string.notification_profile_repeated_detail,
+            modifier = Modifier.testTag("notification-profile.repeated"),
+            enabled = enabled,
+        )
+        switchRow(
+            "group_changes",
+            R.string.notification_profile_group_changes,
+            state.allowGroupChanges,
+            actions.onGroupChangesChange,
+            R.drawable.ic_group_add,
+            subtitleRes = R.string.notification_profile_group_changes_detail,
+            modifier = Modifier.testTag("notification-profile.group-changes"),
+            enabled = enabled,
+        )
+    }
+    SettingsExplainer(stringResource(R.string.notification_profile_allowed_hint))
+    state.accountName?.let { SettingsExplainer(stringResource(R.string.notification_profile_allowed_account_note, it)) }
 }

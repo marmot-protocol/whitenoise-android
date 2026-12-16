@@ -27,8 +27,6 @@ import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.deviceLabelFits
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val DEVICE_LINK_LABEL_TAG = "device_link.label"
@@ -262,32 +260,28 @@ private fun DeviceLinkSharingChoices(
     onBringHistory: (Boolean) -> Unit,
 ) {
     SettingsGroup {
-        row("add_to_chats") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.link_request_add_to_chats),
-                checked = addToAllChats,
-                onCheckedChange = onAddToAllChats,
-                modifier = Modifier.testTag(DEVICE_LINK_ADD_TO_CHATS_TAG),
-                explanation = stringResource(R.string.link_request_add_to_chats_detail),
-                subtitle = stringResource(R.string.link_request_add_to_chats_detail),
-                enabled = enabled,
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
-            )
-        }
-        row("bring_history") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.link_request_bring_history),
-                checked = bringHistory,
-                onCheckedChange = onBringHistory,
-                modifier = Modifier.testTag(DEVICE_LINK_BRING_HISTORY_TAG),
-                explanation = stringResource(R.string.link_request_bring_history_detail),
-                subtitle = stringResource(R.string.link_request_bring_history_detail),
-                enabled = enabled,
-                leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-            )
-        }
+        switchRow(
+            "add_to_chats",
+            R.string.link_request_add_to_chats,
+            addToAllChats,
+            onAddToAllChats,
+            iconRes = R.drawable.ic_settings_chat_bubble_outline,
+            explanationRes = R.string.link_request_add_to_chats_detail,
+            subtitleRes = R.string.link_request_add_to_chats_detail,
+            modifier = Modifier.testTag(DEVICE_LINK_ADD_TO_CHATS_TAG),
+            enabled = enabled,
+        )
+        switchRow(
+            "bring_history",
+            R.string.link_request_bring_history,
+            bringHistory,
+            onBringHistory,
+            iconRes = R.drawable.ic_history,
+            explanationRes = R.string.link_request_bring_history_detail,
+            subtitleRes = R.string.link_request_bring_history_detail,
+            modifier = Modifier.testTag(DEVICE_LINK_BRING_HISTORY_TAG),
+            enabled = enabled,
+        )
     }
 }
 

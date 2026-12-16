@@ -102,6 +102,30 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "PushStorageRecoveryControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "internal fun PushStorageRecoveryControl(",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertControl(",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertSwitch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertSwitch(",
+        "test_ids": [
+          "NTF-046"
+        ]
       }
     ],
     "settings_controls": [
@@ -455,6 +479,54 @@
         "test_ids": [
           "NTF-049"
         ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_storage_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_storage_unavailable",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_import_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_import_pending",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_cleanup_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_cleanup_unknown",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_quiet_during_spoken_audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_quiet_during_spoken_audio",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "string:notification_quiet_during_spoken_audio_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_quiet_during_spoken_audio_detail",
+        "test_ids": [
+          "NTF-046"
+        ]
       }
     ],
     "source_coverage": [
@@ -537,8 +609,31 @@
         "test_ids": [
           "NTF-047"
         ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_notif_push_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.explanation_privacy_notif_push_retry",
+        "test_ids": [
+          "SET-055"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertControl(",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_appearance_spoken_audio_alert",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.explanation_appearance_spoken_audio_alert",
+        "test_ids": [
+          "SET-054"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

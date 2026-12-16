@@ -110,17 +110,15 @@ internal fun ExcludedChatsGroup(
 ) {
     if (count <= 0) return
     SettingsGroup {
-        row("excluded") { context ->
-            SettingsLink(
-                context = context,
-                title = stringResource(R.string.folder_excluded_chats),
-                onClick = onOpen,
-                value = count.toString(),
-                modifier = Modifier.testTag("folder.excludedChats"),
-                explanation = stringResource(R.string.folder_excluded_hint),
-                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-            )
-        }
+        linkRow(
+            "excluded",
+            R.string.folder_excluded_chats,
+            onOpen,
+            iconRes = R.drawable.ic_block,
+            explanationRes = R.string.folder_excluded_hint,
+            value = { count.toString() },
+            modifier = Modifier.testTag("folder.excludedChats"),
+        )
     }
 }
 

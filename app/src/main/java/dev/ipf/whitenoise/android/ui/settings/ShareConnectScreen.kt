@@ -59,7 +59,6 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -349,12 +348,8 @@ private fun ShareConnectShareAction(
                 modifier =
                     Modifier
                         .testTag("share_connect.share")
-                        .explainOnLongPress(
-                            Explanation(
-                                shareLabel,
-                                stringResource(R.string.explanation_organize_share_menu),
-                            ),
-                        ).semantics {
+                        .explainOnLongPress(shareLabel, R.string.explanation_organize_share_menu)
+                        .semantics {
                             if (exporting) contentDescription = shareLabel
                             if (gallerySaveInProgress) stateDescription = savingLabel
                         },
@@ -383,12 +378,7 @@ private fun ShareConnectShareAction(
                         onShareUrl,
                         R.drawable.ic_link,
                         modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    urlLabel,
-                                    stringResource(R.string.explanation_organize_share_url),
-                                ),
-                            ),
+                            Modifier.explainOnLongPress(urlLabel, R.string.explanation_organize_share_url),
                     ),
                     WhiteNoiseMenuItem(
                         cardLabel,
@@ -396,12 +386,7 @@ private fun ShareConnectShareAction(
                         R.drawable.ic_image,
                         enabled = !exporting,
                         modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    cardLabel,
-                                    stringResource(R.string.explanation_organize_share_card),
-                                ),
-                            ),
+                            Modifier.explainOnLongPress(cardLabel, R.string.explanation_organize_share_card),
                     ),
                     WhiteNoiseMenuItem(
                         galleryLabel,
@@ -411,12 +396,7 @@ private fun ShareConnectShareAction(
                         modifier =
                             Modifier
                                 .testTag("share_connect.save_to_gallery")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        galleryLabel,
-                                        stringResource(R.string.explanation_organize_share_gallery),
-                                    ),
-                                ),
+                                .explainOnLongPress(galleryLabel, R.string.explanation_organize_share_gallery),
                     ),
                 ),
         )
@@ -546,12 +526,7 @@ private fun ShareConnectBottomAction(
                             Modifier
                                 .fillMaxWidth()
                                 .testTag("share_connect.open_scanner")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        scanLabel,
-                                        stringResource(R.string.explanation_organize_share_scan),
-                                    ),
-                                ),
+                                .explainOnLongPress(scanLabel, R.string.explanation_organize_share_scan),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_qr_code_scanner),

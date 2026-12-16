@@ -32,8 +32,6 @@ import dev.ipf.whitenoise.android.state.chatBubbleColorArgb
 import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
 import dev.ipf.whitenoise.android.state.updateChatBubbleColor
 import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
-import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentation
@@ -118,118 +116,94 @@ private fun ChatBubbleColorEditor(
     val canReset = mine != null || other != null || !mineValid || !otherValid
     val changed = mine != initial.mine || other != initial.other
     val defaults = defaultBubbleColors(theme)
-    SettingsScaffold(
-        title = stringResource(R.string.chat_bubble_colors),
+    ColorEditorScaffold(
+        titleRes = R.string.chat_bubble_colors,
+        saveTag = "bubble_colors.save",
+        saveExplanationRes = R.string.explanation_appearance_bubble_colors_save,
+        saveEnabled = changed && mineValid && otherValid,
+        onSave = {
+            onSave(BubbleColorPair(mine, other))
+            onBack()
+        },
         onBack = onBack,
-        bottomBar = {
-            SettingsBottomAction {
-                WhiteNoiseButton(
-                    onClick = {
-                        onSave(BubbleColorPair(mine, other))
-                        onBack()
-                    },
-                    enabled = changed && mineValid && otherValid,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("bubble_colors.save")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.save),
-                                    stringResource(R.string.explanation_appearance_bubble_colors_save),
-                                ),
-                            ),
-                ) { Text(stringResource(R.string.save)) }
-            }
+        preview = {
+            BubblePreview(
+                theme = theme,
+                mineArgb = mine ?: inherited.mine,
+                otherArgb = other ?: inherited.other,
+                modifier = Modifier.padding(16.dp),
+            )
         },
     ) {
-        SettingsList {
-            stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    SettingsGroup {
-                        row("preview") { context ->
-                            SettingsGroupPanel(context) {
-                                BubblePreview(
-                                    theme = theme,
-                                    mineArgb = mine ?: inherited.mine,
-                                    otherArgb = other ?: inherited.other,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
+        item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
+        item {
+            SettingsGroup(destination = destination, surface = "bubble-color-editor") {
+                row("mine") { context ->
+                    SettingsGroupPanel(context) {
+                        key(resetRevision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = mineSelected,
+                                fallbackArgb = defaults.mine,
+                                onColorSelected = { mine = it },
+                                onValidityChanged = { mineValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
+                            )
                         }
                     }
                 }
             }
-            item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
-            item {
-                SettingsGroup(destination = destination, surface = "bubble-color-editor") {
-                    row("mine") { context ->
-                        SettingsGroupPanel(context) {
-                            key(resetRevision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = mineSelected,
-                                    fallbackArgb = defaults.mine,
-                                    onColorSelected = { mine = it },
-                                    onValidityChanged = { mineValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
-                                )
-                            }
+        }
+        item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
+        item {
+            SettingsGroup {
+                row("other") { context ->
+                    SettingsGroupPanel(context) {
+                        key(resetRevision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = otherSelected,
+                                fallbackArgb = defaults.other,
+                                onColorSelected = { other = it },
+                                onValidityChanged = { otherValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
+                            )
                         }
                     }
                 }
             }
-            item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
-            item {
-                SettingsGroup {
-                    row("other") { context ->
-                        SettingsGroupPanel(context) {
-                            key(resetRevision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = otherSelected,
-                                    fallbackArgb = defaults.other,
-                                    onColorSelected = { other = it },
-                                    onValidityChanged = { otherValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
-                                )
-                            }
-                        }
-                    }
+        }
+        if (canReset) {
+            item(key = "reset") {
+                BubbleColorsResetButton(perChat) {
+                    mine = null
+                    other = null
+                    mineValid = true
+                    otherValid = true
+                    reset = true
+                    resetRevision++
                 }
             }
-            if (canReset) {
-                item(key = "reset") {
-                    BubbleColorsResetButton(perChat) {
-                        mine = null
-                        other = null
-                        mineValid = true
-                        otherValid = true
-                        reset = true
-                        resetRevision++
-                    }
-                }
-            }
-            item {
-                SettingsExplainer(
-                    if (theme == BubbleTheme.Amoled) {
-                        stringResource(
-                            if (perChat) {
-                                R.string.chat_bubble_colors_chat_amoled_detail
-                            } else {
-                                R.string.chat_bubble_colors_global_amoled_detail
-                            },
-                        )
-                    } else {
-                        stringResource(
-                            if (perChat) {
-                                R.string.chat_bubble_colors_chat_detail
-                            } else {
-                                R.string.chat_bubble_colors_global_detail
-                            },
-                            stringResource(theme.labelRes),
-                        )
-                    },
-                )
-            }
+        }
+        item {
+            SettingsExplainer(
+                if (theme == BubbleTheme.Amoled) {
+                    stringResource(
+                        if (perChat) {
+                            R.string.chat_bubble_colors_chat_amoled_detail
+                        } else {
+                            R.string.chat_bubble_colors_global_amoled_detail
+                        },
+                    )
+                } else {
+                    stringResource(
+                        if (perChat) {
+                            R.string.chat_bubble_colors_chat_detail
+                        } else {
+                            R.string.chat_bubble_colors_global_detail
+                        },
+                        stringResource(theme.labelRes),
+                    )
+                },
+            )
         }
     }
 }
@@ -253,9 +227,7 @@ private fun BubbleColorsResetButton(
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                 .padding(top = WhiteNoiseSpacing.Related)
                 .testTag("bubble_colors.reset")
-                .explainOnLongPress(
-                    Explanation(label, stringResource(R.string.explanation_appearance_bubble_colors_reset)),
-                ),
+                .explainOnLongPress(label, R.string.explanation_appearance_bubble_colors_reset),
     ) { Text(label) }
 }
 
