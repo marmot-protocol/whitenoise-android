@@ -8,16 +8,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "fun CurrentKeyPackageSlotCard(",
         "test_ids": [
-          "SET-101"
-        ]
-      },
-      {
-        "surface": "KeyPackageDeleteConfirmDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "fun KeyPackageDeleteConfirmDialog(",
-        "test_ids": [
           "ACC-016",
-          "ACC-018"
+          "ACC-018",
+          "SET-101"
         ]
       },
       {
@@ -30,33 +23,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "string:delete",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.delete",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:delete_key_package_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.delete_key_package_help",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:delete_key_package_question",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.delete_key_package_question",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
       {
         "surface": "string:developer_no_retained",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
@@ -94,15 +60,6 @@
         ]
       },
       {
-        "surface": "string:event_value",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.event_value",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
         "surface": "string:published",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.published",
@@ -123,33 +80,9 @@
     ],
     "source_coverage": [
       {
-        "surface": "R.string.explanation_relays_key_package_delete_confirm",
+        "surface": "R.string.bytes_count",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.explanation_relays_key_package_delete_confirm",
-        "test_ids": [
-          "SET-056"
-        ]
-      },
-      {
-        "surface": "R.string.key_package_current_slots",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.key_package_current_slots",
-        "test_ids": [
-          "SET-101"
-        ]
-      },
-      {
-        "surface": "R.string.key_package_other_relay",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.key_package_other_relay",
-        "test_ids": [
-          "SET-101"
-        ]
-      },
-      {
-        "surface": "R.string.quantum_safe_badge",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.quantum_safe_badge",
+        "anchor": "R.string.bytes_count",
         "test_ids": [
           "SET-101"
         ]
@@ -163,25 +96,89 @@
         ]
       },
       {
-        "surface": "R.string.key_package_status_published",
+        "surface": "R.string.delete_key_package",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.key_package_status_published",
+        "anchor": "R.string.delete_key_package",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.developer_seen_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.developer_seen_on",
         "test_ids": [
           "SET-101"
         ]
       },
       {
-        "surface": "R.string.key_package_status_not_published",
+        "surface": "R.string.event",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.key_package_status_not_published",
+        "anchor": "R.string.event",
         "test_ids": [
           "SET-101"
         ]
       },
       {
-        "surface": "R.string.key_package_status_updating",
+        "surface": "R.string.explanation_relays_key_package_event",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
-        "anchor": "R.string.key_package_status_updating",
+        "anchor": "R.string.explanation_relays_key_package_event",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_key_package_id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.explanation_relays_key_package_id",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_key_package_local_state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.explanation_relays_key_package_local_state",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_key_package_quantum_safe_key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.explanation_relays_key_package_quantum_safe_key",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_key_package_ref",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.explanation_relays_key_package_ref",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_key_package_seen_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.explanation_relays_key_package_seen_on",
+        "test_ids": [
+          "SET-056",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_current_slots",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_current_slots",
         "test_ids": [
           "SET-101"
         ]
@@ -195,9 +192,91 @@
         ]
       },
       {
+        "surface": "R.string.key_package_local_state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_local_state",
+        "test_ids": [
+          "ACC-016",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_other_relay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_other_relay",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "R.string.key_package_quantum_safe_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_quantum_safe_key",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_status_not_published",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_status_not_published",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_status_published",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_status_published",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.key_package_status_updating",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.key_package_status_updating",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.quantum_safe_badge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.quantum_safe_badge",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.ref",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.ref",
+        "test_ids": [
+          "ACC-016",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.size",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.size",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.unknown_publish_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+        "anchor": "R.string.unknown_publish_time",
         "test_ids": [
           "SET-101"
         ]

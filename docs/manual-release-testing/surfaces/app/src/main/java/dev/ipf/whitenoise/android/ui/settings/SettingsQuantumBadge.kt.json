@@ -38,6 +38,14 @@
         ]
       },
       {
+        "surface": "R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "R.string.explanation_settings_quantum_safe_badge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "R.string.explanation_settings_quantum_safe_badge",

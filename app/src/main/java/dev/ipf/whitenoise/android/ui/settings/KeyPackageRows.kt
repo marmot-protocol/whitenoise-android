@@ -133,7 +133,8 @@ internal fun PublishedKeyPackage(
     }
 }
 
-private fun SettingsGroupScope.publishedKeyPackageDeleteRow(
+/** Renders the validated relay deletion button row inside a KeyPackage settings group. */
+internal fun SettingsGroupScope.publishedKeyPackageDeleteRow(
     deleteLabel: String,
     actionsEnabled: Boolean,
     onDelete: () -> Unit,
@@ -206,7 +207,7 @@ internal fun RetainedKeyPackage(
 
 /** Localized diagnostic label for MarmotKit's durable ownership state. */
 @StringRes
-private fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
+internal fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
     when (this) {
         AccountKeyPackageLocalStateFfi.NOT_LOCAL -> R.string.key_package_local_state_not_local
         AccountKeyPackageLocalStateFfi.CURRENT -> R.string.key_package_local_state_current

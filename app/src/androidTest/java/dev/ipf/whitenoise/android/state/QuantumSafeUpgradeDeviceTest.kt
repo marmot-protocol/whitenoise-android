@@ -10,7 +10,11 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.MdkAdoptionDeviceAcceptance
+import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
+import dev.ipf.whitenoise.android.ui.group.GROUP_REINIT_COMPONENT_ID
 import dev.ipf.whitenoise.android.ui.group.formatMlsRequiredComponent
+import dev.ipf.whitenoise.android.ui.group.resolveChatEncryptionStatus
 import dev.ipf.whitenoise.android.ui.settings.KeyPackageKind
 import dev.ipf.whitenoise.android.ui.settings.buildKeyPackagesPresentation
 import kotlinx.coroutines.NonCancellable
@@ -21,52 +25,56 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.util.Locale
 import java.util.UUID
 
 /**
- * Verifies real MarmotKit 0.24.0-rc.2 quantum-safe readiness, KeyPackage slot presentation,
- * MLS required-component decoding, and on-device chat upgrade migration over a local loopback relay.
+ * Verifies real MarmotKit 0.24.0-rc.2 quantum-safe readiness, loopback-relay KeyPackage slot
+ * deduplication, MLS required-component decoding, and simulated on-device chat upgrade migration
+ * (release bindings cannot force ReInit, so [verifyChatUpgradeOnDevice] exercises the Android
+ * store/channel/shortcut migration against a real joined group).
  */
+@MdkAdoptionDeviceAcceptance
 @RunWith(AndroidJUnit4::class)
 class QuantumSafeUpgradeDeviceTest {
+    /** Confirms `deviceSecurityStatus` publishes an operated `0x0020` slot and deduplicates it from relay inventory. */
     @Test
-    fun deviceSecurityStatusPublishesQuantumSafeSlotAndDeduplicatesInventory() =
+    fun deviceSecurityStatusPublishesQuantumSafeSlotAndDeduplicatesLoopbackInventory() =
         runBlocking {
-            withParticipants { alice, _ ->
+            withParticipants { alice, _, relayUrl ->
                 val status = awaitQuantumSafeReady(alice.state)
                 val pqSlot = status.keyPackageSlots.first { QuantumSafeReadiness.isOperatedQuantumSafe(it.ciphersuite) }
                 assertTrue(pqSlot.published)
                 assertFalse(pqSlot.accountPqKeyHashHex.isNullOrBlank())
+                val pqEventId = requireNotNull(pqSlot.eventIdHex?.takeIf(String::isNotBlank))
 
-                val inventory = alice.state.fetchKeyPackageInventory(refreshFromNetwork = true)
+                val inventory = alice.native.refreshAccountKeyPackages(alice.account.label, listOf(relayUrl))
+                assertTrue(
+                    "loopback relay inventory must contain the published PQ key package before checking exclusion",
+                    inventory.any { it.record.eventIdHex.equals(pqEventId, ignoreCase = true) },
+                )
+
                 val presentation = buildKeyPackagesPresentation(inventory, status)
                 assertTrue(presentation.hasCurrentSlots)
                 assertEquals(KeyPackageKind.QUANTUM_SAFE, presentation.currentSlots.first().kind)
                 assertTrue(presentation.currentSlots.any { it.kind == KeyPackageKind.CLASSICAL })
-
-                val publishedSlotEventIds =
-                    presentation.currentSlots
-                        .filter { it.published }
-                        .mapNotNull { it.eventIdHex?.lowercase(Locale.ROOT) }
-                        .toSet()
-                assertTrue(publishedSlotEventIds.isNotEmpty())
                 assertTrue(
                     presentation.otherPublished.none {
-                        it.record.eventIdHex.lowercase(Locale.ROOT) in publishedSlotEventIds
+                        it.record.eventIdHex.equals(pqEventId, ignoreCase = true)
                     },
                 )
             }
         }
 
+    /** Confirms live MLS state formats cleanly, newly created groups omit `0x8010`, and device migration succeeds. */
     @Test
-    fun liveGroupReadsMlsComponentsAndUpgradeMigrationCarriesDeviceState() =
+    fun liveGroupResolvesMlsComponentsAndSimulatedUpgradeCarriesDeviceState() =
         runBlocking {
-            withParticipants { alice, bob ->
+            withParticipants { alice, bob, _ ->
                 awaitQuantumSafeReady(alice.state)
                 awaitQuantumSafeReady(bob.state)
 
@@ -82,12 +90,24 @@ class QuantumSafeUpgradeDeviceTest {
                 }
 
                 val joined = alice.native.groupDetails(alice.account.label, group).group
+                assertNull(
+                    "freshly founded group without 0x8010 must not claim upgraded status",
+                    resolveChatEncryptionStatus(joined, isSelfMember = true, mlsState = mlsState),
+                )
+                val upgradedMls =
+                    mlsState.copy(requiredAppComponents = mlsState.requiredAppComponents + GROUP_REINIT_COMPONENT_ID)
+                assertEquals(
+                    ChatEncryptionStatus.QUANTUM_SAFE,
+                    resolveChatEncryptionStatus(joined, isSelfMember = true, mlsState = upgradedMls),
+                )
+
                 verifyChatUpgradeOnDevice(alice.state, joined)
                 verifyBackgroundChannelUpgrade(bob.state, group)
                 bob.native.sendText(bob.account.label, group, "quantum-safe upgrade check")
             }
         }
 
+    /** Polls real native `deviceSecurityStatus` until the operated `0x0020` slot publishes on loopback. */
     private suspend fun awaitQuantumSafeReady(state: WhiteNoiseAppState) =
         withTimeout(READY_TIMEOUT_MS) {
             while (true) {
@@ -98,7 +118,8 @@ class QuantumSafeUpgradeDeviceTest {
             error("unreachable")
         }
 
-    private suspend fun withParticipants(test: suspend (Participant, Participant) -> Unit) {
+    /** Boots two isolated native accounts against one loopback relay and tears both down cleanly. */
+    private suspend fun withParticipants(test: suspend (Participant, Participant, String) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         MarmotAndroid.initialize(context)
         val root = File(context.cacheDir, "quantum-safe-${UUID.randomUUID()}")
@@ -108,7 +129,7 @@ class QuantumSafeUpgradeDeviceTest {
                 withTimeout(TEST_TIMEOUT_MS) {
                     withParticipant(context, File(root, "alice"), relay.url) { alice ->
                         withParticipant(context, File(root, "bob"), relay.url) { bob ->
-                            test(alice, bob)
+                            test(alice, bob, relay.url)
                         }
                     }
                 }
@@ -118,6 +139,7 @@ class QuantumSafeUpgradeDeviceTest {
         }
     }
 
+    /** Creates one isolated native account + production [WhiteNoiseAppState] and closes it under [NonCancellable]. */
     private suspend fun withParticipant(
         context: Context,
         root: File,
@@ -162,6 +184,7 @@ class QuantumSafeUpgradeDeviceTest {
         }
     }
 
+    /** Retries typed worker contention while background catch-up finishes. */
     private suspend fun <T> retryWhileWorkerBusy(block: suspend () -> T): T {
         repeat(BUSY_RETRIES) {
             try {
@@ -179,6 +202,7 @@ class QuantumSafeUpgradeDeviceTest {
         val account: AccountSummaryFfi,
         val state: WhiteNoiseAppState,
     ) {
+        /** Waits for the founding Welcome to appear and accepts it. */
         suspend fun acceptWelcome(group: String) {
             withTimeout(WELCOME_TIMEOUT_MS) {
                 while (native.chatListRow(account.label, group) == null) delay(POLL_DELAY_MS)

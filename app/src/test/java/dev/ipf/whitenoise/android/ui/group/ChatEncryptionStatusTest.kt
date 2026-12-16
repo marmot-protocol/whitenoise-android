@@ -32,15 +32,14 @@ class ChatEncryptionStatusTest {
             ),
         )
         assertEquals(
-            ChatEncryptionStatus.UPGRADED_PREDECESSOR,
+            ChatEncryptionStatus.UPGRADED_DISMISSED,
             resolveChatEncryptionStatus(
                 group(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.DISMISSED),
                 isSelfMember = true,
                 mlsState = null,
             ),
         )
-        assertEquals(
-            ChatEncryptionStatus.UPGRADED_PREDECESSOR,
+        assertNull(
             resolveChatEncryptionStatus(
                 group(reinitialized = true, successorStatus = null),
                 isSelfMember = true,

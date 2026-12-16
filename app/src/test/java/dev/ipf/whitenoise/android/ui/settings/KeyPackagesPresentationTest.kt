@@ -138,6 +138,45 @@ class KeyPackagesPresentationTest {
         )
     }
 
+    /** Leaves unmatched retired `CURRENT` entries visible and skips slot-ID fallback when `eventIdHex` is set. */
+    @Test fun unmatchedRetiredCurrentEntryStaysVisibleAndExplicitEventIdDoesNotFallbackToSlotId() {
+        val oldEventId = "11".repeat(32)
+        val rotatedEventId = "22".repeat(32)
+        val retiredEventId = "33".repeat(32)
+        val status =
+            DeviceSecurityStatusFfi(
+                deviceGroup = null,
+                accountPqKeyHashHex = "ee".repeat(32),
+                keyPackageSlots =
+                    listOf(
+                        slot(
+                            ciphersuite = 0x0020u,
+                            primary = false,
+                            slotIdHex = "slot-pq",
+                            published = true,
+                            eventIdHex = oldEventId,
+                            pqHash = "ee".repeat(32),
+                        ),
+                    ),
+            )
+        val inventory =
+            listOf(
+                entry(
+                    record(keyPackageId = "slot-pq", eventIdHex = rotatedEventId, bytes = 2400uL, relay = true),
+                    AccountKeyPackageLocalStateFfi.CURRENT,
+                ),
+                entry(
+                    record(keyPackageId = "retired-0021", eventIdHex = retiredEventId, bytes = 2600uL, relay = true),
+                    AccountKeyPackageLocalStateFfi.CURRENT,
+                ),
+            )
+
+        val presentation = buildKeyPackagesPresentation(inventory, status)
+
+        assertEquals(null, presentation.currentSlots.single().matchedEntry)
+        assertEquals(listOf(rotatedEventId, retiredEventId), presentation.otherPublished.map { it.record.eventIdHex })
+    }
+
     private fun slot(
         ciphersuite: UShort,
         primary: Boolean,

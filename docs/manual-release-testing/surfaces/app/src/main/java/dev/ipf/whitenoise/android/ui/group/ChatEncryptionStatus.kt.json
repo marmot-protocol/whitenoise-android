@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "R.string.chat_encryption_quantum_safe_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_quantum_safe_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
         "surface": "R.string.chat_encryption_upgrading_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.chat_encryption_upgrading_title",
@@ -38,9 +46,25 @@
         ]
       },
       {
+        "surface": "R.string.chat_encryption_upgrading_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_upgrading_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
         "surface": "R.string.chat_encryption_upgraded_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.chat_encryption_upgraded_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_not_received_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_not_received_subtitle",
         "test_ids": [
           "GRP-057"
         ]

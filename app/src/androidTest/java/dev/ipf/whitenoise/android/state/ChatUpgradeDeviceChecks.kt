@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -58,15 +59,17 @@ internal suspend fun verifyChatUpgradeOnDevice(
         assertEquals(old, tap?.groupIdHex)
         assertTrue(tokens.isValid(pin))
     } finally {
-        folders.deleteFolder(account, folder)
-        app.ttsAutoReadPreferences.clearConversationOverride(account, old)
-        app.ttsAutoReadPreferences.clearConversationOverride(account, head)
-        app.chatMutePreferences.setMode(account, old, ChatNotifyMode.ALL)
-        app.chatMutePreferences.setMode(account, head, ChatNotifyMode.ALL)
-        voice.purge(key)
-        voice.purge(destination)
-        app.removePinnedConversationShortcuts(account, head)
-        app.removePinnedConversationShortcuts(account, old)
+        withContext(NonCancellable) {
+            folders.deleteFolder(account, folder)
+            app.ttsAutoReadPreferences.clearConversationOverride(account, old)
+            app.ttsAutoReadPreferences.clearConversationOverride(account, head)
+            app.chatMutePreferences.setMode(account, old, ChatNotifyMode.ALL)
+            app.chatMutePreferences.setMode(account, head, ChatNotifyMode.ALL)
+            voice.purge(key)
+            voice.purge(destination)
+            app.removePinnedConversationShortcuts(account, head)
+            app.removePinnedConversationShortcuts(account, old)
+        }
     }
     assertFalse(tokens.isValid(pin))
 }
@@ -89,8 +92,10 @@ internal suspend fun verifyBackgroundChannelUpgrade(
         assertTrue(old in seen)
         verifyChannel(app, account, head)
     } finally {
-        app.removePinnedConversationShortcuts(account, head)
-        app.removePinnedConversationShortcuts(account, old)
+        withContext(NonCancellable) {
+            app.removePinnedConversationShortcuts(account, head)
+            app.removePinnedConversationShortcuts(account, old)
+        }
     }
 }
 

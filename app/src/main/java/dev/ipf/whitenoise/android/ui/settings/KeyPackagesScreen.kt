@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,21 +25,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureKeyPackageOwner
 import dev.ipf.whitenoise.android.state.deleteKeyPackage
-import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
+import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatusOrThrow
 import dev.ipf.whitenoise.android.state.fetchKeyPackageInventory
 import dev.ipf.whitenoise.android.state.isCurrentKeyPackageOwner
 import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -117,7 +121,7 @@ internal fun KeyPackagesScreen(
         appState.keyPackageRelayHistory(refresh)
     },
     loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi? = {
-        appState.fetchDeviceSecurityStatus()
+        appState.fetchDeviceSecurityStatusOrThrow(null)
     },
 ) {
     val accountRef = appState.activeAccountRef
@@ -161,11 +165,11 @@ private fun KeyPackagesScreenForAccount(
         loading = true
         try {
             val loadedInventory = loadKeyPackages(refreshFromNetwork)
-            val loadedStatus = loadDeviceSecurityStatus()
             inventory = loadedInventory
-            if (loadedStatus != null) deviceSecurityStatus = loadedStatus
             loaded = true
-            refreshFailed = false
+            val statusOutcome = readDeviceSecurityStatus(deviceSecurityStatus, loadDeviceSecurityStatus)
+            deviceSecurityStatus = statusOutcome.status
+            refreshFailed = statusOutcome.failed
             relayEvents = loadRelayEvents(refreshFromNetwork)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -176,9 +180,7 @@ private fun KeyPackagesScreenForAccount(
         }
     }
 
-    LaunchedEffect(accountRef) {
-        if (accountRef != null) reload()
-    }
+    LaunchedEffect(accountRef) { if (accountRef != null) reload() }
 
     KeyPackagesContent(
         state =
@@ -206,31 +208,67 @@ private fun KeyPackagesScreenForAccount(
                 appState.publishNewKeyPackage(target)
             }
         },
-        onDelete = { keyPackage ->
-            if (keyPackage.isRelayDeletionTarget()) pendingDelete = keyPackage
-        },
+        onDelete = { if (it.isRelayDeletionTarget()) pendingDelete = it },
     )
 
     pendingDelete?.let { kp ->
-        KeyPackageDeleteConfirmDialog(
-            keyPackage = kp,
-            onConfirm = onConfirm@{
-                val target = pendingDelete?.takeIf { it.isRelayDeletionTarget() } ?: return@onConfirm
-                val targetAccount = accountRef ?: return@onConfirm
-                pendingDelete = null
-                working = true
-                scope.launch {
-                    try {
-                        if (deleteKeyPackage(targetAccount, target.eventIdHex, target.sourceRelays)) {
-                            reload(refreshFromNetwork = true)
-                        }
-                    } finally {
-                        working = false
-                    }
-                }
+        ConfirmDialog(
+            title = stringResource(R.string.delete_key_package_question),
+            message = stringResource(R.string.delete_key_package_help),
+            confirmLabel = stringResource(R.string.delete),
+            onConfirm = {
+                launchKeyPackageDeletion(
+                    target = pendingDelete,
+                    accountRef = accountRef,
+                    scope = scope,
+                    clearPending = { pendingDelete = null },
+                    setWorking = { working = it },
+                    deleteKeyPackage = deleteKeyPackage,
+                    reload = { reload(refreshFromNetwork = true) },
+                )
             },
             onDismiss = { pendingDelete = null },
+            destructive = true,
+            confirmModifier =
+                Modifier.explainOnLongPress(
+                    Explanation(
+                        stringResource(R.string.delete),
+                        stringResource(R.string.explanation_relays_key_package_delete_confirm),
+                    ),
+                ),
+            identity = {
+                Text(
+                    stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
         )
+    }
+}
+
+/** Runs validated relay KeyPackage deletion and reloads the screen upon confirmed removal. */
+private fun launchKeyPackageDeletion(
+    target: AccountKeyPackageFfi?,
+    accountRef: String?,
+    scope: CoroutineScope,
+    clearPending: () -> Unit,
+    setWorking: (Boolean) -> Unit,
+    deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean,
+    reload: suspend () -> Unit,
+) {
+    val validated = target?.takeIf { it.isRelayDeletionTarget() } ?: return
+    val owner = accountRef ?: return
+    clearPending()
+    setWorking(true)
+    scope.launch {
+        try {
+            if (deleteKeyPackage(owner, validated.eventIdHex, validated.sourceRelays)) {
+                reload()
+            }
+        } finally {
+            setWorking(false)
+        }
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.animatePublicKeyExpansion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -43,14 +44,20 @@ internal fun SettingsExpandedProfileKey(npub: String) {
 /** Optional quantum-safe readiness badge, QR glyph and chevron on the Settings profile row. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun SettingsProfileTrailing(quantumSafeReady: Boolean = false) {
-    var showReadyDialog by remember { mutableStateOf(false) }
+internal fun SettingsProfileTrailing(
+    quantumSafeReady: Boolean = false,
+    badgeHoldClaim: HoldClaim? = null,
+) {
+    var showReadyDialog by remember(quantumSafeReady) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         if (quantumSafeReady) {
-            QuantumSafeReadyBadge(onClick = { showReadyDialog = true })
+            QuantumSafeReadyBadge(
+                onClick = { showReadyDialog = true },
+                holdClaim = badgeHoldClaim,
+            )
         }
         Icon(
             painter = painterResource(R.drawable.ic_settings_qr_code_2),

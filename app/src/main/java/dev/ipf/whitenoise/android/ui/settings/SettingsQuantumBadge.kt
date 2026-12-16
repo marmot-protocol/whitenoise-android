@@ -25,8 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceSecuritySignals
 import dev.ipf.whitenoise.android.state.QuantumSafeReadiness
@@ -34,10 +37,14 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.affectsDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
+import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import dev.ipf.whitenoise.android.ui.theme.statusColors
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -47,9 +54,8 @@ private val QUANTUM_BADGE_SIZE = 28.dp
 private val QUANTUM_BADGE_ICON_SIZE = 18.dp
 
 /**
- * Observes MDK's [dev.ipf.marmotkit.DeviceSecurityStatusFfi] for the active account so Settings shows the
- * quantum-safe readiness indicator as soon as the device's PQ key package is published, and resets immediately
- * across account switches or runtime replacements.
+ * Observes MDK's [DeviceSecurityStatusFfi] for the active account while started, serializing all signal
+ * and event-stream triggers through one conflated refresh loop so older reads cannot overwrite newer ones.
  */
 @Composable
 internal fun rememberQuantumSafeReady(
@@ -64,29 +70,58 @@ internal fun rememberQuantumSafeReady(
             ready = false
             return@LaunchedEffect
         }
+        collectSerializedQuantumSafeReadiness(
+            lifecycle = lifecycle,
+            signalFlow = DeviceSecuritySignals.revision,
+            followEvents = { onEvent ->
+                appState.followEventsWhileStarted(
+                    lifecycle = lifecycle,
+                    matches = { event -> event.affectsDeviceSecurityStatus(activeAccountRef) },
+                ) { nextEvent ->
+                    onEvent()
+                    if (nextEvent != null) {
+                        while (nextEvent() != null) {
+                            onEvent()
+                        }
+                    }
+                }
+            },
+            fetchStatus = { appState.fetchDeviceSecurityStatus(activeAccountRef) },
+            onStatus = { status -> ready = QuantumSafeReadiness.isReady(status) },
+        )
+    }
+    return ready
+}
 
-        suspend fun refresh() {
-            val status = appState.fetchDeviceSecurityStatus(activeAccountRef)
-            if (status != null) ready = QuantumSafeReadiness.isReady(status)
-        }
-        coroutineScope {
-            launch {
-                DeviceSecuritySignals.revision.drop(1).collect { refresh() }
-            }
-            appState.followEventsWhileStarted(
-                lifecycle = lifecycle,
-                matches = { event -> event.affectsDeviceSecurityStatus(activeAccountRef) },
-            ) { nextEvent ->
-                refresh()
-                if (nextEvent != null) {
-                    while (nextEvent() != null) {
-                        refresh()
+/**
+ * Serializes every readiness trigger through a single conflated channel scoped to [Lifecycle.State.STARTED]
+ * so overlapping signal and event-stream refreshes never race or publish stale readiness.
+ */
+internal suspend fun collectSerializedQuantumSafeReadiness(
+    lifecycle: Lifecycle,
+    signalFlow: Flow<Long>,
+    followEvents: suspend (onTrigger: () -> Unit) -> Unit,
+    fetchStatus: suspend () -> DeviceSecurityStatusFfi?,
+    onStatus: (DeviceSecurityStatusFfi) -> Unit,
+) {
+    coroutineScope {
+        val triggers = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                triggers.trySend(Unit)
+                coroutineScope {
+                    launch {
+                        signalFlow.drop(1).collect { triggers.trySend(Unit) }
+                    }
+                    for (ignored in triggers) {
+                        val status = fetchStatus()
+                        if (status != null) onStatus(status)
                     }
                 }
             }
         }
+        followEvents { triggers.trySend(Unit) }
     }
-    return ready
 }
 
 /** Builds the Settings home profile header state while keeping query edits off cold identity helpers. */
@@ -120,14 +155,18 @@ internal fun rememberSettingsHomeAccount(
 
 /** Tappable quantum-safe readiness indicator shown beside the profile row QR glyph. */
 @Composable
-internal fun QuantumSafeReadyBadge(onClick: () -> Unit) {
+internal fun QuantumSafeReadyBadge(
+    onClick: () -> Unit,
+    holdClaim: HoldClaim? = null,
+) {
     val readyLabel = stringResource(R.string.quantum_safe_ready)
     val explanation = stringResource(R.string.explanation_settings_quantum_safe_badge)
     val accent = MaterialTheme.statusColors.success
+    val claimModifier = holdClaim?.let { Modifier.claimsHold(it) } ?: Modifier
     IconButton(
         onClick = onClick,
         modifier =
-            Modifier
+            claimModifier
                 .testTag(SETTINGS_QUANTUM_READY_BADGE_TAG)
                 .explainOnLongPress(Explanation(readyLabel, explanation)),
     ) {

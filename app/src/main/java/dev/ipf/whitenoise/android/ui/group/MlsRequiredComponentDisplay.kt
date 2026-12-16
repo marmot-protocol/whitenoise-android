@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -50,9 +51,6 @@ private val KNOWN_MLS_COMPONENT_NAMES: Map<UShort, String> =
         0x8011u.toUShort() to "Identity Proof v3 (PQ)",
         0x8013u.toUShort() to "Leaf Instance",
         0x8014u.toUShort() to "Welcome Wrap Key (PQ)",
-        0xf2e1u.toUShort() to "Ratchet Tree Reference",
-        0xf2e3u.toUShort() to "Push Notifications v2",
-        0xf2f1u.toUShort() to "Legacy Identity Proof",
     )
 
 /** Formats one MLS required app component ID as a readable name plus canonical lowercase hex ID. */
@@ -90,7 +88,7 @@ internal fun MlsRequiredComponentsSection(
         componentIds.forEach { componentId ->
             val entry = formatMlsRequiredComponent(componentId, unknownLabel)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

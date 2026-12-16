@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Kvanttiturvallinen valmis</string>
+    <string name="quantum_safe_ready">Valmis kvanttiturvallisuuteen</string>
     <string name="quantum_safe_ready_details">Tämä laite on valmis kvanttiturvallisesti salatuille keskusteluille.</string>
     <string name="quantum_safe_badge">Kvanttiturvallinen</string>
     <string name="classical_badge">Perinteinen</string>
@@ -18,7 +18,7 @@
     <string name="chat_encryption_upgrading_subtitle">Odotetaan päivitetyn keskustelun saapumista.</string>
     <string name="chat_encryption_upgraded_title">Päivitetty kvanttiturvalliseen salaukseen</string>
     <string name="chat_encryption_not_received_subtitle">Päivitetty keskustelu ei saapunut.</string>
-    <string name="chat_encryption_predecessor_subtitle">Tämä keskustelu korvattiin päivitetyllä keskustelulla.</string>
     <string name="mls_component_unknown">Tuntematon</string>
     <string name="explanation_settings_quantum_safe_badge">Näyttää, onko tällä laitteella julkaistu kvanttiturvallinen avainpaketti.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Tämän avainpaketin sisältämän tilin kvanttiturvallisen avaimen sormenjälki.</string>
 </resources>

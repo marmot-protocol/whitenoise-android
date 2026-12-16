@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Kuantum güvenli hazır</string>
+    <string name="quantum_safe_ready">Kuantum güvenliğine hazır</string>
     <string name="quantum_safe_ready_details">Bu cihaz kuantum güvenli şifreli sohbetler için hazır.</string>
     <string name="quantum_safe_badge">Kuantum güvenli</string>
     <string name="classical_badge">Klasik</string>
@@ -15,10 +15,10 @@
     <string name="chat_encryption_quantum_safe_title">Kuantum güvenli şifreleme</string>
     <string name="chat_encryption_quantum_safe_subtitle">Kuantum güvenli şifrelemeye yükseltildi.</string>
     <string name="chat_encryption_upgrading_title">Kuantum güvenli düzeye yükseltiliyor…</string>
-    <string name="chat_encryption_upgrading_subtitle">Güncellenmiş sohbetin gelmesi bekleniyor.</string>
+    <string name="chat_encryption_upgrading_subtitle">Yükseltilmiş sohbetin gelmesi bekleniyor.</string>
     <string name="chat_encryption_upgraded_title">Kuantum güvenli şifrelemeye yükseltildi</string>
-    <string name="chat_encryption_not_received_subtitle">Güncellenmiş sohbet gelmedi.</string>
-    <string name="chat_encryption_predecessor_subtitle">Bu sohbet güncellenmiş bir sohbetle değiştirildi.</string>
+    <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet gelmedi.</string>
     <string name="mls_component_unknown">Bilinmiyor</string>
     <string name="explanation_settings_quantum_safe_badge">Bu cihazda yayınlanmış bir kuantum güvenli anahtar paketi olup olmadığını gösterir.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Bu anahtar paketindeki hesabın kuantum güvenli anahtar parmak izi.</string>
 </resources>

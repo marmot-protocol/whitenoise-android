@@ -52,6 +52,33 @@
     ],
     "settings_controls": [
       {
+        "surface": "string:delete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.delete",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
+        "surface": "string:delete_key_package_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.delete_key_package_help",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
+        "surface": "string:delete_key_package_question",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.delete_key_package_question",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
         "surface": "string:developer_publish_new",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.developer_publish_new",
@@ -106,6 +133,15 @@
         ]
       },
       {
+        "surface": "string:event_value",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.event_value",
+        "test_ids": [
+          "ACC-016",
+          "ACC-018"
+        ]
+      },
+      {
         "surface": "string:key_packages",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.key_packages",
@@ -143,6 +179,14 @@
       }
     ],
     "source_coverage": [
+      {
+        "surface": "R.string.explanation_relays_key_package_delete_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
+        "anchor": "R.string.explanation_relays_key_package_delete_confirm",
+        "test_ids": [
+          "SET-056"
+        ]
+      },
       {
         "surface": "R.string.explanation_relays_key_packages_publish_new",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",

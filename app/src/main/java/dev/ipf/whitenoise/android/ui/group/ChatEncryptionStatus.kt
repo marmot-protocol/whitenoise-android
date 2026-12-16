@@ -26,6 +26,7 @@ import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsRichRow
@@ -35,6 +36,9 @@ import dev.ipf.whitenoise.android.ui.theme.statusColors
 /**
  * MLS `GroupReInitOriginV1` component ID. Only groups created through quantum-safe ReInit carry this
  * required component (unlike `0x8011`, which can appear on classical `0x0001` groups).
+ *
+ * Until MDK exposes ciphersuite or a `postQuantum` flag on [AppGroupMlsStateFfi], this identifies
+ * active chats upgraded via ReInit rather than newly founded `0x0020` groups.
  */
 internal const val GROUP_REINIT_COMPONENT_ID: UShort = 0x8010u
 
@@ -61,12 +65,25 @@ internal enum class ChatEncryptionStatus(
         subtitleRes = R.string.chat_encryption_not_received_subtitle,
         iconRes = R.drawable.ic_warning,
     ),
-    UPGRADED_PREDECESSOR(
+    UPGRADED_DISMISSED(
         titleRes = R.string.chat_encryption_upgraded_title,
-        subtitleRes = R.string.chat_encryption_predecessor_subtitle,
-        iconRes = R.drawable.ic_verified_user,
+        subtitleRes = R.string.chat_encryption_not_received_subtitle,
+        iconRes = R.drawable.ic_lock,
     ),
 }
+
+/** True only when an active chat could resolve to [ChatEncryptionStatus.QUANTUM_SAFE] via an MLS read. */
+internal fun isEligibleForActiveQuantumSafeStatus(
+    group: AppGroupRecordFfi,
+    isSelfMember: Boolean,
+): Boolean =
+    !group.reinitialized &&
+        isSelfMember &&
+        !group.pendingConfirmation &&
+        !group.leaveRequestPending &&
+        !group.disbanding &&
+        !group.disbanded &&
+        !group.unrecoverable
 
 /**
  * Resolves the encryption status card strictly from authoritative MDK group and MLS state, returning
@@ -82,45 +99,44 @@ internal fun resolveChatEncryptionStatus(
             when (group.successorStatus) {
                 ReInitSuccessorStatusFfi.AWAITING -> ChatEncryptionStatus.UPGRADING
                 ReInitSuccessorStatusFfi.NOT_RECEIVED -> ChatEncryptionStatus.UPGRADED_NOT_RECEIVED
-                ReInitSuccessorStatusFfi.DISMISSED, null -> ChatEncryptionStatus.UPGRADED_PREDECESSOR
+                ReInitSuccessorStatusFfi.DISMISSED -> ChatEncryptionStatus.UPGRADED_DISMISSED
+                null -> null
             }
-        isSelfMember &&
-            !group.pendingConfirmation &&
-            !group.leaveRequestPending &&
-            !group.disbanding &&
-            !group.disbanded &&
-            !group.unrecoverable &&
+        isEligibleForActiveQuantumSafeStatus(group, isSelfMember) &&
             mlsState?.requiredAppComponents?.contains(GROUP_REINIT_COMPONENT_ID) == true ->
             ChatEncryptionStatus.QUANTUM_SAFE
         else -> null
     }
 
 /**
- * Loads MDK MLS state for the open chat even when Developer mode is off so Chat/Group Info can show
- * proven quantum-safe upgrade status, preserving cached state across transient read failures while
+ * Reads MDK MLS state for the optional Chat/Group Info encryption card without surfacing a developer
+ * error toast to ordinary users when Developer mode is off.
+ */
+internal suspend fun ConversationController.groupMlsStateSilently(): AppGroupMlsStateFfi? {
+    val account = conversationAccountRef ?: return null
+    return runCatchingCancellable {
+        appState.marmotIo { groupMlsState(account, group.groupIdHex) }
+    }.getOrNull()
+}
+
+/**
+ * Loads MDK MLS state silently for eligible active chats even when Developer mode is off so Chat/Group Info
+ * can show proven quantum-safe upgrade status, preserving cached state across transient read failures while
  * clearing immediately on account, group, or runtime changes.
  */
 @Composable
 internal fun rememberChatEncryptionStatus(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
+    loadMlsState: suspend () -> AppGroupMlsStateFfi? = controller::groupMlsStateSilently,
 ): ChatEncryptionStatus? {
     val group = controller.group
     val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
+    val eligible = isEligibleForActiveQuantumSafeStatus(group, controller.isSelfMember)
     var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-    LaunchedEffect(
-        owner,
-        group.groupIdHex,
-        group.reinitialized,
-        group.disbanding,
-        group.disbanded,
-        group.unrecoverable,
-        group.pendingConfirmation,
-        group.leaveRequestPending,
-        controller.isSelfMember,
-    ) {
-        if (!group.reinitialized) {
-            val loaded = controller.groupMlsState()
+    LaunchedEffect(owner, group.groupIdHex, eligible) {
+        if (eligible) {
+            val loaded = loadMlsState()
             if (loaded != null) mlsState = loaded
         }
     }
@@ -143,10 +159,10 @@ internal fun ChatEncryptionStatusSection(
     if (status == null) return
     val iconTint =
         when (status) {
-            ChatEncryptionStatus.QUANTUM_SAFE, ChatEncryptionStatus.UPGRADED_PREDECESSOR ->
-                MaterialTheme.statusColors.success
+            ChatEncryptionStatus.QUANTUM_SAFE -> MaterialTheme.statusColors.success
             ChatEncryptionStatus.UPGRADING -> MaterialTheme.colorScheme.primary
             ChatEncryptionStatus.UPGRADED_NOT_RECEIVED -> MaterialTheme.statusColors.warning
+            ChatEncryptionStatus.UPGRADED_DISMISSED -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     SettingsGroup(
         modifier = modifier.padding(top = WhiteNoiseSpacing.FormField).testTag(CHAT_ENCRYPTION_STATUS_TAG),

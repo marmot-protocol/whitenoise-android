@@ -26,11 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 import java.util.Locale
 
@@ -110,7 +106,11 @@ internal fun LazyListScope.keyPackageInventoryItems(
             presentation.currentSlots,
             key = { index, slot -> "slot-${slot.ciphersuite}:$index" },
         ) { _, slot ->
-            CurrentKeyPackageSlotCard(slot)
+            CurrentKeyPackageSlotCard(
+                slot = slot,
+                actionsEnabled = state.packageActionsEnabled,
+                onDelete = onDelete,
+            )
         }
     }
     if (!presentation.hasCurrentSlots || presentation.otherPublished.isNotEmpty()) {
@@ -157,6 +157,7 @@ internal fun LazyListScope.keyPackageInventoryItems(
     retainedKeyPackageItems(state, presentation)
 }
 
+/** Emits retained local-only key package material below relay history. */
 private fun LazyListScope.retainedKeyPackageItems(
     state: KeyPackagesState,
     presentation: KeyPackagesPresentation,
@@ -177,41 +178,15 @@ private fun LazyListScope.retainedKeyPackageItems(
     item { SettingsExplainer(stringResource(R.string.developer_retained_help)) }
 }
 
-/** Confirmation dialog for deleting a validated relay KeyPackage event. */
-@Composable
-internal fun KeyPackageDeleteConfirmDialog(
-    keyPackage: AccountKeyPackageFfi,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ConfirmDialog(
-        title = stringResource(R.string.delete_key_package_question),
-        message = stringResource(R.string.delete_key_package_help),
-        confirmLabel = stringResource(R.string.delete),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        destructive = true,
-        confirmModifier =
-            Modifier.explainOnLongPress(
-                Explanation(
-                    stringResource(R.string.delete),
-                    stringResource(R.string.explanation_relays_key_package_delete_confirm),
-                ),
-            ),
-        identity = {
-            Text(
-                stringResource(R.string.event_value, IdentityFormatter.short(keyPackage.eventIdHex)),
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        },
-    )
-}
-
 /** Displays one active KeyPackage slot on this device with ciphersuite, publication state, and copyable IDs. */
 @Composable
-internal fun CurrentKeyPackageSlotCard(slot: KeyPackageCurrentSlot) {
+internal fun CurrentKeyPackageSlotCard(
+    slot: KeyPackageCurrentSlot,
+    actionsEnabled: Boolean = true,
+    onDelete: (AccountKeyPackageFfi) -> Unit = {},
+) {
     val statusText = stringResource(slotStatusLabelRes(slot))
+    val deleteLabel = stringResource(R.string.delete_key_package)
     val statusColor =
         when {
             slot.replacementPending -> MaterialTheme.colorScheme.primary
@@ -243,9 +218,11 @@ internal fun CurrentKeyPackageSlotCard(slot: KeyPackageCurrentSlot) {
             }
         }
         slotMetadataRows(slot)
+        slotProvenanceAndDeleteRows(slot, deleteLabel, actionsEnabled, onDelete)
     }
 }
 
+/** Emits copyable slot d-tag, event ID, and quantum-safe key hash rows. */
 private fun SettingsGroupScope.slotMetadataRows(slot: KeyPackageCurrentSlot) {
     slot.slotIdHex?.let { slotId ->
         row("d_tag") { context ->
@@ -276,13 +253,14 @@ private fun SettingsGroupScope.slotMetadataRows(slot: KeyPackageCurrentSlot) {
                 title = stringResource(R.string.key_package_quantum_safe_key),
                 value = pqHash,
                 icon = R.drawable.ic_verified_user,
-                explanation = stringResource(R.string.explanation_settings_quantum_safe_badge),
+                explanation = stringResource(R.string.explanation_relays_key_package_quantum_safe_key),
             )
         }
     }
     slotPublishedAndRelayRows(slot)
 }
 
+/** Emits publication timestamp, byte size, and seen-on relays rows for a slot. */
 private fun SettingsGroupScope.slotPublishedAndRelayRows(slot: KeyPackageCurrentSlot) {
     slot.publishedAt?.let { publishedAt ->
         row("published_at") { context ->
@@ -320,5 +298,39 @@ private fun SettingsGroupScope.slotPublishedAndRelayRows(slot: KeyPackageCurrent
                 explanation = stringResource(R.string.explanation_relays_key_package_seen_on),
             )
         }
+    }
+}
+
+/** Preserves copyable Ref, durable local-state provenance, and validated relay deletion on matched slots. */
+private fun SettingsGroupScope.slotProvenanceAndDeleteRows(
+    slot: KeyPackageCurrentSlot,
+    deleteLabel: String,
+    actionsEnabled: Boolean,
+    onDelete: (AccountKeyPackageFfi) -> Unit,
+) {
+    val entry = slot.matchedEntry ?: return
+    val record = entry.record
+    if (record.keyPackageRefHex.isNotBlank()) {
+        row("ref") { context ->
+            KeyPackageCopyValue(
+                context = context,
+                title = stringResource(R.string.ref),
+                value = record.keyPackageRefHex,
+                icon = R.drawable.ic_link,
+                explanation = stringResource(R.string.explanation_relays_key_package_ref),
+            )
+        }
+    }
+    row("local_state") { context ->
+        SettingsValue(
+            context = context,
+            title = stringResource(R.string.key_package_local_state),
+            value = stringResource(entry.localState.labelResource()),
+            leading = { SettingsLeadingIcon(R.drawable.ic_lock) },
+            explanation = stringResource(R.string.explanation_relays_key_package_local_state),
+        )
+    }
+    if (record.isRelayDeletionTarget()) {
+        publishedKeyPackageDeleteRow(deleteLabel, actionsEnabled) { onDelete(record) }
     }
 }

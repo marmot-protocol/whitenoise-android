@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.SearchCollapse
@@ -794,6 +795,7 @@ private fun SettingsProfileRow(
     val avatarExplanation = stringResource(R.string.explanation_settings_profile_picture)
     val profileExplanation = stringResource(R.string.explanation_settings_profile_row)
     var keyExpanded by rememberSaveable(account.npub) { mutableStateOf(false) }
+    val badgeHold = remember { HoldClaim() }
     Surface(
         color = context.containerColor,
         shape = context.shapes.shape,
@@ -854,11 +856,11 @@ private fun SettingsProfileRow(
                         Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
                     }
                 },
-                trailingContent = { SettingsProfileTrailing(quantumSafeReady = account.quantumSafeReady) },
+                trailingContent = { SettingsProfileTrailing(account.quantumSafeReady, badgeHold) },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .explainOnLongPress(Explanation(account.title, profileExplanation))
+                        .explainOnLongPress(Explanation(account.title, profileExplanation), holdClaim = badgeHold)
                         .clickable(onClick = onClick)
                         .testTag("settings.active_profile")
                         .semantics {
@@ -866,9 +868,7 @@ private fun SettingsProfileRow(
                             role = Role.Button
                         },
             )
-            if (keyExpanded) {
-                SettingsExpandedProfileKey(account.npub)
-            }
+            if (keyExpanded) SettingsExpandedProfileKey(account.npub)
         }
     }
 }

@@ -252,7 +252,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
                 epoch = 7uL,
                 memberCount = 4u,
                 unrecoverable = false,
-                requiredAppComponents = listOf(0x8001u, 0x8010u, 0x8011u, 0x8014u, 0xf2e3u),
+                requiredAppComponents = listOf(0x8001u, 0x8010u, 0x8011u, 0x8014u),
                 disbandingEnabled = false,
                 disbanding = false,
                 disbandingBlockers = emptyList(),
@@ -269,7 +269,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
             ChatEncryptionStatusSection(ChatEncryptionStatus.QUANTUM_SAFE)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADING)
             ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED)
-            ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_PREDECESSOR)
+            ChatEncryptionStatusSection(ChatEncryptionStatus.UPGRADED_DISMISSED)
             GroupMlsDiagnosticsPanel(mlsState = mlsState, mlsLoading = false)
         }
     }

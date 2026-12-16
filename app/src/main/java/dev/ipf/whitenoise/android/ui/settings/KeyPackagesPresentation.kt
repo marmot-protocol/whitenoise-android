@@ -1,13 +1,37 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.state.QuantumSafeReadiness
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
+
+/** Result of reading [DeviceSecurityStatusFfi] during a KeyPackages refresh. */
+internal data class DeviceSecurityReadOutcome(
+    val status: DeviceSecurityStatusFfi?,
+    val failed: Boolean,
+)
+
+/**
+ * Reads device security status without retaining stale slots if a refresh fails: on failure or unexpected
+ * disappearance of previously loaded slots, clears slots and marks [DeviceSecurityReadOutcome.failed].
+ */
+internal suspend fun readDeviceSecurityStatus(
+    previousStatus: DeviceSecurityStatusFfi?,
+    load: suspend () -> DeviceSecurityStatusFfi?,
+): DeviceSecurityReadOutcome =
+    try {
+        val loaded = load()
+        val failed = loaded == null && previousStatus != null
+        DeviceSecurityReadOutcome(status = if (failed) null else loaded, failed = failed)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        DeviceSecurityReadOutcome(status = null, failed = true)
+    }
 
 /** Display classification for a KeyPackage ciphersuite. */
 internal enum class KeyPackageKind(
@@ -26,7 +50,7 @@ internal fun keyPackageKindForCiphersuite(ciphersuite: UShort): KeyPackageKind =
         else -> KeyPackageKind.UNKNOWN
     }
 
-/** Human-readable ciphersuite summary matching iOS/macOS key-package diagnostics. */
+/** Human-readable ciphersuite summary for KeyPackage slot diagnostics. */
 internal fun ciphersuiteSummary(ciphersuite: UShort): String =
     when (ciphersuite) {
         QuantumSafeReadiness.QUANTUM_SAFE_CIPHERSUITE -> "0x0020 · X-Wing + ML-DSA-44"
@@ -34,7 +58,7 @@ internal fun ciphersuiteSummary(ciphersuite: UShort): String =
         else -> String.format(Locale.US, "0x%04x", ciphersuite.toInt())
     }
 
-/** One active KeyPackage slot on this device, enriched with any matching relay/local inventory record. */
+/** One active KeyPackage slot on this device, enriched with any matching relay/local inventory entry. */
 internal data class KeyPackageCurrentSlot(
     val ciphersuite: UShort,
     val kind: KeyPackageKind,
@@ -47,11 +71,12 @@ internal data class KeyPackageCurrentSlot(
     val accountPqKeyHashHex: String?,
     val keyPackageBytes: ULong?,
     val sourceRelays: List<String>,
+    val matchedEntry: AccountKeyPackageInventoryEntryFfi? = null,
 )
 
 /**
  * Splits KeyPackage inventory into this device's active slots, other relay-backed packages, and retained
- * local-only material, deduplicating current slots out of the relay list by state and event ID.
+ * local-only material, excluding only records matched to a displayed current slot.
  */
 internal data class KeyPackagesPresentation(
     val currentSlots: List<KeyPackageCurrentSlot>,
@@ -122,6 +147,7 @@ internal fun buildKeyPackagesPresentation(
                     ?.let { put(it, slot.kind) }
             }
         }
+    val matchedEntries = currentSlots.mapNotNull { it.matchedEntry }.toSet()
     val publishedCurrentEventIds =
         currentSlots
             .filter { it.published }
@@ -130,7 +156,7 @@ internal fun buildKeyPackagesPresentation(
     val otherPublished =
         inventory.filter { entry ->
             entry.record.relay &&
-                entry.localState != AccountKeyPackageLocalStateFfi.CURRENT &&
+                entry !in matchedEntries &&
                 entry.record.eventIdHex.lowercase(Locale.ROOT) !in publishedCurrentEventIds
         }
     return KeyPackagesPresentation(
@@ -142,11 +168,13 @@ internal fun buildKeyPackagesPresentation(
     )
 }
 
+/** Maps one native [KeyPackageSlotStatusFfi] into display state paired with any matching inventory entry. */
 private fun buildCurrentSlot(
     slot: KeyPackageSlotStatusFfi,
     inventory: List<AccountKeyPackageInventoryEntryFfi>,
 ): KeyPackageCurrentSlot {
-    val matched: AccountKeyPackageFfi? = findMatchingRecord(slot, inventory)
+    val matchedEntry = findMatchingEntry(slot, inventory)
+    val matched = matchedEntry?.record
     val eventId = slot.eventIdHex?.takeIf(String::isNotBlank) ?: matched?.eventIdHex?.takeIf(String::isNotBlank)
     return KeyPackageCurrentSlot(
         ciphersuite = slot.ciphersuite,
@@ -160,24 +188,27 @@ private fun buildCurrentSlot(
         accountPqKeyHashHex = slot.accountPqKeyHashHex?.takeIf(String::isNotBlank),
         keyPackageBytes = matched?.keyPackageBytes?.takeIf { it > 0uL },
         sourceRelays = matched?.sourceRelays.orEmpty(),
+        matchedEntry = matchedEntry,
     )
 }
 
-private fun findMatchingRecord(
+/**
+ * Matches a slot to its inventory entry strictly by explicit [KeyPackageSlotStatusFfi.eventIdHex] when present,
+ * falling back to `slotIdHex` only when no event ID is recorded so a rotated package never attaches to an older event.
+ */
+private fun findMatchingEntry(
     slot: KeyPackageSlotStatusFfi,
     inventory: List<AccountKeyPackageInventoryEntryFfi>,
-): AccountKeyPackageFfi? {
+): AccountKeyPackageInventoryEntryFfi? {
     val slotEventId = slot.eventIdHex?.takeIf(String::isNotBlank)
-    val byEvent =
-        slotEventId?.let { id ->
-            inventory.firstOrNull { it.record.eventIdHex.equals(id, ignoreCase = true) }?.record
-        }
+    if (slotEventId != null) {
+        return inventory.firstOrNull { it.record.eventIdHex.equals(slotEventId, ignoreCase = true) }
+    }
     val slotId = slot.slotIdHex?.takeIf(String::isNotBlank)
-    return byEvent ?: slotId?.let { id ->
-        inventory
-            .firstOrNull { entry ->
-                entry.localState == AccountKeyPackageLocalStateFfi.CURRENT &&
-                    entry.record.keyPackageId.equals(id, ignoreCase = true)
-            }?.record
+    return slotId?.let { id ->
+        inventory.firstOrNull { entry ->
+            entry.localState == AccountKeyPackageLocalStateFfi.CURRENT &&
+                entry.record.keyPackageId.equals(id, ignoreCase = true)
+        }
     }
 }

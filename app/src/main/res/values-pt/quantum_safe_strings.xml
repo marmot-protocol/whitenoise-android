@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quantum_safe_ready">Pronto para segurança quântica</string>
-    <string name="quantum_safe_ready_details">Este dispositivo está pronto para conversas com criptografia com segurança quântica.</string>
+    <string name="quantum_safe_ready_details">Este dispositivo está pronto para conversas com criptografia resistente a ataques quânticos.</string>
     <string name="quantum_safe_badge">Segurança quântica</string>
     <string name="classical_badge">Clássico</string>
     <string name="key_package_current_slots">Este dispositivo</string>
@@ -18,7 +18,7 @@
     <string name="chat_encryption_upgrading_subtitle">Aguardando a chegada da conversa atualizada.</string>
     <string name="chat_encryption_upgraded_title">Atualizada para criptografia com segurança quântica</string>
     <string name="chat_encryption_not_received_subtitle">A conversa atualizada não chegou.</string>
-    <string name="chat_encryption_predecessor_subtitle">Esta conversa foi substituída por uma conversa atualizada.</string>
     <string name="mls_component_unknown">Desconhecido</string>
     <string name="explanation_settings_quantum_safe_badge">Mostra se este dispositivo tem um pacote de chaves com segurança quântica publicado.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Impressão digital da chave com segurança quântica da conta neste pacote de chaves.</string>
 </resources>

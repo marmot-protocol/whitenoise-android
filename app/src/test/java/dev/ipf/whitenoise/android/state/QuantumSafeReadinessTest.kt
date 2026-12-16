@@ -1,13 +1,31 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.whitenoise.android.ui.settings.collectSerializedQuantumSafeReadiness
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class QuantumSafeReadinessTest {
+    /** Confirms a published operated `0x0020` slot with a non-empty PQ key hash counts as ready. */
     @Test fun publishedOperatedQuantumSafeSlotWithPqKeyIsReady() {
         val status =
             DeviceSecurityStatusFfi(
@@ -22,6 +40,7 @@ class QuantumSafeReadinessTest {
         assertTrue(QuantumSafeReadiness.isReady(status))
     }
 
+    /** Rejects retired PQ suites, classical-only slots, unpublished slots, and blank PQ key hashes. */
     @Test fun retiredOrClassicalOrUnpublishedOrMissingPqKeyIsNotReady() {
         val classicalOnly =
             DeviceSecurityStatusFfi(
@@ -62,6 +81,7 @@ class QuantumSafeReadinessTest {
         assertFalse(QuantumSafeReadiness.isReady(missingHash))
     }
 
+    /** Matches only device-security-relevant events for the active account label. */
     @Test fun deviceSecurityEventFilterMatchesOnlyActiveAccountRelevantEvents() {
         assertTrue(
             MarmotEventFfi
@@ -88,6 +108,77 @@ class QuantumSafeReadinessTest {
                 .RelayHealthChanged(accountIdHex = "id-a", accountLabel = "acct-a")
                 .affectsDeviceSecurityStatus("acct-a"),
         )
+    }
+
+    /** Serializes signal and event triggers so an in-flight stale read cannot overlap or overwrite a newer one. */
+    @Test fun serializedReadinessCollectorSerializesOverlappingTriggers() =
+        runBlocking {
+            withTimeout(5_000L) {
+                val registry = startedLifecycleRegistry()
+                val signals = MutableStateFlow(0L)
+                val firstStarted = CompletableDeferred<Unit>()
+                val releaseFirst = CompletableDeferred<Unit>()
+                val secondFinished = CompletableDeferred<Unit>()
+                val inFlight = AtomicInteger(0)
+                val maxConcurrent = AtomicInteger(0)
+                val callCount = AtomicInteger(0)
+                val observed = mutableListOf<Boolean>()
+                val readyStatus =
+                    DeviceSecurityStatusFfi(
+                        deviceGroup = null,
+                        accountPqKeyHashHex = "ab".repeat(32),
+                        keyPackageSlots = listOf(slot(0x0020u, false, true, "ab".repeat(32))),
+                    )
+                val job =
+                    launch {
+                        collectSerializedQuantumSafeReadiness(
+                            lifecycle = registry,
+                            signalFlow = signals,
+                            followEvents = { trigger ->
+                                firstStarted.await()
+                                trigger()
+                            },
+                            fetchStatus = {
+                                maxConcurrent.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+                                try {
+                                    if (callCount.incrementAndGet() == 1) {
+                                        firstStarted.complete(Unit)
+                                        releaseFirst.await()
+                                        DeviceSecurityStatusFfi(null, null, emptyList())
+                                    } else {
+                                        readyStatus
+                                    }
+                                } finally {
+                                    inFlight.decrementAndGet()
+                                }
+                            },
+                            onStatus = { status ->
+                                val ready = QuantumSafeReadiness.isReady(status)
+                                observed += ready
+                                if (ready) secondFinished.complete(Unit)
+                            },
+                        )
+                    }
+                firstStarted.await()
+                signals.value = 1L
+                releaseFirst.complete(Unit)
+                secondFinished.await()
+                registry.currentState = Lifecycle.State.DESTROYED
+                job.cancelAndJoin()
+                assertEquals(1, maxConcurrent.get())
+                assertEquals(listOf(false, true), observed)
+            }
+        }
+
+    private fun startedLifecycleRegistry(): LifecycleRegistry {
+        lateinit var registry: LifecycleRegistry
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle: Lifecycle get() = registry
+            }
+        registry = LifecycleRegistry(owner)
+        registry.currentState = Lifecycle.State.STARTED
+        return registry
     }
 
     private fun slot(

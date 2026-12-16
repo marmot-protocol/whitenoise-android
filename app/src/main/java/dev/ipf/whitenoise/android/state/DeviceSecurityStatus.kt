@@ -55,13 +55,18 @@ internal fun MarmotEventFfi.affectsDeviceSecurityStatus(accountRef: String): Boo
     }
 
 /**
- * Reads MDK's authoritative [DeviceSecurityStatusFfi] off the main thread for [accountRef] (or the active
+ * Reads MDK's authoritative [DeviceSecurityStatusFfi] off the main thread for [account] (or the active
  * account), dropping late results after an account switch or runtime replacement.
  */
-internal suspend fun WhiteNoiseAppState.fetchDeviceSecurityStatus(account: String? = null): DeviceSecurityStatusFfi? {
-    val owner = captureKeyPackageOwner(account) ?: return null
-    return runCatchingCancellable {
+internal suspend fun WhiteNoiseAppState.fetchDeviceSecurityStatus(account: String? = null): DeviceSecurityStatusFfi? =
+    runCatchingCancellable { fetchDeviceSecurityStatusOrThrow(account) }.getOrNull()
+
+/**
+ * Reads MDK's authoritative [DeviceSecurityStatusFfi] off the main thread for [account], propagating native
+ * failures so callers that need partial-refresh error handling can distinguish failure from ownership loss.
+ */
+internal suspend fun WhiteNoiseAppState.fetchDeviceSecurityStatusOrThrow(account: String?): DeviceSecurityStatusFfi? =
+    captureKeyPackageOwner(account)?.let { owner ->
         marmotIo { deviceSecurityStatus(owner.account) }
             .takeIf { isCurrentKeyPackageOwner(owner) }
-    }.getOrNull()
-}
+    }

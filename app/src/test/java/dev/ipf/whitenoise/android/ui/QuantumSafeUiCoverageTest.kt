@@ -6,10 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
@@ -45,6 +49,7 @@ class QuantumSafeUiCoverageTest {
     val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
+    /** Badge shows only when ready, dismisses when readiness drops, and never reopens spontaneously on recovery. */
     @Test fun settingsQuantumBadgeShowsOnlyWhenReadyAndDismissesIfReadinessDrops() {
         var ready by mutableStateOf(false)
         composeRule.setUiOtherContent {
@@ -63,6 +68,11 @@ class QuantumSafeUiCoverageTest {
         ready = false
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertDoesNotExist()
+
+        ready = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SETTINGS_QUANTUM_READY_BADGE_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(app.getString(R.string.quantum_safe_ready_details)).assertDoesNotExist()
     }
 
@@ -97,7 +107,13 @@ class QuantumSafeUiCoverageTest {
         composeRule.onNodeWithTag("key_packages.slot.0020").assertExists()
         composeRule.onNodeWithTag("key_packages.slot.0001").assertExists()
         composeRule.onNodeWithTag("key_packages.published.$pqEvent").assertDoesNotExist()
-        composeRule.onNodeWithText(app.getString(R.string.key_package_previous_key)).assertExists()
+        composeRule.onAllNodesWithText(app.getString(R.string.key_package_local_state_current))[0].assertExists()
+        composeRule.onAllNodesWithText(app.getString(R.string.developer_delete_package))[0].assertExists()
+        val previousKeyLabel = app.getString(R.string.key_package_previous_key)
+        composeRule
+            .onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasText(previousKeyLabel, substring = true))
+        composeRule.onNodeWithText(previousKeyLabel, substring = true).assertIsDisplayed()
     }
 
     private data class KeyPackageFixture(

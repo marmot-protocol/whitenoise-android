@@ -27,9 +27,6 @@ class MlsRequiredComponentDisplayTest {
                 0x8011u.toUShort() to ("Identity Proof v3 (PQ)" to "0x8011"),
                 0x8013u.toUShort() to ("Leaf Instance" to "0x8013"),
                 0x8014u.toUShort() to ("Welcome Wrap Key (PQ)" to "0x8014"),
-                0xf2e1u.toUShort() to ("Ratchet Tree Reference" to "0xf2e1"),
-                0xf2e3u.toUShort() to ("Push Notifications v2" to "0xf2e3"),
-                0xf2f1u.toUShort() to ("Legacy Identity Proof" to "0xf2f1"),
             )
         expected.forEach { (id, pair) ->
             val display = formatMlsRequiredComponent(id, unknownLabel = "Unknown")
