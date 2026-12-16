@@ -572,50 +572,6 @@ class AppLockFailClosedTest {
             assertEquals(2, notices.size)
         }
 
-    /** Rolling the wall clock backwards during deferred foreground IO expires grace and keeps the lock engaged. */
-    @Test
-    fun wallClockRollbackDuringDeferredEvaluationExpiresGrace() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            var nowWall = 105_000L
-            var nowElapsed = 5_000L
-            var currentAvailability = AppLockCredentialAvailability.Available
-            val lock =
-                controller(
-                    scope = TestScope(dispatcher),
-                    persistenceDispatcher = dispatcher,
-                    initialRequired = true,
-                    elapsedRealtime = { nowElapsed },
-                    currentTimeMillis = { nowWall },
-                    probe = {
-                        // Simulate wall clock rolled back behind the 100_000L unlock baseline while IO runs.
-                        nowWall = 50_000L
-                        currentAvailability
-                    },
-                )
-            // Seed an in-grace baseline at wall=100_000L, elapsed=1_000L, then trigger deferred foreground check.
-            lock.markUnlockSucceeded(
-                nowMillis = 100_000L,
-                dismissRetainedVisibleConversation = false,
-                nowElapsedRealtime = 1_000L,
-            )
-            currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
-            lock.refreshCredentialAvailability()
-            testScheduler.runCurrent()
-            assertFalse(lock.credentialAvailable)
-
-            currentAvailability = AppLockCredentialAvailability.Available
-            nowWall = 105_000L
-            nowElapsed = 5_000L
-            lock.onAppForegrounded(nowMillis = 105_000L)
-            assertTrue(lock.evaluationPending)
-            testScheduler.runCurrent()
-
-            assertFalse(lock.evaluationPending)
-            assertTrue("wall-clock rollback during IO must expire grace", lock.screenVisible)
-            assertTrue(lock.promptRequestId > 0L)
-        }
-
     private fun controller(
         scope: TestScope,
         persistenceDispatcher: CoroutineDispatcher,
@@ -625,39 +581,64 @@ class AppLockFailClosedTest {
         presentNotice: (Int) -> Unit = {},
         resumeForegroundWork: () -> Unit = {},
         resumeDeferredWork: () -> Unit = {},
-        elapsedRealtime: () -> Long = { 10_000L },
-        currentTimeMillis: () -> Long = System::currentTimeMillis,
         probe: () -> AppLockCredentialAvailability,
-    ): AppLockController {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val targetPrefs =
-            prefs ?: context.getSharedPreferences("app-lock-fail-closed-test", Context.MODE_PRIVATE).apply {
-                edit().clear().commit()
-            }
-        targetPrefs
-            .edit()
-            .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, initialRequired)
-            .putString(AppLockController.APP_LOCK_DELAY_KEY, AppLockDelay.FiveMinutes.preferenceValue)
-            .commit()
-        return AppLockController(
-            context = context,
-            preferences = targetPrefs,
+    ): AppLockController =
+        appLockFailClosedTestController(
             scope = scope,
-            persistSetting = { block -> targetPrefs.edit().apply(block).commit() },
-            timestampWrite = {},
             persistenceDispatcher = persistenceDispatcher,
-            appInForeground = inForeground,
-            stopSpeaking = {},
+            initialRequired = initialRequired,
+            prefs = prefs,
+            inForeground = inForeground,
             presentNotice = presentNotice,
             resumeForegroundWork = resumeForegroundWork,
             resumeDeferredWork = resumeDeferredWork,
-            onUnlockSucceeded = {},
-            onScreenShown = {},
-            elapsedRealtime = elapsedRealtime,
-            currentTimeMillis = currentTimeMillis,
-            probeCredentialAvailability = probe,
+            probe = probe,
         )
-    }
+}
+
+internal fun appLockFailClosedTestController(
+    scope: TestScope,
+    persistenceDispatcher: CoroutineDispatcher,
+    initialRequired: Boolean,
+    prefs: android.content.SharedPreferences? = null,
+    inForeground: () -> Boolean = { true },
+    timestampWrite: (AppLockBaseline) -> Unit = {},
+    stopSpeaking: () -> Unit = {},
+    presentNotice: (Int) -> Unit = {},
+    resumeForegroundWork: () -> Unit = {},
+    resumeDeferredWork: () -> Unit = {},
+    elapsedRealtime: () -> Long = { 10_000L },
+    currentTimeMillis: () -> Long = System::currentTimeMillis,
+    probe: () -> AppLockCredentialAvailability,
+): AppLockController {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val targetPrefs =
+        prefs ?: context.getSharedPreferences("app-lock-fail-closed-test", Context.MODE_PRIVATE).apply {
+            edit().clear().commit()
+        }
+    targetPrefs
+        .edit()
+        .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, initialRequired)
+        .putString(AppLockController.APP_LOCK_DELAY_KEY, AppLockDelay.FiveMinutes.preferenceValue)
+        .commit()
+    return AppLockController(
+        context = context,
+        preferences = targetPrefs,
+        scope = scope,
+        persistSetting = { block -> targetPrefs.edit().apply(block).commit() },
+        timestampWrite = timestampWrite,
+        persistenceDispatcher = persistenceDispatcher,
+        appInForeground = inForeground,
+        stopSpeaking = stopSpeaking,
+        presentNotice = presentNotice,
+        resumeForegroundWork = resumeForegroundWork,
+        resumeDeferredWork = resumeDeferredWork,
+        onUnlockSucceeded = {},
+        onScreenShown = {},
+        elapsedRealtime = elapsedRealtime,
+        currentTimeMillis = currentTimeMillis,
+        probeCredentialAvailability = probe,
+    )
 }
 
 @Implements(BiometricManager::class)

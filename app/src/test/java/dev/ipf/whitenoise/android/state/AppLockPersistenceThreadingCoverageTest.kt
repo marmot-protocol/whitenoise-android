@@ -50,13 +50,19 @@ class AppLockPersistenceThreadingCoverageTest {
             "maybeShowForForeground must defer when credentials are unavailable or probe is pending",
             "if (required && needsDeferredForegroundEvaluation)" in controller.functionBody("maybeShowForForeground"),
         )
+        val pendingPredicate =
+            controller
+                .substringAfter("private val hasPendingProbeEvaluation")
+                .substringBefore("\n\n")
+        assertTrue("pendingBackgroundBaseline != null" in pendingPredicate)
         val deferredPredicate =
             controller
                 .substringAfter("private val needsDeferredForegroundEvaluation")
                 .substringBefore("\n\n")
+        assertTrue("hasPendingProbeEvaluation" in deferredPredicate)
         assertTrue("!credentialAvailable" in deferredPredicate)
         assertTrue(
-            "if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()" in
+            "if (!required || initialCredentialProbePending || evaluationPending) return" in
                 controller.functionBody("onAppBackgrounded"),
         )
     }
@@ -82,12 +88,15 @@ class AppLockPersistenceThreadingCoverageTest {
             "deferForegroundDecision must probe inside withContext(persistenceDispatcher)",
             "probeCredentialAvailability()" in firstDecision.bracedBlockAfter("withContext(persistenceDispatcher)"),
         )
-        for (name in listOf("refreshCredentialAvailability", "launchEnableProbe")) {
-            val body = controller.functionBody(name)
-            val ioBlock = body.bracedBlockAfter("withContext(persistenceDispatcher)")
+        val probeHelper = controller.functionBody("launchCredentialProbe")
+        assertTrue(
+            "launchCredentialProbe must probe credentials inside persistenceDispatcher",
+            "probeCredentialAvailability()" in probeHelper.bracedBlockAfter("withContext(persistenceDispatcher)"),
+        )
+        for (name in listOf("refreshCredentialAvailability", "launchEnableProbe", "launchBackgroundGraceProbe")) {
             assertTrue(
-                "$name must probe credentials inside persistenceDispatcher",
-                "probeCredentialAvailability()" in ioBlock,
+                "$name must delegate probing to launchCredentialProbe",
+                "launchCredentialProbe" in controller.functionBody(name),
             )
         }
         val updateRequiredBody = controller.functionBody("updateRequired")
@@ -100,8 +109,8 @@ class AppLockPersistenceThreadingCoverageTest {
             "launchEnableProbe()" in updateRequiredBody,
         )
         assertEquals(
-            "controller must call probeCredentialAvailability only inside the three off-main probe blocks",
-            3,
+            "controller must call probeCredentialAvailability only inside the two off-main probe blocks",
+            2,
             Regex("probeCredentialAvailability\\(\\)").findAll(controller).count(),
         )
     }
@@ -126,13 +135,17 @@ class AppLockPersistenceThreadingCoverageTest {
         val apply = controller.functionBody("applyCredentialAvailability")
         val confirmedBranch = apply.substringAfter("ConfirmedUnavailable ->").substringBefore("Indeterminate ->")
         val indeterminateBranch = apply.substringAfter("Indeterminate ->")
-        assertTrue("clearLock()" in confirmedBranch)
-        assertTrue("resumeForegroundWork()" in confirmedBranch)
+        assertTrue("expireBaselineForMissingCredential()" in confirmedBranch)
         assertFalse("Indeterminate must never clear an active lock", "clearLock()" in indeterminateBranch)
         assertTrue(
             "Indeterminate recovery must re-evaluate foreground lock",
             "applyRecoveredCredentialAvailability()" in indeterminateBranch,
         )
+        val expire = controller.functionBody("expireBaselineForMissingCredential")
+        assertTrue("lastUnlockBaseline = AppLockBaseline.Expired" in expire)
+        assertTrue("persistTimestamp(AppLockBaseline.Expired)" in expire)
+        assertTrue("clearLock()" in expire)
+        assertTrue("resumeForegroundWork()" in expire)
         val deferred = controller.functionBody("deferForegroundDecision")
         assertTrue("shouldShowAt(lastUnlock, nowMillis, postIoElapsedRealtime)" in deferred)
         assertTrue("shouldShowAt(lastUnlock, postIoNowMillis, postIoElapsedRealtime)" in deferred)
@@ -145,25 +158,37 @@ class AppLockPersistenceThreadingCoverageTest {
         )
     }
 
-    /** Keep authentication decisions immediate while preserving the background eligibility gate. */
+    /** Keep unlock writes immediate while validating background grace off-main before publishing or persisting. */
     @Test
-    fun unlockAndEligibleBackgroundCallbacksPublishTheCapturedBaselineBeforeEnqueueing() {
+    fun unlockPublishesImmediatelyAndBackgroundGraceValidatesOffMainBeforePersisting() {
+        val unlock = controller.functionBody("markUnlockSucceeded")
+        val capture = unlock.indexOf("AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)")
+        val liveUpdate = unlock.indexOf("lastUnlockBaseline = baseline")
+        val enqueue = unlock.indexOf("persistTimestamp(baseline)")
+        assertTrue(capture >= 0 && liveUpdate > capture && enqueue > liveUpdate)
         for (name in listOf("markUnlockSucceeded", "onAppBackgrounded")) {
-            val body = controller.functionBody(name)
-            // Both clocks are captured at the event on Main, never at the asynchronous write.
-            val capture = body.indexOf("AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)")
-            val liveUpdate = body.indexOf("lastUnlockBaseline = baseline")
-            val enqueue = body.indexOf("persistTimestamp(baseline)")
-            assertTrue(capture >= 0 && liveUpdate > capture && enqueue > liveUpdate)
             val parameters = controller.substringAfter("fun $name(").substringBefore(") {")
             assertTrue(parameters.contains("nowElapsedRealtime: Long = SystemClock.elapsedRealtime()"))
         }
+        val background = controller.functionBody("onAppBackgrounded")
+        assertTrue(background.contains("shouldRefreshAppLockDelayBaselineOnBackground("))
+        val bgCapture = background.indexOf("AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)")
+        val bgProbe = background.indexOf("launchBackgroundGraceProbe(capturedBaseline)")
+        assertTrue(bgCapture >= 0 && bgProbe > bgCapture)
+        assertFalse("onAppBackgrounded must not persist before off-main validation", "persistTimestamp(" in background)
+        assertFalse("onAppBackgrounded must not mutate baseline early", "lastUnlockBaseline =" in background)
+        val bgApply = controller.functionBody("applyBackgroundGraceValidation")
+        val bgAvailable = bgApply.substringAfter("Available ->").substringBefore("ConfirmedUnavailable ->")
+        val bgConfirmed = bgApply.substringAfter("ConfirmedUnavailable ->").substringBefore("Indeterminate ->")
+        val bgIndeterminate = bgApply.substringAfter("Indeterminate ->")
+        assertTrue("lastUnlockBaseline = capturedBaseline" in bgAvailable)
+        assertTrue("persistTimestamp(capturedBaseline)" in bgAvailable)
+        assertTrue("expireBaselineForMissingCredential()" in bgConfirmed)
+        assertFalse("Indeterminate must not persist a background baseline", "persistTimestamp(" in bgIndeterminate)
         // Every lock decision also checks the boot-relative clock, so a wall-clock change cannot extend grace.
         val decision = controller.substringAfter("private fun shouldShowAt(").substringBefore("\n\n")
         assertTrue(decision.contains("lastUnlockedAtElapsedRealtime = lastUnlock.elapsedRealtimeMillis"))
         assertTrue(decision.contains("nowElapsedRealtime = nowElapsedRealtime"))
-        val background = controller.functionBody("onAppBackgrounded")
-        assertTrue(background.contains("shouldRefreshAppLockDelayBaselineOnBackground("))
         assertTrue(appState.functionBody("setAppInForeground").contains("appLock.onAppBackgrounded()"))
     }
 }

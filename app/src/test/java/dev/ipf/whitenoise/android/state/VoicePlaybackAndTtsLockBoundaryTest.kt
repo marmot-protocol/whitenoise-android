@@ -155,6 +155,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
 
             harness.inForeground = false
             lock.onAppBackgrounded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
+            testScheduler.runCurrent()
             lock.scheduleTtsStopAtLockBoundary(harness.nowElapsed)
             assertTrue(lock.enforceBackgroundAudioLockBoundary(harness.nowElapsed))
             assertEquals(stopsAfterShowScreen, harness.ttsStops)
@@ -189,6 +190,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             lock.updateDelay(AppLockDelay.OneMinute)
             harness.inForeground = false
             lock.onAppBackgrounded(nowMillis = 11_000L, nowElapsedRealtime = harness.nowElapsed)
+            testScheduler.runCurrent()
             val beforeLoop = harness.ttsStops
             lock.scheduleTtsStopAtLockBoundary(harness.nowElapsed)
             harness.nowElapsed += 61_000L
