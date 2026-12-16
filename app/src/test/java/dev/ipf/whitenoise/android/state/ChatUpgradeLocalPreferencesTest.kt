@@ -353,7 +353,10 @@ class ChatUpgradeLocalPreferencesTest {
             val app = appState()
             val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
             val legacy = { id: String -> "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}$ACCOUNT:$id" }
-            app.preferences.edit().putBoolean(legacy(old), true).commit()
+            app.preferences
+                .edit()
+                .putBoolean(legacy(old), true)
+                .commit()
             val reused = SettingScope.Chat(SettingOwner(ACCOUNT, "cc"), old)
             app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, reused, false).getOrThrow()
             assertTrue(old in app.chatPreferenceIds(ACCOUNT, emptyList()))

@@ -39,8 +39,8 @@ internal suspend fun ScopedSettingsStore.moveChat(
 ): Result<Unit> {
     val normalized = ScopedPreferenceKey.normalizedOwner(owner)
     val previous = ScopedPreferenceKey.normalizedId(previousId)
-    val target = ScopedPreferenceKey.normalizedId(currentId)
-    if (normalized == null || previous == null || target == null || previous == target) return Result.success(Unit)
+    val target = ScopedPreferenceKey.normalizedId(currentId)?.takeIf { it != previous }
+    if (normalized == null || previous == null || target == null) return Result.success(Unit)
     val source = SettingScope.Chat(normalized, previous)
     val destination = SettingScope.Chat(normalized, target)
     return edit { snapshot, raw ->
@@ -48,7 +48,8 @@ internal suspend fun ScopedSettingsStore.moveChat(
         val removes = mutableSetOf<String>()
         snapshot.forEach { (key, value) ->
             val parsed = ScopedPreferenceKey.parse(key)
-            val moved = parsed?.takeIf { it.scope == source }?.let { ScopedPreferenceKey.encode(destination, it.settingId) }
+            val moved =
+                parsed?.takeIf { it.scope == source }?.let { ScopedPreferenceKey.encode(destination, it.settingId) }
             if (moved != null) {
                 if (moved !in snapshot) puts[moved] = value
                 removes += key

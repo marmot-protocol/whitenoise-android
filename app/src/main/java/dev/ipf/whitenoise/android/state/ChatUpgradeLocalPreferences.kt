@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Moves the remaining device-local per-chat preferences across an MLS group upgrade (#5402) without clobbering newer
@@ -205,3 +206,19 @@ private fun translationChatGroupAndSuffix(rest: String): Pair<String, String>? {
     val group = rest.removeSuffix(suffix)
     return group.takeIf { it.isNotBlank() && ':' !in it }?.let { it to suffix }
 }
+
+/**
+ * Moves [owner]'s settings for chat [previousId] to its verified MLS successor [currentId], with any pending legacy
+ * choice for that chat, in one commit. Earlier saves finish first, so a queued save to the old chat is carried too.
+ * The caller holds the local delete lock, which always comes before [ScopedSettingsStore.saveOrder].
+ */
+internal suspend fun WhiteNoiseAppState.moveChatSettings(
+    owner: ChatUpgradeOwner,
+    previousId: String,
+    currentId: String,
+    current: () -> Boolean,
+): Result<Unit> =
+    scopedSettings.saveOrder.withLock {
+        val settingOwner = SettingOwner(owner.label, owner.accountId)
+        scopedSettings.moveChat(settingOwner, previousId, currentId, SCOPED_SETTINGS_MIGRATIONS.values, current)
+    }

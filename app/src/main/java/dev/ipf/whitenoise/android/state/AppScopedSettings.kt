@@ -123,22 +123,6 @@ internal suspend fun WhiteNoiseAppState.removeChatSettings(
     }
 
 /**
- * Moves [owner]'s settings for chat [previousId] to its verified MLS successor [currentId], with any pending legacy
- * choice for that chat, in one commit. Earlier saves finish first, so a queued save to the old chat is carried too.
- * The caller holds the local delete lock, which always comes before [ScopedSettingsStore.saveOrder].
- */
-internal suspend fun WhiteNoiseAppState.moveChatSettings(
-    owner: ChatUpgradeOwner,
-    previousId: String,
-    currentId: String,
-    current: () -> Boolean,
-): Result<Unit> =
-    scopedSettings.saveOrder.withLock {
-        val settingOwner = SettingOwner(owner.label, owner.accountId)
-        scopedSettings.moveChat(settingOwner, previousId, currentId, SCOPED_SETTINGS_MIGRATIONS.values, current)
-    }
-
-/**
  * Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. Saves commit in
  * the order they were requested, so the last of several quick edits is the one that stays.
  */

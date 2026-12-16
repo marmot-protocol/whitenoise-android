@@ -161,13 +161,15 @@ class ScopedSettingsStoreTest {
             store().set(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "a1"), true).getOrThrow()
             preferences.edit().putBoolean(legacyChat("c3"), true).commit()
             val failing = AtomicBoolean(true)
-            val store = ScopedSettingsStore(FailingScopedCommits(preferences) { failing.get() }, Mutex(), Dispatchers.Unconfined)
+            val commits = FailingScopedCommits(preferences) { failing.get() }
+            val store = ScopedSettingsStore(commits, Mutex(), Dispatchers.Unconfined)
 
             assertTrue(store.moveChat(alice, "a1", "b2", migrations) { true }.isFailure)
             assertTrue(store.moveChat(alice, "c3", "d4", migrations) { true }.isFailure)
             assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "a1")))
             assertEquals(true, preferences.all[legacyChat("c3")])
-            assertFalse(preferences.contains(legacyChat("d4")) || preferences.contains("ss1:c:5:alice:aa:b2:wide_group_messages"))
+            assertFalse(preferences.contains(legacyChat("d4")))
+            assertFalse(preferences.contains("ss1:c:5:alice:aa:b2:wide_group_messages"))
 
             failing.set(false)
             store.moveChat(alice, "a1", "b2", migrations) { true }.getOrThrow()
@@ -225,7 +227,10 @@ class ScopedSettingsStoreTest {
 
     private val migrations = listOf(WideGroupMessagesPreferences.migration)
 
-    private fun legacyChat(groupIdHex: String) = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}${alice.label}:$groupIdHex"
+    private fun legacyChat(groupIdHex: String): String {
+        val prefix = WideGroupMessagesPreferences.CHAT_KEY_PREFIX
+        return "$prefix${alice.label}:$groupIdHex"
+    }
 
     /** Every owner that still has a stored key in [store]. */
     private fun owners(store: ScopedSettingsStore): Set<SettingOwner> {
