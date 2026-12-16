@@ -3177,7 +3177,7 @@
     <string name="trusted_people_suggestions_section">Предложения из чатов и подписок</string>
     <string name="trusted_people_suggestions_help">Чаты и подписки никогда не добавляются автоматически. Подтвердите человека, чтобы добавить его.</string>
     <string name="trusted_people_clear_all">Очистить всех доверенных людей</string>
-    <string name="trusted_people_clear_all_confirm">Удалить всех доверенных людей для %1$s? Ожидающие автозагрузки остановятся; уже скачанные файлы останутся на устройстве.</string>
+    <string name="trusted_people_clear_all_confirm">Удалить всех доверенных людей для %1$s? При выбранном режиме «Только доверенные люди» ожидающие автозагрузки остановятся; уже скачанные файлы останутся на устройстве.</string>
     <string name="trusted_people_save_failed">Не удалось обновить список доверенных людей</string>
     <string name="trusted_people_list_section">Доверенные отправители</string>
     <string name="profile_trusted_auto_download_title">Автозагрузка вложений</string>

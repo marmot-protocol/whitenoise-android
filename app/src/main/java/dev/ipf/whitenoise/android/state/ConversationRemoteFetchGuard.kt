@@ -82,8 +82,12 @@ internal fun ConversationController.automaticAttachmentHoldForMessage(
     val resolvedSender = senderPubkeyHex ?: timelineMessageSender(messageIdHex)
     val senderHold = resolvedSender?.let { blocks.automaticHoldFor(boundAccountRef, it) }
     val trustHold =
-        if (includeTrustedSenderPolicy && isSenderUntrustedForAutoDownload(resolvedSender)) {
-            AutomaticAttachmentHold.UntrustedSender
+        if (includeTrustedSenderPolicy) {
+            appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(
+                accountRef = boundAccountRef,
+                selfAccountIdHex = boundAccountIdHex,
+                senderPubkeyHex = resolvedSender,
+            )
         } else {
             null
         }

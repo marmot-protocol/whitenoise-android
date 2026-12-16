@@ -3055,7 +3055,7 @@
     <string name="trusted_people_suggestions_section">Suggestions issues des discussions et abonnements</string>
     <string name="trusted_people_suggestions_help">Les discussions et abonnements ne sont jamais approuvés automatiquement. Confirmez une personne pour l’ajouter.</string>
     <string name="trusted_people_clear_all">Effacer toutes les personnes de confiance</string>
-    <string name="trusted_people_clear_all_confirm">Retirer toutes les personnes de confiance pour %1$s ? Les téléchargements automatiques en attente s’arrêteront ; les fichiers déjà téléchargés restent sur votre appareil.</string>
+    <string name="trusted_people_clear_all_confirm">Retirer toutes les personnes de confiance pour %1$s ? Lorsque Personnes de confiance uniquement est sélectionné, les téléchargements automatiques en attente s’arrêteront ; les fichiers déjà téléchargés restent sur votre appareil.</string>
     <string name="trusted_people_save_failed">Impossible de mettre à jour les personnes de confiance</string>
     <string name="trusted_people_list_section">Expéditeurs de confiance</string>
     <string name="profile_trusted_auto_download_title">Télécharger automatiquement les pièces jointes</string>

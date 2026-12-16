@@ -3139,7 +3139,7 @@
     <string name="trusted_people_suggestions_section">Ehdotukset keskusteluista ja seuratuista</string>
     <string name="trusted_people_suggestions_help">Keskusteluja ja seurattuja ei koskaan lisätä luotetuiksi automaattisesti. Vahvista henkilö lisätäksesi hänet.</string>
     <string name="trusted_people_clear_all">Tyhjennä kaikki luotetut henkilöt</string>
-    <string name="trusted_people_clear_all_confirm">Poistetaanko kaikki luotetut henkilöt tililtä %1$s? Odottavat automaattiset lataukset pysähtyvät; jo ladatut tiedostot pysyvät laitteellasi.</string>
+    <string name="trusted_people_clear_all_confirm">Poistetaanko kaikki luotetut henkilöt tililtä %1$s? Kun Vain luotetut henkilöt on valittu, odottavat automaattiset lataukset pysähtyvät; jo ladatut tiedostot pysyvät laitteellasi.</string>
     <string name="trusted_people_save_failed">Luotettuja henkilöitä ei voitu päivittää</string>
     <string name="trusted_people_list_section">Luotetut lähettäjät</string>
     <string name="profile_trusted_auto_download_title">Lataa liitteet automaattisesti</string>

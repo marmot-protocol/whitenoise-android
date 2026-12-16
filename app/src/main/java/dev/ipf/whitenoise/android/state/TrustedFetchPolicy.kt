@@ -217,23 +217,6 @@ internal class TrustedFetchPolicyMirror {
     }
 
     /**
-     * Completes an audience write fenced by [writeToken]. Returns true when an authoritative MDK re-read is needed
-     * (for example after an ambiguous failure/cancellation or when a write overlapped a reload).
-     */
-    internal fun finishAudienceWrite(
-        accountRef: String,
-        runtimeGeneration: Int,
-        writeToken: Long,
-        appliedAudience: AutoFetchSenderAudienceFfi?,
-    ): Boolean =
-        completeWrite(accountRef, runtimeGeneration, writeToken, succeeded = appliedAudience != null) { current, ok ->
-            current.copy(
-                senderAudience = if (ok && appliedAudience != null) appliedAudience else current.senderAudience,
-                savingAudience = false,
-            )
-        }
-
-    /**
      * Tracks a single-sender write for [accountRef], returning null when a conflicting write is already in flight,
      * a non-negative binding token when tracked on the active snapshot, or [UNTRACKED_WRITE_TOKEN] when unbound.
      */
@@ -308,12 +291,37 @@ internal class TrustedFetchPolicyMirror {
         val sameBinding = current.accountRef == accountRef && current.runtimeGeneration == runtimeGeneration
         return when {
             writeToken == UNTRACKED_WRITE_TOKEN -> sameBinding
-            !sameBinding || bindingGeneration.get() != writeToken -> false
+            !sameBinding -> false
+            bindingGeneration.get() != writeToken -> true
             else -> {
                 val applyLocally = succeeded && current.status == TrustedFetchLoadStatus.Ready
                 publish(update(current, applyLocally))
                 !applyLocally
             }
+        }
+    }
+
+    /**
+     * Evaluates foreground automatic-download trust state for [senderPubkeyHex] on [accountRef], failing closed with
+     * [AutomaticAttachmentHold.TrustPolicyUnavailable] when bound and not Ready, or [AutomaticAttachmentHold.UntrustedSender]
+     * when restricted mode blocks [senderPubkeyHex]. Own messages are never held.
+     */
+    fun automaticTrustHoldFor(
+        accountRef: String?,
+        selfAccountIdHex: String?,
+        senderPubkeyHex: String?,
+    ): AutomaticAttachmentHold? {
+        val state = snapshot
+        if (accountRef.isNullOrBlank() || state.accountRef != accountRef) return null
+        val sender = normalizeTrustedSenderHex(senderPubkeyHex)
+        val self = normalizeTrustedSenderHex(selfAccountIdHex)
+        val isSelf = sender != null && self != null && sender == self
+        return when {
+            isSelf -> null
+            state.status != TrustedFetchLoadStatus.Ready -> AutomaticAttachmentHold.TrustPolicyUnavailable
+            !state.isRestricted -> null
+            sender == null || sender !in state.trustedSenders -> AutomaticAttachmentHold.UntrustedSender
+            else -> null
         }
     }
 
@@ -336,11 +344,8 @@ internal fun TrustedFetchPolicyMirror.isSenderUntrustedForAutoDownload(
     selfAccountIdHex: String?,
     senderPubkeyHex: String?,
 ): Boolean {
-    val state = snapshot
-    if (accountRef.isNullOrBlank() || state.accountRef != accountRef || !state.isRestricted) return false
-    val sender = normalizeTrustedSenderHex(senderPubkeyHex)
-    val self = normalizeTrustedSenderHex(selfAccountIdHex)
-    return sender == null || ((self == null || sender != self) && sender !in state.trustedSenders)
+    val hold = automaticTrustHoldFor(accountRef, selfAccountIdHex, senderPubkeyHex)
+    return hold == AutomaticAttachmentHold.UntrustedSender
 }
 
 /** Reads an account's durable automatic fetch policy and trusted senders from MDK. */
@@ -405,20 +410,15 @@ private suspend fun WhiteNoiseAppState.runTrackedTrustWrite(
     finish: (Boolean) -> Boolean,
     write: suspend () -> Unit,
 ): Boolean {
-    val saved =
-        try {
-            write()
-            true
-        } catch (cancelled: CancellationException) {
-            if (finish(false)) refreshTrustedFetchPolicy(accountRef, preserveOnSameBinding = true)
-            throw cancelled
-        } catch (
-            @Suppress("TooGenericExceptionCaught") _: Exception,
-        ) {
-            false
-        }
-    if (finish(saved)) refreshTrustedFetchPolicy(accountRef, preserveOnSameBinding = true)
-    return saved
+    var finished = false
+    try {
+        val saved = runCatchingCancellable { write() }.isSuccess
+        finished = true
+        if (finish(saved)) refreshTrustedFetchPolicy(accountRef, preserveOnSameBinding = true)
+        return saved
+    } finally {
+        if (!finished && finish(false)) refreshTrustedFetchPolicy(accountRef, preserveOnSameBinding = true)
+    }
 }
 
 /**
@@ -436,7 +436,12 @@ internal suspend fun WhiteNoiseAppState.setAutomaticFetchSenderAudience(
     return runTrackedTrustWrite(
         accountRef = accountRef,
         finish = { saved ->
-            mirror.finishAudienceWrite(accountRef, generation, token, appliedAudience = audience.takeIf { saved })
+            mirror.completeWrite(accountRef, generation, token, succeeded = saved) { current, ok ->
+                current.copy(
+                    senderAudience = if (ok) audience else current.senderAudience,
+                    savingAudience = false,
+                )
+            }
         },
     ) {
         marmotIo {
@@ -531,6 +536,14 @@ internal suspend fun WhiteNoiseAppState.automaticAttachmentTrustedSenderHold(
     val trusted =
         runCatchingCancellable { marmotIo { trustedFetchSenders(accountRef) } }.getOrNull()
             ?: return AutomaticAttachmentHold.TrustPolicyUnavailable
-    val allowed = trusted.any { normalizeTrustedSenderHex(it) == sender }
-    return if (allowed) null else AutomaticAttachmentHold.UntrustedSender
+    if (trusted.any { normalizeTrustedSenderHex(it) == sender }) return null
+    // Re-verify audience after reading the allowlist so an All-senders + remove sequence cannot return a torn denial.
+    val confirmedPolicy =
+        runCatchingCancellable { marmotIo { automaticFetchPolicy(accountRef) } }.getOrNull()
+            ?: return AutomaticAttachmentHold.TrustPolicyUnavailable
+    return if (confirmedPolicy.senderAudience == AutoFetchSenderAudienceFfi.TRUSTED_ONLY) {
+        AutomaticAttachmentHold.UntrustedSender
+    } else {
+        null
+    }
 }

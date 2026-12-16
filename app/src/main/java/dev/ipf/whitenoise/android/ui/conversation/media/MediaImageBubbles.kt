@@ -826,6 +826,8 @@ internal fun rememberImageLoadState(
             } else {
                 markFailed()
             }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            materializationIntent = materializationIntent.afterProducerCancellation(cancel)
         } catch (_: AttachmentTooLargeToPresentException) {
             tooLargeToPreview = true
             availabilityProbe++

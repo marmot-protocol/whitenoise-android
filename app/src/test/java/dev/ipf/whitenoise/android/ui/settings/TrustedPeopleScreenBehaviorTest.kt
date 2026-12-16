@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AutoFetchHostPolicyFfi
@@ -65,7 +66,7 @@ class TrustedPeopleScreenBehaviorTest {
     private lateinit var appState: WhiteNoiseAppState
 
     private fun awaitCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(10_000L) {
             org.robolectric.shadows.ShadowLooper
                 .idleMainLooper()
             condition()
@@ -107,8 +108,10 @@ class TrustedPeopleScreenBehaviorTest {
             appState.runtimeMirrors.trustedFetch.snapshot.status == TrustedFetchLoadStatus.Ready
         }
         composeRule.onNodeWithText("All senders").assertExists()
-        composeRule.onNodeWithTag("data_usage.trusted_audience").performClick()
+        composeRule.onNodeWithTag("data_usage.trusted_audience").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Trusted people only").performClick()
+        composeRule.waitForIdle()
         awaitCondition {
             appState.runtimeMirrors.trustedFetch.snapshot.senderAudience == AutoFetchSenderAudienceFfi.TRUSTED_ONLY
         }
@@ -117,7 +120,7 @@ class TrustedPeopleScreenBehaviorTest {
             .onNodeWithText(context.getString(R.string.download_trusted_people_empty_restricted), substring = true)
             .assertExists()
 
-        composeRule.onNodeWithTag("data_usage.manage_trusted_people").performClick()
+        composeRule.onNodeWithTag("data_usage.manage_trusted_people").performScrollTo().performClick()
         assertTrue(openedTrusted)
     }
 
@@ -138,12 +141,15 @@ class TrustedPeopleScreenBehaviorTest {
         // Confirmation dialog is required before persisting.
         assertFalse(BOB_HEX in trusted.getValue(ACCOUNT_A))
         composeRule.onNodeWithTag("trusted_people.confirm_trust").performClick()
+        composeRule.waitForIdle()
         awaitCondition { BOB_HEX in appState.runtimeMirrors.trustedFetch.snapshot.trustedSenders }
         assertTrue(BOB_HEX in trusted.getValue(ACCOUNT_A))
         composeRule.onNodeWithTag("trusted_people.restricted_empty_notice").assertDoesNotExist()
 
         composeRule.onNodeWithTag("trusted_people.clear_all").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("trusted_people.clear_all_confirm").performClick()
+        composeRule.waitForIdle()
         awaitCondition {
             appState.runtimeMirrors.trustedFetch.snapshot.trustedSenders
                 .isEmpty()

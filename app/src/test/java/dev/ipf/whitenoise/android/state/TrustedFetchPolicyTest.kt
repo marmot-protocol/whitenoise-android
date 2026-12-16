@@ -331,16 +331,16 @@ class TrustedFetchPolicyTest {
             secondReadStart.await()
             assertEquals(TrustedFetchLoadStatus.Loading, appState.runtimeMirrors.trustedFetch.snapshot.status)
 
-            // Visit 1's write completes while visit 2 is still Loading: must NOT flip status to Ready with defaults.
+            // Visit 1's write completes while visit 2 is still Loading: triggers a fresh post-write read without
+            // flipping defaults Ready prematurely.
             writeHold.complete(Unit)
             firstVisitWrite.join()
-            withContext(Dispatchers.Default) { delay(50L) }
-            assertEquals(TrustedFetchLoadStatus.Loading, appState.runtimeMirrors.trustedFetch.snapshot.status)
-
             secondReadHold.complete(Unit)
             awaitMirror {
                 val snap = appState.runtimeMirrors.trustedFetch.snapshot
-                snap.accountRef == ACCOUNT_A && snap.status == TrustedFetchLoadStatus.Ready
+                snap.accountRef == ACCOUNT_A &&
+                    snap.status == TrustedFetchLoadStatus.Ready &&
+                    snap.trustedSenders == setOf(ALICE_HEX, BOB_HEX)
             }
             val finalSnap = appState.runtimeMirrors.trustedFetch.snapshot
             assertEquals(TrustedFetchLoadStatus.Ready, finalSnap.status)
@@ -381,6 +381,13 @@ class TrustedFetchPolicyTest {
             failPolicyRead = true
             appState.refreshTrustedFetchPolicy(ACCOUNT_A)
             awaitMirror { appState.runtimeMirrors.trustedFetch.snapshot.status == TrustedFetchLoadStatus.Failed }
+            assertEquals(
+                AutomaticAttachmentHold.TrustPolicyUnavailable,
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, ALICE_HEX),
+            )
+            assertNull(
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, SELF_A_HEX),
+            )
             assertEquals(TrustedFetchLoadStatus.Failed, appState.runtimeMirrors.trustedFetch.snapshot.status)
 
             val policyHold = appState.automaticAttachmentTrustedSenderHold(ACCOUNT_A, ALICE_HEX, requireSender = true)

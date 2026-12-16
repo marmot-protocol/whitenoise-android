@@ -2990,7 +2990,7 @@
     <string name="trusted_people_suggestions_section">来自聊天和关注的建议</string>
     <string name="trusted_people_suggestions_help">聊天对象和关注列表绝不会自动加入信任。请确认后再添加。</string>
     <string name="trusted_people_clear_all">清空所有受信任的人</string>
-    <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？等待中的自动下载将停止，已下载的文件会保留在设备上。</string>
+    <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在选择了“仅受信任的人”时，等待中的自动下载将停止，已下载的文件会保留在设备上。</string>
     <string name="trusted_people_save_failed">无法更新受信任的人</string>
     <string name="trusted_people_list_section">受信任的发送者</string>
     <string name="profile_trusted_auto_download_title">自动下载附件</string>

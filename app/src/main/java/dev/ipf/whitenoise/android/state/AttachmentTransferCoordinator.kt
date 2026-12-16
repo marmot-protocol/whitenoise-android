@@ -543,10 +543,11 @@ internal fun Throwable.failedTransferState(): AttachmentTransferState =
         else -> AttachmentTransferState.Failed
     }
 
-/** True when [this] or a wrapped cause is a host automatic-download deferral for an untrusted sender. */
+/** True when [this] or a wrapped cause is a host automatic-download deferral for sender trust policy. */
 internal fun Throwable.isAutomaticUntrustedSenderDeferral(): Boolean =
-    generateSequence(this) { it.cause }.any {
-        (it as? AttachmentAutomaticPolicyDeferredException)?.hold == AutomaticAttachmentHold.UntrustedSender
+    generateSequence(this) { it.cause }.any { cause ->
+        val hold = (cause as? AttachmentAutomaticPolicyDeferredException)?.hold
+        hold == AutomaticAttachmentHold.UntrustedSender || hold == AutomaticAttachmentHold.TrustPolicyUnavailable
     }
 
 /** The state a terminal native acquisition ended in, found even when another step wrapped the refusal. */

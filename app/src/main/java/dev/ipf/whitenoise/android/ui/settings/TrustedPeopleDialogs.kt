@@ -57,9 +57,14 @@ internal fun rememberTrustedPeopleUiData(
         } else {
             TrustedFetchPolicySnapshot(accountRef = accountRef, status = TrustedFetchLoadStatus.Loading)
         }
-    val followIds =
-        produceState(initialValue = emptyList<String>(), accountRef, runtimeGeneration) {
-            value =
+    val loadedFollows =
+        produceState<Triple<String?, Int, List<String>>>(
+            initialValue = Triple(null, -1, emptyList()),
+            accountRef,
+            runtimeGeneration,
+        ) {
+            value = Triple(null, -1, emptyList())
+            val loaded =
                 if (accountRef == null || appState.marmotOrNull() == null) {
                     emptyList()
                 } else {
@@ -67,7 +72,14 @@ internal fun rememberTrustedPeopleUiData(
                         appState.marmotIo { accountFollows(accountRef) }
                     }.getOrDefault(emptyList())
                 }
+            value = Triple(accountRef, runtimeGeneration, loaded)
         }.value
+    val followIds =
+        if (loadedFollows.first == accountRef && loadedFollows.second == runtimeGeneration) {
+            loadedFollows.third
+        } else {
+            emptyList()
+        }
     val forwardTargets = appState.forwardTargets()
     val trustedEntries =
         remember(snapshot.trustedSenders, appState.profileRevision, query) {
