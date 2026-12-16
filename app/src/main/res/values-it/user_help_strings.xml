@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Voce e lingue</string>
     <string name="learn_screen_listen_transcribe">Trasforma &lt;b&gt;i messaggi vocali in testo&lt;/b&gt; con l’app Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Tocca + e scegli Detta testo per &lt;b&gt;parlare invece di scrivere&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Ascolta i messaggi letti ad alta voce&lt;/b&gt;, uno dopo l’altro, dal menu di un messaggio.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Ascolta i messaggi letti ad alta voce&lt;/b&gt; dal menu di un messaggio.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Traduci i messaggi sul tuo dispositivo&lt;/b&gt; dal menu di un messaggio, con l’app Offline Translator.</string>
-    <string name="learn_screen_language_write">Tocca + e attiva Traduci per &lt;b&gt;scrivere nella tua lingua&lt;/b&gt; e controllare la traduzione prima dell’invio.</string>
+    <string name="learn_screen_language_write">Tocca + e attiva Traduci per &lt;b&gt;scrivere nella tua lingua&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Mantieni l’ordine</string>
     <string name="learn_screen_organized_search">Tocca la ricerca sopra le chat per &lt;b&gt;cercare in tutte le chat insieme&lt;/b&gt;, oppure il nome di una chat per cercare solo in quella.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Organizza le chat in cartelle&lt;/b&gt; a mano o con regole.</string>

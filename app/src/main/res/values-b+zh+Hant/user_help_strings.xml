@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">語音和語言</string>
     <string name="learn_screen_listen_transcribe">透過 Offline Speech to Text 應用程式&lt;b&gt;將語音訊息轉成文字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_dictate">點按 + 並選擇「聽寫文字」，即可&lt;b&gt;用說的代替打字&lt;/b&gt;。</string>
-    <string name="learn_screen_listen_read">從訊息選單中&lt;b&gt;聆聽訊息朗讀&lt;/b&gt;，一則接一則播放。</string>
+    <string name="learn_screen_listen_read">從訊息選單中&lt;b&gt;聆聽訊息朗讀&lt;/b&gt;。</string>
     <string name="learn_screen_language_translate">從訊息選單中透過 Offline Translator 應用程式&lt;b&gt;在你的裝置上翻譯訊息&lt;/b&gt;。</string>
-    <string name="learn_screen_language_write">點按 + 並開啟「翻譯」，即可&lt;b&gt;用你自己的語言書寫&lt;/b&gt;，並在傳送前檢查譯文。</string>
+    <string name="learn_screen_language_write">點按 + 並開啟「翻譯」，即可&lt;b&gt;用你自己的語言書寫&lt;/b&gt;。</string>
     <string name="learn_screen_organized_title">井然有序</string>
     <string name="learn_screen_organized_search">點按聊天列表上方的搜尋，即可&lt;b&gt;一次搜尋所有聊天&lt;/b&gt;；點按聊天名稱則只搜尋該聊天。</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;將聊天歸入資料夾&lt;/b&gt;，可手動整理或依規則自動分類。</string>

@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Голос и языки</string>
     <string name="learn_screen_listen_transcribe">&lt;b&gt;Превращайте голосовые сообщения в текст&lt;/b&gt; с помощью приложения Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Нажмите + и выберите «Продиктовать текст», чтобы &lt;b&gt;говорить вместо набора&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Слушайте сообщения вслух&lt;/b&gt; одно за другим через меню сообщения.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Слушайте сообщения вслух&lt;/b&gt; через меню сообщения.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Переводите сообщения на своём устройстве&lt;/b&gt; через меню сообщения с помощью приложения Offline Translator.</string>
-    <string name="learn_screen_language_write">Нажмите + и включите «Перевести», чтобы &lt;b&gt;писать на своём языке&lt;/b&gt; и проверять перевод перед отправкой.</string>
+    <string name="learn_screen_language_write">Нажмите + и включите «Перевести», чтобы &lt;b&gt;писать на своём языке&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Наведите порядок</string>
     <string name="learn_screen_organized_search">Нажмите на поиск над списком чатов, чтобы &lt;b&gt;искать сразу во всех чатах&lt;/b&gt;, или на название чата, чтобы искать только в нём.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Распределяйте чаты по папкам&lt;/b&gt; вручную или с помощью правил.</string>

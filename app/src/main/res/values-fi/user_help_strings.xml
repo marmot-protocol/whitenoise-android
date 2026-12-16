@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Ääni ja kielet</string>
     <string name="learn_screen_listen_transcribe">Muuta &lt;b&gt;ääniviestit tekstiksi&lt;/b&gt; Offline Speech to Text -sovelluksella.</string>
     <string name="learn_screen_listen_dictate">Napauta + ja valitse Sanele tekstiä, niin voit &lt;b&gt;puhua kirjoittamisen sijaan&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Kuuntele viestit ääneen luettuina&lt;/b&gt; peräkkäin viestin valikosta.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Kuuntele viestit ääneen luettuina&lt;/b&gt; viestin valikosta.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Käännä viestejä laitteellasi&lt;/b&gt; viestin valikosta Offline Translator -sovelluksella.</string>
-    <string name="learn_screen_language_write">Napauta + ja ota Käännä käyttöön, niin voit &lt;b&gt;kirjoittaa omalla kielelläsi&lt;/b&gt; ja tarkistaa käännöksen ennen lähettämistä.</string>
+    <string name="learn_screen_language_write">Napauta + ja ota Käännä käyttöön, niin voit &lt;b&gt;kirjoittaa omalla kielelläsi&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Pidä keskustelut järjestyksessä</string>
     <string name="learn_screen_organized_search">Napauta keskustelujen yläpuolella olevaa hakua, niin voit &lt;b&gt;hakea kaikista keskusteluistasi kerralla&lt;/b&gt;, tai napauta keskustelun nimeä hakeaksesi vain siitä.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Järjestä keskustelut kansioihin&lt;/b&gt; käsin tai sääntöjen avulla.</string>

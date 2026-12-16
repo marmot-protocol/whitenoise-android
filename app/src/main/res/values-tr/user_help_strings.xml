@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Ses ve diller</string>
     <string name="learn_screen_listen_transcribe">Offline Speech to Text uygulamasıyla &lt;b&gt;sesli mesajları metne dönüştürün&lt;/b&gt;.</string>
     <string name="learn_screen_listen_dictate">&lt;b&gt;Yazmak yerine konuşmak&lt;/b&gt; için + simgesine dokunup “Metni dikte et” seçeneğini seçin.</string>
-    <string name="learn_screen_listen_read">Bir mesajın menüsünden &lt;b&gt;mesajları art arda sesli dinleyin&lt;/b&gt;.</string>
+    <string name="learn_screen_listen_read">Bir mesajın menüsünden &lt;b&gt;mesajları sesli dinleyin&lt;/b&gt;.</string>
     <string name="learn_screen_language_translate">Bir mesajın menüsünden, Offline Translator uygulamasıyla &lt;b&gt;mesajları cihazınızda çevirin&lt;/b&gt;.</string>
-    <string name="learn_screen_language_write">&lt;b&gt;Kendi dilinizde yazmak&lt;/b&gt; ve çeviriyi gönderilmeden önce kontrol etmek için + simgesine dokunup “Çevir” seçeneğini açın.</string>
+    <string name="learn_screen_language_write">&lt;b&gt;Kendi dilinizde yazmak&lt;/b&gt; için + simgesine dokunup “Çevir” seçeneğini açın.</string>
     <string name="learn_screen_organized_title">Düzenli kalın</string>
     <string name="learn_screen_organized_search">&lt;b&gt;Tüm sohbetlerinizde aynı anda aramak&lt;/b&gt; için sohbetlerin üstündeki aramaya, yalnızca bir sohbette aramak için o sohbetin adına dokunun.</string>
     <string name="learn_screen_organized_folders">Sohbetleri elle ya da kurallarla &lt;b&gt;klasörlere ayırın&lt;/b&gt;.</string>

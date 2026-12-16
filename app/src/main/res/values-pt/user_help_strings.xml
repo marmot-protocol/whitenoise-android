@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Voz e idiomas</string>
     <string name="learn_screen_listen_transcribe">Transforme &lt;b&gt;mensagens de voz em texto&lt;/b&gt; com o app Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Toque em + e escolha Ditar texto para &lt;b&gt;falar em vez de digitar&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Ouça as mensagens em voz alta&lt;/b&gt;, uma após a outra, pelo menu de uma mensagem.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Ouça as mensagens em voz alta&lt;/b&gt; pelo menu de uma mensagem.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Traduza mensagens no seu dispositivo&lt;/b&gt; pelo menu de uma mensagem, com o app Offline Translator.</string>
-    <string name="learn_screen_language_write">Toque em + e ative Traduzir para &lt;b&gt;escrever no seu próprio idioma&lt;/b&gt; e conferir a tradução antes do envio.</string>
+    <string name="learn_screen_language_write">Toque em + e ative Traduzir para &lt;b&gt;escrever no seu próprio idioma&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Mantenha tudo organizado</string>
     <string name="learn_screen_organized_search">Toque na pesquisa acima das conversas para &lt;b&gt;pesquisar em todas elas de uma vez&lt;/b&gt;, ou no nome de uma conversa para pesquisar só nela.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Organize as conversas em pastas&lt;/b&gt; manualmente ou com regras.</string>

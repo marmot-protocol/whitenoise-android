@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Voix et langues</string>
     <string name="learn_screen_listen_transcribe">Transformez &lt;b&gt;vos messages vocaux en texte&lt;/b&gt; avec l’app Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Appuyez sur + et choisissez « Dicter du texte » pour &lt;b&gt;parler au lieu de taper&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Écoutez vos messages lus à voix haute&lt;/b&gt;, l’un après l’autre, depuis le menu d’un message.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Écoutez vos messages lus à voix haute&lt;/b&gt; depuis le menu d’un message.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Traduisez vos messages sur votre appareil&lt;/b&gt; depuis le menu d’un message, avec l’app Offline Translator.</string>
-    <string name="learn_screen_language_write">Appuyez sur + et activez « Traduire » pour &lt;b&gt;écrire dans votre propre langue&lt;/b&gt; et vérifier la traduction avant l’envoi.</string>
+    <string name="learn_screen_language_write">Appuyez sur + et activez « Traduire » pour &lt;b&gt;écrire dans votre propre langue&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Restez organisé</string>
     <string name="learn_screen_organized_search">Appuyez sur la recherche au-dessus de vos discussions pour &lt;b&gt;chercher dans toutes vos discussions à la fois&lt;/b&gt;, ou sur le nom d’une discussion pour ne chercher que dans celle-ci.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Rangez vos discussions dans des dossiers&lt;/b&gt;, à la main ou avec des règles.</string>

@@ -38,9 +38,9 @@
     <string name="learn_screen_voice_title">Voz e idiomas</string>
     <string name="learn_screen_listen_transcribe">Convierte &lt;b&gt;los mensajes de voz en texto&lt;/b&gt; con la app Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Toca + y elige Dictar texto para &lt;b&gt;hablar en lugar de escribir&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_read">&lt;b&gt;Escucha los mensajes en voz alta&lt;/b&gt;, uno tras otro, desde el menú de un mensaje.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Escucha los mensajes en voz alta&lt;/b&gt; desde el menú de un mensaje.</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Traduce mensajes en tu dispositivo&lt;/b&gt; desde el menú de un mensaje, con la app Offline Translator.</string>
-    <string name="learn_screen_language_write">Toca + y activa Traducir para &lt;b&gt;escribir en tu propio idioma&lt;/b&gt; y revisar la traducción antes de enviarla.</string>
+    <string name="learn_screen_language_write">Toca + y activa Traducir para &lt;b&gt;escribir en tu propio idioma&lt;/b&gt;.</string>
     <string name="learn_screen_organized_title">Mantén el orden</string>
     <string name="learn_screen_organized_search">Toca buscar encima de tus chats para &lt;b&gt;buscar en todos tus chats a la vez&lt;/b&gt;, o el nombre de un chat para buscar solo en ese.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Organiza tus chats en carpetas&lt;/b&gt; a mano o con reglas.</string>

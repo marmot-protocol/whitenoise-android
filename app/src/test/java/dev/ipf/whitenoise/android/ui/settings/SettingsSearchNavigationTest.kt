@@ -73,7 +73,7 @@ class SettingsSearchNavigationTest {
         val marmot = learnTopicRowTag(LearnScreen.BuiltOnMarmot)
         composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(marmot))
         composeRule.onNodeWithTag(marmot).performClick()
-        composeRule.onNodeWithText("Report a bug or find app details under Help.").performClick()
+        composeRule.onNodeWithText("Report a bug or find app details under Help.").performScrollTo().performClick()
         composeRule.onNodeWithTag("help.destinations").assertIsDisplayed()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.onNodeWithTag(learnPageTag(LearnScreen.BuiltOnMarmot)).assertIsDisplayed()
