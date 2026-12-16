@@ -67,7 +67,9 @@ class AppLockPreferencesTest {
                 }.all
                 .mapValues { (_, value) -> value.toString() }
         }
-        assertEquals(9_876L, read(testStore(), legacyReader))
+        val store = testStore()
+        assertEquals(0L, read(store, legacyReader))
+        assertEquals("9876", store.readAll()[LAST_UNLOCKED_AT_KEY])
         assertFalse(legacyPrefsFile().exists())
     }
 
@@ -120,31 +122,90 @@ class AppLockPreferencesTest {
         )
     }
 
-    /** After a reboot the stored elapsedRealtime is meaningless; only the wall clock remains. */
+    /** After a reboot or unreadable boot count, the entire baseline expires immediately. */
     @Test
-    fun monotonicBaselineIsDroppedAfterAReboot() {
+    fun unlockBaselineExpiresImmediatelyAfterRebootOrUnreadableBootCount() {
         val store = testStore()
-        AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(1_000L, 456_789L), store, BOOT)
-        assertEquals(AppLockBaseline(1_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT + 1))
-        assertEquals(AppLockBaseline(1_000L, null), AppLockPreferences.readUnlockBaseline(context, store, null))
+        val wallAtUnlock = 1_700_000_000_000L
+        AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(wallAtUnlock, 456_789L), store, BOOT)
+        val afterReboot = AppLockPreferences.readUnlockBaseline(context, store, BOOT + 1)
+        val withUnreadableBoot = AppLockPreferences.readUnlockBaseline(context, store, null)
+        assertEquals(AppLockBaseline.Expired, afterReboot)
+        assertEquals(AppLockBaseline.Expired, withUnreadableBoot)
+
+        for (delay in listOf(AppLockDelay.FiveMinutes, AppLockDelay.FifteenMinutes)) {
+            // Even 10 seconds after unlock on the wall clock, reboot expires the grace window.
+            assertEquals(
+                true,
+                shouldShowAppLock(
+                    requireUnlock = true,
+                    credentialAvailable = true,
+                    lastUnlockedAtMillis = afterReboot.wallMillis,
+                    nowMillis = wallAtUnlock + 10_000L,
+                    delay = delay,
+                    lastUnlockedAtElapsedRealtime = afterReboot.elapsedRealtimeMillis,
+                    nowElapsedRealtime = 10_000L,
+                ),
+            )
+            // Wall-clock rollback across reboot (even to Unix epoch) cannot bypass the lock.
+            assertEquals(
+                true,
+                shouldShowAppLock(
+                    requireUnlock = true,
+                    credentialAvailable = true,
+                    lastUnlockedAtMillis = afterReboot.wallMillis,
+                    nowMillis = 1_000L,
+                    delay = delay,
+                    lastUnlockedAtElapsedRealtime = afterReboot.elapsedRealtimeMillis,
+                    nowElapsedRealtime = 10_000L,
+                ),
+            )
+        }
     }
 
-    /** Without a boot count the monotonic value cannot be tied to a boot, so none is kept. */
+    /** Without a boot count the baseline cannot be tied to a boot, so stored keys are cleared and expired. */
     @Test
-    fun unknownBootCountDropsAnEarlierMonotonicBaseline() {
+    fun unknownBootCountClearsAndExpiresAnEarlierBaseline() {
         val store = testStore()
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(1_000L, 456_789L), store, BOOT)
         AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(2_000L, 9L), store, null)
-        assertEquals(mapOf(LAST_UNLOCKED_AT_KEY to "2000"), store.readAll())
-        assertEquals(AppLockBaseline(2_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+        assertEquals(emptyMap<String, String>(), store.readAll())
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
 
-    /** Data written before the monotonic keys existed keeps the wall-clock-only behavior. */
+    /** Wall-only data without a verified boot count fails closed instead of granting an unverified grace window. */
     @Test
-    fun wallOnlyDataFromOlderVersionsReadsWithoutAMonotonicBaseline() {
+    fun wallOnlyDataWithoutBootCountExpiresImmediately() {
         val store = testStore()
         store.write(LAST_UNLOCKED_AT_KEY, "3000")
-        assertEquals(AppLockBaseline(3_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+    }
+
+    /** Negative persisted wall or monotonic timestamps are rejected and expire immediately. */
+    @Test
+    fun negativePersistedTimestampsExpireImmediately() {
+        val store = testStore()
+        store.writeAll(
+            mapOf(
+                LAST_UNLOCKED_AT_KEY to "5000",
+                AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY to "-1",
+                AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY to BOOT.toString(),
+            ),
+        )
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+
+        store.writeAll(
+            mapOf(
+                LAST_UNLOCKED_AT_KEY to "-5",
+                AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY to "100",
+                AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY to BOOT.toString(),
+            ),
+        )
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+
+        AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(5_000L, -10L), store, BOOT)
+        assertEquals(emptyMap<String, String>(), store.readAll())
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
 
     private fun read(

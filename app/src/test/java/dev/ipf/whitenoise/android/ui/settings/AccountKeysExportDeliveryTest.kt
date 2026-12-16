@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.reachSensitiveClipDeadline
 import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
 import dev.ipf.whitenoise.android.ui.conversation.media.FixtureDocuments
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -814,6 +815,7 @@ class AccountKeysExportDeliveryTest {
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = native.marmot),
+                appLockPersistenceDispatcher = Dispatchers.Unconfined,
             )
         val picker = RecordingPicker()
         val owner = composeRule.runOnUiThread { ScreenLifecycle().apply { resume() } }

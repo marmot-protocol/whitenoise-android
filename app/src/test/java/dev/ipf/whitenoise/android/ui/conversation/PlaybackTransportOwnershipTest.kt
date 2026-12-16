@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentNativeActi
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.speakTextAttachment
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -556,6 +557,7 @@ class PlaybackTransportOwnershipTest {
             accounts = listOf(AccountSummaryFfi("personal", "id-a", true, false, false, true, false)),
             activeAccountRef = "personal",
             preferences = context.getSharedPreferences("playback-ownership", Context.MODE_PRIVATE),
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
         )
 
     /** Publishes account removal through the inventory that owns the list, without native account teardown. */

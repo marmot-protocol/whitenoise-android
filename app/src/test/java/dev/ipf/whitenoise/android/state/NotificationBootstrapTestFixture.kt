@@ -523,6 +523,7 @@ internal class NotificationBootstrapTestFixture(
             schedulePushWakeRecovery = schedulePushWakeRecovery,
             bootstrapActionableTimeoutMillis = { bootstrapActionableTimeoutMillis },
             nativePushFallbackPlatform = nativePushFallbackPlatform,
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
             pushServerConfigProvider = pushServerConfigProvider,
             fcmTokenReader = fcmTokenReader,
             nativePushCapabilityResolver = nativePushCapabilityResolver,

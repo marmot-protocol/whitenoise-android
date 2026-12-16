@@ -20,6 +20,14 @@
         "test_ids": [
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Fail-closed App Lock credential availability classification",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt",
+        "anchor": "internal fun classifyAppLockCredentialAvailability(",
+        "test_ids": [
+          "SEC-002"
+        ]
       }
     ]
   },
