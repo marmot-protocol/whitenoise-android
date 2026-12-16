@@ -1,12 +1,19 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+/** Authoritative client and account inventory captured for one background worker visit. */
+internal data class BackgroundAccountVisit(
+    val marmot: MarmotInterface,
+    val accounts: List<AccountSummaryFfi>,
+)
 
 /** Selects the production bootstrap client under the same root lease used to publish it. */
 internal fun openBootstrapMarmotRuntime(context: Context): AppMarmotRuntime {
@@ -36,23 +43,30 @@ internal class BackgroundAccountWorkerRuntime(
     suspend fun <T> visit(
         skipped: T,
         work: suspend () -> T,
+    ): T = visitWithRuntime(skipped) { work() }
+
+    /**
+     * Runs [work] directly against either the live runtime or a borrowed cold client after verifying at least one
+     * signed-in signing account exists. Leaves [WhiteNoiseAppState] uninitialized on cold visits and closes an
+     * unadopted borrowed client once the last visit completes or cancels.
+     */
+    suspend fun <T> visitWithRuntime(
+        skipped: T,
+        work: suspend (BackgroundAccountVisit) -> T,
     ): T {
         var borrowed: Offer? = null
         try {
-            val eligible =
+            val visit =
                 withContext(Dispatchers.IO) {
                     MarmotClientRootGate.withLease {
-                        val live = existingRuntime()
-                        if (live != null) {
-                            hasSignedInAccount(live.listAccounts())
-                        } else {
-                            borrowed = offered ?: openIfEligible()?.also { offered = it }
-                            borrowed?.let { it.visits += 1 }
-                            borrowed != null
-                        }
+                        acquireVisit()
+                            ?.also { (_, offer) ->
+                                borrowed = offer
+                                offer?.let { it.visits += 1 }
+                            }?.first
                     }
                 }
-            return if (eligible) work() else skipped
+            return if (visit != null) work(visit) else skipped
         } finally {
             // Cancellation at the return from IO can suppress the eligibility result, but the borrowed offer is owned.
             borrowed?.let { offer ->
@@ -61,13 +75,39 @@ internal class BackgroundAccountWorkerRuntime(
         }
     }
 
+    /** Resolves an eligible live or borrowed visit under the native root lease without incrementing visit count yet. */
+    private suspend fun acquireVisit(): Pair<BackgroundAccountVisit, Offer?>? {
+        val live = existingRuntime()
+        val existingOffer = if (live == null) offered else null
+        return when {
+            live != null -> {
+                val accounts = live.listAccounts()
+                if (hasSignedInAccount(accounts)) BackgroundAccountVisit(live, accounts) to null else null
+            }
+            existingOffer != null -> {
+                val accounts = existingOffer.runtime.marmot.listAccounts()
+                if (hasSignedInAccount(accounts)) {
+                    BackgroundAccountVisit(existingOffer.runtime.marmot, accounts) to existingOffer
+                } else {
+                    null
+                }
+            }
+            else ->
+                openIfEligible()?.let { (offer, accounts) ->
+                    offered = offer
+                    BackgroundAccountVisit(offer.runtime.marmot, accounts) to offer
+                }
+        }
+    }
+
     /** Closes an empty or unreadable client's lease before any other caller can open the root. */
-    private suspend fun openIfEligible(): Offer? {
+    private suspend fun openIfEligible(): Pair<Offer, List<AccountSummaryFfi>>? {
         val runtime = openRuntime()
         var eligible = false
         try {
-            eligible = hasSignedInAccount(runtime.marmot.listAccounts())
-            return if (eligible) Offer(runtime) else null
+            val accounts = runtime.marmot.listAccounts()
+            eligible = hasSignedInAccount(accounts)
+            return if (eligible) Offer(runtime) to accounts else null
         } finally {
             if (!eligible) withContext(NonCancellable) { runtime.marmot.shutdownAndClose() }
         }

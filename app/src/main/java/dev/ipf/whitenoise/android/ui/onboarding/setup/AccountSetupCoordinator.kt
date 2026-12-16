@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
+import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
@@ -87,8 +88,10 @@ internal class AccountSetupCoordinator(
 
     /** Publishes eligibility together with the account list after its stale-read guard accepts both. */
     fun acceptAccounts(state: AccountsState) {
+        val changed = pending != state.pending || recoveryRequired != state.recoveryRequired
         pending = state.pending
         recoveryRequired = state.recoveryRequired
+        if (changed) HistoryBackupScheduleSignals.invalidate()
     }
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
