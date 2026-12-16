@@ -14,8 +14,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
-import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.translation.TranslationChatSettingsDialog
 import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.rememberTranslationPreferences
@@ -25,7 +23,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 
 internal const val CHAT_READING_LANGUAGE_SCREEN_TAG = "chat_reading_language.screen"
 internal const val CHAT_READING_LANGUAGE_GROUP_TAG = "chat_reading_language.group"
@@ -39,7 +36,6 @@ internal fun ChatReadingLanguageScreen(
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
     val pickers = inputs.pickers
-    val collapseLongMessages = appState.collapseLongMessagesInGroup(controller.group.groupIdHex)
     val translationLabel = chatTranslationOverrideLabel(controller.boundAccountRef, controller.group.groupIdHex)
     var showAutoReadPicker by pickers.showAutoReadPickerState
     var showTranslationPicker by pickers.showTranslationPickerState
@@ -56,7 +52,6 @@ internal fun ChatReadingLanguageScreen(
                     destination = "reading-language",
                     surface = "reading-controls",
                 ) {
-                    collapseLongMessagesRow(appState, controller.group.groupIdHex, collapseLongMessages)
                     autoReadRow(appState, pickers) { showAutoReadPicker = true }
                     if (controller.boundAccountRef != null) {
                         translationRow(translationLabel) { showTranslationPicker = true }
@@ -76,11 +71,9 @@ internal fun chatReadingLanguageSummary(
     groupIdHex: String,
     pickers: GroupDetailsPickerInputs,
 ): String {
-    val collapseLong = appState.collapseLongMessagesInGroup(groupIdHex)
     val translationOverride = rememberChatTranslationOverride(accountRef, groupIdHex)
     val active =
         buildList {
-            if (collapseLong) add(stringResource(R.string.chat_reading_collapse_on))
             if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback && pickers.autoReadOverride != null) {
                 add(pickers.autoReadSettingLabel)
             }
@@ -91,23 +84,6 @@ internal fun chatReadingLanguageSummary(
             }
         }
     return if (active.isEmpty()) stringResource(R.string.chat_reading_default) else active.joinToString(", ")
-}
-
-private fun SettingsGroupScope.collapseLongMessagesRow(
-    appState: WhiteNoiseAppState,
-    groupIdHex: String,
-    checked: Boolean,
-) {
-    row("collapse_long_messages") { rowContext ->
-        SettingsSwitch(
-            context = rowContext,
-            title = stringResource(R.string.collapse_long_messages),
-            checked = checked,
-            onCheckedChange = { appState.updateCollapseLongMessagesInGroup(groupIdHex, it) },
-            subtitle = stringResource(R.string.collapse_long_messages_subtitle),
-            leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
-        )
-    }
 }
 
 private fun SettingsGroupScope.autoReadRow(

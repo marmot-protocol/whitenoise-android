@@ -33,22 +33,6 @@
         ]
       },
       {
-        "surface": "string:collapse_long_messages",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.collapse_long_messages",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:collapse_long_messages_subtitle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.collapse_long_messages_subtitle",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "string:tts_auto_read_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
         "anchor": "R.string.tts_auto_read_title",
@@ -67,14 +51,6 @@
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.chat_reading_collapse_on",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.chat_reading_collapse_on",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
       {
         "surface": "R.string.chat_reading_default",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",

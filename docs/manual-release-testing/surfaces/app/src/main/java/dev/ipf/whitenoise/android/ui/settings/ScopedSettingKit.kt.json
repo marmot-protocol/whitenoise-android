@@ -94,6 +94,15 @@
         "test_ids": [
           "SET-120"
         ]
+      },
+      {
+        "surface": "ScopedDeviceSwitch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "fun ScopedDeviceSwitch(",
+        "test_ids": [
+          "SET-100",
+          "SET-106"
+        ]
       }
     ]
   },

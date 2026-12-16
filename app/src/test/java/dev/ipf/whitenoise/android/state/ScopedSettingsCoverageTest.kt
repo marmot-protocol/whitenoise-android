@@ -41,6 +41,12 @@ class ScopedSettingsCoverageTest {
         markers.forEach { assertTrue(it, it.startsWith(MIGRATION_MARKER_PREFIX)) }
     }
 
+    /** Stored IDs are persisted, so each registered setting keeps the exact ID it shipped with. */
+    @Test
+    fun registeredSettingIdsAreStable() {
+        assertEquals(listOf("wide_group_messages", "collapse_long_messages"), SCOPED_SETTING_KEYS.map { it.id })
+    }
+
     /** Each key's factory default survives its codec, so a stored default reads back as itself. */
     @Test
     fun codecsRoundTripTheirDefaults() {

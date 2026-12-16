@@ -66,7 +66,8 @@ class WideGroupMessagesPreferencesTest {
                 .commit()
             val state = appState()
 
-            assertEquals(ResolvedSetting(true, SettingSource.Device, true), state.wideGroupMessagesForDevice())
+            val device = state.settingForDevice(WIDE_GROUP_MESSAGES.key)
+            assertEquals(ResolvedSetting(true, SettingSource.Device, true), device)
             assertEquals(ResolvedSetting(false, SettingSource.Chat, false), state.wideGroupMessagesForChat("group-1"))
 
             state.migrateScopedSettings().getOrThrow()
@@ -83,7 +84,7 @@ class WideGroupMessagesPreferencesTest {
 
         preferences.edit().remove(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT).commit()
 
-        assertEquals(ResolvedSetting(true, SettingSource.Device, true), state.wideGroupMessagesForDevice())
+        assertEquals(ResolvedSetting(true, SettingSource.Device, true), state.settingForDevice(WIDE_GROUP_MESSAGES.key))
     }
 
     /** Deleting a chat before its account's import leaves no legacy choice to restore it later. */

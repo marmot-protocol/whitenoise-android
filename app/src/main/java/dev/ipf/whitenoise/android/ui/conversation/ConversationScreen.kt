@@ -278,7 +278,7 @@ internal fun ConversationScreen(
         projectionCaptured = entryUnreadSnapshot.projectionCaptured,
         onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
     )
-    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
+    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex, conversationAccountRef)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
     var showDetails by presentationState.showDetails

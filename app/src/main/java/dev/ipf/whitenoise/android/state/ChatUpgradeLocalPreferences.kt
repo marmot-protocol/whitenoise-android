@@ -22,7 +22,6 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
     val steps: List<suspend () -> Unit> =
         listOf(
             { moveChatBubbleColors(account, previousId, target) },
-            { longMessageCollapseState.moveGroup(account, previousId, target) },
             { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
             { moveWaveHiDismissals(appContext, account, previousId, target) },
             { moveTranslationChoices(appContext, account, previousId, target) },

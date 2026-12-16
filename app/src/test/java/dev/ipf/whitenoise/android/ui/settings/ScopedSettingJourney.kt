@@ -42,7 +42,8 @@ internal class ScopedSettingJourney<T : Any>(
 
 /**
  * Captures [journey] in five full-screen steps: the device row, the Chat defaults page, the account picker, a chat's
- * row inheriting the account, and that chat's picker once it chose its own value.
+ * row inheriting the account, and that chat's picker once it chose its own value. A step that fails verification does
+ * not stop the later ones, so one run reports every changed or missing golden.
  */
 internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journey: ScopedSettingJourney<T>) {
     val appState = journeyAppState()
@@ -51,6 +52,7 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
     appState.save(journey.spec, SettingScope.Account(owner), journey.account)
     val controller = journeyController(appState)
     var step by mutableIntStateOf(STEP_DEVICE)
+    val failures = mutableListOf<AssertionError>()
     try {
         setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -63,23 +65,27 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
         }
         waitForIdle()
         onNodeWithTag(journey.deviceRowTag).performScrollTo()
-        capture(journey, 1, "device")
+        capture(journey, 1, "device", failures)
         step = STEP_ACCOUNT
         waitForIdle()
-        capture(journey, 2, "account")
+        capture(journey, 2, "account", failures)
         onNodeWithTag(chatDefaultsRowTag(journey.spec)).performClick()
-        capture(journey, 3, "account_picker")
+        capture(journey, 3, "account_picker", failures)
         step = STEP_CHAT
         waitForIdle()
         onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         waitForIdle()
         val row = onNodeWithTag(chatSettingRowTag(journey.spec)).performScrollTo()
-        capture(journey, 4, "chat")
+        capture(journey, 4, "chat", failures)
         appState.save(journey.spec, SettingScope.Chat(owner, controller.group.groupIdHex), journey.chat)
         row.performClick()
-        capture(journey, 5, "chat_picker")
+        capture(journey, 5, "chat_picker", failures)
     } finally {
         controller.onCleared()
+    }
+    failures.firstOrNull()?.let { first ->
+        failures.drop(1).forEach(first::addSuppressed)
+        throw first
     }
 }
 
@@ -88,9 +94,14 @@ private fun ComposeContentTestRule.capture(
     journey: ScopedSettingJourney<*>,
     number: Int,
     step: String,
+    failures: MutableList<AssertionError>,
 ) {
     waitForIdle()
-    captureScreenRoboImage("src/test/snapshots/${journey.feature}_journey_${number}_$step.png")
+    try {
+        captureScreenRoboImage("src/test/snapshots/${journey.feature}_journey_${number}_$step.png")
+    } catch (failure: AssertionError) {
+        failures += failure
+    }
 }
 
 /** Saves [value] for [spec] at [at] and waits for the commit. */

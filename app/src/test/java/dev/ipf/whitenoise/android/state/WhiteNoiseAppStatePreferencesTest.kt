@@ -110,46 +110,6 @@ class WhiteNoiseAppStatePreferencesTest {
         assertFalse(ChatScreenshotPreferences.readAllowChatScreenshots(context))
     }
 
-    /** An unset account/conversation choice keeps long-message collapsing enabled. */
-    @Test
-    fun longMessageCollapseDefaultsOnPerAccountGroup() {
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Disabling collapse affects only the exact account/conversation pair. */
-    @Test
-    fun longMessageCollapsePersistsPerAccountGroup() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-b"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-b", "group-a"))
-    }
-
-    /** Re-enabling collapse restores its default rather than retaining an unnecessary override. */
-    @Test
-    fun longMessageCollapseReenabledReturnsToDefault() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", true)
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Whitespace and hex case do not create a second conversation preference key. */
-    @Test
-    fun longMessageCollapseNormalizesIds() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, " account-a ", " GROUP-A ", false)
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Invalid ownership cannot store an override or change another pair's default. */
-    @Test
-    fun longMessageCollapseIgnoresBlankAccountOrGroup() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "", "group-a", false)
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "   ", false)
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", ""))
-    }
-
     /** App-state color access uses the active account and never falls back to legacy unscoped writes. */
     @Test
     fun globalBubbleColorReadsAndWritesUseTheActiveAccountScope() {

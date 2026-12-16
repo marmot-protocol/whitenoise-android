@@ -35,8 +35,20 @@ name: groups-notifications-back
 - assertVisible: "Off"
 - back
 - assertVisible: "Chat settings"
+- scrollUntilVisible:
+    element:
+      text: "Collapse long messages"
+    direction: DOWN
+- tapOn: "Collapse long messages"
+- assertVisible: "Show a preview of long messages."
+- assertVisible: "Default · On.*"
+- assertVisible: "On"
+- assertVisible: "Off"
+- back
+- assertVisible: "Chat settings"
 - tapOn: "Reading & language"
-- assertVisible: "Collapse long messages"
+- assertVisible:
+    id: "chat_reading_language.group"
 - back
 - assertVisible: "Chat settings"
 - back

@@ -144,7 +144,7 @@ class ChatUpgradePreferenceCoverageTest {
         mapOf(
             LongMessageCollapsePreferences.KEY_PREFIX to
                 Decision.Migrated(
-                    "longMessageCollapseState.moveGroup(account, previousId, target)",
+                    "moveChatSettings(owner, previousId, target, current)",
                     "LongMessageCollapsePreferences.chatGroupIds(preferences, owner)",
                 ),
             WideGroupMessagesPreferences.CHAT_KEY_PREFIX to

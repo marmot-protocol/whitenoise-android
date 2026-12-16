@@ -1617,7 +1617,7 @@
     <string name="vibration_pattern_custom_in_android_settings">已在 Android 设置中自定义</string>
     <string name="vibration_pattern_android_override">%1$s · Android 设置</string>
     <string name="chat_muted_badge">已静音</string>
-    <string name="collapse_long_messages_subtitle">在此聊天中显示长消息的预览。</string>
+    <string name="collapse_long_messages_subtitle">显示长消息的预览。</string>
     <string name="search_members">搜索成员</string>
     <string name="member_list_sort_and_filter">排序和筛选</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -2927,7 +2927,6 @@
     <string name="chat_settings_section">聊天设置</string>
     <string name="chat_reading_and_language">阅读与语言</string>
     <string name="chat_reading_default">默认</string>
-    <string name="chat_reading_collapse_on">已折叠长消息</string>
     <string name="chat_reading_translate_on">自动翻译：开</string>
     <string name="chat_reading_translate_off">自动翻译：关</string>
     <string name="group_management_title">群组管理</string>

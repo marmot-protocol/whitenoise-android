@@ -1648,7 +1648,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Personalizada nas definições do Android</string>
     <string name="vibration_pattern_android_override">%1$s · Definições do Android</string>
     <string name="chat_muted_badge">Silenciado</string>
-    <string name="collapse_long_messages_subtitle">Mostra uma prévia das mensagens longas neste chat.</string>
+    <string name="collapse_long_messages_subtitle">Mostra uma prévia das mensagens longas.</string>
     <string name="search_members">Pesquisar membros</string>
     <string name="member_list_sort_and_filter">Ordenar e filtrar</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -2990,7 +2990,6 @@
     <string name="chat_settings_section">Configurações da conversa</string>
     <string name="chat_reading_and_language">Leitura e idioma</string>
     <string name="chat_reading_default">Padrão</string>
-    <string name="chat_reading_collapse_on">Mensagens longas recolhidas</string>
     <string name="chat_reading_translate_on">Tradução automática: Ativada</string>
     <string name="chat_reading_translate_off">Tradução automática: Desativada</string>
     <string name="group_management_title">Gerenciamento do grupo</string>

@@ -122,6 +122,13 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
                 aliasesRes = R.string.settings_search_alias_wide_group_messages,
             ),
             CatalogRow(
+                "collapse_long_messages",
+                R.string.collapse_long_messages,
+                "1",
+                summaryRes = R.string.collapse_long_messages_subtitle,
+                aliasesRes = R.string.settings_search_alias_collapse_long_messages,
+            ),
+            CatalogRow(
                 "quick_account_switching",
                 R.string.quick_account_switching,
                 "1",

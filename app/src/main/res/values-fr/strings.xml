@@ -1659,7 +1659,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Personnalisée dans les paramètres Android</string>
     <string name="vibration_pattern_android_override">%1$s · Paramètres Android</string>
     <string name="chat_muted_badge">En sourdine</string>
-    <string name="collapse_long_messages_subtitle">Affiche un aperçu des messages longs dans cette discussion.</string>
+    <string name="collapse_long_messages_subtitle">Affiche un aperçu des messages longs.</string>
     <string name="search_members">Rechercher des membres</string>
     <string name="member_list_sort_and_filter">Trier et filtrer</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -2990,7 +2990,6 @@
     <string name="chat_settings_section">Paramètres de la discussion</string>
     <string name="chat_reading_and_language">Lecture et langue</string>
     <string name="chat_reading_default">Par défaut</string>
-    <string name="chat_reading_collapse_on">Longs messages réduits</string>
     <string name="chat_reading_translate_on">Traduction auto : Activée</string>
     <string name="chat_reading_translate_off">Traduction auto : Désactivée</string>
     <string name="group_management_title">Gestion du groupe</string>
