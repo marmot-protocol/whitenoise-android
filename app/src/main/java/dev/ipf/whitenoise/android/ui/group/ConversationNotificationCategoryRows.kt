@@ -122,7 +122,9 @@ internal fun notificationChannelIcon(channel: NotificationChannelSpec): Int =
         NotificationChannelSpec.GROUP_MESSAGES -> R.drawable.ic_group
         NotificationChannelSpec.MENTIONS -> R.drawable.ic_alternate_email
         NotificationChannelSpec.REACTIONS -> R.drawable.ic_add_reaction
-        NotificationChannelSpec.AGENT_REPLIES -> R.drawable.ic_ai_agents
+        NotificationChannelSpec.AGENT_REPLIES,
+        NotificationChannelSpec.AGENT_COMPLETIONS,
+        -> R.drawable.ic_ai_agents
         NotificationChannelSpec.INVITES -> R.drawable.ic_group_add
         NotificationChannelSpec.GROUP_MEMBERSHIP -> R.drawable.ic_supervisor_account
         NotificationChannelSpec.APP_UPDATES -> R.drawable.ic_system_update

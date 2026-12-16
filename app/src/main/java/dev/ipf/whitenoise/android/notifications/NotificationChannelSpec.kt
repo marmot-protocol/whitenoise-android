@@ -82,6 +82,14 @@ enum class NotificationChannelSpec(
         launcherBadgeByDefault = false,
     ),
 
+    /** Final answers to the local user's requests, with sound and vibration chosen in Android settings. */
+    AGENT_COMPLETIONS(
+        "agent_completions_v1",
+        ChannelImportance.DEFAULT,
+        ConversationChannelPolicy.GLOBAL_ONLY,
+        launcherBadgeByDefault = false,
+    ),
+
     /** Welcomes and group-join events. High importance so an invite heads-up. */
     INVITES(
         "invites_v2",
