@@ -966,9 +966,9 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_and_wipe">Sign out &amp; wipe</string>
     <string name="sign_out_sheet_stays_heading">Stays on this device</string>
-    <string name="sign_out_sheet_stays_body">Groups, history and drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
+    <string name="sign_out_sheet_stays_body">Groups, history and text drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
     <string name="sign_out_sheet_changes_heading">What changes</string>
-    <string name="sign_out_sheet_changes_body">Notifications stop and temporary data is cleared. Optionally remove your published invitation keys from relays.</string>
+    <string name="sign_out_sheet_changes_body">Notifications stop, temporary data is cleared and unsent voice messages are deleted. Optionally remove your published invitation keys from relays.</string>
     <string name="sign_out_and_wipe_sheet_intro">Permanently removes this account from this device.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">What gets destroyed</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Messages and group encryption data.</string>
@@ -1891,7 +1891,7 @@
     <string name="disappearing_1_hour">1 hour</string>
     <string name="disappearing_5_minutes">5 minutes</string>
     <string name="disappearing_30_seconds">30 seconds</string>
-    <string name="disappearing_explainer">New messages are deleted for everyone after this time. Unread messages start counting once read.</string>
+    <string name="disappearing_offline_notice">If someone stays offline from the time a message is sent until its timer runs out, they may miss it.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>

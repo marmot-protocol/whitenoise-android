@@ -53,7 +53,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         }
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.disappearing_explainer)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_picker.png")
     }
 
@@ -128,6 +128,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(DAY_SECONDS))).performClick()
         repeat(2) { composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_INCREASE_TAG).performClick() }
         composeRule.onNodeWithText("3 days").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_custom_dark_green.png")
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.waitForIdle()
@@ -199,6 +200,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertExists()
         }
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_light.png")
     }
 
@@ -245,6 +247,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(DAY_SECONDS))).performClick()
         repeat(2) { composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_INCREASE_TAG).performClick() }
         composeRule.onNodeWithText("3 days").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_custom_dark_green.png")
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(DIALOG_EXIT_MS)

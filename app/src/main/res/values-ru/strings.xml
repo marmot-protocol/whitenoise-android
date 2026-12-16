@@ -1584,9 +1584,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Ключи приглашений на реле, позволяющие другим добавлять вас в группы.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Вы сможете снова войти с тем же ключом, но прежние группы, сообщения и медиа исчезнут с устройства. Для возвращения в группы нужны новые приглашения.</string>
     <string name="sign_out_and_wipe_sheet_intro">Безвозвратно удаляет этот аккаунт с устройства.</string>
-    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются. По желанию удалите с реле опубликованные ключи приглашений.</string>
+    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются, а неотправленные голосовые сообщения удаляются. По желанию удалите с реле опубликованные ключи приглашений.</string>
     <string name="sign_out_sheet_changes_heading">Что изменится</string>
-    <string name="sign_out_sheet_stays_body">Группы, история и черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
+    <string name="sign_out_sheet_stays_body">Группы, история и текстовые черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
     <string name="sign_out_sheet_stays_heading">Остаётся на этом устройстве</string>
     <string name="toast_signed_out_and_wiped">Аккаунт стёрт с этого устройства</string>
     <string name="toast_couldnt_wipe_account">Не удалось стереть аккаунт</string>
@@ -1689,7 +1689,7 @@
     <string name="disappearing_1_hour">1 час</string>
     <string name="disappearing_5_minutes">5 минут</string>
     <string name="disappearing_30_seconds">30 секунд</string>
-    <string name="disappearing_explainer">Таймер непрочитанных входящих сообщений запускается, когда вы их читаете. Остальные новые сообщения навсегда удаляются у всех по истечении выбранного срока.</string>
+    <string name="disappearing_offline_notice">Если человек не в сети с момента отправки сообщения до истечения его таймера, он может его не получить.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d сек.</item>
         <item quantity="few">%d сек.</item>

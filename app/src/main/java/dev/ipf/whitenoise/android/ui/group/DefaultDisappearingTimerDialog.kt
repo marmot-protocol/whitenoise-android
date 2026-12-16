@@ -70,13 +70,10 @@ internal fun DefaultDisappearingTimerDialog(
             ) {
                 if (custom) {
                     BackHandler { custom = false }
+                    DisappearingOfflineNotice()
                     Column(Modifier.testTag(DISAPPEARING_CUSTOM_PAGE_TAG)) { DisappearingCustomControls(customState) }
                 } else {
-                    Text(
-                        explainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    DefaultDisappearingIntro(explainer)
                     Column(Modifier.fillMaxWidth().selectableGroup()) {
                         (listOf(0L) + disappearingGridSecs).forEach { secs ->
                             WhiteNoiseDialogChoiceRow(
@@ -131,6 +128,18 @@ internal fun DefaultDisappearingTimerDialog(
                 null
             },
     )
+}
+
+/** The default's scope, then the offline risk every timer carries. */
+@Suppress("FunctionNaming")
+@Composable
+private fun DefaultDisappearingIntro(explainer: String) {
+    Text(
+        explainer,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    DisappearingOfflineNotice()
 }
 
 /** Test tag on the default-timer dialog. */

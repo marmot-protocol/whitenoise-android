@@ -1518,9 +1518,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Chiavi di invito sui relay che permettono ad altri di aggiungerti ai gruppi.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Puoi riaccedere con la stessa chiave, ma gruppi, messaggi e media passati non saranno più su questo dispositivo. Per rientrare nei gruppi servono nuovi inviti.</string>
     <string name="sign_out_and_wipe_sheet_intro">Rimuove definitivamente questo account da questo dispositivo.</string>
-    <string name="sign_out_sheet_changes_body">Le notifiche si interrompono e i dati temporanei vengono cancellati. Facoltativamente rimuovi dai relay le tue chiavi di invito pubblicate.</string>
+    <string name="sign_out_sheet_changes_body">Le notifiche si interrompono, i dati temporanei vengono cancellati e i messaggi vocali non inviati vengono eliminati. Facoltativamente rimuovi dai relay le tue chiavi di invito pubblicate.</string>
     <string name="sign_out_sheet_changes_heading">Cosa cambia</string>
-    <string name="sign_out_sheet_stays_body">Gruppi, cronologia e bozze restano. L’identità resta nel portachiavi del dispositivo, così puoi riaccedere dal selettore account.</string>
+    <string name="sign_out_sheet_stays_body">Gruppi, cronologia e bozze di testo restano. L’identità resta nel portachiavi del dispositivo, così puoi riaccedere dal selettore account.</string>
     <string name="sign_out_sheet_stays_heading">Resta su questo dispositivo</string>
     <string name="toast_signed_out_and_wiped">Account cancellato da questo dispositivo</string>
     <string name="toast_couldnt_wipe_account">Impossibile cancellare l\'account</string>
@@ -1611,7 +1611,7 @@
     <string name="disappearing_1_hour">1 ora</string>
     <string name="disappearing_5_minutes">5 minuti</string>
     <string name="disappearing_30_seconds">30 secondi</string>
-    <string name="disappearing_explainer">I messaggi ricevuti non letti avviano il timer quando li leggi. Gli altri nuovi messaggi vengono eliminati definitivamente per tutti dopo la durata scelta.</string>
+    <string name="disappearing_offline_notice">Se qualcuno resta offline dall’invio di un messaggio fino alla scadenza del suo timer, potrebbe non riceverlo.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d secondo</item>
         <item quantity="other">%d secondi</item>
