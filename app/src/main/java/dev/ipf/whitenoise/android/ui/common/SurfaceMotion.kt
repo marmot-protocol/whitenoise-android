@@ -70,7 +70,10 @@ internal fun AnimatedContentScope.surfacePageAcceptsInput(
     return current && visible.value
 }
 
-/** Block pointer, key and accessibility actions without changing the controls' appearance or trapping Back. */
+/**
+ * Block pointer, key and accessibility actions without changing the controls' appearance or trapping Back. Place it
+ * before the node's own semantics modifiers: the inactive guard clears only semantics set after it and in children.
+ */
 @Composable
 internal fun Modifier.pageInputGuard(active: Boolean): Modifier {
     // A pointer stays on its original hit path until Up. Keep the guard installed across page changes.

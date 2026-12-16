@@ -203,9 +203,9 @@ internal fun VoiceReviewComposerContent(
         modifier
             .fillMaxSize()
             .voiceEnterLayer { enter }
-            .voiceReviewSemantics(reviewTitle, stateLabel, discardLabel.takeUnless { sending }, onDiscard)
             .testTag("conversation.voice.review")
-            .voiceEnterInputGuard { enter },
+            .voiceEnterInputGuard { enter }
+            .voiceReviewSemantics(reviewTitle, stateLabel, discardLabel.takeUnless { sending }, onDiscard),
     ) {
         if (voiceReviewUsesCompactLayout(maxHeight, settledAvailableHeight)) {
             Row(Modifier.align(Alignment.Center).fillMaxWidth().height(48.dp), Arrangement.SpaceBetween) {

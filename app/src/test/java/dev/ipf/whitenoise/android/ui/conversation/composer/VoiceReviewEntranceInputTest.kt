@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -43,6 +45,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /** The review's slot reaches the pill within a couple of frames of the offer. */
 private const val MAX_COMPOSE_FRAMES = 4
+
+/** A node that offers TalkBack custom actions, such as the review pane's Discard. */
+private val hasCustomActions = SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
 
 /** A review fading in over a visible editor ignores Send and Discard until the user can see it. */
 @RunWith(RobolectricTestRunner::class)
@@ -138,10 +143,13 @@ class VoiceReviewEntranceInputTest {
             }
             rule.onAllNodes(composed, useUnmergedTree = true).assertCountEquals(1)
             rule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
+            // The pane's own Discard action must be hidden from TalkBack too, not only its buttons.
+            rule.onAllNodes(composed and hasCustomActions, useUnmergedTree = true).assertCountEquals(0)
             rule.onRoot().performTouchInput { click(send) }
             rule.mainClock.advanceTimeByFrame()
             assertEquals("a review still fading in must not send", 0, sends)
             settle()
+            rule.onAllNodes(composed and hasCustomActions, useUnmergedTree = true).assertCountEquals(1)
             rule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
             rule.waitForIdle()
             assertEquals(1, sends)
