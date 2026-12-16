@@ -223,17 +223,12 @@ internal data class AppUnlockSessionState(
     fun terminate(
         sessionId: Long,
         hostId: Long,
-    ): AppUnlockSessionState? =
-        if (!owns(sessionId, hostId)) {
-            null
-        } else {
-            copy(activeSessionId = null, activeHostId = null, foregroundReturnExpiresAtElapsedRealtime = null)
-        }
+    ): AppUnlockSessionState? = complete(sessionId, hostId, foregroundReturnExpiresAtElapsedRealtime = null)
 
-    fun foregroundReturnIsValid(nowElapsedRealtime: Long): Boolean {
-        val expiresAt = foregroundReturnExpiresAtElapsedRealtime ?: return false
-        return nowElapsedRealtime <= expiresAt
-    }
+    fun foregroundReturnIsValid(nowElapsedRealtime: Long): Boolean =
+        foregroundReturnExpiresAtElapsedRealtime?.let {
+            nowElapsedRealtime <= it
+        } == true
 
     fun clearForegroundReturn(): AppUnlockSessionState = copy(foregroundReturnExpiresAtElapsedRealtime = null)
 

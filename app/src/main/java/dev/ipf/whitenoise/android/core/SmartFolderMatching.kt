@@ -74,22 +74,17 @@ private fun smartFolderCondition(
 
 private fun folderUnread(item: ChatListItem): Boolean? =
     item.projection?.let {
-        it.hasUnread ||
-            it.manuallyMarkedUnread ||
-            it.unreadCount > 0uL
+        it.hasUnread || it.manuallyMarkedUnread || it.unreadCount > 0uL
     }
 
 private fun folderMentions(item: ChatListItem): Boolean? =
     item.projection?.let {
-        it.unreadMention ||
-            it.unreadMentionCount > 0uL
+        it.unreadMention || it.unreadMentionCount > 0uL
     }
 
 private fun folderPendingSend(item: ChatListItem): Boolean? =
-    if (item.projectedDeliveryIndicator() == OutgoingMessageIndicator.Sending) {
-        true
-    } else {
-        null
+    true.takeIf {
+        item.projectedDeliveryIndicator() == OutgoingMessageIndicator.Sending
     }
 
 private fun folderAccepted(item: ChatListItem): Boolean? =
@@ -135,31 +130,15 @@ private fun folderParticipants(
     val peer = item.otherMemberAccount?.let(::localeInvariantFold)
     val complete = folderRosterComplete(item, peer)
     val found = condition.values.count { it in ids || it == peer }
-    return when (condition.mode) {
-        FolderMode.ANY_OF ->
-            if (found > 0) {
-                true
-            } else if (complete) {
-                false
-            } else {
-                null
-            }
-        FolderMode.ALL_OF ->
-            if (found == condition.values.size) {
-                true
-            } else if (complete) {
-                false
-            } else {
-                null
-            }
-        FolderMode.EXCLUDES ->
-            if (found > 0) {
-                false
-            } else if (complete) {
-                true
-            } else {
-                null
-            }
+    val matched =
+        when (condition.mode) {
+            FolderMode.ANY_OF, FolderMode.EXCLUDES -> found > 0
+            FolderMode.ALL_OF -> found == condition.values.size
+            else -> return null
+        }
+    return when {
+        matched -> condition.mode != FolderMode.EXCLUDES
+        complete -> condition.mode == FolderMode.EXCLUDES
         else -> null
     }
 }

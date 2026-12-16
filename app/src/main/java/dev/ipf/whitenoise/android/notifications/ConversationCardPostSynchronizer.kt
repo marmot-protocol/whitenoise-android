@@ -65,6 +65,11 @@ internal interface ConversationCardTestHook {
     ) {}
 }
 
+private data class NotificationCardKey(
+    val tag: String,
+    val id: Int,
+)
+
 // Serializes read/modify/notify and compare/cancel on a single conversation
 // message card (tag, id) across every LocalNotificationPresenter instance.
 // Striped locks avoid unbounded per-conversation state.
@@ -76,7 +81,7 @@ internal object ConversationCardPostSynchronizer {
     // detached enrichment. Completion always removes the final registration,
     // so dismissal ordering adds no durable cache.
     private val inFlightShowsLock = Any()
-    private val inFlightShows = mutableMapOf<ConversationCardKey, InFlightShowState>()
+    private val inFlightShows = mutableMapOf<NotificationCardKey, InFlightShowState>()
 
     @VisibleForTesting
     @Volatile
@@ -89,12 +94,11 @@ internal object ConversationCardPostSynchronizer {
         conversationScope: ConversationCardScope,
         block: suspend (ConversationCardShowToken) -> T,
     ): T {
-        val key = ConversationCardKey(notificationTag, notificationId)
+        val key = NotificationCardKey(notificationTag, notificationId)
         val token =
             synchronized(inFlightShowsLock) {
                 val state = inFlightShows.getOrPut(key) { InFlightShowState() }
-                state.activeShows += 1
-                state.activeScopes[conversationScope] = state.activeScopes.getOrDefault(conversationScope, 0) + 1
+                state.increment(conversationScope)
                 ConversationCardShowToken(
                     notificationTag = notificationTag,
                     notificationId = notificationId,
@@ -114,27 +118,20 @@ internal object ConversationCardPostSynchronizer {
     /** Keeps a generation registered while its detached rich-card update runs. */
     fun retainShow(token: ConversationCardShowToken): Boolean =
         synchronized(inFlightShowsLock) {
-            val state = inFlightShows[ConversationCardKey(token.notificationTag, token.notificationId)]
-            if (
-                state == null ||
-                !state.dismissals.isCurrent(token.dismissalGeneration) ||
-                !state.shows.isCurrent(token.showGeneration)
-            ) {
-                false
-            } else if (!NotificationCardGenerations.retain(token.notificationGeneration)) {
-                false
-            } else {
-                state.activeShows += 1
-                state.activeScopes[token.conversationScope] =
-                    state.activeScopes.getOrDefault(token.conversationScope, 0) + 1
-                true
+            val state = inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
+            val current =
+                state != null &&
+                    state.dismissals.isCurrent(token.dismissalGeneration) &&
+                    state.shows.isCurrent(token.showGeneration)
+            (current && NotificationCardGenerations.retain(token.notificationGeneration)).also { retained ->
+                if (retained) requireNotNull(state).increment(token.conversationScope)
             }
         }
 
     /** Releases one registered post and retires its key after all detached work completes. */
     fun releaseShow(token: ConversationCardShowToken) {
         NotificationCardGenerations.release(token.notificationGeneration)
-        val key = ConversationCardKey(token.notificationTag, token.notificationId)
+        val key = NotificationCardKey(token.notificationTag, token.notificationId)
         synchronized(inFlightShowsLock) {
             val state = inFlightShows[key] ?: return
             state.activeShows -= 1
@@ -151,7 +148,7 @@ internal object ConversationCardPostSynchronizer {
     /** Checks both dismissal and newest-show ownership for rich-card publication. */
     fun isShowCurrent(token: ConversationCardShowToken): Boolean =
         synchronized(inFlightShowsLock) {
-            inFlightShows[ConversationCardKey(token.notificationTag, token.notificationId)]
+            inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
                 ?.let { state ->
                     state.dismissals.isCurrent(token.dismissalGeneration) &&
                         state.shows.isCurrent(token.showGeneration) &&
@@ -162,7 +159,7 @@ internal object ConversationCardPostSynchronizer {
     /** Initial posts preserve every message; only a dismissal may invalidate them. */
     fun isShowNotDismissed(token: ConversationCardShowToken): Boolean =
         synchronized(inFlightShowsLock) {
-            inFlightShows[ConversationCardKey(token.notificationTag, token.notificationId)]
+            inFlightShows[NotificationCardKey(token.notificationTag, token.notificationId)]
                 ?.dismissals
                 ?.isCurrent(token.dismissalGeneration) == true &&
                 !token.notificationGeneration.dismissed.get()
@@ -174,9 +171,7 @@ internal object ConversationCardPostSynchronizer {
         notificationId: Int,
     ) {
         synchronized(inFlightShowsLock) {
-            inFlightShows[ConversationCardKey(notificationTag, notificationId)]
-                ?.dismissals
-                ?.advance()
+            inFlightShows[NotificationCardKey(notificationTag, notificationId)]?.dismissals?.advance()
         }
     }
 
@@ -220,30 +215,26 @@ internal object ConversationCardPostSynchronizer {
     private fun stripeFor(
         tag: String,
         id: Int,
-    ): Any {
-        var hash = tag.hashCode()
-        hash = 31 * hash + id
-        return stripes[(hash and Int.MAX_VALUE) % STRIPE_COUNT]
-    }
-
-    private data class ConversationCardKey(
-        val tag: String,
-        val id: Int,
-    )
+    ): Any = stripes[((31 * tag.hashCode() + id) and Int.MAX_VALUE) % STRIPE_COUNT]
 
     private data class InFlightShowState(
         var activeShows: Int = 0,
         val activeScopes: MutableMap<ConversationCardScope, Int> = mutableMapOf(),
         val dismissals: StalenessGuard = StalenessGuard(),
         val shows: StalenessGuard = StalenessGuard(),
-    )
+    ) {
+        fun increment(scope: ConversationCardScope) {
+            activeShows += 1
+            activeScopes[scope] = activeScopes.getOrDefault(scope, 0) + 1
+        }
+    }
 }
 
 /** Bounded record of app writes that may not be visible in the platform tray snapshot yet. */
 internal object ConversationCardPostedRegistry {
     private const val CAPACITY = 256
     private val lock = Any()
-    private val postedCards = linkedMapOf<PostedConversationCardKey, PostedCard>()
+    private val postedCards = linkedMapOf<NotificationCardKey, PostedCard>()
     private var untrackedPreviousProcessAllowed = true
     private val processRevisionPrefix = UUID.randomUUID().toString() + ":"
 
@@ -266,12 +257,9 @@ internal object ConversationCardPostedRegistry {
         revision: String?,
     ): Boolean =
         synchronized(lock) {
-            val snapshot = postedCards[PostedConversationCardKey(tag, id)]?.payload
-            if (snapshot != null) {
-                snapshot.revision == revision
-            } else {
-                untrackedPreviousProcessAllowed && revision?.startsWith(processRevisionPrefix) != true
-            }
+            val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
+            snapshot?.let { it.revision == revision }
+                ?: allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
         }
 
     /**
@@ -287,10 +275,10 @@ internal object ConversationCardPostedRegistry {
         entryId: String?,
     ): Boolean =
         synchronized(lock) {
-            val snapshot = postedCards[PostedConversationCardKey(tag, id)]?.payload
+            val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
             when {
                 snapshot == null ->
-                    untrackedPreviousProcessAllowed && revision?.startsWith(processRevisionPrefix) != true
+                    allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
                 snapshot.revision == revision -> true
                 else -> entryId != null && entryId in snapshot.entryIds
             }
@@ -302,7 +290,7 @@ internal object ConversationCardPostedRegistry {
         id: Int,
     ): Boolean =
         synchronized(lock) {
-            PostedConversationCardKey(tag, id) in postedCards ||
+            NotificationCardKey(tag, id) in postedCards ||
                 postedCards.size < CAPACITY ||
                 postedCards.values.any { !it.cancellationPending }
         }
@@ -315,16 +303,12 @@ internal object ConversationCardPostedRegistry {
         generationId: String? = null,
         payload: PayloadSnapshot? = null,
     ) {
-        val key = PostedConversationCardKey(notificationTag, notificationId)
+        val key = NotificationCardKey(notificationTag, notificationId)
         synchronized(lock) {
             check(canAcceptPost(notificationTag, notificationId)) { "Notification cancellation capacity exhausted" }
             postedCards.remove(key)
             postedCards[key] =
-                PostedCard(
-                    recordedAtMs,
-                    generationId,
-                    payload?.copy(entryIds = payload.entryIds.toSet()),
-                )
+                PostedCard(recordedAtMs, generationId, payload?.copy(entryIds = payload.entryIds.toSet()))
             trimRecords()
         }
     }
@@ -339,7 +323,7 @@ internal object ConversationCardPostedRegistry {
         cutoffMs: Long,
     ): Boolean =
         synchronized(lock) {
-            val record = postedCards[PostedConversationCardKey(notificationTag, notificationId)]
+            val record = postedCards[NotificationCardKey(notificationTag, notificationId)]
             record != null && record.posted && record.writtenAtMs > cutoffMs
         }
 
@@ -349,19 +333,18 @@ internal object ConversationCardPostedRegistry {
         notificationId: Int,
         cutoffMs: Long? = null,
     ): Boolean {
-        val key = PostedConversationCardKey(notificationTag, notificationId)
+        val key = NotificationCardKey(notificationTag, notificationId)
         return synchronized(lock) {
             val record = postedCards[key]?.takeIf { it.posted } ?: return@synchronized false
-            if (cutoffMs == null || record.writtenAtMs <= cutoffMs) {
-                postedCards[key] =
-                    record.copy(
-                        posted = false,
-                        cancellationPending = false,
-                        payload = PayloadSnapshot(newPayloadRevision(), emptySet()),
-                    )
-                true
-            } else {
-                false
+            (cutoffMs == null || record.writtenAtMs <= cutoffMs).also { cleared ->
+                if (cleared) {
+                    postedCards[key] =
+                        record.copy(
+                            posted = false,
+                            cancellationPending = false,
+                            payload = PayloadSnapshot(newPayloadRevision(), emptySet()),
+                        )
+                }
             }
         }
     }
@@ -376,7 +359,7 @@ internal object ConversationCardPostedRegistry {
         platformHasCard: Boolean,
     ): Boolean =
         synchronized(lock) {
-            val key = PostedConversationCardKey(tag, id)
+            val key = NotificationCardKey(tag, id)
             val record = postedCards[key]
             if (record?.posted != true && !platformHasCard) return@synchronized false
             check(canAcceptPost(tag, id)) { "Notification cancellation capacity exhausted" }
@@ -407,7 +390,7 @@ internal object ConversationCardPostedRegistry {
         id: Int,
     ): String? =
         synchronized(lock) {
-            postedCards[PostedConversationCardKey(tag, id)]?.takeIf { it.posted }?.generationId
+            postedCards[NotificationCardKey(tag, id)]?.takeIf { it.posted }?.generationId
         }
 
     private data class PostedCard(
@@ -423,9 +406,10 @@ internal object ConversationCardPostedRegistry {
         val revision: String,
         val entryIds: Set<String>,
     )
-
-    private data class PostedConversationCardKey(
-        val tag: String,
-        val id: Int,
-    )
 }
+
+private fun allowsUntrackedCardRevision(
+    untrackedPreviousProcessAllowed: Boolean,
+    processRevisionPrefix: String,
+    revision: String?,
+): Boolean = untrackedPreviousProcessAllowed && revision?.startsWith(processRevisionPrefix) != true

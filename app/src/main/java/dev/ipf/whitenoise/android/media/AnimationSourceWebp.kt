@@ -32,7 +32,7 @@ private fun admitSimpleWebp(
 ): AnimationSourceAdmission {
     var valid = WebpBitstream.dimensions(bytes, chunks) != WebpBitstream.INVALID
     while (valid && chunks.advance()) {
-        valid = !isWebpStructureChunk(chunks.fourCc)
+        valid = chunks.fourCc !in WEBP_STRUCTURE_CHUNKS
     }
     return if (valid && !chunks.malformed) AnimationSourceAdmission.NotAnimation else malformedAnimationSource
 }
@@ -47,12 +47,11 @@ private fun admitExtendedWebp(
     val animated = u8(bytes, offset) and VP8X_ANIMATION_FLAG != 0
     val width = u24le(bytes, offset + 4) + 1
     val height = u24le(bytes, offset + 7) + 1
-    return if (animated) {
-        admitAnimatedWebp(bytes, chunks, width, height)
-    } else if (webpStillImageIsValid(bytes, chunks, width, height, imageMustLead = false)) {
-        AnimationSourceAdmission.NotAnimation
-    } else {
-        malformedAnimationSource
+    return when {
+        animated -> admitAnimatedWebp(bytes, chunks, width, height)
+        webpStillImageIsValid(bytes, chunks, width, height, imageMustLead = false) ->
+            AnimationSourceAdmission.NotAnimation
+        else -> malformedAnimationSource
     }
 }
 
@@ -99,7 +98,7 @@ private fun animatedWebpChunkIsValid(
                     budget.canvasWidth,
                     budget.canvasHeight,
                 )
-        else -> !isWebpStructureChunk(chunks.fourCc)
+        else -> chunks.fourCc !in WEBP_STRUCTURE_CHUNKS
     }
 
 /**
@@ -139,15 +138,6 @@ private fun webpStillImageIsValid(
     }
     return valid && !chunks.malformed && image.complete
 }
-
-/** Chunks that add images, frames or format headers and so cannot appear as extra metadata. */
-private fun isWebpStructureChunk(fourCc: Int): Boolean =
-    fourCc == FOURCC_VP8X ||
-        fourCc == FOURCC_ANIM ||
-        fourCc == FOURCC_ANMF ||
-        fourCc == FOURCC_ALPH ||
-        fourCc == FOURCC_VP8 ||
-        fourCc == FOURCC_VP8L
 
 /**
  * Chunk grammar for one still image: an optional ALPH immediately followed by VP8,
@@ -201,7 +191,7 @@ private class WebpStillImage(
 
     private fun acceptMetadata(fourCc: Int): Boolean {
         val positionAllowed = complete || !(alphaSeen || imageMustLead)
-        return positionAllowed && !isWebpStructureChunk(fourCc)
+        return positionAllowed && fourCc !in WEBP_STRUCTURE_CHUNKS
     }
 
     /**
@@ -213,19 +203,12 @@ private class WebpStillImage(
     private fun alphaIsValid(
         bytes: ByteArray,
         chunk: RiffChunkCursor,
-    ): Boolean {
-        val method =
-            if (chunk.payloadSize > 0) {
-                u8(bytes, chunk.payloadOffset) and ALPH_COMPRESSION_MASK
-            } else {
-                ALPH_COMPRESSION_UNKNOWN
-            }
-        return when (method) {
+    ): Boolean =
+        when (if (chunk.payloadSize > 0) u8(bytes, chunk.payloadOffset) and ALPH_COMPRESSION_MASK else -1) {
             ALPH_COMPRESSION_NONE -> chunk.payloadSize.toLong() == alphaRawBytes
             ALPH_COMPRESSION_LOSSLESS -> chunk.payloadSize > 1
             else -> false
         }
-    }
 }
 
 /** Reads VP8 key-frame and VP8L header dimensions, mirroring libwebp's header acceptance checks. */
@@ -349,10 +332,11 @@ private const val VP8L_HEADER_BYTES = 5
 private const val ALPH_COMPRESSION_MASK = 0x03
 private const val ALPH_COMPRESSION_NONE = 0
 private const val ALPH_COMPRESSION_LOSSLESS = 1
-private const val ALPH_COMPRESSION_UNKNOWN = -1
 private val FOURCC_VP8X = fourCc("VP8X")
 private val FOURCC_VP8 = fourCc("VP8 ")
 private val FOURCC_VP8L = fourCc("VP8L")
 private val FOURCC_ALPH = fourCc("ALPH")
 private val FOURCC_ANIM = fourCc("ANIM")
 private val FOURCC_ANMF = fourCc("ANMF")
+private val WEBP_STRUCTURE_CHUNKS =
+    setOf(FOURCC_VP8X, FOURCC_ANIM, FOURCC_ANMF, FOURCC_ALPH, FOURCC_VP8, FOURCC_VP8L)

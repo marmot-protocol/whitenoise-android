@@ -83,22 +83,15 @@ object LocalNotificationFormatter {
     fun conversationDismissalKey(
         accountRef: String,
         groupIdHex: String,
-    ): NotificationDismissalKey =
-        NotificationDismissalKey(
-            tag = "$accountRef|$groupIdHex",
-            id = MESSAGE_NOTIFICATION_ID,
-        )
+    ): NotificationDismissalKey = NotificationDismissalKey("$accountRef|$groupIdHex", MESSAGE_NOTIFICATION_ID)
 
-    // Reaction cards live under their own (prefixed tag, REACTION_NOTIFICATION_ID)
-    // identity, so dismissing a conversation has to target this key on top of
-    // the message key to clear them.
     fun reactionDismissalKey(
         accountRef: String,
         groupIdHex: String,
     ): NotificationDismissalKey =
         NotificationDismissalKey(
-            tag = REACTION_TAG_PREFIX + conversationDismissalKey(accountRef, groupIdHex).tag,
-            id = REACTION_NOTIFICATION_ID,
+            "$REACTION_TAG_PREFIX$accountRef|$groupIdHex",
+            REACTION_NOTIFICATION_ID,
         )
 
     fun mentionDismissalKey(
@@ -106,8 +99,8 @@ object LocalNotificationFormatter {
         groupIdHex: String,
     ): NotificationDismissalKey =
         NotificationDismissalKey(
-            tag = MENTION_TAG_PREFIX + conversationDismissalKey(accountRef, groupIdHex).tag,
-            id = MENTION_NOTIFICATION_ID,
+            "$MENTION_TAG_PREFIX$accountRef|$groupIdHex",
+            MENTION_NOTIFICATION_ID,
         )
 
     /** Clears agent cards posted by older installs before alerts moved to standard message channels. */
@@ -116,8 +109,8 @@ object LocalNotificationFormatter {
         groupIdHex: String,
     ): NotificationDismissalKey =
         NotificationDismissalKey(
-            tag = AGENT_ACTIVITY_TAG_PREFIX + conversationDismissalKey(accountRef, groupIdHex).tag,
-            id = AGENT_ACTIVITY_NOTIFICATION_ID,
+            "$AGENT_ACTIVITY_TAG_PREFIX$accountRef|$groupIdHex",
+            AGENT_ACTIVITY_NOTIFICATION_ID,
         )
 
     fun groupMembershipDismissalKey(
@@ -125,9 +118,12 @@ object LocalNotificationFormatter {
         groupIdHex: String,
     ): NotificationDismissalKey =
         NotificationDismissalKey(
-            tag = GROUP_MEMBERSHIP_TAG_PREFIX + conversationDismissalKey(accountRef, groupIdHex).tag,
-            id = GROUP_MEMBERSHIP_NOTIFICATION_ID,
+            "$GROUP_MEMBERSHIP_TAG_PREFIX$accountRef|$groupIdHex",
+            GROUP_MEMBERSHIP_NOTIFICATION_ID,
         )
+
+    private val deterministicTagPrefixes =
+        listOf("", REACTION_TAG_PREFIX, MENTION_TAG_PREFIX, AGENT_ACTIVITY_TAG_PREFIX, GROUP_MEMBERSHIP_TAG_PREFIX)
 
     /**
      * The `(accountRef, groupIdHex)` a deterministic conversation card belongs to, read back from its tag and id.
@@ -164,11 +160,7 @@ object LocalNotificationFormatter {
     ): Boolean {
         if (tag.isNullOrBlank() || accountRef.isBlank()) return false
         val base = "$accountRef|"
-        return tag.startsWith(base) ||
-            tag.startsWith(REACTION_TAG_PREFIX + base) ||
-            tag.startsWith(MENTION_TAG_PREFIX + base) ||
-            tag.startsWith(AGENT_ACTIVITY_TAG_PREFIX + base) ||
-            tag.startsWith(GROUP_MEMBERSHIP_TAG_PREFIX + base)
+        return deterministicTagPrefixes.any { tag.startsWith(it + base) }
     }
 
     /** Maps a posted update to the same card identity used for replacement and dismissal. */
@@ -377,19 +369,11 @@ object LocalNotificationFormatter {
                 ContentKind.MADE_ADMIN ->
                     clean(previewTextOverride)
                         ?: clean(update.previewText)
-                        ?: text(
-                            context,
-                            R.string.group_system_admin_added_you_passive,
-                            "You are now an admin",
-                        )
+                        ?: text(context, R.string.group_system_admin_added_you_passive, "You are now an admin")
                 ContentKind.REMOVED_AS_ADMIN ->
                     clean(previewTextOverride)
                         ?: clean(update.previewText)
-                        ?: text(
-                            context,
-                            R.string.group_system_admin_removed_you_passive,
-                            "You are no longer an admin",
-                        )
+                        ?: text(context, R.string.group_system_admin_removed_you_passive, "You are no longer an admin")
             },
         )
 
@@ -397,53 +381,53 @@ object LocalNotificationFormatter {
         context: Context?,
         conversationTitle: String?,
     ): String =
-        if (conversationTitle == null) {
-            text(
-                context,
-                R.string.notification_removed_from_unnamed_group,
-                "You were removed from a group",
-            )
-        } else {
-            text(
-                context,
-                R.string.notification_removed_from_group,
-                "You were removed from %1\$s",
-                conversationTitle,
-            )
-        }
+        groupScopedText(
+            context,
+            conversationTitle,
+            R.string.notification_removed_from_unnamed_group,
+            "You were removed from a group",
+            R.string.notification_removed_from_group,
+            "You were removed from %1\$s",
+        )
 
     private fun adminRoleTitle(
         context: Context?,
         conversationTitle: String?,
         madeAdmin: Boolean,
     ): String =
-        when {
-            madeAdmin && conversationTitle == null ->
-                text(
-                    context,
-                    R.string.notification_made_admin_of_unnamed_group,
-                    "You are now an admin of a group",
-                )
-            madeAdmin ->
-                text(
-                    context,
-                    R.string.notification_made_admin_of_group,
-                    "You are now an admin of %1\$s",
-                    requireNotNull(conversationTitle),
-                )
-            conversationTitle == null ->
-                text(
-                    context,
-                    R.string.notification_removed_as_admin_of_unnamed_group,
-                    "You are no longer an admin of a group",
-                )
-            else ->
-                text(
-                    context,
-                    R.string.notification_removed_as_admin_of_group,
-                    "You are no longer an admin of %1\$s",
-                    conversationTitle,
-                )
+        if (madeAdmin) {
+            groupScopedText(
+                context,
+                conversationTitle,
+                R.string.notification_made_admin_of_unnamed_group,
+                "You are now an admin of a group",
+                R.string.notification_made_admin_of_group,
+                "You are now an admin of %1\$s",
+            )
+        } else {
+            groupScopedText(
+                context,
+                conversationTitle,
+                R.string.notification_removed_as_admin_of_unnamed_group,
+                "You are no longer an admin of a group",
+                R.string.notification_removed_as_admin_of_group,
+                "You are no longer an admin of %1\$s",
+            )
+        }
+
+    @Suppress("LongParameterList")
+    private fun groupScopedText(
+        context: Context?,
+        group: String?,
+        unnamedRes: Int,
+        unnamedFallback: String,
+        namedRes: Int,
+        namedFallback: String,
+    ): String =
+        if (group == null) {
+            text(context, unnamedRes, unnamedFallback)
+        } else {
+            text(context, namedRes, namedFallback, group)
         }
 
     /** The sender's name, or "Sender in Group" for a group message. */
@@ -526,11 +510,14 @@ object LocalNotificationFormatter {
         group: String?,
         context: Context?,
     ): String =
-        if (group == null) {
-            text(context, R.string.notification_open_to_view_invite, "Open White Noise to view the invite")
-        } else {
-            text(context, R.string.notification_invitation_to_group, "Invitation to %1\$s", group)
-        }
+        groupScopedText(
+            context,
+            group,
+            R.string.notification_open_to_view_invite,
+            "Open White Noise to view the invite",
+            R.string.notification_invitation_to_group,
+            "Invitation to %1\$s",
+        )
 
     // Sender-name priority for an incoming notification:
     //   1. caller-resolved override (profile / contact name, else npub),
@@ -552,24 +539,19 @@ object LocalNotificationFormatter {
         clean(user.displayName)?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
             ?: shortNpub(user.accountIdHex)
 
-    private fun clean(value: String?): String? {
-        if (value == null) return null
-        return ProfileSanitizer
-            .stripUnsafeDisplayText(value)
-            .replace(whitespaceRun, " ")
-            .trim()
-            .takeIf { it.isNotEmpty() }
-    }
+    private fun clean(value: String?): String? =
+        value?.let {
+            ProfileSanitizer
+                .stripUnsafeDisplayText(it)
+                .replace(whitespaceRun, " ")
+                .trim()
+                .takeIf(String::isNotEmpty)
+        }
 
     private fun text(
         context: Context?,
         resId: Int,
         fallback: String,
         vararg args: Any,
-    ): String =
-        if (context == null) {
-            String.format(fallback, *args)
-        } else {
-            context.getString(resId, *args)
-        }
+    ): String = context?.getString(resId, *args) ?: String.format(fallback, *args)
 }

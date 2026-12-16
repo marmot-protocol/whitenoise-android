@@ -118,3 +118,62 @@ internal class TtsUtteranceTracking {
         }
     }
 }
+
+private const val UTTERANCE_ID_PREFIX = "whitenoise.tts."
+private const val MAX_DECIMAL_DIGIT = 9
+private const val DECIMAL_BASE_LONG = 10L
+
+/** Formats the generation-scoped utterance identifier passed to the speech engine. */
+internal fun formatTtsUtteranceId(
+    generation: Long,
+    index: Int,
+): String = "$UTTERANCE_ID_PREFIX$generation.$index"
+
+/** Parses `whitenoise.tts.<generation>.<index>` without regex allocation on hot `onRangeStart` callbacks. */
+internal fun parseTtsUtteranceIndex(
+    utteranceId: String?,
+    expectedGeneration: Long,
+    chunkCount: Int,
+): Int? {
+    val id = utteranceId?.takeIf { it.startsWith(UTTERANCE_ID_PREFIX) } ?: return null
+    val prefixLen = UTTERANCE_ID_PREFIX.length
+    val dotIndex = id.indexOf('.', prefixLen)
+    val valid = dotIndex > prefixLen && dotIndex < id.lastIndex
+    val parsed =
+        if (valid && parseAsciiLong(id, prefixLen, dotIndex) == expectedGeneration) {
+            parseAsciiLong(id, dotIndex + 1, id.length)?.takeIf { it < chunkCount }?.toInt()
+        } else {
+            null
+        }
+    return parsed
+}
+
+private fun parseAsciiLong(
+    text: String,
+    start: Int,
+    end: Int,
+): Long? {
+    var value = 0L
+    for (index in start until end) {
+        val digit = text[index] - '0'
+        if (digit !in 0..MAX_DECIMAL_DIGIT || value > (Long.MAX_VALUE - digit) / DECIMAL_BASE_LONG) return null
+        value = value * DECIMAL_BASE_LONG + digit
+    }
+    return value
+}
+
+/** Prepends [senderDisplayName] to [chunk] and shifts every visible span past the spoken prefix. */
+internal fun prependTtsSenderPrefix(
+    chunk: TtsChunk,
+    senderDisplayName: String,
+): TtsChunk {
+    val prefix = "$senderDisplayName: "
+    return chunk.copy(
+        text = prefix + chunk.text,
+        visibleSpans =
+            chunk.visibleSpans.map { span ->
+                span.copy(spoken = TtsTextRange(span.spoken.start + prefix.length, span.spoken.end + prefix.length))
+            },
+        senderPrefix = TtsTextRange(0, prefix.length),
+    )
+}

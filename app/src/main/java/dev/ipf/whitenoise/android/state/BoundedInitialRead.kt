@@ -38,12 +38,7 @@ internal suspend fun <T> awaitBoundedInitialResourceRead(
         // This scope is deliberately not lifecycle-cancelled: even a native
         // CancellationException is a completed producer outcome that must be
         // handed off (or have its resource closed), never an uncaught launch.
-        val outcome =
-            try {
-                Result.success(read())
-            } catch (throwable: Throwable) {
-                Result.failure(throwable)
-            }
+        val outcome = runCapturingThrowable(read)
         if (!handoff.complete(outcome)) {
             outcome.getOrNull()?.let { resource ->
                 withContext(NonCancellable) { closeLate(resource) }
@@ -91,37 +86,18 @@ internal class SingleFlightBoundedInitialSnapshotRead<T>(
     private val producerScope = CoroutineScope(SupervisorJob() + producerDispatcher)
     private var producer: Deferred<Result<T>>? = null
 
-    @Suppress("TooGenericExceptionCaught") // Every producer outcome must remain available to a later retry generation.
     suspend fun await(read: suspend () -> T): T {
         val (current, reused) =
             synchronized(lock) {
                 producer?.let { it to true }
-                    ?: producerScope
-                        .async(start = CoroutineStart.DEFAULT) {
-                            try {
-                                Result.success(read())
-                            } catch (throwable: Throwable) {
-                                Result.failure(throwable)
-                            }
-                        }.also { producer = it }
-                        .let { it to false }
+                    ?: producerScope.asyncResult(read).also { producer = it }.let { it to false }
             }
-
-        if (reused && current.isActive) {
-            throw ConversationInitialLoadStillInFlightException()
-        }
-
+        if (reused && current.isActive) throw ConversationInitialLoadStillInFlightException()
         return try {
-            val outcome =
-                withTimeoutOrNull(budgetMillis.coerceAtLeast(1L)) {
-                    current.await()
-                } ?: throw ConversationInitialLoadTimeoutException()
-            outcome.getOrThrow()
+            awaitProducerOutcome(current, budgetMillis).getOrThrow()
         } finally {
             if (current.isCompleted) {
-                synchronized(lock) {
-                    if (producer === current) producer = null
-                }
+                synchronized(lock) { if (producer === current) producer = null }
             }
         }
     }
@@ -150,37 +126,19 @@ internal class SingleFlightBoundedInitialResourceRead<T>(
 
     suspend fun await(read: suspend () -> T): T {
         val (current, reused) = producerFor(read)
-
-        if (reused && current.isActive) {
-            throw ConversationInitialLoadStillInFlightException()
-        }
-
-        val outcome = awaitOutcome(current)
+        if (reused && current.isActive) throw ConversationInitialLoadStillInFlightException()
+        val outcome = awaitProducerOutcome(current, budgetMillis)
         val resource = resourceFromOutcome(current, outcome)
         claim(current)
         return resource
     }
 
-    @Suppress("TooGenericExceptionCaught") // Every producer outcome must be retained for handoff or cleanup.
     private fun producerFor(read: suspend () -> T): Pair<Deferred<Result<T>>, Boolean> =
         synchronized(lock) {
             if (cancelled) throw CancellationException("initial resource owner was cleared")
             producer?.let { it to true }
-                ?: producerScope
-                    .async(start = CoroutineStart.DEFAULT) {
-                        try {
-                            Result.success(read())
-                        } catch (throwable: Throwable) {
-                            Result.failure(throwable)
-                        }
-                    }.also { producer = it }
-                    .let { it to false }
+                ?: producerScope.asyncResult(read).also { producer = it }.let { it to false }
         }
-
-    private suspend fun awaitOutcome(current: Deferred<Result<T>>): Result<T> =
-        withTimeoutOrNull(budgetMillis.coerceAtLeast(1L)) {
-            current.await()
-        } ?: throw ConversationInitialLoadTimeoutException()
 
     @Suppress("TooGenericExceptionCaught") // Result may contain any throwable raised by the native producer.
     private fun resourceFromOutcome(
@@ -258,5 +216,25 @@ internal class ConversationInitialLoadStillInFlightException :
     ConversationInitialLoadException(
         "initial conversation load is still running; restart required",
     )
+
+@Suppress("TooGenericExceptionCaught", "SuspendFunSwallowedCancellation") // Detached producers retain every outcome.
+private suspend fun <T> runCapturingThrowable(read: suspend () -> T): Result<T> =
+    try {
+        Result.success(read())
+    } catch (throwable: Throwable) {
+        Result.failure(throwable)
+    }
+
+private fun <T> CoroutineScope.asyncResult(read: suspend () -> T): Deferred<Result<T>> =
+    async(start = CoroutineStart.DEFAULT) {
+        runCapturingThrowable(read)
+    }
+
+private suspend fun <T> awaitProducerOutcome(
+    current: Deferred<Result<T>>,
+    budgetMillis: Long,
+): Result<T> =
+    withTimeoutOrNull(budgetMillis.coerceAtLeast(1L)) { current.await() }
+        ?: throw ConversationInitialLoadTimeoutException()
 
 internal const val INITIAL_TIMELINE_READ_BUDGET_MILLIS = 5_000L

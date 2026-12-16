@@ -40,13 +40,9 @@ internal class EditorSessionStore(
         attachmentId: String,
         attachmentDigest: String,
     ): EditorAttachmentSession? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             sessions[key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Committed)]
-                ?.takeIf {
-                    it.phase == EditorSessionPhase.Committed &&
-                        it.attachmentDigest == attachmentDigest
-                }
+                ?.takeIf { it.phase == EditorSessionPhase.Committed && it.attachmentDigest == attachmentDigest }
         }
 
     fun savePending(session: EditorAttachmentSession): Boolean {
@@ -60,24 +56,15 @@ internal class EditorSessionStore(
         attachmentId: String,
         committedDigest: String,
     ): EditorAttachmentSession? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             val pendingKey = key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Pending)
             val committedKey = key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Committed)
             val pending =
                 sessions[pendingKey]?.takeIf {
-                    it.phase == EditorSessionPhase.Pending &&
-                        it.attachmentDigest == committedDigest
+                    it.phase == EditorSessionPhase.Pending && it.attachmentDigest == committedDigest
                 } ?: return null
-            val committed =
-                pending.copy(
-                    phase = EditorSessionPhase.Committed,
-                    updatedAtMs = nowMs(),
-                )
-            val updated = (sessions - pendingKey) + (committedKey to committed)
-            if (!persistLocked(updated)) return null
-            sessions = LinkedHashMap(updated)
-            committed
+            val committed = pending.copy(phase = EditorSessionPhase.Committed, updatedAtMs = nowMs())
+            commitLocked((sessions - pendingKey) + (committedKey to committed))?.let { committed }
         }
 
     fun discardPending(
@@ -85,11 +72,10 @@ internal class EditorSessionStore(
         groupIdHex: String,
         attachmentId: String,
     ): Boolean =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return false
+        withLoaded(false) {
             val key = key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Pending)
-            val current = sessions[key]?.takeIf { it.phase == EditorSessionPhase.Pending } ?: return false
-            removeLocked(key, current)
+            sessions[key]?.takeIf { it.phase == EditorSessionPhase.Pending } ?: return false
+            commitLocked(sessions - key) != null
         }
 
     fun remove(
@@ -97,20 +83,15 @@ internal class EditorSessionStore(
         groupIdHex: String,
         attachmentId: String,
     ): EditorAttachmentSession? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             val pendingKey = key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Pending)
             val committedKey = key(accountRef, groupIdHex, attachmentId, EditorSessionPhase.Committed)
             val current = sessions[committedKey] ?: sessions[pendingKey] ?: return null
-            val updated = sessions - pendingKey - committedKey
-            if (!persistLocked(updated)) return null
-            sessions = LinkedHashMap(updated)
-            current
+            commitLocked(sessions - pendingKey - committedKey)?.let { current }
         }
 
     fun reconcile(committedDigestsByKey: Map<Triple<String, String, String>, String>): Set<String>? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             val promotedOrKept = linkedMapOf<String, EditorAttachmentSession>()
             sessions.values
                 .groupBy { Triple(it.accountRef, it.groupIdHex, it.attachmentId) }
@@ -137,34 +118,25 @@ internal class EditorSessionStore(
                         ),
                     ] = reconciled
                 }
-            if (promotedOrKept != sessions && !persistLocked(promotedOrKept)) {
-                return sessions.values.mapTo(linkedSetOf()) { it.sourceLeaseId }
-            }
-            sessions = promotedOrKept
+            if (promotedOrKept != sessions && persistLocked(promotedOrKept)) sessions = promotedOrKept
             sessions.values.mapTo(linkedSetOf()) { it.sourceLeaseId }
         }
 
     fun attachmentKeys(): Set<Triple<String, String, String>>? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             sessions.values.mapTo(linkedSetOf()) { Triple(it.accountRef, it.groupIdHex, it.attachmentId) }
         }
 
     fun sourceLeaseReferenceCounts(): Map<String, Int>? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             sessions.values.groupingBy { it.sourceLeaseId }.eachCount()
         }
 
     /** Removes only one account's sessions; safe to repeat after a completed account wipe. */
     fun removeAccount(accountRef: String): Boolean =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return false
+        withLoaded(false) {
             val updated = sessions.filterValues { it.accountRef != accountRef }
-            if (updated.size == sessions.size) return true
-            if (!persistLocked(updated)) return false
-            sessions = LinkedHashMap(updated)
-            true
+            updated.size == sessions.size || commitLocked(updated) != null
         }
 
     fun clear() {
@@ -176,27 +148,24 @@ internal class EditorSessionStore(
     }
 
     private fun put(session: EditorAttachmentSession): Boolean =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return false
-            val encoded = encode(session)
-            if (encoded.toByteArray(Charsets.UTF_8).size > maxSerializedBytes) return false
+        withLoaded(false) {
+            if (encode(session).toByteArray(Charsets.UTF_8).size > maxSerializedBytes) return false
             val key = key(session.accountRef, session.groupIdHex, session.attachmentId, session.phase)
-            val updated = sessions + (key to session)
-            if (!persistLocked(updated)) return false
-            sessions[key] = session
-            true
+            commitLocked(sessions + (key to session)) != null
         }
 
-    private fun removeLocked(
-        key: String,
-        expected: EditorAttachmentSession,
-    ): Boolean {
-        if (sessions[key] != expected) return false
-        val updated = sessions - key
-        if (!persistLocked(updated)) return false
-        sessions.remove(key)
-        return true
-    }
+    private inline fun <T> withLoaded(
+        fallback: T,
+        block: () -> T,
+    ): T = synchronized(lock) { if (ensureLoadedLocked()) block() else fallback }
+
+    private fun commitLocked(updated: Map<String, EditorAttachmentSession>): Unit? =
+        if (persistLocked(updated)) {
+            sessions = LinkedHashMap(updated)
+            Unit
+        } else {
+            null
+        }
 
     private fun ensureLoadedLocked(): Boolean {
         if (loaded) return true

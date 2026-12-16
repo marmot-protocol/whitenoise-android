@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -80,17 +81,7 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
     startedAtMs: Long,
 ): MediaUploadResultFfi {
     if (retained.isDraftStored) return uploadDraftStoredRetained(account, key, tempId, retained, startedAtMs)
-    val batchCiphertextBytes =
-        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
-            "file-backed upload limits unavailable"
-        }
-    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(
-        retained.attachments,
-        retained.caption,
-        stagingDirectory,
-        batchCiphertextBytes,
-    ) { request ->
+    return withStagedFileUpload(retained.attachments, retained.caption) { request ->
         mediaFileUploader?.invoke(account, group.groupIdHex, request, retained::attachTransferCancel)
             ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
                 retained.boundedTransfer { control ->
@@ -107,6 +98,19 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
                 }
             }
     }
+}
+
+private suspend fun <T> ConversationController.withStagedFileUpload(
+    attachments: List<PendingAttachment>,
+    caption: String?,
+    block: suspend (MediaFileUploadRequestFfi) -> T,
+): T {
+    val batchCiphertextBytes =
+        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
+            "file-backed upload limits unavailable"
+        }
+    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
+    return withFileUploadRequest(attachments, caption, stagingDirectory, batchCiphertextBytes, block)
 }
 
 /**
@@ -186,18 +190,8 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
     retained: RetainedMediaUpload,
     startedAtMs: Long,
 ): MediaUploadResultFfi {
-    val batchCiphertextBytes =
-        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
-            "file-backed upload limits unavailable"
-        }
     val upload = DraftFilesUpload(retained.attachments, retained.caption)
-    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(
-        retained.ownedUploadAttachments(),
-        retained.caption,
-        stagingDirectory,
-        batchCiphertextBytes,
-    ) { request ->
+    return withStagedFileUpload(retained.ownedUploadAttachments(), retained.caption) { request ->
         uploadOutsideCommitLock(
             account,
             key,
@@ -282,7 +276,7 @@ internal suspend fun ConversationController.publishComposerTextOnce(
     emojiArtwork: List<LocalEmojiArtwork>,
     optimisticKey: String,
     checkModel: (suspend () -> Unit)?,
-): dev.ipf.marmotkit.SendSummaryFfi {
+): SendSummaryFfi {
     // The native calls run on the IO dispatcher, but the send phases belong to this controller's context.
     val controllerContext = currentCoroutineContext()
     val ensureCurrent: suspend () -> Unit = {
@@ -352,7 +346,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
     optimisticKey: String,
     admissionDraft: ComposerTextDraftAdmission? = null,
     retrying: Boolean = false,
-): dev.ipf.marmotkit.SendSummaryFfi =
+): SendSummaryFfi =
     appState
         .withConversationTextSendOrder(account, group.groupIdHex) {
             // Artwork uploads run outside the commit lock, and only an upload-stage failure is retried.

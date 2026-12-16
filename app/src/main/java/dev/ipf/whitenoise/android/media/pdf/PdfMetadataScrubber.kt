@@ -22,6 +22,8 @@ import java.nio.channels.FileChannel
  */
 @Suppress("TooManyFunctions") // Inspect and scrub for each input kind, plus the shared guards.)
 internal object PdfMetadataScrubber {
+    private val unsupported = PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+
     /** What removing metadata from [bytes] would do, without changing them. */
     fun inspect(bytes: ByteArray): PdfMetadataResult = inspect(ArrayPdfBytes(bytes))
 
@@ -46,22 +48,22 @@ internal object PdfMetadataScrubber {
         }
 
     internal fun inspect(bytes: PdfBytes): PdfMetadataResult =
-        guarded(bytes) {
-            val plan = planPdfMetadataRemoval(bytes)
-            when {
-                plan.refusal != null -> PdfMetadataResult.Refused(requireNotNull(plan.refusal))
-                plan.edits.isEmpty() -> PdfMetadataResult.Clean
-                else -> PdfMetadataResult.Removable(plan.fields.toSet())
-            }
+        runPlanned(bytes) {
+            PdfMetadataResult.Removable(it.fields.toSet())
         }
 
-    internal fun scrub(bytes: PdfBytes): PdfMetadataResult =
+    internal fun scrub(bytes: PdfBytes): PdfMetadataResult = runPlanned(bytes) { applyVerified(bytes, it) }
+
+    private inline fun runPlanned(
+        bytes: PdfBytes,
+        onEdits: (PdfMetadataPlan) -> PdfMetadataResult,
+    ): PdfMetadataResult =
         guarded(bytes) {
             val plan = planPdfMetadataRemoval(bytes)
             when {
                 plan.refusal != null -> PdfMetadataResult.Refused(requireNotNull(plan.refusal))
                 plan.edits.isEmpty() -> PdfMetadataResult.Clean
-                else -> applyVerified(bytes, plan)
+                else -> onEdits(plan)
             }
         }
 
@@ -83,11 +85,7 @@ internal object PdfMetadataScrubber {
         } finally {
             if (!verified) undo.asReversed().forEach { bytes.write(it.position, it.bytes) }
         }
-        return if (verified) {
-            PdfMetadataResult.Scrubbed(plan.fields.toSet())
-        } else {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
-        }
+        return if (verified) PdfMetadataResult.Scrubbed(plan.fields.toSet()) else unsupported
     }
 
     /** Runs [block] on a PDF, reading anything malformed or unreadable as unsupported and anything else as not PDF. */
@@ -99,15 +97,15 @@ internal object PdfMetadataScrubber {
         return try {
             block()
         } catch (_: PdfSyntaxException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         } catch (_: PdfLimitException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         } catch (_: IndexOutOfBoundsException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         } catch (_: IllegalArgumentException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         } catch (_: OutOfMemoryError) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         }
     }
 
@@ -123,9 +121,9 @@ internal object PdfMetadataScrubber {
                 mapped(access.channel, 0L, access.length(), block, mode)
             }
         } catch (_: IOException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         } catch (_: UncheckedIOException) {
-            PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            unsupported
         }
 
     private fun mapped(
@@ -137,7 +135,7 @@ internal object PdfMetadataScrubber {
     ): PdfMetadataResult =
         when {
             length == 0L -> PdfMetadataResult.NotPdf
-            length !in 1..Int.MAX_VALUE -> PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported)
+            length !in 1..Int.MAX_VALUE -> unsupported
             else -> {
                 val buffer = channel.map(mode, offset, length)
                 block(BufferPdfBytes(buffer)).also { if (mode == FileChannel.MapMode.READ_WRITE) buffer.force() }

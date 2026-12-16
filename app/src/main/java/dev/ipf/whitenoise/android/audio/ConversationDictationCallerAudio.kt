@@ -80,16 +80,11 @@ internal fun interface ConversationDictationAudioPipeWriter {
 private class AndroidConversationDictationAudioCaptureDevice(
     private val recorder: AudioRecord,
 ) : ConversationDictationAudioCaptureDevice {
-    override val initialized: Boolean
-        get() = recorder.state == AudioRecord.STATE_INITIALIZED
+    override val initialized: Boolean get() = recorder.state == AudioRecord.STATE_INITIALIZED
+    override val recording: Boolean get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
 
-    override val recording: Boolean
-        get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
-
-    /** Begins native microphone recording after the owner has checked device initialization. */
     override fun start() = recorder.startRecording()
 
-    /** Reads PCM16, optionally waiting for samples; completion drains only immediately available audio. */
     override fun read(
         target: ShortArray,
         waitForSamples: Boolean,
@@ -101,10 +96,8 @@ private class AndroidConversationDictationAudioCaptureDevice(
             if (waitForSamples) AudioRecord.READ_BLOCKING else AudioRecord.READ_NON_BLOCKING,
         )
 
-    /** Stops acquiring microphone samples without acknowledging any buffered audio. */
     override fun stop() = recorder.stop()
 
-    /** Releases native recorder resources after capture stops or initialization fails. */
     override fun release() = recorder.release()
 }
 
@@ -264,9 +257,6 @@ internal class ConversationDictationCallerAudio internal constructor(
         pendingFailure = null
         buffer.discard()
         activeStream.getAndSet(null)?.cancel(requeue = false)
-        finishing.set(true)
-        postActionReadsRemaining.set(0)
-        postActionDrainDeadline.set(0L)
         // Native stop/release can block; discard must never block the controller's main looper.
         forceFinish {}
     }
@@ -390,10 +380,8 @@ internal class ConversationDictationCallerAudio internal constructor(
     /** A requested tail drain still records; only force-close/discard/sealing explains read errors. */
     @Synchronized
     private fun unexpectedCaptureFailure(): ConversationDictationCallerAudioFailure? =
-        if (recording.get() && !discarded.get() && !captureSealed.get()) {
-            ConversationDictationCallerAudioFailure.CaptureFailed
-        } else {
-            null
+        ConversationDictationCallerAudioFailure.CaptureFailed.takeIf {
+            recording.get() && !discarded.get() && !captureSealed.get()
         }
 
     /** Appends one recorder read and seals a speech-bearing chunk at a natural sentence boundary. */

@@ -2,7 +2,12 @@
 
 package dev.ipf.whitenoise.android.audio
 
+import android.content.ComponentName
 import android.content.Intent
+import android.media.AudioFormat
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.speech.RecognizerIntent
 
 internal interface ConversationDictationRecognitionListener {
     /** Reports that the provider is ready to receive speech. */
@@ -217,3 +222,45 @@ internal fun interface ConversationDictationTimeoutHandle {
     /** Prevents this timeout or readiness callback from mutating controller state. */
     fun cancel()
 }
+
+internal const val VOICE_RECOGNITION_SERVICE_SETTING = "voice_recognition_service"
+
+/** Builds the privacy-preferring intent shared by app-owned and provider-Activity recognition. */
+internal fun conversationDictationRecognitionIntent(): Intent =
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+/** Builds the provider-Activity intent used by the compatibility fallback surface. */
+internal fun conversationDictationRecognitionActivityIntent(component: ComponentName? = null): Intent =
+    conversationDictationRecognitionIntent().apply {
+        component?.let {
+            setPackage(it.packageName)
+            setComponent(it)
+        }
+    }
+
+/** Reports whether this Android version defines the caller-supplied audio recognizer extras. */
+internal fun conversationDictationAudioSourceSupported(): Boolean {
+    val sdk = Build.VERSION.SDK_INT
+    return sdk >= Build.VERSION_CODES.TIRAMISU
+}
+
+/** Declares audio White Noise captured itself, returning a fresh intent copy for this capture. */
+internal fun Intent.withConversationDictationAudioSource(source: ParcelFileDescriptor): Intent =
+    Intent(this).apply {
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, CALLER_AUDIO_CHANNEL_COUNT)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, CALLER_AUDIO_SAMPLE_RATE_HZ)
+    }
+
+/** Opens a caller-audio source already at EOF to probe whether a provider reads the descriptor. */
+internal fun conversationDictationEmptyCallerAudioSource(): ParcelFileDescriptor? =
+    runCatching {
+        val pipe = ParcelFileDescriptor.createPipe()
+        runCatching { pipe[1].close() }
+        pipe[0]
+    }.getOrNull()

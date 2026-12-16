@@ -57,8 +57,8 @@ private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventRefe
     val id = NostrTlvCodec.unique(fields, TLV_SPECIAL, HASH_BYTES)?.toHexString()
     val authorValid = NostrTlvCodec.optionalFieldIsValid(fields, TLV_AUTHOR, HASH_BYTES)
     val kindValid = NostrTlvCodec.optionalFieldIsValid(fields, TLV_KIND, KIND_BYTES)
-    val author = NostrTlvCodec.optionalUnique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
-    val kindBytes = NostrTlvCodec.optionalUnique(fields, TLV_KIND, KIND_BYTES)
+    val author = NostrTlvCodec.unique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
+    val kindBytes = NostrTlvCodec.unique(fields, TLV_KIND, KIND_BYTES)
     val kind = kindBytes?.toUIntBigEndian()?.takeIf { it <= Int.MAX_VALUE.toUInt() }
     val validKind = kindBytes == null || kind != null
     val relayHints = fields.relayHints()
@@ -76,7 +76,11 @@ private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventRefe
 
 private fun decodeAddressPointer(payload: List<Int>): NostrEventReference.Address? =
     NostrTlvCodec.parse(payload)?.let { fields ->
-        val identifier = NostrTlvCodec.unique(fields, TLV_SPECIAL)?.decodeUtf8Identifier()
+        val identifier =
+            NostrTlvCodec
+                .unique(fields, TLV_SPECIAL)
+                ?.decodeUtf8Text()
+                ?.takeUnless { id -> id.any { it == '\u0000' || it.isISOControl() } }
         val author = NostrTlvCodec.unique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
         val kind =
             NostrTlvCodec
@@ -105,11 +109,6 @@ private fun NostrTlvFields.relayHints(): List<String> =
         .distinct()
         .take(MAX_RELAY_HINTS)
         .toList()
-
-private fun List<Int>.decodeUtf8Identifier(): String? =
-    decodeUtf8Text()?.takeUnless { identifier ->
-        identifier.any { it == '\u0000' || it.isISOControl() }
-    }
 
 private fun List<Int>.decodeUtf8Text(): String? =
     runCatching {
@@ -160,3 +159,53 @@ internal sealed interface NostrEventReference {
 }
 
 private const val MAX_RELAY_HINTS = 4
+
+internal typealias NostrTlvFields = Map<Int, List<List<Int>>>
+
+/** Strict bounded-field extraction for NIP-19 TLV payloads. */
+internal object NostrTlvCodec {
+    fun unique(
+        payload: List<Int>,
+        type: Int,
+        size: Int? = null,
+    ): List<Int>? = parse(payload)?.let { fields -> unique(fields, type, size) }
+
+    fun parse(payload: List<Int>): NostrTlvFields? {
+        var offset = 0
+        var valid = true
+        val fields = LinkedHashMap<Int, MutableList<List<Int>>>()
+        while (offset < payload.size && valid) {
+            if (offset + TLV_HEADER_BYTES > payload.size) {
+                valid = false
+            } else {
+                val type = payload[offset]
+                val length = payload[offset + 1]
+                offset += TLV_HEADER_BYTES
+                if (offset + length > payload.size) {
+                    valid = false
+                } else {
+                    val value = payload.subList(offset, offset + length)
+                    if (type != TLV_RELAY || value.isNotEmpty()) {
+                        fields.getOrPut(type) { mutableListOf() }.add(value)
+                    }
+                    offset += length
+                }
+            }
+        }
+        return fields.takeIf { valid }
+    }
+
+    fun unique(
+        fields: NostrTlvFields,
+        type: Int,
+        size: Int? = null,
+    ): List<Int>? = fields[type]?.singleOrNull()?.takeIf { size == null || it.size == size }
+
+    fun optionalFieldIsValid(
+        fields: NostrTlvFields,
+        type: Int,
+        size: Int,
+    ): Boolean = fields[type]?.let { values -> values.size == 1 && values.single().size == size } ?: true
+
+    private const val TLV_HEADER_BYTES = 2
+}

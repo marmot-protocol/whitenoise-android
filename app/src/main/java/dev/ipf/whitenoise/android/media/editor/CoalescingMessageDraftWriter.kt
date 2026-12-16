@@ -34,15 +34,14 @@ internal class CoalescingMessageDraftWriter(
         accountRef: String,
         groupIdHex: String,
         content: String,
-    ): MessageDraftGeneration {
-        val key = Key(accountRef, groupIdHex)
-        return synchronized(lock) {
-            val generation = drafts.coordinated.acceptMutation(accountRef, groupIdHex)
-            hydrationBlockedGenerations.remove(key)
-            enqueueAccepted(key, content, generation)
-            generation
+    ): MessageDraftGeneration =
+        synchronized(lock) {
+            recordAcceptedLocked(
+                Key(accountRef, groupIdHex),
+                content,
+                drafts.coordinated.acceptMutation(accountRef, groupIdHex),
+            )
         }
-    }
 
     /**
      * Accepts [content] only while [expected] is still the authoritative
@@ -56,16 +55,21 @@ internal class CoalescingMessageDraftWriter(
         groupIdHex: String,
         expected: MessageDraftGeneration,
         content: String,
-    ): MessageDraftGeneration? {
-        val key = Key(accountRef, groupIdHex)
-        return synchronized(lock) {
-            val generation =
-                drafts.coordinated.acceptMutationIfCurrent(accountRef, groupIdHex, expected)
-                    ?: return@synchronized null
-            hydrationBlockedGenerations.remove(key)
-            enqueueAccepted(key, content, generation)
-            generation
+    ): MessageDraftGeneration? =
+        synchronized(lock) {
+            drafts.coordinated
+                .acceptMutationIfCurrent(accountRef, groupIdHex, expected)
+                ?.let { recordAcceptedLocked(Key(accountRef, groupIdHex), content, it) }
         }
+
+    private fun recordAcceptedLocked(
+        key: Key,
+        content: String,
+        generation: MessageDraftGeneration,
+    ): MessageDraftGeneration {
+        hydrationBlockedGenerations.remove(key)
+        enqueueAccepted(key, content, generation)
+        return generation
     }
 
     fun generation(
@@ -393,17 +397,7 @@ internal class CoalescingMessageDraftWriter(
                     generation = MessageDraftGeneration(generation),
                 )
             if (saved is MessageDraftConditionalSaveResult.Superseded) {
-                val retired =
-                    synchronized(lock) {
-                        if (state.generation == generation) {
-                            state.job = null
-                            pending.remove(key, state)
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                if (retired) return
+                if (finishDrainPassLocked(key, state, generation, removePending = true)) return
                 continue
             }
             val result = (saved as MessageDraftConditionalSaveResult.Applied).result
@@ -419,19 +413,22 @@ internal class CoalescingMessageDraftWriter(
                     )
                 }
             if (isLatest) runCatching { onResult(key.accountRef, key.groupIdHex, content, result) }
-            val caughtUp =
-                synchronized(lock) {
-                    if (state.generation == generation) {
-                        state.job = null
-                        if (result !is MessageDraftMutationResult.Failure) pending.remove(key, state)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            if (caughtUp) return
+            if (finishDrainPassLocked(key, state, generation, result !is MessageDraftMutationResult.Failure)) return
         }
     }
+
+    private fun finishDrainPassLocked(
+        key: Key,
+        state: Pending,
+        generation: Long,
+        removePending: Boolean,
+    ): Boolean =
+        synchronized(lock) {
+            if (state.generation != generation) return@synchronized false
+            state.job = null
+            if (removePending) pending.remove(key, state)
+            true
+        }
 
     /** Coalesce newer edits with an active import while preserving their accepted generation and retryable text. */
     private fun enqueueAccepted(
@@ -513,9 +510,4 @@ private fun mergeCompletion(
 internal fun mergeDraftText(
     existing: String,
     incoming: String,
-): String =
-    if (existing.isBlank()) {
-        incoming
-    } else {
-        "${existing.trimEnd()}\n$incoming"
-    }
+): String = if (existing.isBlank()) incoming else "${existing.trimEnd()}\n$incoming"

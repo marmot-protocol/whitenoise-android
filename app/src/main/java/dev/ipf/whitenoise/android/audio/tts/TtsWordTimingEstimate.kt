@@ -327,3 +327,51 @@ internal object TtsWordTimingEstimate {
             '=' to 2 * SYLLABLE,
         )
 }
+
+/** Approximate spoken syllable count for one token. */
+internal object TtsSyllables {
+    /** Syllables in [token]'s letters; 0 when it has none, otherwise at least 1. */
+    @Suppress("CyclomaticComplexMethod")
+    fun inWord(token: String): Int {
+        var groups = 0
+        var letters = 0
+        var previousVowel = false
+        for (index in token.indices) {
+            val character = token[index]
+            if (!character.isLetter()) {
+                previousVowel = false
+                continue
+            }
+            letters++
+            val lower = character.lowercaseChar()
+            val vowel =
+                lower in PLAIN_VOWELS ||
+                    (lower == 'y' && token.getOrNull(index + 1)?.lowercaseChar() !in PLAIN_VOWEL_SET)
+            if (vowel && !previousVowel) groups++
+            previousVowel = vowel
+        }
+        if (letters == 0) return 0
+        var count = groups
+        val bare = token.trimEnd { !it.isLetter() }.lowercase()
+        val pluralBare = bare.removeSuffix("s")
+        when {
+            count > 1 &&
+                bare.length > SILENT_ED_MIN_LENGTH &&
+                bare.endsWith("ed") &&
+                bare[bare.length - SILENT_ED_PRECEDING_OFFSET].let { it !in "td" && it !in "aeiou" } -> count--
+            count > 1 &&
+                pluralBare.length >= 2 &&
+                pluralBare.endsWith("e") &&
+                pluralBare[pluralBare.length - 2].let { previous ->
+                    previous !in VOWELS && previous != 'l' && (pluralBare == bare || previous !in "sxz")
+                } -> count--
+        }
+        return count.coerceAtLeast(1)
+    }
+
+    private const val SILENT_ED_MIN_LENGTH = 3
+    private const val SILENT_ED_PRECEDING_OFFSET = 3
+    private const val PLAIN_VOWELS = "aeiouàáâäãåèéêëìíîïòóôöõùúûüœæ"
+    private val PLAIN_VOWEL_SET = PLAIN_VOWELS.toSet()
+    private const val VOWELS = PLAIN_VOWELS + "y"
+}

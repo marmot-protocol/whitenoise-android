@@ -84,22 +84,13 @@ internal object ImpersonationDetector {
             candidateHex == null ||
                 candidateHex in normalizedTrustedIds ||
                 (candidateLabels.isEmpty() && candidateDomain == null)
-        return if (ineligible) {
-            null
-        } else {
-            val normalizedDismissed = normalizeDismissedPairs(dismissedPairs)
-            val normalizedCandidate =
-                PreparedCandidate(
-                    hex = candidateHex,
-                    labels = candidateLabels,
-                    nip05 = candidateNip05,
-                    domain = candidateDomain,
-                )
-            trustedContacts
-                .mapNotNull { contact -> evaluateContact(normalizedCandidate, contact, normalizedDismissed) }
-                .minWithOrNull(RankedMatchComparator)
-                ?.match
-        }
+        if (ineligible) return null
+        val normalizedDismissed = normalizeDismissedPairs(dismissedPairs)
+        val normalizedCandidate = PreparedCandidate(candidateHex, candidateLabels, candidateNip05, candidateDomain)
+        return trustedContacts
+            .mapNotNull { contact -> evaluateContact(normalizedCandidate, contact, normalizedDismissed) }
+            .minWithOrNull(RankedMatchComparator)
+            ?.match
     }
 
     /** Evaluates one trusted contact against [candidate] and suppresses dismissed caution matches only. */
@@ -113,33 +104,29 @@ internal object ImpersonationDetector {
         val trustedNip05 = ImpersonationSkeleton.parseNip05(contact.nip05)
         val trustedDomain = trustedNip05?.second ?: ImpersonationSkeleton.extractNip05Domain(contact.nip05Domain)
         val displayLabel = nonBlankLabels.firstOrNull() ?: contact.nip05?.trim() ?: trustedDomain.orEmpty()
-        val excluded = contactHex == null || contactHex == candidate.hex || displayLabel.isEmpty()
-        return if (excluded) {
-            null
-        } else {
-            val labelMatch =
-                bestLabelMatch(
-                    candidateLabels = candidate.labels,
-                    trustedLabels = nonBlankLabels,
-                    contactHex = contactHex,
-                    displayLabel = displayLabel,
-                    priority = contact.priority,
-                )
-            val nip05Match =
-                Nip05Matcher.evaluate(
-                    candidate = candidate,
-                    trustedNip05 = trustedNip05,
-                    trustedDomain = trustedDomain,
-                    contactHex = contactHex,
-                    priority = contact.priority,
-                )
-            val best = listOfNotNull(labelMatch, nip05Match).minWithOrNull(RankedMatchComparator)
-            val isDismissedCaution =
-                best != null &&
-                    best.match.severity == LookalikeSeverity.Caution &&
-                    (candidate.hex to contactHex) in dismissedPairs
-            if (isDismissedCaution) null else best
-        }
+        if (contactHex == null || contactHex == candidate.hex || displayLabel.isEmpty()) return null
+        val labelMatch =
+            bestLabelMatch(
+                candidateLabels = candidate.labels,
+                trustedLabels = nonBlankLabels,
+                contactHex = contactHex,
+                displayLabel = displayLabel,
+                priority = contact.priority,
+            )
+        val nip05Match =
+            Nip05Matcher.evaluate(
+                candidate = candidate,
+                trustedNip05 = trustedNip05,
+                trustedDomain = trustedDomain,
+                contactHex = contactHex,
+                priority = contact.priority,
+            )
+        val best = listOfNotNull(labelMatch, nip05Match).minWithOrNull(RankedMatchComparator)
+        val isDismissedCaution =
+            best != null &&
+                best.match.severity == LookalikeSeverity.Caution &&
+                (candidate.hex to contactHex) in dismissedPairs
+        return if (isDismissedCaution) null else best
     }
 
     /** Returns the highest-ranked match across all candidate and trusted label combinations. */
@@ -266,13 +253,9 @@ internal object ImpersonationDetector {
             priority: Int,
         ): RankedMatch? {
             val matchedAddress = "${trustedNip05.first}@${trustedNip05.second}"
-            val exactCanonical = candNip05.first == trustedNip05.first && candNip05.second == trustedNip05.second
-            return if (exactCanonical) {
+            return if (candNip05 == trustedNip05) {
                 val severity = if (priority <= PRIORITY_ACTIVE_DM) LookalikeSeverity.High else LookalikeSeverity.Caution
-                RankedMatch(
-                    LookalikeMatch(contactHex, matchedAddress, severity, LookalikeReason.Nip05DomainLookalike),
-                    priority,
-                )
+                nip05RankedMatch(contactHex, matchedAddress, severity, priority)
             } else {
                 matchNormalizedAddress(candNip05, trustedNip05, matchedAddress, contactHex, priority)
             }
@@ -294,23 +277,16 @@ internal object ImpersonationDetector {
                 candLocal.skeleton.isNotEmpty() &&
                     candLocal.skeleton == trustedLocal.skeleton &&
                     candDomainSkel == trustedDomainSkel
-            return if (sameAddress) {
-                val trustedForms = TrustedLabelForms(setOf(trustedLocal.rawVisibleLower), setOf(trustedLocal.rawFolded))
-                val usedConfusables =
-                    isHomoglyphMatch(candLocal, trustedForms) || candNip05.second != trustedNip05.second
-                val severity =
-                    if (usedConfusables || priority <= PRIORITY_ACTIVE_DM) {
-                        LookalikeSeverity.High
-                    } else {
-                        LookalikeSeverity.Caution
-                    }
-                RankedMatch(
-                    LookalikeMatch(contactHex, matchedAddress, severity, LookalikeReason.Nip05DomainLookalike),
-                    priority,
-                )
-            } else {
-                null
-            }
+            if (!sameAddress) return null
+            val trustedForms = TrustedLabelForms(setOf(trustedLocal.rawVisibleLower), setOf(trustedLocal.rawFolded))
+            val usedConfusables = isHomoglyphMatch(candLocal, trustedForms) || candNip05.second != trustedNip05.second
+            val severity =
+                if (usedConfusables || priority <= PRIORITY_ACTIVE_DM) {
+                    LookalikeSeverity.High
+                } else {
+                    LookalikeSeverity.Caution
+                }
+            return nip05RankedMatch(contactHex, matchedAddress, severity, priority)
         }
 
         /** Flags NIP-05 domains that match via Punycode/homoglyph decoding or a one-character typo. */
@@ -321,23 +297,23 @@ internal object ImpersonationDetector {
             contactHex: String,
             priority: Int,
         ): RankedMatch? {
-            val looksLike =
-                candDomain != null && trustedDomain != null && isDomainLookalike(candDomain, trustedDomain)
-            return if (looksLike) {
-                val matchedTarget = trustedNip05?.let { "${it.first}@${it.second}" } ?: requireNotNull(trustedDomain)
-                RankedMatch(
-                    LookalikeMatch(
-                        matchedAccountIdHex = contactHex,
-                        matchedDisplayLabel = matchedTarget,
-                        severity = LookalikeSeverity.Caution,
-                        reason = LookalikeReason.Nip05DomainLookalike,
-                    ),
-                    priority,
-                )
-            } else {
-                null
+            if (candDomain == null || trustedDomain == null || !isDomainLookalike(candDomain, trustedDomain)) {
+                return null
             }
+            val matchedTarget = trustedNip05?.let { "${it.first}@${it.second}" } ?: trustedDomain
+            return nip05RankedMatch(contactHex, matchedTarget, LookalikeSeverity.Caution, priority)
         }
+
+        private fun nip05RankedMatch(
+            contactHex: String,
+            matchedTarget: String,
+            severity: LookalikeSeverity,
+            priority: Int,
+        ): RankedMatch =
+            RankedMatch(
+                LookalikeMatch(contactHex, matchedTarget, severity, LookalikeReason.Nip05DomainLookalike),
+                priority,
+            )
 
         /** True when two distinct NIP-05 domains share a Punycode/homoglyph skeleton or differ by one typo edit. */
         private fun isDomainLookalike(
@@ -358,10 +334,10 @@ internal object ImpersonationDetector {
         }
 
         /** Returns the character length of the domain portion before the final dot. */
-        private fun hostLabelLength(domain: String): Int {
-            val host = domain.substringBeforeLast('.', missingDelimiterValue = "")
-            return host.length
-        }
+        private fun hostLabelLength(domain: String): Int =
+            domain
+                .substringBeforeLast('.', missingDelimiterValue = "")
+                .length
     }
 
     /** Canonicalizes a hex public key to trimmed lowercase, or null when blank. */

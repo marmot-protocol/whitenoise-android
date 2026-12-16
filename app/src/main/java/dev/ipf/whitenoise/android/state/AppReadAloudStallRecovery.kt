@@ -55,8 +55,7 @@ internal fun AppReadAloud.requestStalledPlaybackRecovery(): Boolean {
             null
         } else {
             captureStalledPlaybackSnapshot()?.takeIf(::hasRecoveryAuthority)
-        }
-    if (snapshot == null) return false
+        } ?: return false
     stalledRecoveryInFlight = true
     host.mutationsScope.launch {
         try {
@@ -137,24 +136,21 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
             null
         }
     val ready = paused != null && stalledEngine != null && locale != null
-    return if (ready && entries.isNotEmpty()) {
-        StalledPlaybackSnapshot(
-            pausedSessionId = requireNotNull(paused).sessionId,
-            stalledEngine = requireNotNull(stalledEngine),
-            locale = requireNotNull(locale),
-            entries = entries,
-            startSentenceIndex = requireNotNull(paused).sentenceIndexWithinMessage,
-            ownerAccount = source?.accountRef ?: ttsSpeechAccountRef,
-            ownerGeneration = host.accountSwitchHandoff.capture(),
-            recoveryGeneration = stalledRecoveryGuard.capture(),
-            conversationSource = source,
-            autoReadEnabledAtCapture = source != null && conversationAutoReadFor(source.accountRef, source.groupIdHex),
-            capturedLiveTailId = liveTailId,
-            attachmentDestination = attachmentSpeechDestination.value,
-        )
-    } else {
-        null
-    }
+    if (!ready || entries.isEmpty()) return null
+    return StalledPlaybackSnapshot(
+        pausedSessionId = requireNotNull(paused).sessionId,
+        stalledEngine = requireNotNull(stalledEngine),
+        locale = requireNotNull(locale),
+        entries = entries,
+        startSentenceIndex = requireNotNull(paused).sentenceIndexWithinMessage,
+        ownerAccount = source?.accountRef ?: ttsSpeechAccountRef,
+        ownerGeneration = host.accountSwitchHandoff.capture(),
+        recoveryGeneration = stalledRecoveryGuard.capture(),
+        conversationSource = source,
+        autoReadEnabledAtCapture = source != null && conversationAutoReadFor(source.accountRef, source.groupIdHex),
+        capturedLiveTailId = liveTailId,
+        attachmentDestination = attachmentSpeechDestination.value,
+    )
 }
 
 private fun AppReadAloud.isStalledRecoveryStillValid(
@@ -196,13 +192,11 @@ private fun AppReadAloud.isStalledRecoveryOwnerValid(snapshot: StalledPlaybackSn
 private fun AppReadAloud.revalidateRecoveredEntries(snapshot: StalledPlaybackSnapshot): List<TtsSpeakableEntry> =
     snapshot.conversationSource?.let { source ->
         // Fail closed when conversation authority/pager is unavailable.
-        host.historyPager(source.accountRef, source.groupIdHex)?.let { pager ->
-            if (pager.isEntryCurrent(snapshot.entries.first())) {
-                snapshot.entries.filter(pager::isEntryCurrent)
-            } else {
-                emptyList()
-            }
-        } ?: emptyList()
+        host
+            .historyPager(source.accountRef, source.groupIdHex)
+            ?.takeIf { it.isEntryCurrent(snapshot.entries.first()) }
+            ?.let { pager -> snapshot.entries.filter(pager::isEntryCurrent) }
+            ?: emptyList()
     } ?: snapshot.entries
 
 private fun AppReadAloud.areRecoveredEntriesCurrent(
@@ -210,9 +204,7 @@ private fun AppReadAloud.areRecoveredEntriesCurrent(
     entries: List<TtsSpeakableEntry>,
 ): Boolean =
     snapshot.conversationSource?.let { source ->
-        host.historyPager(source.accountRef, source.groupIdHex)?.let { pager ->
-            entries.all(pager::isEntryCurrent)
-        } ?: false
+        host.historyPager(source.accountRef, source.groupIdHex)?.let { entries.all(it::isEntryCurrent) } ?: false
     } ?: true
 
 private fun TtsQueuedMessage.toRecoverySpeakableEntry(): TtsSpeakableEntry =

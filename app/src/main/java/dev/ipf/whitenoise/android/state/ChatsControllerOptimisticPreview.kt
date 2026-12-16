@@ -111,10 +111,7 @@ internal fun ChatsController.rememberBaselineActivitySequence(
 ) {
     val activity = chatListLastMessageActivity(row)
     state.baselineActivitySequenceByLastMessage.remove(activity)
-    state.baselineActivitySequenceByLastMessage[activity] = activitySequence
-    while (state.baselineActivitySequenceByLastMessage.size > MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY) {
-        state.baselineActivitySequenceByLastMessage.remove(state.baselineActivitySequenceByLastMessage.keys.first())
-    }
+    state.baselineActivitySequenceByLastMessage.putBounded(activity, activitySequence)
 }
 
 internal fun ChatsController.chatListLastMessageActivity(row: ChatListRowFfi): ChatListLastMessageActivity =
@@ -341,10 +338,7 @@ internal fun ChatsController.acceptDeliveredOptimisticPreview(
         state.entries[acceptedEntryKey]
             ?.takeIf { it.confirmedMessageIdHex == null }
             ?.let { entry ->
-                state.confirmedActivitySequenceById[delivered.messageIdHex] = entry.activitySequence
-                while (state.confirmedActivitySequenceById.size > MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY) {
-                    state.confirmedActivitySequenceById.remove(state.confirmedActivitySequenceById.keys.first())
-                }
+                state.confirmedActivitySequenceById.putBounded(delivered.messageIdHex, entry.activitySequence)
                 state.entries[acceptedEntryKey] =
                     entry.copy(
                         preview = delivered,
@@ -469,27 +463,8 @@ internal fun ChatsController.applyOptimisticSentPreview(
     preview: ChatListMessagePreviewFfi,
 ): Boolean {
     val rowKey = chatRowKey(groupIdHex)
-    val row = chatRowsByGroup[rowKey].takeIf { accountRef != null } ?: return false
-    val state =
-        optimisticChatListPreviewByGroup.getOrPut(rowKey) {
-            val baselineActivitySequence = activitySequenceByGroup[rowKey] ?: 0uL
-            OptimisticChatListPreviewState(
-                baselineRow = row,
-                baselineActivitySequence = baselineActivitySequence,
-            ).also { state ->
-                rememberBaselineActivitySequence(state, row, baselineActivitySequence)
-            }
-        }
-    if (state.failedFallbackEntry?.preview?.messageIdHex == preview.messageIdHex) {
-        state.failedFallbackEntry = null
-    }
-    state.entries[preview.messageIdHex] =
-        OptimisticChatListPreviewEntry(
-            preview = preview,
-            activitySequence = nextChatActivitySequence(),
-        )
-    materializeOptimisticChatListPreview(rowKey, state)
-    scheduleRecompute()
+    val state = getOrCreateOptimisticState(rowKey) ?: return false
+    publishOptimisticEntry(rowKey, state, preview, nextChatActivitySequence())
     return true
 }
 
@@ -504,22 +479,9 @@ internal fun ChatsController.reserveOptimisticSentPreview(
     optimisticMessageIdHex: String,
 ): Boolean {
     val rowKey = chatRowKey(groupIdHex)
-    val row = chatRowsByGroup[rowKey].takeIf { accountRef != null } ?: return false
-    val state =
-        optimisticChatListPreviewByGroup.getOrPut(rowKey) {
-            val baselineActivitySequence = activitySequenceByGroup[rowKey] ?: 0uL
-            OptimisticChatListPreviewState(
-                baselineRow = row,
-                baselineActivitySequence = baselineActivitySequence,
-            ).also { newState ->
-                rememberBaselineActivitySequence(newState, row, baselineActivitySequence)
-            }
-        }
-    state.reservedActivitySequenceById[optimisticMessageIdHex] = nextChatActivitySequence()
+    val state = getOrCreateOptimisticState(rowKey) ?: return false
+    state.reservedActivitySequenceById.putBounded(optimisticMessageIdHex, nextChatActivitySequence())
     scheduleRecompute()
-    while (state.reservedActivitySequenceById.size > MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY) {
-        state.reservedActivitySequenceById.remove(state.reservedActivitySequenceById.keys.first())
-    }
     return true
 }
 
@@ -531,20 +493,40 @@ internal fun ChatsController.applyReservedOptimisticSentPreview(
     val rowKey = chatRowKey(groupIdHex)
     val state = optimisticChatListPreviewByGroup[rowKey].takeIf { accountRef != null } ?: return false
     val activitySequence = state.reservedActivitySequenceById.remove(preview.messageIdHex)
-    return if (activitySequence == null) {
-        false
-    } else {
-        if (state.failedFallbackEntry?.preview?.messageIdHex == preview.messageIdHex) {
-            state.failedFallbackEntry = null
+    return activitySequence?.let { publishOptimisticEntry(rowKey, state, preview, it) } != null
+}
+
+private fun ChatsController.getOrCreateOptimisticState(rowKey: String): OptimisticChatListPreviewState? {
+    val row = chatRowsByGroup[rowKey].takeIf { accountRef != null } ?: return null
+    return optimisticChatListPreviewByGroup.getOrPut(rowKey) {
+        val baselineSeq = activitySequenceByGroup[rowKey] ?: 0uL
+        OptimisticChatListPreviewState(baselineRow = row, baselineActivitySequence = baselineSeq).also {
+            rememberBaselineActivitySequence(it, row, baselineSeq)
         }
-        state.entries[preview.messageIdHex] =
-            OptimisticChatListPreviewEntry(
-                preview = preview,
-                activitySequence = activitySequence,
-            )
-        materializeOptimisticChatListPreview(rowKey, state)
-        scheduleRecompute()
-        true
+    }
+}
+
+private fun ChatsController.publishOptimisticEntry(
+    rowKey: String,
+    state: OptimisticChatListPreviewState,
+    preview: ChatListMessagePreviewFfi,
+    activitySequence: ULong,
+) {
+    if (state.failedFallbackEntry?.preview?.messageIdHex == preview.messageIdHex) {
+        state.failedFallbackEntry = null
+    }
+    state.entries[preview.messageIdHex] = OptimisticChatListPreviewEntry(preview, activitySequence)
+    materializeOptimisticChatListPreview(rowKey, state)
+    scheduleRecompute()
+}
+
+private fun <K, V> MutableMap<K, V>.putBounded(
+    key: K,
+    value: V,
+) {
+    this[key] = value
+    while (size > MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY) {
+        remove(keys.first())
     }
 }
 
@@ -561,10 +543,7 @@ internal fun ChatsController.commitOptimisticSentPreview(
         state.failedFallbackEntry?.takeIf {
             it.activitySequence >= entry.activitySequence
         }
-    state.confirmedActivitySequenceById[confirmedMessageIdHex] = entry.activitySequence
-    while (state.confirmedActivitySequenceById.size > MAX_CHAT_LIST_ACTIVITY_SEQUENCE_HISTORY) {
-        state.confirmedActivitySequenceById.remove(state.confirmedActivitySequenceById.keys.first())
-    }
+    state.confirmedActivitySequenceById.putBounded(confirmedMessageIdHex, entry.activitySequence)
     state.entries[optimisticMessageIdHex] =
         entry.copy(
             preview =

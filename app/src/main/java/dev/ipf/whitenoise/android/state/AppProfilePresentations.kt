@@ -104,62 +104,38 @@ internal class AppProfilePresentations(
     ) {
         val changed =
             synchronized(lock) {
-                if (profilePresentations[senderIdHex]?.displayName != null) {
-                    false
-                } else {
+                profilePresentations[senderIdHex]?.displayName == null &&
                     notificationDisplayNameHints.put(senderIdHex, hint) != hint
-                }
             }
-        if (changed) {
-            revisions.bump(senderIdHex)
-        }
+        if (changed) revisions.bump(senderIdHex)
     }
 
+    private fun <V : Any> profileCache(
+        registry: ScopedCacheRegistry,
+        name: String,
+        maxEntries: Int,
+    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock)
+
     private val profilePresentations =
-        ScopedCache<String, ProfilePresentation>(
-            registry = registry,
-            name = "profile-presentations",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<ProfilePresentation>(registry, "profile-presentations", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     private val notificationDisplayNameHints =
-        ScopedCache<String, String>(
-            registry = registry,
-            name = "notification-display-name-hints",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<String>(registry, "notification-display-name-hints", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     // Materialized profile metadata, populated off-main by [refreshProfile].
     // Read accessors serve from here so composition never crosses the FFI.
     private val userProfiles =
-        ScopedCache<String, UserProfileMetadataFfi>(
-            registry = registry,
-            name = "user-profiles",
-            maxEntries = MAX_USER_PROFILE_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<UserProfileMetadataFfi>(registry, "user-profiles", MAX_USER_PROFILE_CACHE_ENTRIES)
 
     // Profile ids whose avatar image was requested by a recent/live conversation projection.
     private val pendingAvatarPreWarms =
-        ScopedCache<String, PendingAvatarPreWarm>(
-            registry = registry,
-            name = "pending-avatar-prewarms",
-            maxEntries = MAX_PENDING_AVATAR_PREWARMS,
-            lock = lock,
-        )
+        profileCache<PendingAvatarPreWarm>(registry, "pending-avatar-prewarms", MAX_PENDING_AVATAR_PREWARMS)
 
     // Completion shared by lazy and awaited local materialization paths. Keeping
     // the reservation account-scoped prevents duplicate FFI reads while also
     // ensuring account switches cannot expose an old account's in-flight work.
     private val profileMaterializations =
-        ScopedCache<String, CompletableDeferred<Unit>>(
-            registry = registry,
-            name = "profile-materializations",
-            maxEntries = MAX_MATERIALIZING_PROFILES,
-            lock = lock,
-        )
+        profileCache<CompletableDeferred<Unit>>(registry, "profile-materializations", MAX_MATERIALIZING_PROFILES)
 
     internal val nostrEntityAccountIds = NostrEntityAccountIdCache()
 
@@ -361,16 +337,15 @@ internal class AppProfilePresentations(
     ): String? {
         // A total miss is not an authoritative deletion and must not blank a
         // first-frame value while relay/local refresh is pending (#2094).
-        val localReadInFlight =
-            synchronized(lock) { profileMaterializations.containsKey(accountIdHex) }
-        return if (profile == null && localReadInFlight) {
-            null // The shared local materialization owns this read.
-        } else if (profileDisplayNameReader != null) {
-            runCatchingCancellable { profileDisplayNameReader.invoke(accountIdHex) }.getOrNull()
-        } else {
-            runCatchingCancellable {
-                marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
-            }.getOrNull()
+        val localReadInFlight = synchronized(lock) { profileMaterializations.containsKey(accountIdHex) }
+        return when {
+            profile == null && localReadInFlight -> null // The shared local materialization owns this read.
+            profileDisplayNameReader != null ->
+                runCatchingCancellable { profileDisplayNameReader.invoke(accountIdHex) }.getOrNull()
+            else ->
+                runCatchingCancellable {
+                    marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
+                }.getOrNull()
         }
     }
 
@@ -391,9 +366,7 @@ internal class AppProfilePresentations(
 
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
         profileRevision
-        synchronized(lock) {
-            profilePresentations[accountIdHex]?.let { return it }
-        }
+        cached(accountIdHex)?.let { return it }
         // Cache miss: never cross the FFI on the caller's thread — these
         // accessors run during composition. Materialize from local storage
         // off-main (instant, ungated — survives an account-switch cache clear)
@@ -434,17 +407,17 @@ internal class AppProfilePresentations(
         includeMissingIdentity: Boolean = false,
     ): ProfileMaterializationReservation? =
         synchronized(lock) {
+            val running = profileMaterializations[id]
             val needsIdentity =
                 includeMissingIdentity && npubs.get(id) == null && profilePresentations[id]?.displayName.isNullOrBlank()
-            profileMaterializations[id]?.let { running ->
-                ProfileMaterializationReservation(running, ownsRead = false)
-            } ?: if (profilePresentations.containsKey(id) && !needsIdentity) {
-                null
-            } else {
-                CompletableDeferred<Unit>().let { completion ->
-                    profileMaterializations.put(id, completion)
-                    ProfileMaterializationReservation(completion, ownsRead = true)
-                }
+            when {
+                running != null -> ProfileMaterializationReservation(running, ownsRead = false)
+                profilePresentations.containsKey(id) && !needsIdentity -> null
+                else ->
+                    CompletableDeferred<Unit>().let { completion ->
+                        profileMaterializations.put(id, completion)
+                        ProfileMaterializationReservation(completion, ownsRead = true)
+                    }
             }
         }
 
@@ -529,15 +502,7 @@ internal class AppProfilePresentations(
 
     /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
-        applyProfilePresentation(
-            accountIdHex = seed.accountIdHex,
-            profile = seed.profile,
-            presentation =
-                ProfilePresentation(
-                    displayName = seed.displayName,
-                    avatarUrl = seed.avatarUrl,
-                ),
-        )
+        applyProfilePresentation(seed.accountIdHex, seed.profile, ProfilePresentation(seed.displayName, seed.avatarUrl))
     }
 
     /**

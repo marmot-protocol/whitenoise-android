@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 
+/** Custom Direct Share category matching `<category>` in `R.xml.shortcuts`. */
+const val CONVERSATION_SHARE_TARGET_CATEGORY = "dev.ipf.whitenoise.android.category.CONVERSATION_SHARE_TARGET"
+
 /** Recognizes only app-owned conversation IDs so launcher cleanup leaves unrelated entries alone. */
 internal fun isConversationShortcutId(shortcutId: String): Boolean = shortcutId.startsWith(CONVERSATION_SHORTCUT_PREFIX)
 

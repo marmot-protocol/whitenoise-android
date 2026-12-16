@@ -396,7 +396,7 @@ internal class RawAvPlaybackEngine(
             prepare()
             notifyChanged()
         }
-        registerNoisy()
+        focus.started()
         signal.trySend(Unit)
         return true
     }
@@ -438,7 +438,7 @@ internal class RawAvPlaybackEngine(
         synchronized(lock) {
             if (refusal != null && current() && activation == expectedActivation) failPlaybackLocked(refusal)
         }
-        unregisterNoisy()
+        focus.paused()
         if (!retainFocus || refusal != null) releaseFocus(false)
         signal.trySend(Unit)
     }
@@ -584,40 +584,42 @@ internal class RawAvPlaybackEngine(
      */
     fun setSpeed(value: Float): Boolean {
         require(value.isFinite() && value in RawPcmCapacity.MIN_SPEED..RawPcmCapacity.MAX_SPEED)
-        return synchronized(lock) {
-            if (!current()) return@synchronized false
-            val refusal = renderer.speed(value)
-            if (refusal != null) {
-                failPlaybackLocked(refusal)
-                false
-            } else {
-                speed = value
-                notifyChanged()
-                signal.trySend(Unit)
-                true
-            }
+        return applyOutputControlLocked({ renderer.speed(value) }) {
+            speed = value
+            notifyChanged()
+            signal.trySend(Unit)
         }
     }
 
-    /**
-     * Applies normalized gain with current ducking; commits it only after device acceptance.
-     */
+    /** Applies normalized gain with current ducking; commits it only after device acceptance. */
     fun setVolume(value: Float): Boolean {
         require(value.isFinite() && value in 0f..1f)
-        return synchronized(lock) {
+        return applyOutputControlLocked({ renderer.volume(effectiveGain(vol = value)) }) {
+            volume = value
+            notifyChanged()
+        }
+    }
+
+    private inline fun applyOutputControlLocked(
+        apply: () -> RawOutputFailure?,
+        commit: () -> Unit,
+    ): Boolean =
+        synchronized(lock) {
             if (!current()) return@synchronized false
-            val gain = value * if (ducked) 0.2f else 1f
-            val refusal = renderer.volume(gain)
+            val refusal = apply()
             if (refusal != null) {
                 failPlaybackLocked(refusal)
                 false
             } else {
-                volume = value
-                notifyChanged()
+                commit()
                 true
             }
         }
-    }
+
+    private fun effectiveGain(
+        vol: Float = volume,
+        isDucked: Boolean = ducked,
+    ): Float = vol * if (isDucked) 0.2f else 1f
 
     /**
      * Updates the repeat policy used when the current generation reaches EOS.
@@ -694,7 +696,7 @@ internal class RawAvPlaybackEngine(
                 seekRevision,
                 targetUs,
                 speed,
-                volume * if (ducked) 0.2f else 1f,
+                effectiveGain(),
                 attributes,
             )
         }
@@ -739,19 +741,16 @@ internal class RawAvPlaybackEngine(
         activation: Long,
         seek: Long,
         timestampUs: Long,
-    ): Boolean {
-        val accepted =
-            synchronized(lock) {
-                if (!accepts(activation, seek)) {
-                    false
-                } else {
-                    presenter.show(RawVideoFrame(bitmap, rotation, activation, seek, timestampUs))
-                    completePlayingSeek()
-                    true
-                }
+    ): Boolean =
+        synchronized(lock) {
+            if (!accepts(activation, seek)) {
+                false
+            } else {
+                presenter.show(RawVideoFrame(bitmap, rotation, activation, seek, timestampUs))
+                completePlayingSeek()
+                true
             }
-        return accepted
-    }
+        }
 
     override fun videoExhausted(
         activation: Long,
@@ -786,7 +785,7 @@ internal class RawAvPlaybackEngine(
             notifyChanged()
             notifyCompletion()
             releaseFocus(false)
-            main.post { if (!intent().playing) unregisterNoisy() }
+            main.post { if (!intent().playing) focus.paused() }
         }
     }
 
@@ -827,7 +826,7 @@ internal class RawAvPlaybackEngine(
         renderer.retireWorker()
         notifyChanged()
         releaseFocus(false)
-        main.post { if (!intent().playing) unregisterNoisy() }
+        main.post { if (!intent().playing) focus.paused() }
         signal.trySend(Unit)
     }
 
@@ -840,13 +839,9 @@ internal class RawAvPlaybackEngine(
                     renderer.run(intent().activation)
                 }
             }
-        } catch (
-            _: CancellationException,
-        ) {
+        } catch (_: CancellationException) {
             // Release revokes the worker and all callbacks.
-        } catch (
-            _: ClosedReceiveChannelException,
-        ) {
+        } catch (_: ClosedReceiveChannelException) {
             // Release closed the conflated command signal.
         } finally {
             renderer.close()
@@ -919,10 +914,7 @@ internal class RawAvPlaybackEngine(
     private fun notifyCompletion() {
         val expected = revision
         main.post {
-            if (synchronized(
-                    lock,
-                ) { current() && revision == expected && status == Status.Ended }
-            ) {
+            if (synchronized(lock) { current() && revision == expected && status == Status.Ended }) {
                 listener.onCompleted()
             }
         }
@@ -948,20 +940,10 @@ internal class RawAvPlaybackEngine(
         }
     }
 
-    /**
-     * Applies temporary output gain and commits ducking state only after device acceptance.
-     */
+    /** Applies temporary output gain and commits ducking state only after device acceptance. */
     private fun applyDucking(value: Boolean): Boolean =
-        synchronized(lock) {
-            if (!current()) return@synchronized false
-            val refusal = renderer.volume(volume * if (value) 0.2f else 1f)
-            if (refusal != null) {
-                failPlaybackLocked(refusal)
-                false
-            } else {
-                ducked = value
-                true
-            }
+        applyOutputControlLocked({ renderer.volume(effectiveGain(isDucked = value)) }) {
+            ducked = value
         }
 
     /**
@@ -970,7 +952,7 @@ internal class RawAvPlaybackEngine(
      */
     private fun releaseFocus(removeOwner: Boolean) {
         val removedActive = removeOwner && owners.remove(this)
-        val action = {
+        runOnMain {
             val release = { if (handlesFocus) focus.release() }
             if (removeOwner) {
                 if (removedActive) owners.withNoActive(release)
@@ -978,24 +960,14 @@ internal class RawAvPlaybackEngine(
                 owners.withActive(this, release)
             }
         }
-        if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post { action() }
     }
 
-    /**
-     * Releases retired focus on Main only while the registry has no replacement active owner.
-     */
-    private fun releaseRetiredFocus() {
-        val action = { owners.withNoActive { if (handlesFocus) focus.release() } }
-        if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post { action() }
+    /** Releases retired focus on Main only while the registry has no replacement active owner. */
+    private fun releaseRetiredFocus() = runOnMain { owners.withNoActive { if (handlesFocus) focus.release() } }
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post(action)
     }
-
-    /** Enables the route-loss receiver during playback. */
-    private fun registerNoisy() = focus.started()
-
-    /**
-     * Requests removal of the route-loss receiver through the focus helper.
-     */
-    private fun unregisterNoisy() = focus.paused()
 
     /**
      * Invalidates generations and pending seeks, cancels preparation/worker work and releases raw outputs.

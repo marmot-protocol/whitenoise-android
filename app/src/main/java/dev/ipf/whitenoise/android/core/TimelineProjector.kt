@@ -6,7 +6,6 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
-import dev.ipf.whitenoise.android.core.MessageAttachments
 
 /** Complete display projection for an available or unavailable reply target. */
 data class TimelineReplyDisplay(
@@ -34,10 +33,8 @@ fun replyMediaKindFromMime(mime: String?): ReplyMediaKind {
 }
 
 /** Reply-preview media fallback from MarmotKit outcomes; rejected slots contribute nothing. */
-fun acceptedReplyMediaFallback(media: List<MediaAttachmentOutcomeFfi>): MediaPreviewFallback? {
-    val accepted = MessageAttachments.acceptedReferences(media)
-    return typedReplyMediaFallback(accepted)
-}
+fun acceptedReplyMediaFallback(media: List<MediaAttachmentOutcomeFfi>): MediaPreviewFallback? =
+    typedReplyMediaFallback(MessageAttachments.acceptedReferences(media))
 
 /** Preserves the first typed attachment's safe reply-preview inputs. */
 fun typedReplyMediaFallback(media: List<MediaAttachmentReferenceFfi>): MediaPreviewFallback? =
@@ -55,12 +52,7 @@ fun replyBodyWithTypedMediaFallback(
     projectedBody: String,
     mediaFallback: MediaPreviewFallback?,
     copy: MessageTextCopy,
-): String =
-    if (plaintext.isBlank() && mediaFallback != null) {
-        mediaFallback.text(copy)
-    } else {
-        projectedBody
-    }
+): String = if (plaintext.isBlank() && mediaFallback != null) mediaFallback.text(copy) else projectedBody
 
 /** Provides a coarse category by finding MIME-family markers in legacy opaque media JSON. */
 fun replyMediaKindFromJson(mediaJson: String?): ReplyMediaKind {
@@ -78,12 +70,7 @@ private fun replyPreviewMediaKind(
     deleted: Boolean,
     mediaFallback: MediaPreviewFallback?,
     mediaJson: String?,
-): ReplyMediaKind =
-    if (deleted) {
-        ReplyMediaKind.None
-    } else {
-        mediaFallback?.kind ?: replyMediaKindFromJson(mediaJson)
-    }
+): ReplyMediaKind = if (deleted) ReplyMediaKind.None else mediaFallback?.kind ?: replyMediaKindFromJson(mediaJson)
 
 internal enum class TimelineInvalidationPresentation {
     None,
@@ -212,7 +199,6 @@ object TimelineProjector {
         if (record.deleted) return copy.deleted
         if (usesPersistedFailurePresentation(record)) return copy.invalidated
         return projectedBody(
-            plaintext = record.plaintext,
             mediaJson = record.mediaJson,
             fallback = { MessageProjector.displayBody(toAppMessageRecord(record), copy) },
             copy = copy,
@@ -228,13 +214,7 @@ object TimelineProjector {
         if (preview == null) {
             return record.replyToMessageIdHex
                 ?.takeIf(String::isNotBlank)
-                ?.let {
-                    TimelineReplyDisplay(
-                        sender = "",
-                        body = "",
-                        originalUnavailable = true,
-                    )
-                }
+                ?.let { TimelineReplyDisplay(sender = "", body = "", originalUnavailable = true) }
         }
         val mediaFallback = if (preview.deleted) null else acceptedReplyMediaFallback(preview.media)
         return TimelineReplyDisplay(
@@ -287,7 +267,6 @@ object TimelineProjector {
     ): String {
         if (deleted) return copy.deleted
         return projectedBody(
-            plaintext = plaintext,
             mediaJson = mediaJson,
             fallback = { MessageProjector.displayBody(toAppMessageRecord(), copy) },
             mediaFallback = mediaFallback,
@@ -317,7 +296,6 @@ object TimelineProjector {
 
     /** The [fallback] body, or typed media or generic message copy when that body is blank. */
     private fun projectedBody(
-        plaintext: String,
         mediaJson: String?,
         fallback: () -> String,
         mediaFallback: MediaPreviewFallback? = null,

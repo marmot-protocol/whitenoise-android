@@ -3,12 +3,22 @@ package dev.ipf.whitenoise.android.media.sandbox
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.os.Process
+import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.media.AnimationAdmissionBusyException
 import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
+import dev.ipf.whitenoise.android.media.AnimationStartupException
+import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import java.io.Closeable
+import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 
 /** All production still-image codec calls enter the permissionless service, never a local fallback. */
 @Suppress("TooManyFunctions") // One process-owned facade for the complete platform codec boundary.
@@ -32,12 +42,8 @@ internal object IsolatedMediaDecoder {
 
     // Observation only (#3722): how many still-image requests reached an isolated worker, and how many replies
     // carried a receipt. A device test reads both around one operation to tie its evidence to that operation.
-    private val workerDispatches =
-        java.util.concurrent.atomic
-            .AtomicLong()
-    private val workerReceipts =
-        java.util.concurrent.atomic
-            .AtomicLong()
+    private val workerDispatches = AtomicLong()
+    private val workerReceipts = AtomicLong()
 
     /** Still-image requests sent to an isolated worker so far. */
     internal val dispatchCount: Long get() = workerDispatches.get()
@@ -54,17 +60,17 @@ internal object IsolatedMediaDecoder {
     }
 
     /** Stores the attested automatic A/V isolation receipt without treating it as device qualification. */
-    internal fun recordAvIsolation(result: android.os.Bundle) {
+    internal fun recordAvIsolation(result: Bundle) {
         lastAvIsolation = isolationReceipt(result)
     }
 
     /** Stores the latest accepted isolation receipt for diagnostics without granting a new source capability. */
-    internal fun recordIsolation(result: android.os.Bundle) {
+    internal fun recordIsolation(result: Bundle) {
         lastIsolation = isolationReceipt(result)
     }
 
     /** Stores a still-image worker's receipt and counts it for per-operation evidence. */
-    internal fun recordStillImageIsolation(result: android.os.Bundle) {
+    internal fun recordStillImageIsolation(result: Bundle) {
         // One parsed value for both fields, so an animation or A/V receipt cannot land in between.
         val receipt = isolationReceipt(result)
         lastIsolation = receipt
@@ -73,7 +79,7 @@ internal object IsolatedMediaDecoder {
     }
 
     /** Returns the retained diagnostic receipt rather than probing or parsing another source. */
-    private fun isolationReceipt(result: android.os.Bundle): WorkerIsolation =
+    private fun isolationReceipt(result: Bundle): WorkerIsolation =
         WorkerIsolation(
             result.getInt("uid"),
             result.getBoolean("isolated"),
@@ -125,7 +131,7 @@ internal object IsolatedMediaDecoder {
     /** After an account change, puts the production image lane in place of a real image transport; fakes stay. */
     @Synchronized
     internal fun resetForAccount() {
-        if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
+        if (transport.isIsolatedLane()) {
             val currentContext = installedContext ?: return
             clear()
             install(currentContext)
@@ -137,16 +143,8 @@ internal object IsolatedMediaDecoder {
     fun clear() {
         IsolatedAnimationSession.retireActive()
         RawAvPlaybackEngine.retireAll()
-        if (transport === imageOwner) {
-            imageOwner?.invalidateSession()
-        } else {
-            (transport as? java.io.Closeable)?.close()
-        }
-        if (mediaTransport === mediaOwner) {
-            mediaOwner?.invalidateSession()
-        } else {
-            (mediaTransport as? java.io.Closeable)?.close()
-        }
+        if (transport === imageOwner) imageOwner?.invalidateSession() else (transport as? Closeable)?.close()
+        if (mediaTransport === mediaOwner) mediaOwner?.invalidateSession() else (mediaTransport as? Closeable)?.close()
         transport = null
         mediaTransport = null
     }
@@ -158,7 +156,7 @@ internal object IsolatedMediaDecoder {
     fun trimMemory(uiHidden: Boolean) = MediaWorkerResidency.trim(uiHidden)
 
     /** Retires [domain]'s still-image worker, such as a draft that was sent or emptied. */
-    fun retireDomain(domain: dev.ipf.whitenoise.android.media.MediaTrustDomain) {
+    fun retireDomain(domain: MediaTrustDomain) {
         transport?.retireDomain(domain)
     }
 
@@ -174,10 +172,9 @@ internal object IsolatedMediaDecoder {
      * The [domains] whose next still-image decode needs no worker to start first. A lane that does not start
      * workers on demand, or no lane at all, has nothing to wait for, so every domain is reported.
      */
-    fun servableNow(domains: List<MediaTrustDomain>): Set<MediaTrustDomain> {
-        val readiness = transport as? MediaWorkerReadiness ?: return domains.toSet()
-        return readiness.servableNow(domains)
-    }
+    fun servableNow(domains: List<MediaTrustDomain>): Set<MediaTrustDomain> =
+        (transport as? MediaWorkerReadiness)?.servableNow(domains)
+            ?: domains.toSet()
 
     fun decode(
         bytes: ByteArray,
@@ -197,16 +194,16 @@ internal object IsolatedMediaDecoder {
     }
 
     fun probe(
-        file: java.io.File,
+        file: File,
         edge: Int = 1280,
         poster: Boolean = true,
     ): MediaProbe? = safely { mediaTransport?.probe(file, edge, poster) }
 
-    fun waveform(file: java.io.File): FloatArray? = safely { mediaTransport?.waveform(file) }
+    fun waveform(file: File): FloatArray? = safely { mediaTransport?.waveform(file) }
 
     /** Probe message-authenticated or draft-owned media from the declared input domain. */
     internal fun probe(
-        file: java.io.File,
+        file: File,
         edge: Int,
         poster: Boolean,
         domain: AutomaticAvDomain?,
@@ -222,16 +219,12 @@ internal object IsolatedMediaDecoder {
 
     /** Decode waveform samples from media owned by the declared input domain. */
     internal fun waveform(
-        file: java.io.File,
+        file: File,
         domain: AutomaticAvDomain?,
     ): FloatArray? =
         safely {
             val selected = mediaTransport
-            if (selected is IsolatedAutomaticAvTransport) {
-                selected.waveform(file, domain)
-            } else {
-                selected?.waveform(file)
-            }
+            if (selected is IsolatedAutomaticAvTransport) selected.waveform(file, domain) else selected?.waveform(file)
         }
 
     fun probeBytes(
@@ -248,9 +241,8 @@ internal object IsolatedMediaDecoder {
     ): MediaProbe? = safely { mediaTransport?.probeUri(resolver, uri, edge, playbackColors) }
 
     /** Blocking compressed-audio work has a separate bounded analysis lane. */
-    internal fun openAudioStream(file: java.io.File): IsolatedAvStream {
-        val context =
-            synchronized(this) { installedContext } ?: throw java.io.IOException("Media decoder is unavailable")
+    internal fun openAudioStream(file: File): IsolatedAvStream {
+        val context = synchronized(this) { installedContext } ?: throw IOException("Media decoder is unavailable")
         return IsolatedAvStream.openFile(
             context,
             file,
@@ -267,20 +259,18 @@ internal object IsolatedMediaDecoder {
         edge: Int = 1280,
     ): MediaProbe? =
         safely(preserveMissingFile = true) {
-            if (positionMs !in 0..MAX_MEDIA_DURATION_MS) {
-                null
-            } else {
-                mediaTransport?.probeUriAt(resolver, uri, positionMs, edge, playbackColors = true)
-            }
+            positionMs
+                .takeIf { it in 0..MAX_MEDIA_DURATION_MS }
+                ?.let { mediaTransport?.probeUriAt(resolver, uri, it, edge, playbackColors = true) }
         }
 
     internal fun exerciseWatchdogForTest() {
-        check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
+        check(BuildConfig.DEBUG)
         safely { it.decode(byteArrayOf(1), 1, false, MediaDecodePolicy.DEBUG_HANG) }
     }
 
     internal fun exerciseMalformedReplyForTest(mode: Int): Bitmap? {
-        check(dev.ipf.whitenoise.android.BuildConfig.DEBUG && mode in 1..MediaDecodePolicy.DEBUG_REPLY_KINDS)
+        check(BuildConfig.DEBUG && mode in 1..MediaDecodePolicy.DEBUG_REPLY_KINDS)
         return safely { it.decode(byteArrayOf(1), mode, false, MediaDecodePolicy.DEBUG_BAD_REPLY) }
     }
 
@@ -313,26 +303,23 @@ internal object IsolatedMediaDecoder {
         edge: Int,
         decorative: Boolean = false,
         waitForDecorativeAdmission: Boolean = false,
-    ): android.graphics.drawable.Drawable? = animationAttempt(bytes, edge, decorative, waitForDecorativeAdmission)
+    ): Drawable? =
+        decodeAnimation(bytes, edge) { ctx ->
+            IsolatedAnimationSession.create(ctx, bytes, edge, decorative, waitForDecorativeAdmission)
+        }
 
     /** Source-sized viewer animation remains in the existing isolated admission and frame stream. */
     @Suppress("MissingUseCall") // Returned Closeable drawable ownership transfers to the viewer caller.
     fun viewerAnimation(
         bytes: ByteArray,
         precomputedAdmission: AnimationSourceAdmission? = null,
-    ): android.graphics.drawable.Drawable? =
-        safely { transport ->
-            if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
-                installedContext?.let { context ->
-                    IsolatedAnimationSession.createViewer(
-                        context = context,
-                        bytes = bytes,
-                        precomputedAdmission = precomputedAdmission,
-                    )
-                }
-            } else {
-                transport.animation(bytes, dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX)
-            }
+    ): Drawable? =
+        decodeAnimation(bytes, MAX_ANIMATION_SOURCE_EDGE_PX) {
+            IsolatedAnimationSession.createViewer(
+                context = it,
+                bytes = bytes,
+                precomputedAdmission = precomputedAdmission,
+            )
         }
 
     /** Explicit single-pass fullscreen playback for a received GIF exceeding only the automatic preview budget. */
@@ -340,20 +327,14 @@ internal object IsolatedMediaDecoder {
     fun viewerGifPlaybackAnimation(
         bytes: ByteArray,
         precomputedAdmission: AnimationSourceAdmission? = null,
-    ): android.graphics.drawable.Drawable? =
-        safely { transport ->
-            if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
-                installedContext?.let { context ->
-                    IsolatedAnimationSession.createViewer(
-                        context = context,
-                        bytes = bytes,
-                        singlePassGifBudget = true,
-                        precomputedAdmission = precomputedAdmission,
-                    )
-                }
-            } else {
-                transport.animation(bytes, dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX)
-            }
+    ): Drawable? =
+        decodeAnimation(bytes, MAX_ANIMATION_SOURCE_EDGE_PX) {
+            IsolatedAnimationSession.createViewer(
+                context = it,
+                bytes = bytes,
+                singlePassGifBudget = true,
+                precomputedAdmission = precomputedAdmission,
+            )
         }
 
     /** Only the existing group playback owner opts into finite typed fault recovery. */
@@ -361,34 +342,25 @@ internal object IsolatedMediaDecoder {
         bytes: ByteArray,
         edge: Int,
         demand: AnimationAdmission.GroupDemand?,
-    ): android.graphics.drawable.Drawable? =
-        safely(preserveStartupFaults = true) { transport ->
-            if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
-                installedContext?.let { context -> IsolatedAnimationSession.createGroup(context, bytes, edge, demand) }
-            } else {
-                transport.animation(bytes, edge)
-            }
+    ): Drawable? =
+        decodeAnimation(bytes, edge, preserveStartupFaults = true) {
+            IsolatedAnimationSession.createGroup(it, bytes, edge, demand)
         }
 
-    /**
-     * Routes isolated transports to a fresh [IsolatedAnimationSession] and other transports to their own animation
-     * decode, collapsing typed startup faults to null while admission-busy faults still escape.
-     */
-    private fun animationAttempt(
+    /** Routes isolated transports to a fresh [IsolatedAnimationSession] and other transports to their own decode. */
+    private fun decodeAnimation(
         bytes: ByteArray,
         edge: Int,
-        decorative: Boolean,
-        waitForDecorativeAdmission: Boolean,
-    ): android.graphics.drawable.Drawable? =
-        safely { transport ->
-            if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
-                installedContext?.let { context ->
-                    IsolatedAnimationSession.create(context, bytes, edge, decorative, waitForDecorativeAdmission)
-                }
-            } else {
-                transport.animation(bytes, edge)
-            }
+        preserveStartupFaults: Boolean = false,
+        createIsolated: (Context) -> Drawable?,
+    ): Drawable? =
+        safely(preserveStartupFaults = preserveStartupFaults) { transport ->
+            if (transport.isIsolatedLane()) installedContext?.let(createIsolated) else transport.animation(bytes, edge)
         }
+
+    private fun MediaDecodeTransport?.isIsolatedLane(): Boolean =
+        this is IsolatedMediaTransport ||
+            this is ReusableMediaTransport
 
     /** A persistent, already queued FIFO ticket that a mounted group-thumbnail owner passes to [groupAnimation]. */
     fun groupDemand(): AnimationAdmission.GroupDemand = IsolatedAnimationSession.groupDemand()
@@ -411,16 +383,14 @@ internal object IsolatedMediaDecoder {
         block: (MediaDecodeTransport) -> T?,
     ): T? =
         try {
-            if ((transport is IsolatedMediaTransport || transport is ReusableMediaTransport) &&
-                Looper.myLooper() == Looper.getMainLooper()
-            ) {
+            if (transport.isIsolatedLane() && Looper.myLooper() == Looper.getMainLooper()) {
                 null
             } else {
                 transport?.let(block)
             }
-        } catch (startup: dev.ipf.whitenoise.android.media.AnimationStartupException) {
+        } catch (startup: AnimationStartupException) {
             if (preserveStartupFaults) throw startup else null
-        } catch (busy: dev.ipf.whitenoise.android.media.AnimationAdmissionBusyException) {
+        } catch (busy: AnimationAdmissionBusyException) {
             throw busy
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()

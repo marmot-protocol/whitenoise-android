@@ -92,11 +92,7 @@ internal suspend fun ConversationController.runStart(account: String) {
     } catch (throwable: Throwable) {
         windowPresentationTiming.fail()
         if (throwable.isUseAfterEviction()) {
-            discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
-            markActiveAccountRemovedFromMembers(account)
-            isLoading = false
-            terminalConversationUnavailable = true
-            subscriptionError = null
+            markEvictedConversationUnavailable(account)
             pageError = null
             return
         }
@@ -257,12 +253,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                         initialGroupDeferred.await().getOrThrow()
                             ?: return@runUntilFirstLiveSubscriptionEnds
                     groupSnapshot?.let(::applyGroupState)
-                    coroutineScope {
-                        val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }
-                        val members = async { refreshMembersAfterGroupState(prefetchedRoster = rosterPrefetch) }
-                        recovery.await()
-                        members.await()
-                    }
+                    refreshRecoveryAndMembers(rosterPrefetch)
                     isLoading = false
                     groupRecovery.markOpenSettled()
                     subscriptionError = null
@@ -287,16 +278,20 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
     }
 }
 
+private fun ConversationController.markEvictedConversationUnavailable(account: String) {
+    discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
+    markActiveAccountRemovedFromMembers(account)
+    isLoading = false
+    terminalConversationUnavailable = true
+    subscriptionError = null
+}
+
 private fun ConversationController.handleSubscriptionIterationFailure(
     account: String,
     throwable: Throwable,
 ): Pair<Boolean, Boolean> =
     if (throwable.isUseAfterEviction()) {
-        discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
-        markActiveAccountRemovedFromMembers(account)
-        isLoading = false
-        terminalConversationUnavailable = true
-        subscriptionError = null
+        markEvictedConversationUnavailable(account)
         true to false
     } else {
         val initialOpenTimedOut = isTerminalOpenFailure(throwable)
@@ -331,12 +326,7 @@ private class GroupSubscriptionHolder {
 
     fun accept(stream: ConversationGroupStateSubscriptionHandle): Boolean =
         synchronized(lock) {
-            if (closed) {
-                false
-            } else {
-                handle = stream
-                true
-            }
+            (!closed).also { if (it) handle = stream }
         }
 
     fun closeAndTake(): ConversationGroupStateSubscriptionHandle? =
@@ -424,12 +414,16 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupSt
         if (groupStateUpdateRemovesSelf(previousGroup, update)) {
             conversationAccountRef?.let(::markActiveAccountRemovedFromMembers)
         }
-        coroutineScope {
-            val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }
-            val members = async { refreshMembersAfterGroupState() }
-            recovery.await()
-            members.await()
-        }
+        refreshRecoveryAndMembers()
+    }
+}
+
+private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Deferred<Result<GroupRosterFfi>>? = null) {
+    coroutineScope {
+        val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }
+        val members = async { refreshMembersAfterGroupState(prefetchedRoster = roster) }
+        recovery.await()
+        members.await()
     }
 }
 

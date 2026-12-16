@@ -44,8 +44,7 @@ internal fun ConversationDictationController.canBeginCapture(
             ConversationDictationKey.from(accountRef, groupIdHex) in parkedRecoveries -> "retained_audio"
             foregroundLease.releaseDeferred ||
                 (state is ConversationDictationState.Failed && foregroundMicrophoneRequired) -> "capture_closing"
-            state is ConversationDictationState.Failed &&
-                runCatching(platform::callerAudioHasPending).getOrDefault(true) -> "retained_audio"
+            state is ConversationDictationState.Failed && callerAudioHasPendingOr(true) -> "retained_audio"
             hasUnrecoveredTranscript -> "unsaved_transcript"
             (state as? ConversationDictationState.Failed)?.reason == ConversationDictationFailure.DeliveryUnknown ->
                 "delivery_unknown"

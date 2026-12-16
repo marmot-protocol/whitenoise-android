@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.tracing.Trace
 import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -265,4 +267,47 @@ internal class ConversationTimelineSession(
         initialSnapshotRead.cancel()
         scope.cancel()
     }
+}
+
+/** Perfetto slice names for one page of conversation history. */
+internal object ConversationPagingTraceSection {
+    /** The window command, including any not-ready wait — the engine's share of a page. */
+    const val WINDOW = "WhiteNoise.conversation.page.window"
+
+    /** Preparing the returned window off the main thread. */
+    const val PREPARE = "WhiteNoise.conversation.page.prepare"
+
+    /** Folding the prepared window into the timeline, preparation included. */
+    const val APPLY = "WhiteNoise.conversation.page.apply"
+
+    /** The reader is on the edge row with more history behind it and no page has landed. */
+    const val EDGE_STOP = "WhiteNoise.conversation.page.edgeStop"
+
+    /** A page landed while the reader still had rows between them and the old edge. */
+    const val RUNWAY_KEPT = "WhiteNoise.conversation.page.runwayKept"
+
+    /** A page landed after the reader had already reached the old edge. */
+    const val EDGE_REACHED = "WhiteNoise.conversation.page.edgeReached"
+}
+
+private val pagingTraceCookies = AtomicInteger()
+
+/** Runs [block] inside an async Perfetto slice named [name] so suspended pages stay attributed across dispatchers. */
+internal inline fun <T> tracedPagingSection(
+    name: String,
+    block: () -> T,
+): T {
+    val cookie = pagingTraceCookies.incrementAndGet()
+    Trace.beginAsyncSection(name, cookie)
+    return try {
+        block()
+    } finally {
+        Trace.endAsyncSection(name, cookie)
+    }
+}
+
+/** Records a zero-length slice so the event can be counted from the trace. */
+internal fun markPagingEvent(name: String) {
+    Trace.beginSection(name)
+    Trace.endSection()
 }

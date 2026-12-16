@@ -70,18 +70,10 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
 ) {
     val probeId = ++nextCallerAudioProbeId
     pendingCallerAudioProbeId = probeId
-    val startedAt = elapsedRealtime()
-    readinessStartedAtMillis = startedAt
-    state = ConversationDictationState.CheckingProvider(sessionId, target, startedAt)
-    emitReadiness(ConversationDictationReadinessPhase.CheckingService)
+    beginProviderCheck(sessionId, target)
     conversationDictationDiagnostic("event=caller_audio_probe_start")
     armSessionTimeout(sessionId, CALLER_AUDIO_PROBE_TIMEOUT_MILLIS, "caller_audio_probe") {
-        resolveCallerAudioProbe(
-            probeId,
-            sessionId,
-            target,
-            ConversationDictationCallerAudioRequirement.Unknown,
-        )
+        resolveCallerAudioProbe(probeId, sessionId, target, ConversationDictationCallerAudioRequirement.Unknown)
     }
     val handle =
         runCatching {
@@ -95,17 +87,22 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
             conversationDictationDiagnostic(
                 "event=caller_audio_probe_start_failed type=${failure.javaClass.simpleName}",
             )
-            resolveCallerAudioProbe(
-                probeId,
-                sessionId,
-                target,
-                ConversationDictationCallerAudioRequirement.Unknown,
-            )
+            resolveCallerAudioProbe(probeId, sessionId, target, ConversationDictationCallerAudioRequirement.Unknown)
             ConversationDictationTimeoutHandle {}
         }
     // A synchronous answer has already routed this session, and that routing can own a
     // readiness handle of its own, so only a still-pending probe adopts this one.
     if (pendingCallerAudioProbeId == probeId) readinessHandle = handle else handle.cancel()
+}
+
+private fun ConversationDictationController.beginProviderCheck(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+) {
+    val startedAt = elapsedRealtime()
+    readinessStartedAtMillis = startedAt
+    state = ConversationDictationState.CheckingProvider(sessionId, target, startedAt)
+    emitReadiness(ConversationDictationReadinessPhase.CheckingService)
 }
 
 /**
@@ -140,10 +137,7 @@ internal fun ConversationDictationController.prepareProviderActivity(
     target: ConversationDictationTarget,
 ) {
     conversationDictationDiagnostic("event=provider_activity_check_start")
-    val startedAt = elapsedRealtime()
-    readinessStartedAtMillis = startedAt
-    state = ConversationDictationState.CheckingProvider(sessionId, target, startedAt)
-    emitReadiness(ConversationDictationReadinessPhase.CheckingService)
+    beginProviderCheck(sessionId, target)
     armSessionTimeout(sessionId, PROVIDER_READINESS_TIMEOUT_MILLIS, "provider_readiness") {
         emitReadiness(ConversationDictationReadinessPhase.TimedOut)
         fail(sessionId, target, ConversationDictationFailure.TimedOut)
@@ -164,11 +158,7 @@ internal fun ConversationDictationController.prepareProviderActivity(
             state = ConversationDictationState.ProviderActivityRequired(sessionId, target)
             providerActivityRequestIdState.longValue += 1L
         }
-    if (state is ConversationDictationState.CheckingProvider) {
-        readinessHandle = handle
-    } else {
-        handle.cancel()
-    }
+    if (state is ConversationDictationState.CheckingProvider) readinessHandle = handle else handle.cancel()
 }
 
 /** Checks provider and White Noise's runtime grant before creating a recognizer generation. */
@@ -217,11 +207,11 @@ internal fun ConversationDictationController.startWhenProviderAvailable(
     state = ConversationDictationState.Starting(sessionId, target)
     val available = platform.recognitionAvailable()
     conversationDictationDiagnostic("event=recognition_available available=$available")
-    if (!available) {
+    if (available) {
+        startRecognition(sessionId, target)
+    } else {
         fail(sessionId, target, ConversationDictationFailure.ProviderUnavailable)
-        return
     }
-    startRecognition(sessionId, target)
 }
 
 /** Publishes pending ownership before enqueueing, without treating enqueue success as promotion. */

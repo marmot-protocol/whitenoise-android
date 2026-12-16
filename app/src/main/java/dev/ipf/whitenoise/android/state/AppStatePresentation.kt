@@ -143,9 +143,7 @@ internal fun nextRetryBackoffMillis(
     maxMillis: Long,
 ): Long {
     val positiveCurrent = current.coerceAtLeast(1L)
-    return if (positiveCurrent >= maxMillis) {
-        maxMillis
-    } else if (positiveCurrent > Long.MAX_VALUE / 2) {
+    return if (positiveCurrent >= maxMillis || positiveCurrent > Long.MAX_VALUE / 2) {
         maxMillis
     } else {
         (positiveCurrent * 2).coerceAtMost(maxMillis)
@@ -235,28 +233,18 @@ internal fun refreshedProfilePresentation(
     current: ProfilePresentation,
     profile: UserProfileMetadataFfi?,
     rawDisplayName: String?,
-): ProfilePresentation {
-    val refreshedDisplayName =
-        if (profile != null) {
-            ProfileSanitizer.displayName(profile.displayName ?: profile.name)
-        } else {
-            mdkFallbackDisplayName(rawDisplayName)
-        }
-    return ProfilePresentation(
-        displayName =
-            if (profile != null) {
-                refreshedDisplayName
-            } else {
-                refreshedDisplayName ?: current.displayName
-            },
-        avatarUrl =
-            if (profile != null) {
-                ProfileSanitizer.protocolImageUrl(profile.picture)
-            } else {
-                current.avatarUrl
-            },
-    )
-}
+): ProfilePresentation =
+    if (profile != null) {
+        ProfilePresentation(
+            displayName = ProfileSanitizer.displayName(profile.displayName ?: profile.name),
+            avatarUrl = ProfileSanitizer.protocolImageUrl(profile.picture),
+        )
+    } else {
+        ProfilePresentation(
+            displayName = mdkFallbackDisplayName(rawDisplayName) ?: current.displayName,
+            avatarUrl = current.avatarUrl,
+        )
+    }
 
 internal data class ProfileMaterializationReservation(
     val completion: CompletableDeferred<Unit>,
@@ -382,8 +370,4 @@ internal fun notificationAvatarPreWarmTarget(
 internal suspend fun postBeforeNotificationEnrichment(
     post: suspend () -> Boolean,
     scheduleEnrichment: () -> Unit,
-): Boolean {
-    val posted = post()
-    if (posted) scheduleEnrichment()
-    return posted
-}
+): Boolean = post().also { if (it) scheduleEnrichment() }

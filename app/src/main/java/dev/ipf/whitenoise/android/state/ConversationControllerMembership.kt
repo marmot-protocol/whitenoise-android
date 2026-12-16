@@ -403,3 +403,20 @@ private fun ConversationController.inviteRosterChanged(diagnostic: DmCreationAtt
 /** Whether a member invitation is running. Survives the Activity recreation that resets a screen's own progress. */
 internal val ConversationController.invitationInFlight: Boolean
     get() = mutationPresentation.invitationInFlight
+
+/** True for an optimistic tombstone or a retained timeline row whose projection is deleted. */
+internal fun ConversationController.isMessageDeleted(messageId: String): Boolean =
+    messageId in deletedMessageIds || retainedTimelineItem(messageId)?.projected?.deleted == true
+
+/** Recognizes the native eviction error until MDK exposes a typed use-after-eviction failure. */
+internal fun Throwable.isUseAfterEviction(): Boolean {
+    // Stopgap until Marmot exposes a typed UniFFI error/code for
+    // GroupStateError::UseAfterEviction. Keep this in sync with the Rust
+    // OpenMLS group-state error variant name.
+    val text =
+        generateSequence(this) { it.cause }
+            .joinToString(separator = "\n") { error ->
+                listOfNotNull(error.message, error.javaClass.simpleName).joinToString(" ")
+            }
+    return "UseAfterEviction" in text || ("GroupStateError" in text && "eviction" in text.lowercase())
+}

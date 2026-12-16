@@ -163,9 +163,7 @@ private class AttachmentPcmBuffer(
         output.order(ByteOrder.LITTLE_ENDIAN)
         while (output.hasRemaining()) {
             var mono = output.short.toInt()
-            if (channelCount == 2) {
-                mono = (mono + output.short.toInt()) / 2
-            }
+            if (channelCount == 2) mono = (mono + output.short.toInt()) / 2
             val position = totalFrames * TARGET_SAMPLE_RATE_HZ
             // Emit only positions bracketed by this source frame and its predecessor.
             while (nextOutputNumerator <= position) {
@@ -218,11 +216,7 @@ private class AttachmentPcmBuffer(
         ready.add(AttachmentPcmChunk(bytes, TARGET_SAMPLE_RATE_HZ, 1))
     }
 
-    private fun takeCompleted(): List<AttachmentPcmChunk> {
-        val ready = completed ?: emptyList()
-        completed = null
-        return ready
-    }
+    private fun takeCompleted(): List<AttachmentPcmChunk> = (completed ?: emptyList()).also { completed = null }
 }
 
 private class AttachmentDecodeBudget {

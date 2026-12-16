@@ -88,8 +88,7 @@ internal fun createTtsAutoReadContinuation(appState: WhiteNoiseAppState): TtsAut
                     !appState.ttsEngineNeedsAcknowledgment() &&
                     controller.state.value.sessionId == session
 
-            override val appendDeferred: Boolean
-                get() = appState.ttsHistorySession.liveAppendDeferred
+            override val appendDeferred: Boolean get() = appState.ttsHistorySession.liveAppendDeferred
 
             override suspend fun awaitAppendReadiness() {
                 appState.ttsHistorySession.edgeState.first { !appendDeferred }
@@ -174,19 +173,12 @@ internal class TtsAutoReadContinuation(
         }
         // The initial projection may exceed the controller's bounded queue.
         // Anchor to what was accepted, never to a row that has not been queued.
-        val anchor =
-            queued
-                .lastOrNull()
-                ?.messageIdHex
-                ?.takeIf(String::isNotEmpty) ?: return
+        val anchor = queued.lastOrNull()?.messageIdHex?.takeIf(String::isNotEmpty) ?: return
         val run = TtsAutoReadRun(account, groupId, session, TtsAutoReadTail(anchor), locale)
         job =
             scope.launch {
                 coroutineScope {
-                    val consumer =
-                        launch {
-                            consume(run)
-                        }
+                    val consumer = launch { consume(run) }
                     host.controller.state.first { !owns(run, it) }
                     consumer.cancelAndJoin()
                 }
@@ -227,11 +219,11 @@ internal class TtsAutoReadContinuation(
                 }
             }
             // No disconnected retained text may reach the engine through Resume.
-            if (owns(run, host.controller.state.value)) host.controller.stop()
+            stopForGap(run)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            if (owns(run, host.controller.state.value)) host.controller.stop()
+            stopForGap(run)
         } finally {
             withContext(NonCancellable + io) {
                 try {
@@ -241,9 +233,7 @@ internal class TtsAutoReadContinuation(
                         subscription?.close()
                     }
                 } catch (_: Exception) {
-                    withContext(scope.coroutineContext + NonCancellable) {
-                        if (owns(run, host.controller.state.value)) host.controller.stop()
-                    }
+                    withContext(scope.coroutineContext + NonCancellable) { stopForGap(run) }
                 }
             }
         }
@@ -485,32 +475,19 @@ private suspend fun resolveAppendPageStep(
     hasCompletedNextWindow: Boolean,
     loadFresh: suspend (Boolean) -> TimelinePageFfi?,
     loadNextPage: suspend () -> TimelinePageFfi?,
-): AppendPageStep =
-    when (result) {
-        TtsLiveAppendResult.Deferred -> {
-            val fresh = loadFresh(true)
-            AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
-        }
-        TtsLiveAppendResult.Detached -> {
-            run.detached = true
-            AppendPageStep(healthy = true, complete = true)
-        }
+): AppendPageStep {
+    fun nextStep(nextPage: TimelinePageFfi?) = AppendPageStep(healthy = nextPage != null, complete = false, nextPage)
+
+    return when (result) {
+        TtsLiveAppendResult.Deferred -> nextStep(loadFresh(true))
+        TtsLiveAppendResult.Detached -> AppendPageStep(healthy = true, complete = true).also { run.detached = true }
         TtsLiveAppendResult.Superseded ->
-            if (hasCompletedNextWindow) {
-                AppendPageStep(healthy = true, complete = true)
-            } else {
-                val fresh = loadFresh(false)
-                AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
-            }
+            if (hasCompletedNextWindow) AppendPageStep(healthy = true, complete = true) else nextStep(loadFresh(false))
         TtsLiveAppendResult.Stopped -> AppendPageStep(healthy = false, complete = false)
         TtsLiveAppendResult.Accepted ->
-            if (page.hasMoreAfter) {
-                val advanced = loadNextPage()
-                AppendPageStep(healthy = advanced != null, complete = false, nextPage = advanced)
-            } else {
-                AppendPageStep(healthy = true, complete = true)
-            }
+            if (page.hasMoreAfter) nextStep(loadNextPage()) else AppendPageStep(healthy = true, complete = true)
     }
+}
 
 /** Serializes window installation, authoritative revision validation, ownership, retention, and append. */
 @Suppress("LongParameterList")

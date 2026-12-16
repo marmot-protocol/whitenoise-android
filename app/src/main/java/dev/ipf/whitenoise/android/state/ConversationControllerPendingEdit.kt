@@ -73,10 +73,16 @@ suspend fun ConversationController.editMessage(
                 }
             }
         publishTimelineFromIndexes()
-        val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
-        val title = R.string.toast_couldnt_edit_message
-        appState.presentFailure(title, "MESSAGE_EDIT", throwable, AppText.Resource(detail))
+        presentEditFailure(throwable, notEditable)
     }
+}
+
+private fun ConversationController.presentEditFailure(
+    throwable: Throwable,
+    notEditable: Boolean,
+) {
+    val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
+    appState.presentFailure(R.string.toast_couldnt_edit_message, "MESSAGE_EDIT", throwable, AppText.Resource(detail))
 }
 
 /** Transfers the revision to MDK before dismissing the editor, with immutable tokens for safe retries. */
@@ -206,12 +212,12 @@ private suspend fun ConversationController.performPendingEdit(
     } finally {
         pendingEditAdmissions.remove(intent.editClientToken)
         pendingEditPublicationObserved.remove(intent.editClientToken)
-        optimisticEdits.entries
-            .firstOrNull { it.value.durableIntent == intent }
-            ?.key
-            ?.let(::recoverPendingEditStatus)
+        optimisticEditEntry(intent)?.key?.let(::recoverPendingEditStatus)
     }
 }
+
+private fun ConversationController.optimisticEditEntry(intent: DurablePendingEditIntent) =
+    optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
 
 private suspend fun ConversationController.publishPendingEdit(
     account: String,
@@ -236,7 +242,7 @@ private fun ConversationController.completePendingEditAdmission(
     summary: SendSummaryFfi,
     text: String,
 ): Boolean {
-    val current = optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
+    val current = optimisticEditEntry(intent)
     if (current != null) {
         optimisticEdits[current.key] = current.value.copy(nativeEditMessageId = summary.messageIds.firstOrNull())
     }
@@ -255,7 +261,7 @@ private fun ConversationController.failPendingEditAdmission(
     account: String,
     cause: Throwable,
 ) {
-    val current = optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
+    val current = optimisticEditEntry(intent)
     // A message that can no longer be edited gets its original text back; a Retry could never succeed.
     val notEditable = cause is MarmotKitException.InvalidEditTarget
     if (current != null) {
@@ -267,9 +273,7 @@ private fun ConversationController.failPendingEditAdmission(
     }
     publishTimelineFromIndexes()
     if (current != null && appState.activeAccountRef == account) {
-        val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
-        val title = R.string.toast_couldnt_edit_message
-        appState.presentFailure(title, "MESSAGE_EDIT", cause, AppText.Resource(detail))
+        presentEditFailure(cause, notEditable)
     }
 }
 
@@ -282,7 +286,7 @@ internal fun ConversationController.recoverPendingEditStatusForProjection(record
                     (record.clientToken != null && edit.durableIntent?.editClientToken == record.clientToken)
             }.keys
             .toList()
-    recoverPendingEditStatus(record)
+    recoverPendingEditStatus(record.messageIdHex)
     if (record.kind == MESSAGE_EDIT_EVENT_KIND && record.sourceMessageIdHex != null) {
         targets.forEach { target ->
             optimisticEdits[target]?.let { edit ->
@@ -299,15 +303,11 @@ internal fun ConversationController.recoverPendingEditStatusForProjection(record
         }
         if (targets.isNotEmpty()) publishTimelineFromIndexes()
     } else {
-        targets.mapNotNull(timelineRecords::get).forEach(::recoverPendingEditStatus)
+        targets.filter(timelineRecords::containsKey).forEach(::recoverPendingEditStatus)
     }
 }
 
 /** Recover native engine ownership or terminal rejection when the target reprojects. */
-private fun ConversationController.recoverPendingEditStatus(record: TimelineMessageRecordFfi) {
-    recoverPendingEditStatus(record.messageIdHex)
-}
-
 private fun ConversationController.recoverPendingEditStatus(target: String) {
     val edit = optimisticEdits[target]
     val intent = edit?.durableIntent
@@ -347,10 +347,7 @@ private suspend fun ConversationController.readPendingEditStatus(
         pendingEditStatusReads.remove(intent.editClientToken)
         // Coalesce native events received during the read, including identical rows.
         if (pendingEditStatusRechecks.remove(intent.editClientToken) && !controllerCleared) {
-            optimisticEdits.entries
-                .firstOrNull { it.value.durableIntent == intent }
-                ?.key
-                ?.let(::recoverPendingEditStatus)
+            optimisticEditEntry(intent)?.key?.let(::recoverPendingEditStatus)
         }
     }
 }

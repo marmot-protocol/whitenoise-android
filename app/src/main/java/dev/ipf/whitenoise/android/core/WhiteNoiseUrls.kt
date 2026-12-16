@@ -20,3 +20,8 @@ internal object WhiteNoiseUrls {
     const val AGENT_SETUP_GUIDE_RAW =
         "https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md"
 }
+
+/** The canonical support identity Settings' "Chat with support" opens a direct conversation with. */
+object SupportContact {
+    const val NPUB = "npub1zymqqmvktw8lkr5dp6zzw5xk3fkdqcynj4l3f080k3amy28ses6setzznv"
+}

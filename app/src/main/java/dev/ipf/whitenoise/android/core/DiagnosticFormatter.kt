@@ -13,13 +13,10 @@ data class DiagnosticIdentityPresentation(
             accountLabel: String,
             accountIdHex: String,
             presentPublicIdentity: (String) -> String,
-        ): String {
-            val label = accountLabel.takeIf { it.isNotBlank() }
-            if (label != null && !IdentityFormatter.isNostrIdentityFallback(label)) {
-                return label
-            }
-            return presentPublicIdentity(accountIdHex)
-        }
+        ): String =
+            accountLabel
+                .takeIf { it.isNotBlank() && !IdentityFormatter.isNostrIdentityFallback(it) }
+                ?: presentPublicIdentity(accountIdHex)
     }
 }
 
@@ -41,84 +38,71 @@ object DiagnosticFormatter {
     fun describe(
         event: MarmotEventFfi,
         identity: DiagnosticIdentityPresentation,
-    ): String =
-        when (event) {
+    ): String {
+        fun tag(
+            label: String,
+            id: String,
+        ): String = "[${identity.accountLabel(label, id)}]"
+        return when (event) {
             is MarmotEventFfi.GroupJoined ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] joined group ${IdentityFormatter.short(event.groupIdHex)}"
+                "${tag(event.accountLabel, event.accountIdHex)} joined group " +
+                    IdentityFormatter.short(event.groupIdHex)
             is MarmotEventFfi.GroupStateUpdated ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] group state ${IdentityFormatter.short(event.groupIdHex)}"
+                "${tag(event.accountLabel, event.accountIdHex)} group state " +
+                    IdentityFormatter.short(event.groupIdHex)
             is MarmotEventFfi.MessageReceived -> {
-                // Diagnostic entries render live on the Diagnostics screen and
-                // are captured by screen recorders, screenshots, and logcat.
-                // Never embed decrypted message text here — the kind + length
-                // is enough to debug delivery without breaking the e2e
-                // confidentiality contract.
+                // Never embed decrypted message text — kind + length preserves e2e confidentiality.
                 val msg = event.received.message
-                val account =
-                    identity.accountLabel(
-                        event.received.accountLabel,
-                        event.received.accountIdHex,
-                    )
-                "[$account] msg from ${identity.publicIdentity(msg.sender)} " +
-                    "kind=${msg.kind} len=${msg.plaintext.length}"
+                val prefix = tag(event.received.accountLabel, event.received.accountIdHex)
+                "$prefix msg from ${identity.publicIdentity(msg.sender)} kind=${msg.kind} len=${msg.plaintext.length}"
             }
-            is MarmotEventFfi.ProjectionUpdated ->
-                "[${identity.accountLabel(event.update.accountLabel, event.update.accountIdHex)}] projection ${IdentityFormatter.short(
-                    event.update.update.groupIdHex,
-                )} (${event.update.update.messages.size} messages)"
-            is MarmotEventFfi.GroupEvent ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] group event"
-            is MarmotEventFfi.GroupChangeSuperseded ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] group event"
+            is MarmotEventFfi.ProjectionUpdated -> {
+                val u = event.update
+                "${tag(u.accountLabel, u.accountIdHex)} projection ${IdentityFormatter.short(u.update.groupIdHex)} " +
+                    "(${u.update.messages.size} messages)"
+            }
+            is MarmotEventFfi.GroupEvent -> "${tag(event.accountLabel, event.accountIdHex)} group event"
+            is MarmotEventFfi.GroupChangeSuperseded -> "${tag(event.accountLabel, event.accountIdHex)} group event"
             is MarmotEventFfi.AccountError ->
-                // The FFI error string is not guaranteed content-free; scrub
-                // common secret shapes before truncating so a path that ever
-                // interpolates a relay URL, token, key, or decrypted content
-                // can't leak it in full through this screen-capturable surface.
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] error: ${redactError(event.message)}"
+                "${tag(event.accountLabel, event.accountIdHex)} error: ${redactError(event.message)}"
             is MarmotEventFfi.EpochStallEscalated ->
-                // hex group id only — epoch and arm count carry no content.
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] epoch stall escalated in ${IdentityFormatter.short(
-                    event.groupIdHex,
-                )} epoch=${event.stalledEpoch} arms=${event.arms}"
+                "${tag(event.accountLabel, event.accountIdHex)} epoch stall escalated in " +
+                    "${IdentityFormatter.short(event.groupIdHex)} epoch=${event.stalledEpoch} arms=${event.arms}"
             is MarmotEventFfi.WelcomeDeliveryPending ->
-                // Recipient is a public identity; group id stays shortened hex.
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] welcome pending for ${identity.publicIdentity(
-                    event.recipientHex,
-                )} in group ${IdentityFormatter.short(event.groupIdHex)}"
+                "${tag(event.accountLabel, event.accountIdHex)} welcome pending for " +
+                    "${identity.publicIdentity(event.recipientHex)} in group " +
+                    IdentityFormatter.short(event.groupIdHex)
             is MarmotEventFfi.PendingExternalTreeInvitesChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] external tree invites changed"
+                "${tag(event.accountLabel, event.accountIdHex)} external tree invites changed"
             is MarmotEventFfi.InviteDeliveryChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] invite delivery changed"
+                "${tag(event.accountLabel, event.accountIdHex)} invite delivery changed"
             is MarmotEventFfi.HistoryNoticesChanged ->
-                // Notices carry no relay, message or key identities; the list
-                // itself is re-read from the runtime, never copied here.
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] history notices changed"
+                "${tag(event.accountLabel, event.accountIdHex)} history notices changed"
             is MarmotEventFfi.LinkedDevicesChanged ->
-                // The device list is re-read from the runtime, never copied here.
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] linked devices changed"
+                "${tag(event.accountLabel, event.accountIdHex)} linked devices changed"
             is MarmotEventFfi.KeyPackageRefreshOverdueChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] key package refresh overdue changed"
+                "${tag(event.accountLabel, event.accountIdHex)} key package refresh overdue changed"
             // The device-group events below carry only the account — their state is re-read from the
             // runtime, never copied here. This MDK build holds them back: device groups sit behind their test
             // gate, and recovery status waits for MDK's recovery runner to own its debt.
             is MarmotEventFfi.PeerPqKeyAlertsChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] peer key alerts changed"
+                "${tag(event.accountLabel, event.accountIdHex)} peer key alerts changed"
             is MarmotEventFfi.UnrecognizedSignInsChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] unrecognized sign-ins changed"
+                "${tag(event.accountLabel, event.accountIdHex)} unrecognized sign-ins changed"
             is MarmotEventFfi.CompromiseWarningChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] compromise warning changed"
+                "${tag(event.accountLabel, event.accountIdHex)} compromise warning changed"
             is MarmotEventFfi.DeviceLinkChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] device link changed"
+                "${tag(event.accountLabel, event.accountIdHex)} device link changed"
             is MarmotEventFfi.ChatHistoryImportsChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] chat history imports changed"
+                "${tag(event.accountLabel, event.accountIdHex)} chat history imports changed"
             is MarmotEventFfi.RecoveryStatusChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] recovery status changed"
+                "${tag(event.accountLabel, event.accountIdHex)} recovery status changed"
             is MarmotEventFfi.RelayHealthChanged ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] relay health changed"
+                "${tag(event.accountLabel, event.accountIdHex)} relay health changed"
             is MarmotEventFfi.DeviceUnlinked ->
-                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] device unlinked"
+                "${tag(event.accountLabel, event.accountIdHex)} device unlinked"
         }
+    }
 
     private const val MAX_ERROR_LEN = 80
     private const val REDACTED = "[redacted]"
@@ -159,12 +143,7 @@ object DiagnosticFormatter {
                 .replace(BEARER_HEADER, "Authorization: Bearer $REDACTED")
         if (scrubbed.length <= MAX_ERROR_LEN) return scrubbed
         // Don't truncate mid surrogate pair — that would leave a lone surrogate.
-        val end =
-            if (Character.isHighSurrogate(scrubbed[MAX_ERROR_LEN - 1])) {
-                MAX_ERROR_LEN - 1
-            } else {
-                MAX_ERROR_LEN
-            }
+        val end = if (Character.isHighSurrogate(scrubbed[MAX_ERROR_LEN - 1])) MAX_ERROR_LEN - 1 else MAX_ERROR_LEN
         return scrubbed.take(end) + "…"
     }
 
@@ -204,27 +183,20 @@ object DiagnosticFormatter {
      * `ChatWindowQuery`. It carries no user data and is what distinguishes one engine failure from another
      * once the message text has been dropped for privacy.
      */
-    fun marmotVariant(throwable: Throwable): String? {
-        val error = causeChain(throwable).filterIsInstance<MarmotKitException>().firstOrNull()
-        return error?.javaClass?.simpleName
-    }
+    fun marmotVariant(throwable: Throwable): String? =
+        causeChain(throwable)
+            .filterIsInstance<MarmotKitException>()
+            .firstOrNull()
+            ?.javaClass
+            ?.simpleName
 
     /** Whether MarmotKit reported a state it documents as retryable after a moment, such as a post-upgrade backfill. */
     fun isNotReady(throwable: Throwable): Boolean = errorCode(throwable) == "NOT_READY"
 
     /** Keeps the native busy boundary diagnosable after log rotation without copying exception text. */
-    private fun contentionDetail(throwable: Throwable): String? {
-        val code =
-            when (causeChain(throwable).filterIsInstance<MarmotKitException>().firstOrNull()) {
-                is MarmotKitException.AccountWorkerBusy -> "ACCOUNT_WORKER_BUSY"
-                is MarmotKitException.RuntimeBusy -> "RUNTIME_BUSY"
-                is MarmotKitException.AccountSessionBusy -> "ACCOUNT_SESSION_BUSY"
-                is MarmotKitException.StorageBusy -> "STORAGE_BUSY"
-                is MarmotKitException.GroupSendQueueFull -> "GROUP_SEND_QUEUE_FULL"
-                else -> return null
-            }
-        return "contention=$code"
-    }
+    private fun contentionDetail(throwable: Throwable): String? =
+        marmotBusyCode(causeChain(throwable).filterIsInstance<MarmotKitException>().firstOrNull())
+            ?.let { "contention=$it" }
 
     /** Native refusals that wait on relays, delivery or catch-up rather than on the request itself. */
     private fun isConnectivityError(error: MarmotKitException?): Boolean =
@@ -349,6 +321,16 @@ object DiagnosticFormatter {
     private const val MAX_CODE_LEN = 64
     private const val MAX_CAUSE_DEPTH = 8
 }
+
+private fun marmotBusyCode(error: MarmotKitException?): String? =
+    when (error) {
+        is MarmotKitException.AccountWorkerBusy -> "ACCOUNT_WORKER_BUSY"
+        is MarmotKitException.RuntimeBusy -> "RUNTIME_BUSY"
+        is MarmotKitException.AccountSessionBusy -> "ACCOUNT_SESSION_BUSY"
+        is MarmotKitException.StorageBusy -> "STORAGE_BUSY"
+        is MarmotKitException.GroupSendQueueFull -> "GROUP_SEND_QUEUE_FULL"
+        else -> null
+    }
 
 /** MDK refused a media reference: unusable, or encrypted at an epoch the group has left or not yet settled. */
 internal fun Throwable?.isMediaReferenceRefusal(): Boolean =

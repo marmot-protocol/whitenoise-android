@@ -86,3 +86,38 @@ internal fun mentionChipEndingAt(
         hasBoundary && text.regionMatches(start, MENTION_CHIP_PREFIX, 0, MENTION_CHIP_PREFIX.length)
     return if (hasPrefix) start until end else null
 }
+
+/** Builds transformed mention text for [ranges] in [text] in a single pass without intermediate substrings. */
+internal fun buildMentionVisualText(
+    text: String,
+    ranges: List<IntRange>,
+    candidatesByNpub: Map<String, MentionComposer.Candidate>,
+): MentionComposer.ChipVisualText {
+    if (ranges.isEmpty()) return MentionComposer.ChipVisualText(text, emptyList(), text.length)
+    val transformed = StringBuilder(text.length)
+    val transformedRanges = ArrayList<MentionComposer.ChipVisualRange>(ranges.size)
+    var sourceOffset = 0
+    for (range in ranges) {
+        transformed.append(text, sourceOffset, range.first)
+        val transformedStart = transformed.length
+        val npub = text.substring(range.first + 1, range.last + 1)
+        transformed.append(formatMentionChipDisplayLabel(npub, candidatesByNpub[npub]?.displayName))
+        transformedRanges.add(MentionComposer.ChipVisualRange(range, transformedStart until transformed.length))
+        sourceOffset = range.last + 1
+    }
+    transformed.append(text, sourceOffset, text.length)
+    return MentionComposer.ChipVisualText(transformed.toString(), transformedRanges, text.length)
+}
+
+/** Presents a resolved name or a shortened public key with the mention prefix. */
+internal fun formatMentionChipDisplayLabel(
+    npub: String,
+    displayName: String?,
+): String {
+    val resolvedName = displayName?.trim()?.removePrefix("@")
+    val useFallback =
+        resolvedName.isNullOrBlank() ||
+            resolvedName.equals(npub, ignoreCase = true) ||
+            matchesFullNpubShape(resolvedName)
+    return if (useFallback) "@${IdentityFormatter.short(npub, prefix = 8, suffix = 0)}" else "@$resolvedName"
+}
