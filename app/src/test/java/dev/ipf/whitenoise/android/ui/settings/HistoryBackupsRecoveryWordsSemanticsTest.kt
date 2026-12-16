@@ -34,7 +34,9 @@ class HistoryBackupsRecoveryWordsSemanticsTest {
         lateinit var host: View
         compose.setContent {
             host = LocalView.current
-            WhiteNoiseTheme { HistoryBackupsContent(state, HistoryBackupsActions(), onBack = {}) }
+            WhiteNoiseTheme {
+                HistoryBackupsContent(state, HistoryBackupsActions(onRevealWords = { it() }), onBack = {})
+            }
         }
         return { host }
     }

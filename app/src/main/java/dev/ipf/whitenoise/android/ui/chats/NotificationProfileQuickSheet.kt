@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,10 +28,9 @@ import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -64,7 +61,6 @@ internal class NotificationProfileQuickActions(
 )
 
 /** Turn a profile on for a while, until its scheduled end or until turned off; or turn the active one off. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 internal fun NotificationProfileQuickSheet(
@@ -75,23 +71,17 @@ internal fun NotificationProfileQuickSheet(
     val state by store.state.collectAsState()
     val active = rememberActiveNotificationProfile(store)
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheet)
-    val close = { terminal.close(onDismiss) }
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss, lockWhileClosing = true) { terminal ->
+        val close = { terminal.close(onDismiss) }
 
-    /** Writes off the main thread and reports a failed write; the sheet closes either way. */
-    fun apply(change: () -> Boolean) {
-        appState.launchMutation {
-            val saved = withContext(Dispatchers.IO) { runCatching(change).getOrDefault(false) }
-            if (!saved) appState.present(R.string.notification_profile_change_failed)
+        /** Writes off the main thread and reports a failed write; the sheet closes either way. */
+        fun apply(change: () -> Boolean) {
+            appState.launchMutation {
+                val saved = withContext(Dispatchers.IO) { runCatching(change).getOrDefault(false) }
+                if (!saved) appState.present(R.string.notification_profile_change_failed)
+            }
+            close()
         }
-        close()
-    }
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = close,
-        sheetState = sheet,
-        interactionEnabled = terminal.acceptsInput,
-    ) {
         NotificationProfileQuickSheetContent(
             profiles = state.profiles,
             active = active,
@@ -217,15 +207,13 @@ private fun DurationChoices(
         onTurnOn(profile.id, notificationProfileManualUntilMs(profile, duration, tapClock.nowMs(), tapClock.zone()))
     }
     SettingsGroup {
-        row("hour") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.notification_profile_for_one_hour),
-                onClick = { turnOn(NotificationProfileDuration.ONE_HOUR) },
-                modifier = Modifier.testTag("notificationProfile.forHour"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
-            )
-        }
+        actionRow(
+            "hour",
+            R.string.notification_profile_for_one_hour,
+            { turnOn(NotificationProfileDuration.ONE_HOUR) },
+            iconRes = R.drawable.ic_timer,
+            modifier = Modifier.testTag("notificationProfile.forHour"),
+        )
         if (scheduleEnd != null && scheduleEndLabel != null) {
             row("schedule_end") { context ->
                 SettingsAction(
@@ -237,14 +225,12 @@ private fun DurationChoices(
                 )
             }
         }
-        row("until_off") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.notification_profile_until_off),
-                onClick = { turnOn(NotificationProfileDuration.UNTIL_TURNED_OFF) },
-                modifier = Modifier.testTag("notificationProfile.untilOff"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_notifications_paused) },
-            )
-        }
+        actionRow(
+            "until_off",
+            R.string.notification_profile_until_off,
+            { turnOn(NotificationProfileDuration.UNTIL_TURNED_OFF) },
+            iconRes = R.drawable.ic_notifications_paused,
+            modifier = Modifier.testTag("notificationProfile.untilOff"),
+        )
     }
 }

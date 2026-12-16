@@ -92,7 +92,7 @@ class AgentSelectorPopupExitTest {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
-            rule.onNodeWithText("Agent details").assertDoesNotExist()
+            rule.onNodeWithText("More settings").assertDoesNotExist()
             val popupBounds = menuPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
                 rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -188,7 +188,7 @@ class AgentSelectorPopupExitTest {
             rule.mainClock.advanceTimeBy(16)
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
             rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
-            rule.onNodeWithText("Agent details").assertDoesNotExist()
+            rule.onNodeWithText("More settings").assertDoesNotExist()
             val midPopupBounds = popup.fetchSemanticsNode().boundsInRoot
             val enteringOptionsBounds =
                 rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

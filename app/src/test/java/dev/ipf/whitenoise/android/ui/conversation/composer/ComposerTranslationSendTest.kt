@@ -357,7 +357,7 @@ class ComposerTranslationSendTest {
                         initialDraft = TextFieldValue(DRAFT),
                         hasPendingAttachments = attachments,
                         onSendAttachments = { text, done ->
-                            sent += text
+                            sent += text.text
                             done(true)
                         },
                         dictationController = dictationController,

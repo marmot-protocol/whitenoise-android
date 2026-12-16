@@ -362,10 +362,11 @@ internal fun shouldPreWarmNotificationAvatars(
 /**
  * Every message card draws its sender's picture, in a group as well as a direct chat (#3635), so the sender is
  * always warmed. A group message also warms the group picture; a reaction card draws only the person who reacted.
+ * Remote image pre-warming is permitted only when neither device lock nor App Lock blocks notification fetches.
  */
 internal fun notificationAvatarPreWarmTarget(
     update: NotificationUpdateFfi,
-    appLockScreenVisible: Boolean,
+    remoteAvatarFetchLocked: Boolean,
 ): NotificationAvatarPreWarmTarget =
     NotificationAvatarPreWarmTarget(
         senderAccountIdHex =
@@ -374,7 +375,7 @@ internal fun notificationAvatarPreWarmTarget(
                 .takeIf { it.isNotEmpty() },
         senderAvatarUrl = ProfileSanitizer.protocolImageUrl(update.sender.pictureUrl),
         resolveGroupAvatar = !update.isDm && !LocalNotificationFormatter.isReaction(update),
-        preWarmRemoteImages = !appLockScreenVisible,
+        preWarmRemoteImages = !remoteAvatarFetchLocked,
     )
 
 /** Posts the privacy-correct fallback card before scheduling optional enrichment. */

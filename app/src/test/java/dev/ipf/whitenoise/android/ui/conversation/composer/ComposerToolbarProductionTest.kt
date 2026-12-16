@@ -788,7 +788,10 @@ class ComposerToolbarProductionTest {
                                     onCancelReply = {},
                                     onSend = { _, _ -> },
                                     hasPendingAttachments = attachmentSend != null,
-                                    onSendAttachments = attachmentSend,
+                                    onSendAttachments =
+                                        attachmentSend?.let { send ->
+                                            { prompt, onResult -> send(prompt.text, onResult) }
+                                        },
                                     softwareKeyboardController = keyboard,
                                     onComposerFocusChanged = { focused = it },
                                     overlayBackRegistrar = registrar,

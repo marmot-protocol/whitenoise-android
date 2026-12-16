@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Oikea sana</string>
     <string name="history_backups_word_incorrect">Väärä sana</string>
     <string name="history_backups_online_summary">Tallenna salattu keskusteluhistoria verkkoon.</string>
+    <string name="history_backups_setup_auth_title">Vahvista henkilöllisyytesi ottaaksesi historian varmuuskopiot käyttöön</string>
+    <string name="history_backups_new_words_auth_title">Vahvista henkilöllisyytesi luodaksesi uudet palautussanat</string>
+    <string name="history_backups_reveal_auth_title">Vahvista henkilöllisyytesi nähdäksesi palautussanat</string>
+    <string name="history_backups_turn_off_auth_title">Vahvista henkilöllisyytesi poistaaksesi historian varmuuskopiot käytöstä</string>
 </resources>

@@ -106,12 +106,7 @@ internal fun SmartFolderRulePanel(
             onDismiss = { pendingPayload = null },
             confirmTag = "folder.confirmPreset",
             confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.smart_folder_replace),
-                        stringResource(R.string.explanation_organize_replace_rules),
-                    ),
-                ),
+                Modifier.explainOnLongPress(R.string.smart_folder_replace, R.string.explanation_organize_replace_rules),
         )
     }
 }
@@ -196,12 +191,7 @@ private fun SmartFolderPresetMenu(
             modifier =
                 Modifier
                     .testTag("folder.presets")
-                    .explainOnLongPress(
-                        Explanation(
-                            presetsLabel,
-                            stringResource(R.string.explanation_organize_presets_menu),
-                        ),
-                    ),
+                    .explainOnLongPress(presetsLabel, R.string.explanation_organize_presets_menu),
         ) {
             Icon(painterResource(R.drawable.ic_more_vert), presetsLabel)
         }

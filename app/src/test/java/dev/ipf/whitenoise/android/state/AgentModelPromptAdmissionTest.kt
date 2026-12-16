@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,8 +56,39 @@ class AgentModelPromptAdmissionTest {
                 val target = AgentRequestTarget("row", "agent", isSession = true)
                 val change = AgentModelChange(target, "session", "model", "token", "request", Long.MAX_VALUE)
                 progress.beginModelChange(change, answersUnaddressed = true)
-                assertNull(app.prepareMountedAgentModelPrompt(controller, progress, "prompt", false))
+                val refused = mutableListOf<AgentModelPromptChoices>()
+                val prompt = ComposerAgentPrompt("prompt", onHeld = { refused += it })
+                assertNull(app.prepareMountedAgentModelPrompt(controller, progress, prompt.text, false, prompt))
+                assertEquals(listOf(AgentModelPromptChoices(emptySet(), listOf(change))), refused)
                 assertEquals(listOf("messages", "timelineMessages"), reads)
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** A released media send can finish its upload after the person dismisses its model choice. */
+    @Test
+    fun releasedMediaDoesNotPublishAfterItsModelIsDismissed() =
+        runTest {
+            val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), countingNative(mutableListOf()))
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            try {
+                val progress = controller.retainedAgentRequestProgress()
+                val target = AgentRequestTarget("row", "agent", isSession = true)
+                val choice = AgentModelChange(target, "session", "model", "token")
+                progress.beginModelChange(choice, answersUnaddressed = true)
+                val retained = RetainedMediaUpload(emptyList(), "caption")
+                retained.checksAgentModelBeforePublish = true
+                retained.releasedModelChoices = AgentModelPromptChoices(emptySet(), listOf(choice))
+                progress.finishModelPrompt(requireNotNull(progress.modelChange("agent")))
+
+                val failure =
+                    runCatchingCancellable {
+                        controller.admitComposerMediaAgentPrompt("alice", retained) {
+                            error("released a dismissed model")
+                        }
+                    }.exceptionOrNull()
+                assertTrue("admission must refuse before publishing", failure is AgentModelPromptHeld)
             } finally {
                 controller.onCleared()
             }

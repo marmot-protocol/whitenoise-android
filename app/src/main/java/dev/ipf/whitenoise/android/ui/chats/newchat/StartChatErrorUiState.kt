@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ChatListItem
 
 internal data class StartChatErrorUiState(
     val npub: String,
@@ -16,4 +17,15 @@ internal data class StartChatErrorUiState(
 ) {
     val copyable: Boolean
         get() = !diagnosticReport.isNullOrBlank()
+}
+
+internal sealed interface StartChatAttemptResult {
+    data class Open(
+        val item: ChatListItem,
+        val newlyCreated: Boolean = true,
+    ) : StartChatAttemptResult
+
+    data class Failed(
+        val error: StartChatErrorUiState,
+    ) : StartChatAttemptResult
 }

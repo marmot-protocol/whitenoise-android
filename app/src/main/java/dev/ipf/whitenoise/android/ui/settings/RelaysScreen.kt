@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +36,6 @@ import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.removeAccountRelay
 import dev.ipf.whitenoise.android.state.restoreDefaultAccountRelays
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -268,12 +266,7 @@ internal fun RelaysScreen(
             // Custom relays the person added are discarded and must be re-added by hand.
             destructive = true,
             confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.restore_defaults),
-                        stringResource(R.string.explanation_relays_restore_confirm),
-                    ),
-                ),
+                Modifier.explainOnLongPress(R.string.restore_defaults, R.string.explanation_relays_restore_confirm),
         )
     }
 }
@@ -348,16 +341,14 @@ internal fun RelaysContent(
                             )
                         }
                     }
-                    row("add") { context ->
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.add_relay),
-                            onClick = onAdd,
-                            enabled = lists != null && !busy,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_add) },
-                            explanation = stringResource(R.string.explanation_relays_add),
-                        )
-                    }
+                    actionRow(
+                        "add",
+                        R.string.add_relay,
+                        onAdd,
+                        iconRes = R.drawable.ic_add,
+                        explanationRes = R.string.explanation_relays_add,
+                        enabled = lists != null && !busy,
+                    )
                 }
             }
             item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
@@ -372,12 +363,7 @@ internal fun RelaysContent(
                                 top = WhiteNoiseSpacing.Section,
                                 end = WhiteNoiseSpacing.CompactScreenMargin,
                             ).testTag("relays.restore")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.restore_default_relays),
-                                    stringResource(R.string.explanation_relays_restore),
-                                ),
-                            ),
+                            .explainOnLongPress(R.string.restore_default_relays, R.string.explanation_relays_restore),
                     enabled = lists != null && !defaultsInUse && !busy,
                 ) { Text(stringResource(R.string.restore_default_relays)) }
             }
@@ -460,30 +446,26 @@ private fun SettingsGroupScope.relayPublicationAction(
                 )
             }
         else -> {
-            row("refresh") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.relay_list_refresh),
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("relay.publication.refresh"),
-                    explanation = stringResource(R.string.explanation_relays_refresh),
-                    enabled = !state.busy,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                )
-            }
+            actionRow(
+                "refresh",
+                R.string.relay_list_refresh,
+                onRefresh,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.explanation_relays_refresh,
+                modifier = Modifier.testTag("relay.publication.refresh"),
+                enabled = !state.busy,
+            )
             if (lists != null && lists.missing.isNotEmpty()) {
-                row("publish") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.relay_list_publish),
-                        onClick = onPublishMissing,
-                        modifier = Modifier.testTag("relay.publication.publish"),
-                        subtitle = stringResource(R.string.relay_list_publish_help),
-                        explanation = stringResource(R.string.explanation_relays_publish_missing),
-                        enabled = !state.busy,
-                        leading = { SettingsLeadingIcon(R.drawable.ic_publish) },
-                    )
-                }
+                actionRow(
+                    "publish",
+                    R.string.relay_list_publish,
+                    onPublishMissing,
+                    iconRes = R.drawable.ic_publish,
+                    explanationRes = R.string.explanation_relays_publish_missing,
+                    subtitleRes = R.string.relay_list_publish_help,
+                    modifier = Modifier.testTag("relay.publication.publish"),
+                    enabled = !state.busy,
+                )
             }
         }
     }
@@ -558,19 +540,15 @@ internal fun RelayDetailsScreen(
             }
             item(key = "search.Relays.14") {
                 SettingsGroup {
-                    row("remove") { context ->
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.remove_relay),
-                            onClick = { removeDialog = true },
-                            enabled = !busy && blockingRoles.isEmpty(),
-                            destructive = true,
-                            explanation = stringResource(R.string.explanation_relays_remove),
-                            leading = {
-                                SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error)
-                            },
-                        )
-                    }
+                    actionRow(
+                        "remove",
+                        R.string.remove_relay,
+                        { removeDialog = true },
+                        iconRes = R.drawable.ic_delete,
+                        explanationRes = R.string.explanation_relays_remove,
+                        enabled = !busy && blockingRoles.isEmpty(),
+                        destructive = true,
+                    )
                 }
             }
         }
@@ -587,12 +565,7 @@ internal fun RelayDetailsScreen(
             onDismiss = { removeDialog = false },
             destructive = true,
             confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.remove_relay),
-                        stringResource(R.string.explanation_relays_remove_confirm),
-                    ),
-                ),
+                Modifier.explainOnLongPress(R.string.remove_relay, R.string.explanation_relays_remove_confirm),
         )
     }
 }

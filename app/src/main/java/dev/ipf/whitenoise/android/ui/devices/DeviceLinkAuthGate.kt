@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.app.Activity
-import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.security.keystore.KeyProperties
@@ -68,9 +67,7 @@ internal fun verifyDeviceLinkConsentResult(
 }
 
 /** Reports whether this device has either strong biometrics or a screen lock PIN, pattern or password configured. */
-internal fun isDeviceLinkCredentialAvailable(host: Activity): Boolean =
-    isAppLockCredentialAvailable(host) ||
-        host.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+internal fun isDeviceLinkCredentialAvailable(host: Activity): Boolean = isAppLockCredentialAvailable(host)
 
 /** A CryptoObject-bound biometric-or-PIN system challenge scoped to one device-linking or management action. */
 internal class DeviceLinkCredentialPrompt(

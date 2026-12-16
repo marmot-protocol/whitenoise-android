@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.biometric.BiometricManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -147,16 +148,16 @@ class AppLockSettingsTest {
         )
     }
 
-    /** Old installs and other boots have no usable monotonic baseline and fall back to the wall clock. */
+    /** A missing monotonic baseline with a live monotonic reading must fail closed instead of trusting wall time. */
     @Test
-    fun appLockWithoutAMonotonicBaselineUsesOnlyTheWallClock() {
-        assertFalse(
+    fun appLockWithoutAMonotonicBaselineFailsClosedWhenMonotonicClockIsChecked() {
+        assertTrue(
             shouldShowAppLock(
                 requireUnlock = true,
                 credentialAvailable = true,
                 lastUnlockedAtMillis = 1_000L,
                 nowMillis = 60_999L,
-                delay = AppLockDelay.OneMinute,
+                delay = AppLockDelay.FiveMinutes,
                 lastUnlockedAtElapsedRealtime = null,
                 nowElapsedRealtime = 10_000_000L,
             ),
@@ -165,13 +166,76 @@ class AppLockSettingsTest {
             shouldShowAppLock(
                 requireUnlock = true,
                 credentialAvailable = true,
-                lastUnlockedAtMillis = 1_000L,
-                nowMillis = 61_000L,
-                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtMillis = 0L,
+                nowMillis = 1_000L,
+                delay = AppLockDelay.FifteenMinutes,
                 lastUnlockedAtElapsedRealtime = null,
-                nowElapsedRealtime = 10_000_000L,
+                nowElapsedRealtime = 5_000L,
             ),
         )
+    }
+
+    /** Biometric success or a secure keyguard always counts as available, even during transient biometric errors. */
+    @Test
+    fun credentialClassifierTreatsBiometricSuccessOrSecureKeyguardAsAvailable() {
+        for (isDeviceSecure in listOf(true, false, null)) {
+            assertEquals(
+                AppLockCredentialAvailability.Available,
+                classifyAppLockCredentialAvailability(BiometricManager.BIOMETRIC_SUCCESS, isDeviceSecure),
+            )
+        }
+        val statuses =
+            listOf(
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+                BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+                BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
+                999,
+                null,
+            )
+        for (status in statuses) {
+            assertEquals(
+                AppLockCredentialAvailability.Available,
+                classifyAppLockCredentialAvailability(status, isDeviceSecure = true),
+            )
+        }
+    }
+
+    /** Only confirmed non-secure keyguard plus confirmed no-credential biometric status clears availability. */
+    @Test
+    fun credentialClassifierFailsClosedOnTransientUnknownOrUnreadableStatuses() {
+        for (status in listOf(
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+        )) {
+            assertEquals(
+                AppLockCredentialAvailability.ConfirmedUnavailable,
+                classifyAppLockCredentialAvailability(status, isDeviceSecure = false),
+            )
+            assertEquals(
+                AppLockCredentialAvailability.Indeterminate,
+                classifyAppLockCredentialAvailability(status, isDeviceSecure = null),
+            )
+        }
+        for (transientStatus in listOf(
+            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+            BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
+            BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
+            999,
+            null,
+        )) {
+            assertEquals(
+                AppLockCredentialAvailability.Indeterminate,
+                classifyAppLockCredentialAvailability(transientStatus, isDeviceSecure = false),
+            )
+            assertEquals(
+                AppLockCredentialAvailability.Indeterminate,
+                classifyAppLockCredentialAvailability(transientStatus, isDeviceSecure = null),
+            )
+        }
     }
 
     @Test

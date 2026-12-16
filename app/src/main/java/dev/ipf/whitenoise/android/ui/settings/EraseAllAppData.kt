@@ -3,12 +3,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.util.Log
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,9 +21,6 @@ import dev.ipf.whitenoise.android.state.eraseEveryAccount
 import dev.ipf.whitenoise.android.state.finishErasingDevice
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 
 internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
 internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
@@ -253,33 +245,27 @@ internal fun launchFinishEraseAllCleanup(
 }
 
 /** Explains what Erase all app data removes and what stays, then hands off to the typed confirmation. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EraseAllAppDataSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onDismiss) }, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-            DestructiveWipeBody(
-                copy =
-                    DestructiveWipeCopy(
-                        titleRes = R.string.erase_all_app_data,
-                        introRes = R.string.erase_all_app_data_sheet_intro,
-                        destroyedBullets =
-                            listOf(
-                                R.string.erase_all_app_data_sheet_destroyed_accounts,
-                                R.string.erase_all_app_data_sheet_destroyed_keys,
-                                R.string.erase_all_app_data_sheet_destroyed_relays,
-                                R.string.erase_all_app_data_sheet_destroyed_device,
-                            ),
-                        footerRes = R.string.erase_all_app_data_sheet_kept,
+    DestructiveWipeSheet(
+        copy =
+            DestructiveWipeCopy(
+                titleRes = R.string.erase_all_app_data,
+                introRes = R.string.erase_all_app_data_sheet_intro,
+                destroyedBullets =
+                    listOf(
+                        R.string.erase_all_app_data_sheet_destroyed_accounts,
+                        R.string.erase_all_app_data_sheet_destroyed_keys,
+                        R.string.erase_all_app_data_sheet_destroyed_relays,
+                        R.string.erase_all_app_data_sheet_destroyed_device,
                     ),
-                onConfirm = { terminal.close(onConfirm) },
-                confirmModifier = Modifier.testTag(ERASE_ALL_APP_DATA_CONTINUE_TAG),
-            )
-        }
-    }
+                footerRes = R.string.erase_all_app_data_sheet_kept,
+            ),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmModifier = Modifier.testTag(ERASE_ALL_APP_DATA_CONTINUE_TAG),
+    )
 }

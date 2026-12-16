@@ -12,6 +12,17 @@
           "DIC-002"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Normal composer owns editing and sending during optional dictation recovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/DictationControlExit.kt",
+        "anchor": "recoveryHandedToComposer: Boolean = false",
+        "test_ids": [
+          "DIC-002",
+          "CON-040"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

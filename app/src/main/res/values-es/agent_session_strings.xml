@@ -78,6 +78,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, esperándote. Opciones del agente</string>
     <string name="agent_selector_description_waiting">%1$s, esperando una respuesta. Opciones del agente</string>
     <string name="agent_selector_details">Detalles del agente</string>
+    <string name="agent_selector_more_settings">Más configuración</string>
     <string name="agent_selector_loading">Cargando…</string>
     <string name="agent_selector_description_unknown">%1$s. Opciones del agente</string>
     <string name="composer_agent_commands">Comandos del agente</string>
@@ -92,6 +93,14 @@
         <item quantity="many">%1$d de solicitudes te necesitan</item>
         <item quantity="other">%1$d solicitudes te necesitan</item>
     </plurals>
+    <string name="agent_working_two">%1$s y %2$s trabajando</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d agente trabajando</item>
+        <item quantity="many">%1$d de agentes trabajando</item>
+        <item quantity="other">%1$d agentes trabajando</item>
+    </plurals>
+    <string name="agent_working_show_stops">Mostrar el botón de detener para cada agente</string>
+    <string name="agent_working_description">Trabajando: %1$s</string>
     <string name="agent_needs_you_review">Revisar</string>
     <string name="agent_needs_you_review_description">Revisar la solicitud de %1$s</string>
     <string name="agent_selector_description_several">%1$d agentes en este chat. Opciones del agente</string>

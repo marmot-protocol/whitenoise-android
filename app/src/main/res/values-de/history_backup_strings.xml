@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Richtiges Wort</string>
     <string name="history_backups_word_incorrect">Falsches Wort</string>
     <string name="history_backups_online_summary">Verschlüsselten Chatverlauf online sichern.</string>
+    <string name="history_backups_setup_auth_title">Bestätige deine Identität, um Verlaufssicherungen einzurichten</string>
+    <string name="history_backups_new_words_auth_title">Bestätige deine Identität, um neue Wiederherstellungswörter zu erhalten</string>
+    <string name="history_backups_reveal_auth_title">Bestätige deine Identität, um Wiederherstellungswörter anzuzeigen</string>
+    <string name="history_backups_turn_off_auth_title">Bestätige deine Identität, um Verlaufssicherungen zu deaktivieren</string>
 </resources>

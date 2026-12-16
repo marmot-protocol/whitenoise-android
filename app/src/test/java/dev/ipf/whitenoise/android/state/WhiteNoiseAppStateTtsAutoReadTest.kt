@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -443,6 +444,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 listOf(stateBAccount(accountRef, "id-a")),
             activeAccountRef = accountRef,
             preferences = appPreferences,
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
         )
 
     private fun enableDeviceCredential() {

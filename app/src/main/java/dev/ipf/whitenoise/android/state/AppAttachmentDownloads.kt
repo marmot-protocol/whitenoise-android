@@ -267,7 +267,10 @@ internal class AppAttachmentDownloads(
                 download()
                 return
             } catch (blocked: NativeAttachmentTerminalException) {
-                val approvalUnchanged = host.nativeAttachmentPermissions.appliedRevision(request.accountRef) == revision
+                val currentRevision = host.nativeAttachmentPermissions.appliedRevision(request.accountRef)
+                val refusalMatchesCurrent =
+                    blocked.demandRevision == null || blocked.demandRevision.appliedRevision == currentRevision
+                val approvalUnchanged = currentRevision == revision && refusalMatchesCurrent
                 if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED || approvalUnchanged) {
                     throw classifyAutomaticPolicyBlock(request, senderAccountIdHex, type, blocked)
                 }

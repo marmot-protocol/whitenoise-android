@@ -145,3 +145,10 @@ internal fun conversationNotificationSummary(
         else -> notificationModeLabel(legacyMode)
     }
 }
+
+internal data class ConversationAlertSetting(
+    val channel: NotificationChannelSpec,
+    val enabled: Boolean,
+    val blockedByAndroid: Boolean = false,
+    val pausedByMute: Boolean = false,
+)

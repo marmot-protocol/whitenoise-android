@@ -34,8 +34,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
 import dev.ipf.whitenoise.android.ui.icons.filled.ErrorOutline
@@ -110,18 +110,12 @@ private fun WipeProgressStageRow(label: String) {
  * shows, so nothing here may reach back into the FFI (see #956). Shown over
  * the post-wipe end state (next account's chat list, or onboarding).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WipeOutcomeSheet(
     report: WipeReport,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss) { terminal ->
         WhiteNoiseSheetHeader(
             pluralStringResource(R.plurals.wipe_finished_with_issues, report.issueCount, report.issueCount),
         )
@@ -178,7 +172,11 @@ private fun wipeOutcomeStageSummary(stage: WipeStageReport): String {
         WipeStage.DeletingKeyPackages -> pluralStringResource(R.plurals.wipe_outcome_key_packages_deleted, count, count)
         WipeStage.WipingLocalData ->
             stringResource(
-                if (stage.hasIssues) R.string.wipe_outcome_local_wipe_incomplete else R.string.wipe_outcome_local_wipe_done,
+                if (stage.hasIssues) {
+                    R.string.wipe_outcome_local_wipe_incomplete
+                } else {
+                    R.string.wipe_outcome_local_wipe_done
+                },
             )
     }
 }

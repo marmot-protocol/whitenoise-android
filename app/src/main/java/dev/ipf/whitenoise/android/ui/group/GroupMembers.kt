@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -51,12 +49,11 @@ import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -111,7 +108,6 @@ internal fun rankedTransferAdminCandidates(
 }
 
 /** Management and sole-admin leave both read the current roster, including role-only changes. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransferAdminSheet(
     controller: ConversationController,
@@ -256,7 +252,6 @@ private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
  * Choose a successor before deleting a group as its sole admin (#1131).
  * The chat list resolves identity through [appState] without a conversation controller.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 // The member list and selection completion share one sheet terminal-motion lifetime.
 @Suppress("LongMethod", "FunctionNaming")
@@ -266,14 +261,11 @@ internal fun SoleAdminDeletePicker(
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal =
-        rememberSheetTerminalMotion(sheetState, Triple(appState, appState.activeAccountRef, appState.runtimeGeneration))
-    WhiteNoiseModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = { terminal.close(onDismiss) },
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
         modifier = soleAdminEmptyPickerTag(candidates.isEmpty()),
-    ) {
+        ownerKey = Triple(appState, appState.activeAccountRef, appState.runtimeGeneration),
+    ) { terminal ->
         WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin_picker_title))
         Column(
             Modifier

@@ -52,7 +52,7 @@ class ComposerAttachmentSendTest {
                         initialDraft = TextFieldValue("Caption"),
                         hasPendingAttachments = true,
                         onSendAttachments = { text, callback ->
-                            sent += text
+                            sent += text.text
                             result = callback
                         },
                     )
@@ -84,7 +84,7 @@ class ComposerAttachmentSendTest {
                     onSend = { _, _ -> error("Plain send must not receive an attachment") },
                     hasPendingAttachments = true,
                     onSendAttachments = { text, result ->
-                        mediaCaption = text
+                        mediaCaption = text.text
                         result(false)
                     },
                 )
@@ -116,7 +116,7 @@ class ComposerAttachmentSendTest {
                         onSend = { _, _ -> error("Plain send must not receive an attachment") },
                         initialDraft = TextFieldValue("typed"),
                         hasPendingAttachments = true,
-                        onSendAttachments = attachmentSend,
+                        onSendAttachments = { prompt, onResult -> attachmentSend(prompt.text, onResult) },
                     )
                 }
             }

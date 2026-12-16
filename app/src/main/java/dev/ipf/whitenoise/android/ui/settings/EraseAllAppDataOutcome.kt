@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -29,8 +28,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val ERASE_ALL_APP_DATA_RETRY_TAG = "erase_all_app_data.retry"
@@ -73,17 +72,14 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
  * Shown when some accounts are still on this device: they stay signed in, and Android's data is not cleared, so the
  * user can try again or sign out of them one by one.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EraseAllKeptAccountsSheet(
     outcome: EraseAllOutcome,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
     val kept = outcome.kept.size
-    WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onDismiss) }, sheetState = sheetState) {
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss) { terminal ->
         EraseAllOutcomeContent(
             title =
                 if (kept > 0) {

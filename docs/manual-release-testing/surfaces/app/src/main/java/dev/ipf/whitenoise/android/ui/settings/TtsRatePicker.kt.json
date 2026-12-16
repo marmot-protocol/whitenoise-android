@@ -19,6 +19,33 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "ttsMediaMixVolumeDescription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "fun ttsMediaMixVolumeDescription(",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "ttsMediaMixVolumeLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "fun ttsMediaMixVolumeLabel(",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "ttsRateLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "fun ttsRateLabel(",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
       }
     ],
     "settings_controls": [
@@ -38,6 +65,60 @@
         "test_ids": [
           "TTS-001",
           "TTS-002"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_loud",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_loud",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_loud_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_loud_description",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_medium",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_medium",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_medium_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_medium_description",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_quiet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_quiet",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_media_mix_volume_quiet_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_media_mix_volume_quiet_description",
+        "test_ids": [
+          "TTS-002",
+          "TTS-003"
         ]
       }
     ]

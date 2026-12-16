@@ -14,14 +14,17 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
+import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
+import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -61,6 +64,8 @@ open class WhiteNoiseApplication :
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
     private val historyBackupSchedulingReleased = MutableStateFlow(false)
+    internal val isHistoryBackupSchedulingReleased: Boolean
+        get() = historyBackupSchedulingReleased.value
     internal val backgroundAccountWorkerRuntime by lazy {
         BackgroundAccountWorkerRuntime(
             existingRuntime = { initializedAppState()?.retentionSweepRuntimeOrNull() },
@@ -68,10 +73,13 @@ open class WhiteNoiseApplication :
         )
     }
 
-    // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
+    // The scheduler reaches WorkManager only for a durable, non-exhausted wake or push-sync marker.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
-            applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+            applicationScope.launch(Dispatchers.IO) {
+                PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication)
+                NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication, passiveRecovery = true)
+            }
         }
 
     /**
@@ -90,9 +98,12 @@ open class WhiteNoiseApplication :
                 }
                 applicationScope.launch(Dispatchers.IO) {
                     HistoryBackupWorker.observeAccountInventory(
-                        this@WhiteNoiseApplication,
-                        state.authoritativeAccounts,
-                        historyBackupSchedulingReleased,
+                        context = this@WhiteNoiseApplication,
+                        authoritativeAccounts = state.authoritativeAccounts,
+                        schedulingReleased = historyBackupSchedulingReleased,
+                        revisions = HistoryBackupScheduleSignals.revisions,
+                        setupEligibility = state.accountSetup.backupScheduleEligibility,
+                        readBackupEnabled = state::readHistoryBackupEnabled,
                     )
                 }
             }
@@ -113,7 +124,12 @@ open class WhiteNoiseApplication :
     }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
-    internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
+    internal open fun initializedAppState(): WhiteNoiseAppState? =
+        if (appStateDelegate.isInitialized()) {
+            appState
+        } else {
+            null
+        }
 
     val recentEmojiRecentsOwner by lazy {
         createRecentEmojiRecentsOwner()

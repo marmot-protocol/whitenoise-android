@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Mot correct</string>
     <string name="history_backups_word_incorrect">Mot incorrect</string>
     <string name="history_backups_online_summary">Sauvegarde ton historique de discussion chiffré en ligne.</string>
+    <string name="history_backups_setup_auth_title">Confirmez votre identité pour configurer les sauvegardes de l’historique</string>
+    <string name="history_backups_new_words_auth_title">Confirmez votre identité pour obtenir de nouveaux mots de récupération</string>
+    <string name="history_backups_reveal_auth_title">Confirmez votre identité pour afficher les mots de récupération</string>
+    <string name="history_backups_turn_off_auth_title">Confirmez votre identité pour désactiver les sauvegardes de l’historique</string>
 </resources>

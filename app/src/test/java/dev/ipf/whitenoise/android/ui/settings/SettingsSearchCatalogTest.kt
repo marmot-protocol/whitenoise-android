@@ -33,7 +33,11 @@ class SettingsSearchCatalogTest {
         val sources = inventory.getJSONObject("sources")
         sources.keys().forEach { path ->
             val source = File(root, path).readText()
-            val declarations = Regex("""\brow\(([^\n)]+)\)""").findAll(source).map { it.groupValues[1] }.toSet()
+            val declarations =
+                Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*([^,\n)]+)""")
+                    .findAll(source)
+                    .map { it.groupValues[1] }
+                    .toSet()
             val controls = sources.getJSONObject(path).getJSONArray("controls")
             val reviewed = (0 until controls.length()).map { controls.getJSONObject(it) }
             assertEquals(path, declarations, reviewed.map { it.getString("declaration") }.toSet())
@@ -85,7 +89,8 @@ class SettingsSearchCatalogTest {
                 }
             }
             entry.rowKey?.let { row ->
-                val literal = all.contains("row(\"$row\")") || all.contains("SettingsSearchRowReveal(\"$row\"")
+                val rowCall = Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*"${Regex.escape(row)}"[,)]""")
+                val literal = rowCall.containsMatchIn(all) || all.contains("SettingsSearchRowReveal(\"$row\"")
                 val generated =
                     entry.id.startsWith("Data.download.") ||
                         entry.id.startsWith("Gestures.") ||

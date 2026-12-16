@@ -60,7 +60,7 @@ class ComposerAttachmentPreparationCoverageTest {
                     textState = editor,
                     hasPendingAttachments = true,
                     onSendAttachments = { text, accepted ->
-                        sent += text
+                        sent += text.text
                         accepted(true)
                     },
                 )

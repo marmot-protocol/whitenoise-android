@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.KeyguardManager
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
@@ -27,23 +28,87 @@ enum class AppLockDelay(
     }
 }
 
+/** Result of probing device biometric and screen-lock enrollment for App Lock decisions. */
+internal enum class AppLockCredentialAvailability {
+    Available,
+    ConfirmedUnavailable,
+    Indeterminate,
+}
+
+private val CONFIRMED_NO_CREDENTIAL_STATUSES =
+    setOf(
+        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+        BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+    )
+
+/**
+ * Classifies [BiometricManager.canAuthenticate] and [KeyguardManager.isDeviceSecure] results.
+ *
+ * Only an explicit non-secure keyguard combined with [BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED]
+ * or [BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE] proves no credential is enrolled; transient
+ * errors, [BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED], unknown codes, and unreadable services
+ * fail closed as [AppLockCredentialAvailability.Indeterminate].
+ */
+internal fun classifyAppLockCredentialAvailability(
+    biometricStatus: Int?,
+    isDeviceSecure: Boolean?,
+): AppLockCredentialAvailability =
+    when {
+        biometricStatus == BiometricManager.BIOMETRIC_SUCCESS || isDeviceSecure == true ->
+            AppLockCredentialAvailability.Available
+        isDeviceSecure == false && biometricStatus in CONFIRMED_NO_CREDENTIAL_STATUSES ->
+            AppLockCredentialAvailability.ConfirmedUnavailable
+        else -> AppLockCredentialAvailability.Indeterminate
+    }
+
+/**
+ * Queries Android's biometric and keyguard services to classify credential availability.
+ *
+ * Short-circuits on [BiometricManager.BIOMETRIC_SUCCESS] to avoid an extra [KeyguardManager]
+ * Binder IPC call when biometrics or device credentials are already confirmed usable.
+ */
+internal fun probeAppLockCredentialAvailability(context: Context): AppLockCredentialAvailability {
+    val appContext = context.applicationContext ?: context
+    val biometricStatus =
+        runCatching {
+            BiometricManager.from(appContext).canAuthenticate(APP_LOCK_ALLOWED_AUTHENTICATORS)
+        }.getOrNull()
+    if (biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+        return AppLockCredentialAvailability.Available
+    }
+    val isDeviceSecure =
+        runCatching {
+            appContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure
+        }.getOrNull()
+    return classifyAppLockCredentialAvailability(biometricStatus, isDeviceSecure)
+}
+
+/**
+ * Returns true when a strong biometric or device screen lock is enrolled, or when the device
+ * status is transient or unreadable (failing closed). Returns false only when confirmed unenrolled.
+ */
 internal fun isAppLockCredentialAvailable(context: Context): Boolean =
-    BiometricManager.from(context.applicationContext).canAuthenticate(APP_LOCK_ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+    probeAppLockCredentialAvailability(context) != AppLockCredentialAvailability.ConfirmedUnavailable
 
 /**
  * The unlock grace baseline captured at one unlock or background event.
  *
- * [elapsedRealtimeMillis] is `SystemClock.elapsedRealtime()` at the same event. It is null when the
- * monotonic reading is unknown or belongs to another boot, leaving only the wall clock.
+ * [elapsedRealtimeMillis] is `SystemClock.elapsedRealtime()` at the same event. When the monotonic
+ * reading or current boot cannot be verified, [Expired] is used so the lock fails closed.
  */
 internal data class AppLockBaseline(
     val wallMillis: Long,
     val elapsedRealtimeMillis: Long?,
-)
+) {
+    companion object {
+        val Expired = AppLockBaseline(wallMillis = 0L, elapsedRealtimeMillis = null)
+    }
+}
 
 /**
  * The grace period expires when either clock says it has: a wall clock set backwards past the
- * baseline counts as expired, and the boot-relative clock cannot be changed by the user.
+ * baseline counts as expired, and when a monotonic reading is supplied, a missing or expired
+ * boot-relative baseline fails closed.
  */
 internal fun shouldShowAppLock(
     requireUnlock: Boolean,
@@ -56,9 +121,11 @@ internal fun shouldShowAppLock(
 ): Boolean {
     if (!requireUnlock || !credentialAvailable) return false
     val monotonicExpired =
-        lastUnlockedAtElapsedRealtime != null &&
-            nowElapsedRealtime != null &&
-            clockGraceExpired(lastUnlockedAtElapsedRealtime, nowElapsedRealtime, delay)
+        nowElapsedRealtime != null &&
+            (
+                lastUnlockedAtElapsedRealtime == null ||
+                    clockGraceExpired(lastUnlockedAtElapsedRealtime, nowElapsedRealtime, delay)
+            )
     return monotonicExpired || clockGraceExpired(lastUnlockedAtMillis, nowMillis, delay)
 }
 

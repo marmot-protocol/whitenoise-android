@@ -289,3 +289,47 @@ internal fun OnboardingSnapshotFfi.reportsFailedApproval(
                 step.status == OnboardingStatusFfi.RETRYABLE_FAILURE &&
                 step.findings.any { it.context == OnboardingFindingContextFfi.REPAIR_APPROVAL }
         }
+
+/** Binds repair consent to its displayed recovery attempt, preserving support for checkpoints without an epoch. */
+internal suspend fun MarmotInterface.approveSetupRepair(
+    account: String,
+    revision: ULong,
+    recoveryEpoch: String?,
+): OnboardingSnapshotFfi =
+    if (recoveryEpoch == null) {
+        approveOnboardingRepair(account, revision)
+    } else {
+        approveOnboardingRepairInEpoch(account, revision, recoveryEpoch)
+    }
+
+/** Sends the single-device grant with the epoch from the same snapshot as the reviewed revision. */
+internal suspend fun MarmotInterface.acknowledgeSetupSingleDevice(
+    account: String,
+    revision: ULong,
+    recoveryEpoch: String?,
+): OnboardingSnapshotFfi =
+    if (recoveryEpoch == null) {
+        acknowledgeOnboardingSingleDevice(account, revision)
+    } else {
+        acknowledgeOnboardingSingleDeviceInEpoch(account, revision, recoveryEpoch)
+    }
+
+/** Advances optional follow-list setup; relay publication always requires an explicit decision. */
+internal class AccountSetupDefaults(
+    private val marmot: MarmotInterface,
+    private val account: String,
+) {
+    /** An empty lookup on the checked relays does not prove that an imported identity has no list. */
+    suspend fun advance(initial: OnboardingSnapshotFfi): OnboardingSnapshotFfi {
+        if (initial.ready || initial.cancellationPending || initial.proposal != null) {
+            return initial
+        }
+        check(initial.accountIdHex == account)
+        val step = AccountSetupState(snapshot = initial).currentStep
+        return if (step?.step == OnboardingStepFfi.FOLLOWS && OnboardingActionFfi.CONTINUE_WITHOUT in step.actions) {
+            marmot.continueOnboardingWithout(account, step.step)
+        } else {
+            initial
+        }
+    }
+}

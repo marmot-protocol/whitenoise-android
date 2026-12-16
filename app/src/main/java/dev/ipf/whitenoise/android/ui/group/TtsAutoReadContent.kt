@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectableGroup
@@ -124,10 +125,8 @@ internal fun TtsAutoReadPickerContent(
             onClick = { onSelect(TtsAutoReadOverride.ON) },
             modifier =
                 Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.tts_auto_read_override_on),
-                        stringResource(R.string.explanation_appearance_tts_auto_read_on),
-                    ),
+                    R.string.tts_auto_read_override_on,
+                    R.string.explanation_appearance_tts_auto_read_on,
                 ),
         )
         WhiteNoiseDialogChoiceRow(
@@ -137,11 +136,25 @@ internal fun TtsAutoReadPickerContent(
             onClick = { onSelect(TtsAutoReadOverride.OFF) },
             modifier =
                 Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.tts_auto_read_override_off),
-                        stringResource(R.string.explanation_appearance_tts_auto_read_off),
-                    ),
+                    R.string.tts_auto_read_override_off,
+                    R.string.explanation_appearance_tts_auto_read_off,
                 ),
         )
     }
 }
+
+@StringRes
+internal fun ttsAutoReadSettingLabelRes(
+    override: TtsAutoReadOverride?,
+    globalDefaultEnabled: Boolean,
+): Int =
+    when (override) {
+        null ->
+            if (globalDefaultEnabled) {
+                R.string.tts_auto_read_use_default_on
+            } else {
+                R.string.tts_auto_read_use_default_off
+            }
+        TtsAutoReadOverride.ON -> R.string.tts_auto_read_override_on
+        TtsAutoReadOverride.OFF -> R.string.tts_auto_read_override_off
+    }

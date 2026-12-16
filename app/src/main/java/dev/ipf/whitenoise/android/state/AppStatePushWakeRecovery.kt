@@ -32,12 +32,11 @@ internal fun WhiteNoiseAppState.releasePushWakeServiceOwner(owner: Any) = pushWa
 /** Accepts a process-owned drain only while an Activity or acknowledged service owns its lifetime. */
 internal fun WhiteNoiseAppState.acceptPushWakeRecovery(): Boolean = pushWakeRecovery.acceptPushWakeRecovery()
 
-/** Runs one bounded push-wake recovery attempt shared by the service and worker owners. */
-internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt() {
+/** Runs one bounded push-wake recovery attempt; returns false when skipped or deferred without starting runtime. */
+internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt(): Boolean =
     try {
         pushWakeRecovery.runPushWakeRecoveryAttempt()
     } finally {
         // Cancellation can arrive after the worker has committed an incoming message.
         withContext(NonCancellable) { retentionWakes.afterBackgroundChange(this@runPushWakeRecoveryAttempt) }
     }
-}

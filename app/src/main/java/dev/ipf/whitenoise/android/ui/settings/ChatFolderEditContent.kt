@@ -285,17 +285,15 @@ private fun FolderIncludeAll(
     onChange: (Boolean) -> Unit,
 ) {
     SettingsGroup {
-        row("all") { context ->
-            SettingsSwitch(
-                context,
-                stringResource(R.string.folder_all_active),
-                checked,
-                onChange,
-                modifier = Modifier.testTag("folder.includeAll"),
-                explanation = stringResource(R.string.explanation_organize_folder_include_all),
-                leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
-            )
-        }
+        switchRow(
+            "all",
+            R.string.folder_all_active,
+            checked,
+            onChange,
+            R.drawable.ic_forum,
+            R.string.explanation_organize_folder_include_all,
+            modifier = Modifier.testTag("folder.includeAll"),
+        )
     }
 }
 
@@ -306,17 +304,15 @@ private fun FolderVisibility(
     onShowWhenEmptyChange: (Boolean) -> Unit,
 ) {
     SettingsGroup {
-        row("showWhenEmpty") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.folder_show_when_empty),
-                checked = showWhenEmpty,
-                onCheckedChange = onShowWhenEmptyChange,
-                modifier = Modifier.testTag("folder.showWhenEmpty"),
-                explanation = stringResource(R.string.explanation_organize_folder_show_when_empty),
-                leading = { SettingsLeadingIcon(R.drawable.ic_folder_open) },
-            )
-        }
+        switchRow(
+            "showWhenEmpty",
+            R.string.folder_show_when_empty,
+            showWhenEmpty,
+            onShowWhenEmptyChange,
+            R.drawable.ic_folder_open,
+            R.string.explanation_organize_folder_show_when_empty,
+            modifier = Modifier.testTag("folder.showWhenEmpty"),
+        )
     }
 }
 

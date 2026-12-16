@@ -229,7 +229,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
       "symbol": "ChatRelayFeedbackDialog",
       "bindings": [
         {
@@ -998,6 +998,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSheets.kt",
+      "symbol": "WhiteNoiseTerminalBottomSheet",
+      "bindings": [
+        {
+          "case": "folder-rules-title-save-reopen",
+          "selector": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "scope": "Shared terminal sheet rendered by the Add filter sheet: opened, Title selected, valid condition saved and reopened.",
+          "entry_assertion": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "opened_by": {
+            "id": "folder.add."
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt",
       "symbol": "AgentOperationDeleteDialog",
       "bindings": [
@@ -1486,7 +1505,7 @@
           "selector": {
             "id": "composer.agent.menu"
           },
-          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and More settings closes it.",
           "entry_assertion": {
             "id": "composer.agent.menu"
           },
@@ -1496,6 +1515,29 @@
         }
       ],
       "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+      "symbol": "AgentWorkingPopup",
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "text": "Stop Claude Code",
+            "childOf": {
+              "id": "agent.working.list"
+            }
+          },
+          "scope": "The production working-agent popup opens from the collapsed row, exposes both named Stop controls for synthetic turns and closes on Back.",
+          "entry_assertion": {
+            "id": "agent.working.list"
+          },
+          "opened_by": {
+            "id": "agent.working.summary"
+          }
+        }
+      ],
+      "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
@@ -2802,7 +2844,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembersScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
       "symbol": "GroupMembersScreen",
       "bindings": [
         {
@@ -2917,7 +2959,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadPickerDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
       "symbol": "TtsAutoReadPickerDialog",
       "bindings": [
         {
@@ -3194,7 +3236,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt",
       "symbol": "AddProfileFeedbackDialog",
       "bindings": [
         {
@@ -3621,6 +3663,25 @@
             "text": "What gets destroyed"
           },
           "scope": "account wipe disclosure is cancelled before confirmation or native destructive action.",
+          "entry_assertion": {
+            "text": "What gets destroyed"
+          },
+          "opened_by": {
+            "text": "Sign out & wipe"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+      "symbol": "DestructiveWipeSheet",
+      "bindings": [
+        {
+          "case": "accounts-wipe-sheet-back",
+          "selector": {
+            "text": "What gets destroyed"
+          },
+          "scope": "Shared destructive wipe sheet rendered by Sign out & wipe; cancelled before confirmation or native destructive action.",
           "entry_assertion": {
             "text": "What gets destroyed"
           },
@@ -6371,7 +6432,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-      "symbol": "SignInContent",
+      "symbol": "SignInRecoveryConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-signin-recovery",
@@ -6574,7 +6635,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTeamReport.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
       "symbol": "ProfileTeamReportSheet",
       "bindings": [
         {
@@ -6725,7 +6786,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
-      "symbol": "ProfileKeysDialogs",
+      "symbol": "RawExportDialog",
       "bindings": [
         {
           "case": "keys-raw-export-cancel",
@@ -7870,6 +7931,13 @@
       "bindings": [],
       "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
       "second_device": ["ACC-025", "SET-061"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+      "symbol": "DeviceFullScreenDialog",
+      "bindings": [],
+      "remaining": "This shared full-screen dialog opens only from device-link, Devices and compromise surfaces that need a second installation or a native warning, which the single-emulator runner cannot provide. SET-061, SET-075, SET-078, SET-079 and ACC-025 cover its callers.",
+      "second_device": ["ACC-025", "SET-061", "SET-075", "SET-078", "SET-079"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationCameraActivity.kt",

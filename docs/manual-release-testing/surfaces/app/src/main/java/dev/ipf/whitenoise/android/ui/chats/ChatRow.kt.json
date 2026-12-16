@@ -98,6 +98,14 @@
         "test_ids": [
           "CHL-049"
         ]
+      },
+      {
+        "surface": "Pinned selected-message preview expiry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "fun rememberChatPreviewExpired(",
+        "test_ids": [
+          "MSG-018"
+        ]
       }
     ],
     "documentation_contracts": [
@@ -195,6 +203,5 @@
         ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

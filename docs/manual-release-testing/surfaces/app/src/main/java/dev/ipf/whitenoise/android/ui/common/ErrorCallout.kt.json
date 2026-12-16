@@ -61,6 +61,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "WhiteNoiseCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ErrorCallout.kt",
+        "anchor": "fun WhiteNoiseCallout(",
+        "test_ids": [
+          "SET-001"
+        ]
       }
     ]
   },

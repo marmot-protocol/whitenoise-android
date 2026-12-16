@@ -181,7 +181,8 @@ private fun ColorPresetRow(
                 modifier =
                     Modifier
                         .explainOnLongPress(
-                            Explanation(description, stringResource(R.string.explanation_appearance_color_swatch)),
+                            description,
+                            R.string.explanation_appearance_color_swatch,
                         ).clickable(interactionSource = press, indication = null) { onSelect(argb) }
                         .semantics {
                             role = Role.RadioButton
