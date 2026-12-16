@@ -35,10 +35,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,7 +57,6 @@ import java.lang.reflect.Proxy
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
@@ -165,62 +162,45 @@ class NotificationAvatarLockConcurrencyTest {
     @Test
     fun encryptedGroupDownloadQueuedOnMarmotDispatcherSkipsNativeCallWhenLocked() =
         runBlocking {
-            val singleThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-            try {
-                val marmotBlockerEntered = CompletableDeferred<Unit>()
-                val releaseMarmotBlocker = CompletableDeferred<Unit>()
-                val downloadTaskQueued = CompletableDeferred<Unit>()
-                val blossomDownloads = AtomicInteger(0)
-                var watchForDownloadDispatch = false
-
-                val state =
-                    testAppState(
-                        runtime =
-                            groupRuntime(
-                                group = encryptedGroupRecord(),
-                                onBlossomDownload = {
-                                    blossomDownloads.incrementAndGet()
-                                    TINY_PNG
-                                },
-                            ),
-                        marmotIoDispatcher =
-                            dispatchObservingDispatcher(singleThread) {
-                                if (watchForDownloadDispatch) downloadTaskQueued.complete(Unit)
+            val marmotDispatcher = HoldableDispatcher(Dispatchers.IO)
+            val blossomDownloads = AtomicInteger(0)
+            val state =
+                testAppState(
+                    runtime =
+                        groupRuntime(
+                            group = encryptedGroupRecord(),
+                            onBlossomDownload = {
+                                blossomDownloads.incrementAndGet()
+                                TINY_PNG
                             },
-                    )
+                        ),
+                    marmotIoDispatcher = marmotDispatcher,
+                )
 
-                // Step 1: resolve loader while unlocked (`groupDetails` runs on marmotIoDispatcher).
-                val loader = requireNotNull(state.encryptedGroupIdentityLoader(groupUpdate()))
+            // Step 1: resolve loader while unlocked (`groupDetails` runs immediately on marmotDispatcher).
+            val loader = requireNotNull(state.encryptedGroupIdentityLoader(groupUpdate()))
 
-                // Step 2: occupy the single-threaded marmotIoDispatcher so the download task queues behind it.
-                val blocker =
-                    launch(singleThread) {
-                        marmotBlockerEntered.complete(Unit)
-                        releaseMarmotBlocker.await()
-                    }
-                marmotBlockerEntered.await()
-
+            // Step 2: hold the Marmot dispatcher so the marmotIo download task queues without executing yet.
+            val downloadQueued = marmotDispatcher.hold()
+            try {
                 // Step 3: invoke loader while unlocked; wait until permit is acquired and marmotIo dispatches.
-                watchForDownloadDispatch = true
                 val pendingLoad = async(Dispatchers.Default) { loader() }
-                downloadTaskQueued.await()
+                downloadQueued.await()
                 assertEquals("native download has not run while dispatcher is held", 0, blossomDownloads.get())
 
-                // Step 4: engage lock before releasing the Marmot dispatcher -> zero native Blossom downloads.
+                // Step 4: engage lock before releasing the queued marmotIo runnable -> zero Blossom downloads.
                 setDeviceLocked(true)
-                releaseMarmotBlocker.complete(Unit)
-                blocker.join()
+                marmotDispatcher.release()
                 assertNull("queued marmotIo Blossom download must return null when locked", pendingLoad.await())
                 assertEquals("zero native downloadGroupBlossomImage calls after lock", 0, blossomDownloads.get())
 
                 // Step 5: unlock and retry immediately -> succeeds with no failure cooldown.
-                watchForDownloadDispatch = false
                 setDeviceLocked(false)
                 val recovered = loader()
                 assertNotNull("unlocked retry downloads encrypted group avatar cleanly", recovered)
                 assertEquals(1, blossomDownloads.get())
             } finally {
-                singleThread.close()
+                marmotDispatcher.release()
             }
         }
 
@@ -394,21 +374,6 @@ class NotificationAvatarLockConcurrencyTest {
         }
     }
 
-    /** Wraps [delegate] and invokes [onDispatch] each time a coroutine task is queued onto it. */
-    private fun dispatchObservingDispatcher(
-        delegate: CoroutineDispatcher,
-        onDispatch: () -> Unit,
-    ): CoroutineDispatcher =
-        object : CoroutineDispatcher() {
-            override fun dispatch(
-                context: CoroutineContext,
-                block: Runnable,
-            ) {
-                onDispatch()
-                delegate.dispatch(context, block)
-            }
-        }
-
     /** Builds an accepted group record carrying an encrypted Blossom avatar hash and no URL. */
     private fun encryptedGroupRecord(): AppGroupRecordFfi =
         ShotsFixtures
@@ -523,5 +488,50 @@ class NotificationAvatarLockConcurrencyTest {
             Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
             )
+    }
+}
+
+/** Test dispatcher that holds dispatched runnables in a queue until explicitly released. */
+private class HoldableDispatcher(
+    private val delegate: CoroutineDispatcher,
+) : CoroutineDispatcher() {
+    private val lock = Any()
+    private var holding = false
+    private val held = ArrayDeque<Pair<CoroutineContext, Runnable>>()
+    private var firstHeld = CompletableDeferred<Unit>()
+
+    fun hold(): CompletableDeferred<Unit> =
+        synchronized(lock) {
+            holding = true
+            CompletableDeferred<Unit>().also { firstHeld = it }
+        }
+
+    fun release() {
+        val drained =
+            synchronized(lock) {
+                holding = false
+                held.toList().also { held.clear() }
+            }
+        drained.forEach { (context, block) -> delegate.dispatch(context, block) }
+    }
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        val signal =
+            synchronized(lock) {
+                if (!holding) {
+                    null
+                } else {
+                    held.addLast(context to block)
+                    firstHeld
+                }
+            }
+        if (signal != null) {
+            signal.complete(Unit)
+        } else {
+            delegate.dispatch(context, block)
+        }
     }
 }
