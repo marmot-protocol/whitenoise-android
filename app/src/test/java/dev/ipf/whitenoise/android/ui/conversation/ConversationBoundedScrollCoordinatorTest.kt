@@ -282,6 +282,7 @@ class ConversationBoundedScrollCoordinatorTest {
         val writes = mutableListOf<ScrollWrite>()
         override var firstVisibleItemIndex = initialIndex
 
+        /** Records a tail return as one write, as the production writer animates it without a second pass. */
         override suspend fun animateScrollToTail(index: Int) {
             writes += ScrollWrite.Tail(index)
             firstVisibleItemIndex = index

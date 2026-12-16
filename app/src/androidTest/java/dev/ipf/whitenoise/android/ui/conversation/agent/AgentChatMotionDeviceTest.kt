@@ -50,6 +50,7 @@ class AgentChatMotionDeviceTest {
     private val groupButton = By.desc(context.getString(R.string.agent_selector_description_several, 2))
     private val singleButton = By.desc(context.getString(R.string.agent_selector_description_ready, "Atlas"))
     private val details = By.text(context.getString(R.string.agent_selector_details))
+    private val moreSettings = By.text(context.getString(R.string.agent_selector_more_settings))
     private val back = By.desc(context.getString(R.string.back))
     private val model = By.textContains("Model")
     private val deep = By.text("Deep")
@@ -113,7 +114,7 @@ class AgentChatMotionDeviceTest {
             mark("reverse")
             touch(header)
             settle()
-            node(details)
+            node(moreSettings)
             gone(deep)
             mark("new_options")
             touch(row)
@@ -121,7 +122,7 @@ class AgentChatMotionDeviceTest {
             mark("replace_session")
             scenario.scenario.onActivity { fixture.replaceSession() }
             settle()
-            node(details)
+            node(moreSettings)
             gone(deep)
             tap(model, "options_after_refresh", mark)
             node(deep)
@@ -129,10 +130,10 @@ class AgentChatMotionDeviceTest {
             device.pressBack()
             gone(deep)
             tap(singleButton, "reopen", mark)
-            node(details)
+            node(moreSettings)
             mark("outside_cancel")
             assertTrue(device.click(device.displayWidth / 2, device.displayHeight / 4))
-            gone(details)
+            gone(moreSettings)
             scenario.scenario.onActivity { assertTrue(fixture.choices.isEmpty()) }
         }
 

@@ -21,6 +21,7 @@ internal interface ConversationScrollWriter {
         scrollOffset: Int = 0,
     )
 
+    /** Animates [index] to [scrollOffset]; a nearby target keeps every frame of the native animation. */
     suspend fun animateScrollToItem(
         index: Int,
         scrollOffset: Int = 0,
@@ -109,6 +110,7 @@ internal class LazyListConversationScrollWriter(
         cacheWindow?.retainTail { animateTail(index) } ?: animateTail(index)
     }
 
+    /** True when [index] is beyond a short hop but within [nearbyWindowRows], so the animation may show every row. */
     private fun isWithinWindow(index: Int): Boolean {
         val distance = abs(index - firstVisibleItemIndex)
         return distance in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows

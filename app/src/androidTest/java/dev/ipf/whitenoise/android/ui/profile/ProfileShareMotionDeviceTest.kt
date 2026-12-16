@@ -182,6 +182,7 @@ class ProfileShareMotionDeviceTest {
         assertTrue("Keyboard must dock before Back", awaitDockedKeyboard())
         SystemClock.sleep(IME_HOLD_MS)
         scene.find(By.clazz("android.widget.EditText").focused(true))
+        assertTrue("Keyboard must still be docked at Back", awaitDockedKeyboard())
         assertTrue(device.swipe(edge.x, edge.y, device.displayWidth / 2, edge.y, EDGE_STEPS))
         scene.absent(By.text(PREVIEW))
         scene.hold(home)

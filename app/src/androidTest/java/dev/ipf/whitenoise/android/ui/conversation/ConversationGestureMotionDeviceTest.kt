@@ -256,6 +256,7 @@ class ConversationGestureMotionDeviceTest {
         checkReply(fixture, target, keyboard)
     }
 
+    /** Checks once that the reply target is [target] and the keyboard inset matches [keyboard]. */
     private fun checkReply(
         fixture: GestureTranscript,
         target: String?,
