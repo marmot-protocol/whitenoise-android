@@ -131,8 +131,8 @@ internal class AppLockController(
     @Volatile
     private var pendingBackgroundBaseline: AppLockBaseline? = null
     private var pendingForegroundNowMillis: Long? = null
-    private val probeGeneration = AtomicLong(0L)
-    private val activeProbeJob = AtomicReference<Job?>(null)
+    internal val probeGeneration = AtomicLong(0L)
+    internal val activeProbeJob = AtomicReference<Job?>(null)
 
     private val needsDeferredForegroundEvaluation: Boolean
         get() =
@@ -563,30 +563,6 @@ internal class AppLockController(
         credentialAvailable = true
         if (recovered && required && appInForeground()) {
             evaluateForegroundWithKnownCredential(currentTimeMillis(), elapsedRealtime())
-        }
-    }
-
-    /** Invalidates the current probe generation and cancels any in-flight credential probe. */
-    private fun cancelActiveProbe() {
-        probeGeneration.incrementAndGet()
-        activeProbeJob.getAndSet(null)?.cancel()
-    }
-
-    /** Installs [job] as the active probe only if [generation] is still the newest probe generation. */
-    private fun replaceActiveProbe(
-        job: Job,
-        generation: Long,
-    ) {
-        while (true) {
-            val previous = activeProbeJob.get()
-            if (generation != probeGeneration.get()) {
-                job.cancel()
-                return
-            }
-            if (activeProbeJob.compareAndSet(previous, job)) {
-                previous?.cancel()
-                return
-            }
         }
     }
 
