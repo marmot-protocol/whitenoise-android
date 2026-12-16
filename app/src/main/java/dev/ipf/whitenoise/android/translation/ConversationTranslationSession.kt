@@ -38,7 +38,11 @@ internal class ConversationTranslationSession(
     private val engine: suspend () -> TranslationEngine,
     private val ownerCurrent: () -> Boolean,
     private val detectIncoming: suspend (String) -> String? = { null },
+    private val incomingChoice: () -> TranslationChoice = { TranslationChoice(enabled = false, target = null) },
 ) {
+    /** This chat's effective automatic translation choice; reading it in composition follows its changes. */
+    val incoming: TranslationChoice get() = incomingChoice()
+
     val renditions = mutableStateMapOf<TranslationSource, TranslationRendition>()
     var failure by mutableStateOf<TranslationFailure?>(null)
         private set

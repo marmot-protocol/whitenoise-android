@@ -209,7 +209,10 @@ private fun translationChatGroupAndSuffix(rest: String): Pair<String, String>? {
 /**
  * Moves [owner]'s settings for chat [previousId] to its verified MLS successor [currentId], with any pending legacy
  * choice for that chat, in one commit. Earlier saves finish first, so a queued save to the old chat is carried too.
- * The caller holds the local delete lock, which always comes before [ScopedSettingsStore.saveOrder].
+ * Settings whose legacy keys live in a separate file import first, because the move reads legacy keys only from the
+ * main file; a choice waiting there would otherwise be neither carried nor seen as the successor's own. A failed
+ * import leaves the upgrade pending. The caller holds the local delete lock, which always comes before
+ * [ScopedSettingsStore.saveOrder].
  */
 internal suspend fun WhiteNoiseAppState.moveChatSettings(
     owner: ChatUpgradeOwner,
@@ -219,6 +222,9 @@ internal suspend fun WhiteNoiseAppState.moveChatSettings(
 ): Result<Unit> {
     val settingOwner = SettingOwner(owner.label, owner.accountId)
     return scopedSettings.saveOrder.withLock {
+        val separate = SCOPED_SETTINGS_MIGRATIONS.values.distinct().filter { it.legacyFile != null }
+        val imported = migrateScopedSettings(migrations = separate)
+        if (imported.isFailure) return@withLock imported
         scopedSettings.moveChat(settingOwner, previousId, currentId, SCOPED_SETTINGS_MIGRATIONS, current)
     }
 }

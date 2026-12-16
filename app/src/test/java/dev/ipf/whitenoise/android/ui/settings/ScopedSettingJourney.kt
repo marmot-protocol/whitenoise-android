@@ -42,8 +42,8 @@ internal class ScopedSettingJourney<T : Any>(
 
 /**
  * Captures [journey] in five full-screen steps: the device row, the Chat defaults page, the account picker, a chat's
- * row inheriting the account, and that chat's picker once it chose its own value. A step that fails verification does
- * not stop the later ones, so one run reports every changed or missing golden.
+ * row inheriting the account, and that chat's picker once it chose its own value. A step whose golden differs or is
+ * missing does not stop the later steps, so one run writes every step's actual image; the first failure is rethrown.
  */
 internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journey: ScopedSettingJourney<T>) {
     val appState = journeyAppState()

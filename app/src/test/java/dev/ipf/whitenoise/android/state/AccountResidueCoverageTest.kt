@@ -66,7 +66,7 @@ class AccountResidueCoverageTest {
                 Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
             "shared_plaintext_wipe" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "sign_in_alerts" to Decision.Registry("signInAlerts.removeAccounts("),
-            "translation_choices" to Decision.Registry("lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME"),
+            "translation_choices" to Decision.Registry("removeLegacyTranslationChoices(match, current)"),
             "tts_timing_preferences" to Decision.Device("speech timing setting"),
             "whitenoise" to Decision.ByKey,
             "whitenoise.app_lock.keystore" to Decision.Device("app lock setting"),
@@ -132,6 +132,8 @@ class AccountResidueCoverageTest {
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
+            "state/ScopedSettingsLegacyFiles.kt|file" to
+                "the legacy file a scoped-settings migration names by constant",
         )
 
     /**

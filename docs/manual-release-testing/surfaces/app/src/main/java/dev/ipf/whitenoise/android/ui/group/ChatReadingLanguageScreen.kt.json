@@ -40,14 +40,6 @@
           "GRP-001",
           "GRP-042"
         ]
-      },
-      {
-        "surface": "string:translation_automatic",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.translation_automatic",
-        "test_ids": [
-          "SET-033"
-        ]
       }
     ],
     "source_coverage": [
@@ -57,46 +49,6 @@
         "anchor": "R.string.chat_reading_default",
         "test_ids": [
           "GRP-001"
-        ]
-      },
-      {
-        "surface": "R.string.chat_reading_translate_on",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.chat_reading_translate_on",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.chat_reading_translate_off",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.chat_reading_translate_off",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_inherit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.translation_inherit",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_on",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.translation_on",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_off",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.translation_off",
-        "test_ids": [
-          "SET-033"
         ]
       }
     ]

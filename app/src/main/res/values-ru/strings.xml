@@ -3108,8 +3108,6 @@
     <string name="chat_settings_section">Настройки чата</string>
     <string name="chat_reading_and_language">Чтение и язык</string>
     <string name="chat_reading_default">По умолчанию</string>
-    <string name="chat_reading_translate_on">Автоперевод: Вкл.</string>
-    <string name="chat_reading_translate_off">Автоперевод: Выкл.</string>
     <string name="group_management_title">Управление группой</string>
     <string name="group_policy_section">Правила группы</string>
     <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>

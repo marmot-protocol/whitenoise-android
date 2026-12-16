@@ -4,9 +4,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -14,20 +12,16 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.translation.TranslationChatSettingsDialog
-import dev.ipf.whitenoise.android.translation.TranslationOverride
-import dev.ipf.whitenoise.android.translation.rememberTranslationPreferences
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 
 internal const val CHAT_READING_LANGUAGE_SCREEN_TAG = "chat_reading_language.screen"
 internal const val CHAT_READING_LANGUAGE_GROUP_TAG = "chat_reading_language.group"
 
-/** Per-chat reading, read-aloud and automatic translation settings for this device. */
+/** Per-chat reading and read-aloud settings for this device. */
 @Composable
 internal fun ChatReadingLanguageScreen(
     inputs: GroupDetailsOverviewInputs,
@@ -36,9 +30,7 @@ internal fun ChatReadingLanguageScreen(
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
     val pickers = inputs.pickers
-    val translationLabel = chatTranslationOverrideLabel(controller.boundAccountRef, controller.group.groupIdHex)
     var showAutoReadPicker by pickers.showAutoReadPickerState
-    var showTranslationPicker by pickers.showTranslationPickerState
     LaunchedEffect(appState) { appState.refreshTtsAvailability(ifNeeded = true) }
     SettingsScaffold(
         title = stringResource(R.string.chat_reading_and_language),
@@ -53,9 +45,6 @@ internal fun ChatReadingLanguageScreen(
                     surface = "reading-controls",
                 ) {
                     autoReadRow(appState, pickers) { showAutoReadPicker = true }
-                    if (controller.boundAccountRef != null) {
-                        translationRow(translationLabel) { showTranslationPicker = true }
-                    }
                 }
             }
         }
@@ -67,20 +56,13 @@ internal fun ChatReadingLanguageScreen(
 @Composable
 internal fun chatReadingLanguageSummary(
     appState: WhiteNoiseAppState,
-    accountRef: String?,
     groupIdHex: String,
     pickers: GroupDetailsPickerInputs,
 ): String {
-    val translationOverride = rememberChatTranslationOverride(accountRef, groupIdHex)
     val active =
         buildList {
             if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback && pickers.autoReadOverride != null) {
                 add(pickers.autoReadSettingLabel)
-            }
-            when (translationOverride) {
-                TranslationOverride.ON -> add(stringResource(R.string.chat_reading_translate_on))
-                TranslationOverride.OFF -> add(stringResource(R.string.chat_reading_translate_off))
-                TranslationOverride.INHERIT, null -> Unit
             }
         }
     return if (active.isEmpty()) stringResource(R.string.chat_reading_default) else active.joinToString(", ")
@@ -107,39 +89,14 @@ private fun SettingsGroupScope.autoReadRow(
     }
 }
 
-private fun SettingsGroupScope.translationRow(
-    value: String?,
-    onOpenPicker: () -> Unit,
-) {
-    row("translation") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.translation_automatic),
-            value = value,
-            leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
-            onClick = onOpenPicker,
-        )
-    }
-}
-
 @Composable
 private fun ChatReadingLanguageDialogs(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     pickers: GroupDetailsPickerInputs,
 ) {
-    val accountRef = controller.boundAccountRef
     val autoReadPopupSource by pickers.autoReadPopupSourceState
     var showAutoReadPicker by pickers.showAutoReadPickerState
-    var showTranslationPicker by pickers.showTranslationPickerState
-    if (showTranslationPicker && accountRef != null) {
-        TranslationChatSettingsDialog(
-            account = accountRef,
-            group = controller.group.groupIdHex,
-            onDismiss = { showTranslationPicker = false },
-            ownerCurrent = { appState.activeAccountRef == accountRef && !appState.appLock.screenVisible },
-        )
-    }
     if (showAutoReadPicker) {
         TtsAutoReadPickerDialog(
             source = autoReadPopupSource,
@@ -150,30 +107,3 @@ private fun ChatReadingLanguageDialogs(
         )
     }
 }
-
-@Composable
-private fun rememberChatTranslationOverride(
-    accountRef: String?,
-    groupIdHex: String,
-): TranslationOverride? {
-    accountRef ?: return null
-    val preferences = rememberTranslationPreferences()
-    val revision by preferences.changes.collectAsState()
-    return remember(revision, accountRef, groupIdHex) { preferences.override(accountRef, groupIdHex) }
-}
-
-@Composable
-private fun chatTranslationOverrideLabel(
-    accountRef: String?,
-    groupIdHex: String,
-): String? =
-    rememberChatTranslationOverride(accountRef, groupIdHex)?.let {
-        stringResource(translationOverrideLabelRes(it))
-    }
-
-private fun translationOverrideLabelRes(override: TranslationOverride): Int =
-    when (override) {
-        TranslationOverride.INHERIT -> R.string.translation_inherit
-        TranslationOverride.ON -> R.string.translation_on
-        TranslationOverride.OFF -> R.string.translation_off
-    }

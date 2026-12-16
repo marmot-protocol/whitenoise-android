@@ -2927,8 +2927,6 @@
     <string name="chat_settings_section">聊天设置</string>
     <string name="chat_reading_and_language">阅读与语言</string>
     <string name="chat_reading_default">默认</string>
-    <string name="chat_reading_translate_on">自动翻译：开</string>
-    <string name="chat_reading_translate_off">自动翻译：关</string>
     <string name="group_management_title">群组管理</string>
     <string name="group_policy_section">群组策略</string>
     <string name="group_policy_admin_only_hint">只有管理员可以更改群组策略。</string>

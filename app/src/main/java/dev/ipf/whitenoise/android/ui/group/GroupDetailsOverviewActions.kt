@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
+import dev.ipf.whitenoise.android.translation.TranslationChatSettingsFooter
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -91,9 +92,10 @@ internal fun GroupDetailsContentRoute(
 }
 
 /**
- * Layer 2 Chat settings screen (mirrors Settings → Chats): unheaded preferences card and
- * unheaded chat-actions card, with folder picker support.
+ * Layer 2 Chat settings screen (mirrors Settings → Chats): unheaded preferences card, the translation recovery and
+ * Offline Translator action, and unheaded chat-actions card, with folder picker support.
  */
+@Suppress("LongMethod") // The screen's cards and the pickers they open read best as one list.
 @Composable
 @NonRestartableComposable
 internal fun ChatSettingsScreen(
@@ -131,6 +133,7 @@ internal fun ChatSettingsScreen(
                     onOpenFolders = { showFolderPicker = true },
                 )
             }
+            item(key = "translation") { TranslationChatSettingsFooter(appState, controller) }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
         }
     }
@@ -169,7 +172,6 @@ private fun ChatSettingsPreferencesGroup(
     val readingLanguageValue =
         chatReadingLanguageSummary(
             appState = appState,
-            accountRef = controller.boundAccountRef,
             groupIdHex = controller.group.groupIdHex,
             pickers = inputs.pickers,
         ).takeUnless { it == defaultReadingLabel }

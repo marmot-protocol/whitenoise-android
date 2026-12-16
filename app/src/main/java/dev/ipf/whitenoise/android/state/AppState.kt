@@ -1217,7 +1217,7 @@ class WhiteNoiseAppState private constructor(
         get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
     private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
-    internal val scopedSettings = ScopedSettingsStore(preferences, hostPreferenceCommitMutex)
+    internal val scopedSettings = createScopedSettingsStore(preferences, hostPreferenceCommitMutex, appContext)
     internal val hiddenMessageIdsByAccountGroup =
         ScopedCache<String, MutableState<Set<String>>>(
             registry = accountScopedCaches,

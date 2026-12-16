@@ -38,7 +38,9 @@ internal fun <T : Any> WhiteNoiseAppState.resolveSetting(
     }
 }
 
-/** The legacy value of [key] at [scope] while [migration] has not yet imported it, read from the same [view]. */
+/**
+ * The legacy value of [key] at [scope] while [migration] has not yet imported it, read from the same [view].
+ */
 private fun <T : Any> WhiteNoiseAppState.legacyValue(
     migration: ScopedSettingsMigration,
     key: SettingKey<T>,
@@ -50,22 +52,28 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
     val import =
         when (scope) {
             is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
-            else -> migration.device(view.legacy)
+            else -> migration.device(view.legacyFor(migration))
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
 }
 
 /**
- * Imports pending legacy settings for the device and [owners]. Each commit uses one published list for the
- * decoder and the live-owner filter, and abandons the edit if that list changes during decoding.
+ * Imports pending legacy settings of [migrations] for the device and [owners]. Each commit uses one published list
+ * for the decoder and the live-owner filter, and abandons the edit if that list changes during decoding.
  */
 internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
     owners: List<SettingOwner> = scopedSettingOwners(),
     accountListToken: Long? = null,
+    migrations: Collection<ScopedSettingsMigration> = SCOPED_SETTINGS_MIGRATIONS.values.distinct(),
 ): Result<Unit> {
     val imported =
-        SCOPED_SETTINGS_MIGRATIONS.values.map { migration ->
-            scopedSettings.migrate(migration, owners, requireCurrent = accountListToken == null) {
+        migrations.map { migration ->
+            scopedSettings.migrate(
+                migration,
+                owners,
+                migration.legacyPreferences(appContext),
+                requireCurrent = accountListToken == null,
+            ) {
                 val token = accountListToken ?: accountListLifetime.capture()
                 val published = accounts
                 ScopedSettingsOwners(scopedSettingOwners(published)) {
@@ -110,6 +118,7 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
  * a later import cannot bring the deleted chat's value back. Pending imports run first, so another account that read
  * the same legacy key keeps its choice. The local delete journal can retry if an import or the removal fails.
  * Earlier saves finish before cleanup takes the lock, so a queued save cannot recreate the removed choice.
+ * Keys in a separate legacy file go first, so a failure there leaves the chat for the cleanup journal to retry.
  */
 internal suspend fun WhiteNoiseAppState.removeChatSettings(
     label: String,
@@ -118,8 +127,11 @@ internal suspend fun WhiteNoiseAppState.removeChatSettings(
     scopedSettings.saveOrder.withLock {
         val imported = migrateScopedSettings()
         if (imported.isFailure) return@withLock imported
-        val legacy = SCOPED_SETTINGS_MIGRATIONS.values.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
-        scopedSettings.removeChat(label, groupIdHex, legacy)
+        val migrations = SCOPED_SETTINGS_MIGRATIONS.values.distinct()
+        val separate = migrations.map { scopedSettings.removeLegacyChat(it, appContext, label, groupIdHex) }
+        val shared = migrations.filter { it.legacyFile == null }
+        val legacy = shared.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
+        separate.firstOrNull { it.isFailure } ?: scopedSettings.removeChat(label, groupIdHex, legacy)
     }
 
 /**

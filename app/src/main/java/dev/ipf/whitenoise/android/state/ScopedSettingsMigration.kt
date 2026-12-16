@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.SharedPreferences
+
 /** Canonical `ss1:` values to import and the legacy keys they replace, retired in the same commit. */
 internal data class LegacyImport(
     val values: Map<String, String> = emptyMap(),
@@ -30,6 +32,11 @@ internal class ScopedSettingsMigration(
     val legacyAccountLabel: (String) -> String? = { null },
     /** Levels that can receive an imported value. Clearing any other level needs no legacy commit. */
     val legacyLevels: Set<SettingLevel> = SettingLevel.entries.toSet(),
+    /**
+     * The separate preferences file that holds the legacy values, or null when they live in the main preferences.
+     * A separate file cannot commit with the import, so its keys are retired only after the import commits.
+     */
+    val legacyFile: String? = null,
 )
 
 private const val MIGRATION_MARKER_VALUE = "1"
@@ -48,10 +55,14 @@ internal fun ScopedSettingsStore.migrated(
  * Each commit reads one [currentOwners] snapshot under the lock. A removed account gets neither its marker nor
  * its values back, and accounts that share a legacy key are checked against the same snapshot. [requireCurrent]
  * reports an interrupted import as a failure to callers that need it to finish before changing settings.
+ *
+ * With a separate [legacy] file, retirement runs after the import commits and retries on later runs. A failed
+ * retirement does not block a canonical setting write because the marker already prevents re-import.
  */
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
     owners: List<SettingOwner>,
+    legacy: SharedPreferences? = null,
     requireCurrent: Boolean = false,
     currentOwners: () -> ScopedSettingsOwners = { ScopedSettingsOwners(owners) },
 ): Result<Unit> {
@@ -60,7 +71,9 @@ internal suspend fun ScopedSettingsStore.migrate(
             owners.mapNotNull { ScopedPreferenceKey.normalizedOwner(it)?.let(SettingScope::Account) }.distinct()
     var failure: Throwable? = null
     scopes.forEach { scope ->
-        migrateScope(migration, scope, requireCurrent, currentOwners).onFailure { failure = failure ?: it }
+        val result = migrateScope(migration, scope, legacy, requireCurrent, currentOwners)
+        result.onFailure { failure = failure ?: it }
+        if (legacy != null && result.isSuccess) retireLegacy(migration, scope, legacy, currentOwners)
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
@@ -69,6 +82,7 @@ internal suspend fun ScopedSettingsStore.migrate(
 internal suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
+    legacy: SharedPreferences?,
     requireCurrent: Boolean,
     currentOwners: () -> ScopedSettingsOwners,
 ): Result<Unit> {
@@ -79,11 +93,7 @@ internal suspend fun ScopedSettingsStore.migrateScope(
         val current = currentOwners()
         val live = current.owners.mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
         if (scope.owner?.let { it in live } == false) return@edit null
-        val import =
-            when (scope) {
-                is SettingScope.Account -> migration.owner(raw, scope.owner, current.owners)
-                else -> migration.device(raw)
-            }
+        val import = migration.importAt(scope, legacy?.all ?: raw, current.owners)
         if (!current.isCurrent()) {
             if (requireCurrent) throw ScopedSettingsOwnersChanged()
             return@edit null
@@ -92,7 +102,7 @@ internal suspend fun ScopedSettingsStore.migrateScope(
             puts =
                 import.values.filterKeys { it !in snapshot && importable(it, snapshot, migration, live) } +
                     (marker to MIGRATION_MARKER_VALUE),
-            removes = import.retire,
+            removes = if (legacy == null) import.retire else emptySet(),
         )
     }
 }
@@ -117,7 +127,7 @@ private suspend fun WhiteNoiseAppState.migrateScopeForClear(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
 ): Result<Unit> =
-    scopedSettings.migrateScope(migration, scope, requireCurrent = true) {
+    scopedSettings.migrateScope(migration, scope, migration.legacyPreferences(appContext), requireCurrent = true) {
         if (scope == SettingScope.Device) {
             ScopedSettingsOwners(emptyList())
         } else {
@@ -163,3 +173,42 @@ internal fun ScopedSettingsMigration.accountRemovalEdit(
             .associate { it.toPair() }
     return ScopedSettingsEdit(puts = values, removes = removed.keys)
 }
+
+/**
+ * Removes the keys a committed import at [scope] replaced from the separate [legacy] file. It runs under the store's
+ * lock, so it never races another import or a chat removal. If a surviving account still needs an imported value,
+ * the separate keys remain for its import. Malformed keys the import skipped stay for recovery.
+ */
+private suspend fun ScopedSettingsStore.retireLegacy(
+    migration: ScopedSettingsMigration,
+    scope: SettingScope,
+    legacy: SharedPreferences,
+    currentOwners: () -> ScopedSettingsOwners,
+) {
+    val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return
+    if (!migrated(migration, scope)) return
+    edit { snapshot, _ ->
+        if (marker !in snapshot) return@edit null
+        val current = currentOwners()
+        val live = current.owners.mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
+        if (scope.owner?.let { it in live } == false) return@edit null
+        val import = migration.importAt(scope, legacy.all, current.owners)
+        if (import.retire.isEmpty()) return@edit null
+        if (import.values.keys.any { it !in snapshot && importable(it, snapshot, migration, live) }) return@edit null
+        if (!current.isCurrent()) return@edit null
+        legacy.removeCommitted(import.retire)
+        ScopedSettingsEdit()
+    }
+}
+
+/** Decodes [raw] legacy values for the device or for one account. */
+internal fun ScopedSettingsMigration.importAt(
+    scope: SettingScope,
+    raw: Map<String, *>,
+    owners: List<SettingOwner>,
+): LegacyImport =
+    when (scope) {
+        is SettingScope.Account -> owner(raw, scope.owner, owners)
+        is SettingScope.Chat -> owner(raw, scope.owner, owners)
+        SettingScope.Device -> device(raw)
+    }

@@ -3004,8 +3004,6 @@
     <string name="chat_settings_section">Chat-Einstellungen</string>
     <string name="chat_reading_and_language">Lesen &amp; Sprache</string>
     <string name="chat_reading_default">Standard</string>
-    <string name="chat_reading_translate_on">Automatisch übersetzen: Ein</string>
-    <string name="chat_reading_translate_off">Automatisch übersetzen: Aus</string>
     <string name="group_management_title">Gruppenverwaltung</string>
     <string name="group_policy_section">Gruppenrichtlinie</string>
     <string name="group_policy_admin_only_hint">Nur Admins können die Gruppenrichtlinie ändern.</string>

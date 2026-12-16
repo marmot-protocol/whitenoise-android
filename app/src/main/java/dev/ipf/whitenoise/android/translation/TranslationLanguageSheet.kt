@@ -166,8 +166,7 @@ private fun TranslationLanguageRow(
 /** The flag for a language with one clear country, else a globe, in a slot wide enough for any flag glyph. */
 @Composable
 internal fun TranslationLanguageCue(flag: String?) {
-    val flagWidth = with(LocalDensity.current) { LanguageFlagSlotSize.toDp() }.coerceAtLeast(CueMinWidth)
-    Box(Modifier.widthIn(min = flagWidth), contentAlignment = Alignment.Center) {
+    TranslationCueSlot {
         if (flag == null) {
             Icon(
                 painterResource(R.drawable.ic_language),
@@ -179,6 +178,13 @@ internal fun TranslationLanguageCue(flag: String?) {
             Text(flag, fontSize = LanguageFlagFontSize, maxLines = 1)
         }
     }
+}
+
+/** The leading slot of a language row, so a non-language row such as Default lines up with the flags. */
+@Composable
+internal fun TranslationCueSlot(content: @Composable () -> Unit) {
+    val flagWidth = with(LocalDensity.current) { LanguageFlagSlotSize.toDp() }.coerceAtLeast(CueMinWidth)
+    Box(Modifier.widthIn(min = flagWidth), contentAlignment = Alignment.Center) { content() }
 }
 
 /**

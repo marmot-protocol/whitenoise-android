@@ -235,12 +235,14 @@ internal fun <T : Any> ScopedChoiceDialog(
     val parent = request.parent
     val defaultChoice = scopedDefaultChoice(spec.valueLabel(parent.value), parent.source)
     val labels = spec.options.associate { it.value to stringResource(it.label) }
+    val description = spec.description?.let { stringResource(it) }
     ChoiceDialog<T?>(
         title = stringResource(spec.title),
         values = listOf(null) + spec.options.map { it.value },
         selected = request.explicit,
         label = { value -> value?.let(labels::getValue) ?: defaultChoice.title },
-        supportingText = spec.description?.let { stringResource(it) },
+        supportingText = description.takeUnless { spec.describeBeforeChoices },
+        introductoryText = description.takeIf { spec.describeBeforeChoices },
         trailing = { value -> defaultChoice.trailing.takeIf { value == null } },
         accessibilityLabel = { value -> defaultChoice.accessibilityLabel.takeIf { value == null } },
         onDismiss = request.onDismiss,

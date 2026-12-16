@@ -2990,8 +2990,6 @@
     <string name="chat_settings_section">Paramètres de la discussion</string>
     <string name="chat_reading_and_language">Lecture et langue</string>
     <string name="chat_reading_default">Par défaut</string>
-    <string name="chat_reading_translate_on">Traduction auto : Activée</string>
-    <string name="chat_reading_translate_off">Traduction auto : Désactivée</string>
     <string name="group_management_title">Gestion du groupe</string>
     <string name="group_policy_section">Politique du groupe</string>
     <string name="group_policy_admin_only_hint">Seuls les administrateurs peuvent modifier la politique du groupe.</string>
