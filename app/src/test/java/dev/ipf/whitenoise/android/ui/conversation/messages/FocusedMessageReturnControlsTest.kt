@@ -140,6 +140,31 @@ class FocusedMessageReturnControlsTest {
         }
     }
 
+    /** A row can also detach after dismissal begins and before the landing wait starts. */
+    @Test
+    fun landingRowDetachedBeforeTheWaitReleasesTheBackdrop() {
+        mount()
+        rule.runOnIdle {
+            assertTrue(checkNotNull(lift.source).bounds() != null)
+            lift.dismiss(1f)
+            host.floatValue = 0f
+            popup.floatValue = 0f
+            drawPreview = false
+            rowVisible = false
+        }
+        repeat(3) { drawFrame() }
+        rule.runOnIdle {
+            val source = checkNotNull(lift.source)
+            assertNull(source.bounds())
+            assertEquals(1f, backdrop.presence, 0f)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.awaitTranscriptDraw() }
+            assertTrue(lift.clearLandingPicture)
+            assertNull(source.landing)
+            assertFalse(source.lifted)
+            assertEquals(0f, backdrop.presence, 0f)
+        }
+    }
+
     /** A motion-disabled return uses the original immediate transition. */
     @Test
     fun reducedMotionDoesNotRetainTheBackdrop() {

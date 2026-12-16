@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdropLease
@@ -167,9 +168,11 @@ class ComposerEditStartCoverageTest {
         composeRule.publishEditMotionState { commit.run() }
         composeRule.mainClock.advanceTimeBy(48)
         popup.assertPreviewRetired()
-        val moving = checkNotNull(popup.motion.lastRenderedGeometry).bounds
-        assertTrue("Only the committed replacement starts widening", moving.width > source.width + 0.5f)
-        assertEquals(source.top, moving.top, 0.5f)
+        val moving = checkNotNull(popup.motion.lastRenderedGeometry)
+        assertTrue("Only the committed replacement starts widening", moving.bounds.width > source.width + 0.5f)
+        assertHorizontalEdges(source, popup.composerBounds(), moving)
+        assertEquals("The top holds until the dock is measured", source.top, moving.bounds.top, 0.5f)
+        assertEquals("The bottom holds until the dock is measured", source.bottom, moving.bounds.bottom, 0.5f)
         assertTrue(popup.motion.popupChromeAlpha() in 0f..<1f)
         var previous = popup.motion.handoffProgress
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeTargetBottomPx = 220) }
@@ -345,16 +348,18 @@ class ComposerEditStartCoverageTest {
         }
         composeRule.mainClock.advanceTimeBy(80)
         composeRule.onRoot().captureToImage()
-        var previous = source.frameBoundsOnScreen
+        val start = source.frameBoundsOnScreen
+        val target = checkNotNull(send.sourceSurface?.screenBounds())
+        var previous = start
         var previousChrome = 1f
         val sourceTop = previous.top
         val sourceBottom = previous.bottom
         repeat(4) { sample ->
-            val bounds = frames.last().bounds
-            assertTrue(
-                "The committed bubble widens at ${80 + sample * 96} ms, drew $bounds",
-                bounds.left < previous.left - 1f,
-            )
+            val frame = frames.last()
+            val bounds = frame.bounds
+            assertTrue("The leading edge moves at ${80 + sample * 96} ms", bounds.left < previous.left - 1f)
+            assertTrue("The trailing edge moves at ${80 + sample * 96} ms", bounds.right > previous.right)
+            assertHorizontalEdges(start, target, frame)
             assertEquals(sourceTop, bounds.top, 0.5f)
             assertEquals(sourceBottom, bounds.bottom, 0.5f)
             val chrome = motion.popupChromeAlpha()
@@ -397,33 +402,52 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64)
         composeRule.onRoot().captureToImage()
-        val departure = frames.last().bounds
-        assertTrue("Widening is already visible", departure.width > source.frameBoundsOnScreen.width + 1f)
-        assertEquals("No vertical lead without a dock", source.frameBoundsOnScreen.top, departure.top, 0.5f)
-        var previous = frames.last().progress
-        var previousTop = departure.top
+        val start = source.frameBoundsOnScreen
+        val departure = frames.last()
+        val live = checkNotNull(send.sourceSurface?.screenBounds())
+        assertTrue("Widening is already visible", departure.bounds.width > start.width + 1f)
+        assertHorizontalEdges(start, live, departure)
+        assertEquals("The top holds without a dock", start.top, departure.bounds.top, 0.5f)
+        assertEquals("The bottom holds without a dock", start.bottom, departure.bounds.bottom, 0.5f)
+        var previous = departure.progress
+        var previousTop = departure.bounds.top
+        var previousBottom = departure.bounds.bottom
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
-        val target = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -220f)
+        val target = live.translate(0f, -220f)
         repeat(5) {
             composeRule.mainClock.advanceTimeBy(32)
             composeRule.onRoot().captureToImage()
             val frame = frames.last()
             assertTrue("Flight stopped at $previous", frame.progress > previous)
-            val bounds = editFlightBounds(source.frameBoundsOnScreen, target, frame.progress, 0f)
-            assertEquals(bounds.left, frame.bounds.left, 0.5f)
+            assertHorizontalEdges(start, target, frame)
             assertTrue(
                 "Retargeting stays between the previous frame and the measured dock",
                 frame.bounds.top in (previousTop - 0.5f)..(target.top + 0.5f),
             )
+            assertTrue(
+                "The bottom moves toward the measured dock",
+                frame.bounds.bottom in (previousBottom - 0.5f)..(target.bottom + 0.5f),
+            )
             previous = frame.progress
             previousTop = frame.bounds.top
+            previousBottom = frame.bounds.bottom
         }
         assertEquals(0f, motion.popupChromeAlpha(), 0.001f)
         composeRule.mainClock.advanceTimeBy(64)
         assertEquals("Complete within 224 ms", 1f, motion.handoffProgress, 0.001f)
         composeRule.mainClock.advanceTimeBy(700)
         assertFalse(motion.hidesEditorText)
+    }
+
+    /** Each edge travels independently toward its measured destination at the same progress. */
+    private fun assertHorizontalEdges(
+        source: Rect,
+        target: Rect,
+        frame: ComposerEditFlightGeometry,
+    ) {
+        assertEquals("Left edge", lerp(source.left, target.left, frame.progress), frame.bounds.left, 0.5f)
+        assertEquals("Right edge", lerp(source.right, target.right, frame.progress), frame.bounds.right, 0.5f)
     }
 
     /** A low bubble must never move up and back down while a floating keyboard opens. */

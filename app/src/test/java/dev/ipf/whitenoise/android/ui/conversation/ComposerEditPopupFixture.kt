@@ -90,7 +90,7 @@ internal class ComposerEditPopupFixture(
             rule.runOnIdle {
                 flight = checkNotNull(motion.flight)
                 assertTrue(flight.fromPopup)
-                assertHostBrightness(expectBubble = true) { 1f - EDIT_HANDOFF_SCRIM_ALPHA }
+                assertHostBrightness(expectBubble = true) { 0.12f }
                 assertNotNull(motion.lastRenderedGeometry)
                 commitView.takeEditFrameCommit()
             }
@@ -108,7 +108,7 @@ internal class ComposerEditPopupFixture(
             assertEquals(0, dismissals)
             assertFalse(flight.preview.isReleased)
             assertEquals(0f, motion.handoffProgress, 0f)
-            assertHostBrightness(expectBubble = true) { 1f - EDIT_HANDOFF_SCRIM_ALPHA }
+            assertHostBrightness(expectBubble = true) { 0.12f }
         }
     }
 
@@ -121,9 +121,18 @@ internal class ComposerEditPopupFixture(
             assertEquals(0, dismissals)
             assertEquals(1, activations)
             assertTrue(motion.hidesEditorText)
-            assertHostBrightness(expectBubble = true) { 1f - checkNotNull(motion.lastRenderedGeometry).scrimAlpha }
+            assertHostBrightness(expectBubble = true, tolerance = 2f / 255f) {
+                // Three frames after commit, two have elapsed on the 400 ms linear lead.
+                val expectedProgress = 0.18f * 32f / 400f
+                assertEquals("Two elapsed lead frames", expectedProgress, motion.handoffProgress, 0.002f)
+                // The scrim goes from 88% black to clear at 56% of the flight.
+                1f - 0.88f * (1f - expectedProgress / 0.56f)
+            }
         }
     }
+
+    /** Measured horizontal destination before the keyboard reports its dock. */
+    fun composerBounds(): Rect = rule.runOnIdle { checkNotNull(sendMotion.sourceSurface?.screenBounds()) }
 
     /** A late callback cannot reopen the menu or dismiss it twice. */
     fun assertClosedOnce() {
@@ -256,10 +265,11 @@ internal class ComposerEditPopupFixture(
     /** Compare the white transcript's pixels with the single scrim from the same draw. */
     private fun assertHostBrightness(
         expectBubble: Boolean,
+        tolerance: Float = 0.02f,
         expected: () -> Float,
     ) {
         activityView.inspectPixels { bitmap ->
-            assertEquals(expected(), Color(bitmap.getPixel(8, 8)).red, 0.02f)
+            assertEquals(expected(), Color(bitmap.getPixel(8, 8)).red, tolerance)
             assertEquals("Visible replacement in the activity", expectBubble, bitmap.bubblePixels() > 1_000)
         }
     }

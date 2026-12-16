@@ -84,7 +84,8 @@ class FocusedFieldScrollTest {
     @Test fun losingFocusReleasesTheAnchor() {
         showForm()
         val name = composeRule.onNodeWithTag("name").performClick().assertIsFocused()
-        // Give focus an explicit destination outside the scroll so Android cannot refocus the first field.
+        // In this Robolectric fixture the Name field stays focused after clearFocus() and idle.
+        // Move focus outside the scroll to exercise the production loss of the anchor.
         composeRule.runOnIdle { viewportFocus.requestFocus() }
         composeRule.onNodeWithTag("viewport").assertIsFocused()
         name.assertIsNotFocused()
