@@ -216,17 +216,7 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_swipe) },
                         )
                     }
-                    row("composer") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.composer_settings),
-                            explanation = stringResource(R.string.explanation_organize_hub_composer),
-                            subtitle = stringResource(R.string.composer_settings_detail),
-                            routeKey = SettingsDetail.Composer,
-                            onClick = { onOpenDetail(SettingsDetail.Composer) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_edit_note) },
-                        )
-                    }
+                    composerRow { onOpenDetail(SettingsDetail.Composer) }
                     chatHeaderRow(appState) { onOpenDetail(SettingsDetail.ChatHeader) }
                     row("enter_behavior") { context ->
                         SettingsLink(
@@ -253,6 +243,22 @@ internal fun ChatsScreen(
                 }
             }
         }
+    }
+}
+
+/** Opens the device-level composer toolbar from Chats settings. */
+private fun SettingsGroupScope.composerRow(onOpen: () -> Unit) {
+    row("composer") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.composer_settings),
+            explanation = stringResource(R.string.explanation_organize_hub_composer),
+            subtitle = stringResource(R.string.composer_settings_detail),
+            routeKey = SettingsDetail.Composer,
+            modifier = Modifier.testTag("settings.chats.composer"),
+            onClick = onOpen,
+            leading = { SettingsLeadingIcon(R.drawable.ic_edit_note) },
+        )
     }
 }
 

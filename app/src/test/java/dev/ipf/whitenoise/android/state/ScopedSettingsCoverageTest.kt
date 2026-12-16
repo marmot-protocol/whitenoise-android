@@ -131,7 +131,13 @@ class ScopedSettingsCoverageTest {
             mapOf(
                 "ui/conversation/ConversationScreen.kt" to "appState.headerShortcutsForChat(",
                 "state/HeaderShortcutPreferences.kt" to "settingForChat(HEADER_SHORTCUTS_SETTING, groupIdHex,",
+                "ui/conversation/composer/ComposerBar.kt" to "appState.composerToolbarShown(",
+                "state/ComposerToolbarPreference.kt" to "groupIdHex?.let { settingForChat(key, it, accountRef) }",
             )
-        val LEGACY_KEYS = mapOf("HeaderShortcutPreferences.kt" to HeaderShortcutPreferences.LEGACY_KEY)
+        val LEGACY_KEYS =
+            mapOf(
+                "HeaderShortcutPreferences.kt" to HeaderShortcutPreferences.LEGACY_KEY,
+                "ComposerToolbarPreference.kt" to ComposerToolbarPreferences.LEGACY_KEY,
+            )
     }
 }

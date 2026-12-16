@@ -26,6 +26,13 @@ name: settings-chat-defaults
 - back
 - assertVisible:
     id: "settings.chat_defaults.group"
+- tapOn: "Composer"
+- assertVisible: "Default · .*"
+- assertVisible:
+    id: "composer.customize"
+- back
+- assertVisible:
+    id: "settings.chat_defaults.group"
 - back
 - assertVisible:
     id: "settings.account.group"

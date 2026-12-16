@@ -101,16 +101,23 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 /**
  * Stores [value] for [key] at [at], or clears it to inherit again when null. A canonical value takes precedence over
  * a later import. Clearing first settles only the affected family's scope, so a later import cannot restore the
- * cleared choice. The store drops explicit writes for accounts that have left the list.
+ * cleared choice. The store drops explicit writes for accounts that have left the list. A composer toolbar save also
+ * retires the Agent targets it hides, in the same commit.
  */
 internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     key: SettingKey<T>,
     at: SettingScope,
     value: T?,
 ): Result<Unit> {
-    if (value != null) return scopedSettings.set(key, at, value, this::ownerLive)
-    val imported = migrateLegacyBeforeClear(key, at)
-    return if (imported.isFailure) imported else scopedSettings.clear(key, at)
+    val imported = if (value == null) migrateLegacyBeforeClear(key, at) else Result.success(Unit)
+    return when {
+        imported.isFailure -> imported
+        key.id == COMPOSER_TOOLBAR_SETTING.id -> {
+            scopedSettings.saveComposerToolbar(at, value?.let(key.codec::encode)) { scopedSettingOwners() }
+        }
+        value == null -> scopedSettings.clear(key, at)
+        else -> scopedSettings.set(key, at, value, this::ownerLive)
+    }
 }
 
 /**

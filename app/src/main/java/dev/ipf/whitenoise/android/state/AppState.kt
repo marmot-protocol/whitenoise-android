@@ -1044,7 +1044,7 @@ class WhiteNoiseAppState private constructor(
     internal val voiceNotePreferences = VoiceNotePreferences(preferences)
 
     internal val composerToolbarPreference by lazy {
-        ComposerToolbarPreference(preferences, mutationsScope, hostPreferenceCommitMutex)
+        newComposerToolbarPreference()
     }
 
     val languageTag: String get() = settings.languageTag

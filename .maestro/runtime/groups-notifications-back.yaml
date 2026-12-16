@@ -56,6 +56,12 @@ name: groups-notifications-back
     id: "chatHeader.search"
 - back
 - assertVisible: "Chat settings"
+- tapOn: "Composer"
+- assertVisible: "Default · .*"
+- assertVisible:
+    id: "composer.customize"
+- back
+- assertVisible: "Chat settings"
 - tapOn: "Reading & language"
 - assertVisible:
     id: "chat_reading_language.group"

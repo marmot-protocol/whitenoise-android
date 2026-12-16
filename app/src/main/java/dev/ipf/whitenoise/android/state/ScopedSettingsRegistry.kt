@@ -14,6 +14,7 @@ internal val SCOPED_SETTINGS: List<ScopedSettingSpec<*>> =
         HEADER_SHORTCUTS,
         TRANSLATION_ENABLED,
         TRANSLATION_TARGET,
+        COMPOSER_TOOLBAR,
     )
 
 /** The stored key of every registered setting. */

@@ -136,7 +136,7 @@ import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
-import dev.ipf.whitenoise.android.ui.settings.ComposerSettingsScreen
+import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import kotlinx.coroutines.CancellationException
@@ -2135,7 +2135,7 @@ internal fun ConversationScreen(
                 )
             ConversationSettingsRoute.Composer -> {
                 BackHandler { showComposerSettings = false }
-                ComposerSettingsScreen(appState) { showComposerSettings = false }
+                ChatComposerToolbarPage(appState, controller) { showComposerSettings = false }
             }
         }
     }
