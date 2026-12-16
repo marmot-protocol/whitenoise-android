@@ -109,8 +109,12 @@ class PushTokenStore(
         synchronized(LOCK) {
             if (!ownerIsCurrent()) return@synchronized false
             if (token != null && (!registrationAllowed() || lastToken() != token)) return@synchronized false
-            if (nativePushRegistrationSyncPending()) {
-                preferences.edit().remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC).apply()
+            if (nativePushRegistrationSyncPending() || nativePushRegistrationSyncAttempts() > 0) {
+                preferences
+                    .edit()
+                    .remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC)
+                    .remove(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS)
+                    .apply()
             }
             true
         }
@@ -149,7 +153,11 @@ class PushTokenStore(
     /** Acknowledges a completed all-account registration sync without clearing unrelated push state. */
     fun clearPendingNativePushRegistrationSync() {
         synchronized(LOCK) {
-            preferences.edit().remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC).apply()
+            preferences
+                .edit()
+                .remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC)
+                .remove(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS)
+                .apply()
         }
     }
 
