@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.accountSwitchProfileSeed
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,8 +108,13 @@ class ShareSenderIdentityTest {
                     key.takeIf { hex == account.accountIdHex }
                 },
             )
-        state.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(account.accountIdHex, profile(title), null))
+        // An absent avatar would request a profile refresh that could populate the key cache on its own.
+        val avatar = "https://example.invalid/sender.png"
+        val sender = profile(title).copy(picture = avatar)
+        state.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(account.accountIdHex, sender, null))
         assertEquals(title, state.networkDisplayNameOrNull(account.accountIdHex))
+        assertEquals(avatar, state.profiles.cachedAvatarUrl(account.accountIdHex))
+        assertNull(state.profiles.npubs.get(account.accountIdHex))
         var opened = 0
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -128,6 +134,7 @@ class ShareSenderIdentityTest {
                     ?.text
                     ?.toString(),
             )
+            assertNull(state.profiles.npubs.get(account.accountIdHex))
             assertEquals(1, reads.get())
             assertEquals(0, opened)
         }

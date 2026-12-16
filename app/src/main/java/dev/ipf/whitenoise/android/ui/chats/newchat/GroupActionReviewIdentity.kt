@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
@@ -104,7 +105,12 @@ internal fun GroupReviewPersonText(
     copyable: Boolean = true,
 ) {
     if (person.official) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The enclosing copy action already announces the public name and official status.
+        val merged = !copyable && person.identifier.isNotBlank()
+        FlowRow(
+            modifier = if (merged) Modifier.clearAndSetSemantics {} else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
             OfficialVerifiedBadge(compact = true)
         }

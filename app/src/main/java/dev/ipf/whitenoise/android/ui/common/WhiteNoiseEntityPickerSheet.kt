@@ -270,6 +270,23 @@ data class WhiteNoisePickerItem(
     val chat: ChatListItem? = null,
     // A folder or chat can use the same avatar seed as a person. Only an explicit account can be verified.
     val officialAccount: String? = null,
-)
+) {
+    companion object {
+        /** A person has an explicit account even when the selection ID uses a different case. */
+        internal fun person(
+            accountIdHex: String,
+            title: String,
+            avatarUrl: String? = null,
+            id: String = accountIdHex,
+        ): WhiteNoisePickerItem =
+            WhiteNoisePickerItem(
+                id = id,
+                title = title,
+                avatarSeed = accountIdHex,
+                avatarUrl = avatarUrl,
+                officialAccount = accountIdHex,
+            )
+    }
+}
 
 private const val SHEET_HEIGHT_SHARE = 0.88f

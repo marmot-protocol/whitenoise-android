@@ -88,9 +88,24 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
         val spokenBadge = hasContentDescription(description, substring = true)
         val spokenKey = hasContentDescription(SupportContact.NPUB, substring = true)
         composeRule.onNode(member and inDialog and spokenBadge and spokenKey).assertIsDisplayed()
+        composeRule.onAllNodes(inDialog and spokenBadge).assertCountEquals(1)
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/add_member_official_review_amoled.png")
         composeRule.onNodeWithText("Cancel").performClick()
         assertEquals(0, submissions)
+    }
+
+    /** A standalone badge still announces the account status when only the key is a copy target. */
+    @Test fun standaloneReviewAnnouncesOfficialStatus() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val app = emptyAppState()
+        val member = RecipientSearch.Candidate(hex, "White Noise Support", SupportContact.NPUB)
+        app.profiles.npubs.put(hex, SupportContact.NPUB)
+        composeRule.setContent {
+            ShotsTheme { GroupReviewPersonIdentity(app, member, "Member") }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
     /** The name alone must never grant the badge in the confirmation dialog. */

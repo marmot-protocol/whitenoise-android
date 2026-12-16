@@ -38,6 +38,32 @@ class RecipientIdentityCoverageTest {
         assertEquals(otherRows.keys.sorted(), missing.sorted())
     }
 
+    /** A generic item may represent a chat. Every person item must supply its account at construction. */
+    @Test fun onlyReviewedChatPathsBuildGenericPickerItems() {
+        val root = mainSourceFile()
+        val call = Regex("""\bWhiteNoisePickerItem\s*\(""")
+        val generic = mutableListOf<String>()
+        for (file in appMainKotlinFiles()) {
+            val source = file.readText()
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            if ("WhiteNoisePickerItem" !in source || path == "ui/common/WhiteNoiseEntityPickerSheet.kt") continue
+            for (match in call.findAll(source)) {
+                val args = source.kotlinBlockFrom(match.range.last, path, '(', ')')
+                assertFalse(path, "avatarSeed" in args || "avatarUrl" in args)
+                generic += path
+            }
+        }
+        assertEquals(
+            listOf(
+                "ui/chats/ChatPickerRow.kt",
+                "ui/chats/GlobalSearchExecution.kt",
+                "ui/chats/GlobalSearchFilterPicker.kt",
+                "ui/settings/ChatFolderChatSelection.kt",
+            ),
+            generic.sorted(),
+        )
+    }
+
     /** Exact matches, directory entries, selected contacts and the final review all show the recipient badge. */
     @Test fun addMembersAndShareUserUseTheRecipientRow() {
         val call = Regex("""\bRecipientPersonRow\s*\(""")
