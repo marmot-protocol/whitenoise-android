@@ -6,7 +6,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReadingStartNavigation.kt",
         "surface": "Measured fully visible natural-tail clamp without artificial padding",
-        "anchor": "if (layout.isFullyVisibleAtNaturalTail)",
+        "anchor": "if (layout.isFullyVisibleAtNaturalTail || layout.isClampedAtOldestEdge)",
         "test_ids": [
           "CON-028",
           "CON-032",

@@ -22,7 +22,13 @@ internal data class ConversationMentionJumpLayout(
     val isAtNaturalTail: Boolean = false,
     val itemSpacingPx: Int = 0,
     val hasOlderNeighbour: Boolean = true,
+    val topClearancePx: Int = 0,
+    val activeTopFadePx: Int = 0,
+    val isAtOldestEdge: Boolean = false,
 ) {
+    private val targetReadingEndOffsetPx: Int
+        get() = viewportEndOffsetPx - topClearancePx.coerceAtLeast(0)
+
     val isMeasured: Boolean
         get() = viewportEndOffsetPx > 0 && itemHeightPx != null && itemHeightPx > 0
 
@@ -32,18 +38,26 @@ internal data class ConversationMentionJumpLayout(
             itemOffsetPx == null ||
                 (
                     isMeasured &&
-                        kotlin.math.abs(itemOffsetPx + requireNotNull(itemHeightPx) - viewportEndOffsetPx) <= 1
+                        kotlin.math.abs(itemOffsetPx + requireNotNull(itemHeightPx) - targetReadingEndOffsetPx) <= 1
                 )
 
     val readingStartOffset: Int
-        get() = ReplyNavigation.readingStartScrollOffset(viewportEndOffsetPx, itemHeightPx ?: estimatedItemHeightPx)
+        get() {
+            val height = itemHeightPx ?: estimatedItemHeightPx
+            if (viewportEndOffsetPx <= 0 || height == null || height <= 0) return 0
+            return if (topClearancePx <= 0) {
+                ReplyNavigation.readingStartScrollOffset(viewportEndOffsetPx, height)
+            } else {
+                height - targetReadingEndOffsetPx
+            }
+        }
 
     /**
-     * The offset that puts the target's older neighbour just past the clear viewport end. Its newest edge
-     * is the target's reading start, so this lands that start at the top without knowing the target's height.
+     * The offset that puts the target's older neighbour just past the target reading top. Its newest edge
+     * is the target's reading start, so this lands that start without knowing the target's height.
      */
     val olderNeighbourReadingStartOffset: Int
-        get() = -(viewportEndOffsetPx + itemSpacingPx)
+        get() = -(targetReadingEndOffsetPx + itemSpacingPx)
 
     /** A clamped target is readable without inventing blank space below the newest row. */
     val isFullyVisibleAtNaturalTail: Boolean
@@ -52,7 +66,21 @@ internal data class ConversationMentionJumpLayout(
                 isMeasured &&
                 itemOffsetPx != null &&
                 itemOffsetPx >= viewportStartOffsetPx &&
-                itemOffsetPx + requireNotNull(itemHeightPx) <= viewportEndOffsetPx
+                itemOffsetPx + requireNotNull(itemHeightPx) <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
+
+    /**
+     * A target whose older history fits within [topClearancePx] clamps at the oldest edge without adding blank
+     * history. No older history remains beyond the top, so the top fade is inactive and the row is readable there.
+     */
+    val isClampedAtOldestEdge: Boolean
+        get() =
+            isAtOldestEdge &&
+                topClearancePx > 0 &&
+                activeTopFadePx <= 0 &&
+                isMeasured &&
+                itemOffsetPx != null &&
+                itemOffsetPx + requireNotNull(itemHeightPx) in
+                (targetReadingEndOffsetPx - 1)..(viewportEndOffsetPx + 1)
 }
 
 /**
@@ -77,6 +105,7 @@ internal fun ConversationTimelineViewport.readingStartLayout(
         isAtNaturalTail = isAtNaturalTail,
         itemSpacingPx = layout.mainAxisItemSpacing,
         hasOlderNeighbour = index + 1 < layout.totalItemsCount,
+        isAtOldestEdge = isAtOldestEdge,
     )
 }
 
@@ -180,7 +209,14 @@ private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope
 ): ConversationReadingStartPlacement? {
     if (approach is ConversationReadingStartApproach.InPlace) return approach.placement
     val index = probe.resolveTargetIndex() ?: return null
-    val offset = probe.readLayout(index).readingStartOffset
+    val initialLayout = probe.readLayout(index)
+    if (
+        initialLayout.topClearancePx > 0 &&
+        (initialLayout.isFullyVisibleAtNaturalTail || initialLayout.isClampedAtOldestEdge)
+    ) {
+        return ConversationReadingStartPlacement(index, -requireNotNull(initialLayout.itemOffsetPx))
+    }
+    val offset = initialLayout.readingStartOffset
     var placedIndex = index
     var placedOffset = offset
     var viaOlderNeighbour = false
@@ -238,8 +274,8 @@ private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope
     while (attempt <= MAX_READING_START_LAYOUT_CORRECTIONS && !reached) {
         val measured = resolveMeasuredLayout(probe) ?: break
         val (index, layout) = measured
-        if (layout.isFullyVisibleAtNaturalTail) {
-            // The requested negative offset may have clamped. Keep the actual
+        if (layout.isFullyVisibleAtNaturalTail || layout.isClampedAtOldestEdge) {
+            // The requested offset may have clamped at a transcript boundary. Keep the actual
             // coordinate so a resize or saved restore cannot replay the overshoot.
             placement = ConversationReadingStartPlacement(index, -requireNotNull(layout.itemOffsetPx))
             reached = true

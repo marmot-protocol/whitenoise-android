@@ -8,8 +8,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -48,6 +51,7 @@ internal class ConversationUnreadMentionJump(
     private val currentScrollAnchor: () -> ConversationScrollAnchor,
     private val mentionJumpLayout: (String, Int) -> ConversationMentionJumpLayout,
     private val latest: State<Inputs>,
+    private val density: () -> Density = { Density(1f) },
 ) {
     /**
      * The values one composition of the screen computed for the jump. A plain class, compared by identity like the
@@ -124,7 +128,9 @@ internal class ConversationUnreadMentionJump(
         scrollCoordinator.jumpToMentionReadingStart(
             targetMessageId = targetMessageId,
             resolveTargetIndex = { currentTimelineListIndex(targetMessageId) },
-            readLayout = { index -> mentionJumpLayout(targetMessageId, index) },
+            readLayout = { index ->
+                timelineViewport.withMentionFadeClearance(mentionJumpLayout(targetMessageId, index), density())
+            },
             onCompleted = {
                 if (navigationRequest.isCurrent()) {
                     scrollCoordinator.settleLandingAt(
@@ -257,6 +263,7 @@ internal fun rememberConversationUnreadMentionJump(
             mutableStateOf(inputs)
         }
     latest.value = inputs
+    val latestDensity = rememberUpdatedState(LocalDensity.current)
     return remember(appState, controller, scope, navigationState, scrollCoordinator, timelineViewport, mentionSeed) {
         ConversationUnreadMentionJump(
             appState = appState,
@@ -270,6 +277,7 @@ internal fun rememberConversationUnreadMentionJump(
             currentScrollAnchor = currentScrollAnchor,
             mentionJumpLayout = mentionJumpLayout,
             latest = latest,
+            density = { latestDensity.value },
         )
     }
 }
