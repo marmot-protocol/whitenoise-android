@@ -1,5 +1,6 @@
 """Failure reports must survive instrumentation timeout and reverse-cleanup errors."""
 
+from contextlib import closing
 import json
 from pathlib import Path
 import subprocess
@@ -18,8 +19,7 @@ class RunnerContractTest(unittest.TestCase):
 
     def test_waits_for_delayed_upload_and_acquisition_completion(self):
         """A successful body can precede both durable terminal events by more than 100 ms."""
-        with tempfile.TemporaryDirectory() as root:
-            ledger = Ledger(root)
+        with tempfile.TemporaryDirectory() as root, closing(Ledger(root)) as ledger:
             upload = ledger.event(None, "generated", "upload")
             ledger.event(upload, "generated", "upload_bytes", 1040)
             request = ledger.event(None, "generated", "get")
@@ -56,8 +56,7 @@ class RunnerContractTest(unittest.TestCase):
     def test_missing_terminal_events_time_out_without_discarding_evidence(self):
         """Neither complete body bytes nor one terminal event can qualify unfinished work."""
         for missing in ("complete", "upload_complete", "both"):
-            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as root:
-                ledger = Ledger(root)
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as root, closing(Ledger(root)) as ledger:
                 ledger.event(None, "prior", "get")
                 start = len(ledger.snapshot())
                 upload = ledger.event(None, "generated", "upload")
@@ -79,8 +78,7 @@ class RunnerContractTest(unittest.TestCase):
     def test_unknown_length_wait_requires_both_correlated_terminals(self):
         """A probe disconnect and file completion are both required, while other modes still reject two GETs."""
         for missing in (None, "disconnect", "complete", "upload_complete", "acquisition_unavailable"):
-            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as root:
-                ledger = Ledger(root)
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as root, closing(Ledger(root)) as ledger:
                 upload = ledger.event(None, "generated", "upload")
                 ledger.event(upload, "generated", "upload_bytes", 4 * 1024 * 1024 + 16)
                 if missing != "upload_complete":
