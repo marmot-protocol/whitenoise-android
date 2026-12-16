@@ -267,3 +267,10 @@ internal fun ChatLeaveAndDeleteConfirmationDialog(
         onDismiss = onDismiss,
     )
 }
+
+/** Hold-to-explain copy for chat-list and chat-info controls: the title reuses the control's own label. */
+@Composable
+internal fun chatsExplanation(
+    @StringRes title: Int,
+    @StringRes body: Int,
+): Explanation = Explanation(stringResource(title), stringResource(body))

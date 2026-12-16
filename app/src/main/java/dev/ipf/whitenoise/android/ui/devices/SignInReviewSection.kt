@@ -17,7 +17,6 @@ import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.SignInListState
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -86,18 +85,16 @@ internal fun LazyListScope.compromiseWarning(
     }
     item(key = "warning.dismiss") {
         SettingsGroup {
-            row("dismiss_warning") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.compromise_warning_dismiss),
-                    subtitle = stringResource(R.string.compromise_warning_dismiss_detail),
-                    onClick = onDismiss,
-                    enabled = !state.busy,
-                    modifier = Modifier.testTag(COMPROMISE_WARNING_DISMISS_TAG),
-                    explanation = stringResource(R.string.compromise_warning_dismiss_detail),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_check) },
-                )
-            }
+            actionRow(
+                "dismiss_warning",
+                R.string.compromise_warning_dismiss,
+                onDismiss,
+                iconRes = R.drawable.ic_check,
+                explanationRes = R.string.compromise_warning_dismiss_detail,
+                subtitleRes = R.string.compromise_warning_dismiss_detail,
+                modifier = Modifier.testTag(COMPROMISE_WARNING_DISMISS_TAG),
+                enabled = !state.busy,
+            )
         }
     }
 }
@@ -127,17 +124,15 @@ internal fun LazyListScope.signInReview(
     }
     item(key = "sign-ins.rows") {
         SettingsGroup {
-            row("check_sign_ins") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.sign_ins_check),
-                    onClick = actions.onCheck,
-                    enabled = !state.busy,
-                    modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
-                    explanation = stringResource(R.string.sign_ins_check_detail),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                )
-            }
+            actionRow(
+                "check_sign_ins",
+                R.string.sign_ins_check,
+                actions.onCheck,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.sign_ins_check_detail,
+                modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
+                enabled = !state.busy,
+            )
             state.list.signIns.forEach { signIn ->
                 row(signIn.slotIdHex) { context ->
                     val mine = signIn.slotIdHex in state.mine
@@ -154,18 +149,16 @@ internal fun LazyListScope.signInReview(
                 }
             }
             if (canStartFresh && offersStartFresh(state)) {
-                row("start_fresh") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.start_fresh_title),
-                        subtitle = stringResource(R.string.start_fresh_detail),
-                        onClick = actions.onStartFresh,
-                        enabled = !state.busy,
-                        modifier = Modifier.testTag(SIGN_INS_START_FRESH_TAG),
-                        explanation = stringResource(R.string.start_fresh_detail),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_device) },
-                    )
-                }
+                actionRow(
+                    "start_fresh",
+                    R.string.start_fresh_title,
+                    actions.onStartFresh,
+                    iconRes = R.drawable.ic_device,
+                    explanationRes = R.string.start_fresh_detail,
+                    subtitleRes = R.string.start_fresh_detail,
+                    modifier = Modifier.testTag(SIGN_INS_START_FRESH_TAG),
+                    enabled = !state.busy,
+                )
             }
         }
     }

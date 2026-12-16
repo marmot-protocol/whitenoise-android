@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/MarmotFirebaseMessagingService.kt",
+  "legacy_sha256": "fcfe6506293cdb1e0e8ba60b79472fc0b614636198f81c15f43bd6ac2d41e55a",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Durable push recovery callbacks",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/MarmotFirebaseMessagingService.kt",
+        "anchor": "override fun onDeletedMessages()",
+        "test_ids": [
+          "NTF-019",
+          "NTF-020"
+        ]
+      },
+      {
+        "surface": "Cold-process FCM token rotation handoff with foreground-service and WorkManager fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/MarmotFirebaseMessagingService.kt",
+        "anchor": "internal fun handlePushTokenRotation(",
+        "test_ids": [
+          "NTF-069"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

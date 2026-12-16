@@ -10,9 +10,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListActionOwner
 import dev.ipf.whitenoise.android.state.ChatListBatchCommand
 import dev.ipf.whitenoise.android.state.ChatListBatchOutcome
 import dev.ipf.whitenoise.android.state.ChatListBatchResult
+import dev.ipf.whitenoise.android.state.ChatListSelectAllScope
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -242,3 +244,16 @@ internal class ChatListStateBatch(
         return ids?.let { controller.runChatListBatch(it, request.command, request.owner) }
     }
 }
+
+/**
+ * Immutable selection captured for one batch; [followScope] is the viewport a PIN batch may return to the top.
+ * [completeScope] marks a complete Select all whose IDs are natively revalidated before the first attempt (#2925).
+ */
+internal class PendingChatListBatch(
+    val ids: List<String>,
+    val command: ChatListBatchCommand,
+    val owner: ChatListActionOwner,
+    val folderId: String? = null,
+    val followScope: ChatPinFollowScope? = null,
+    val completeScope: ChatListSelectAllScope? = null,
+)

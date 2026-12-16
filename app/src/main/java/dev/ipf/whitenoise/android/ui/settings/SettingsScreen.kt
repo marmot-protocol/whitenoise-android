@@ -759,15 +759,13 @@ private fun SettingsProfileHeader(
                 }
             } else if (profileCount > 1) {
                 // The prototype switches profiles from the chat list (M135); until that lands, switching stays here.
-                row("switch_profile") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.switch_profile),
-                        onClick = onSwitchProfile,
-                        modifier = Modifier.testTag("settings.switch_profile"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_account_circle) },
-                    )
-                }
+                actionRow(
+                    "switch_profile",
+                    R.string.switch_profile,
+                    onSwitchProfile,
+                    iconRes = R.drawable.ic_settings_account_circle,
+                    modifier = Modifier.testTag("settings.switch_profile"),
+                )
             }
         }
     }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
+import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FolderField

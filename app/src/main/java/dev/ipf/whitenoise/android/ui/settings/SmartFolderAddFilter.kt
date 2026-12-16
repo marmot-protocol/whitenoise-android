@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,15 +23,13 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 
 /** Picking and configuring a new filter never changes the draft until the user saves it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SmartFolderAddFilter(
     people: List<WhiteNoisePickerItem>,
@@ -47,11 +43,8 @@ internal fun SmartFolderAddFilter(
     if (selected == null) {
         val common = listOf(FolderField.PARTICIPANTS, FolderField.UNREAD, FolderField.MENTIONS, FolderField.TYPE)
         val choices = common + FolderField.entries.filterNot { it in common }
-        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val terminal = rememberSheetTerminalMotion(sheet)
-        val close = { terminal.close(onDismiss) }
-        WhiteNoiseModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-            WhiteNoiseSheetHeader(stringResource(R.string.smart_folder_add), onClose = close)
+        WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss) { terminal ->
+            WhiteNoiseSheetHeader(stringResource(R.string.smart_folder_add), onClose = { terminal.close(onDismiss) })
             // Natural row heights keep every choice close together. The sheet wraps
             // short content and scrolls when text or the window needs more room.
             Column(

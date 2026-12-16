@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.PluralsRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.offset
@@ -205,3 +207,29 @@ internal const val DEFAULT_DISAPPEARING_DIALOG_TAG = "privacy.default_disappeari
 
 /** Custom starts at one minute when the default is Off, as the chat sheet's custom page does. */
 private const val DEFAULT_CUSTOM_START_SECS = 60L
+
+/** Human label for a disappearing timer in seconds. */
+@Composable
+internal fun disappearingMessagesLabel(secs: Long): String =
+    when (val spec = disappearingLabelSpec(secs)) {
+        DisappearingLabelSpec.Off -> stringResource(R.string.disappearing_off)
+        is DisappearingLabelSpec.Preset -> stringResource(spec.resId)
+        is DisappearingLabelSpec.Seconds -> disappearingCountLabel(R.plurals.disappearing_seconds_count, spec.count)
+        is DisappearingLabelSpec.Minutes -> disappearingCountLabel(R.plurals.disappearing_minutes_count, spec.count)
+        is DisappearingLabelSpec.Hours -> disappearingCountLabel(R.plurals.disappearing_hours_count, spec.count)
+        is DisappearingLabelSpec.Days -> disappearingCountLabel(R.plurals.disappearing_days_count, spec.count)
+        is DisappearingLabelSpec.Weeks -> disappearingCountLabel(R.plurals.disappearing_weeks_count, spec.count)
+        is DisappearingLabelSpec.Months -> disappearingCountLabel(R.plurals.disappearing_months_count, spec.count)
+        is DisappearingLabelSpec.Years -> disappearingCountLabel(R.plurals.disappearing_years_count, spec.count)
+    }
+
+/** Label for a protocol retention value. Past `Long.MAX_VALUE` it reads as the longest duration, never negative. */
+@Composable
+internal fun disappearingMessagesLabel(secs: ULong): String = disappearingMessagesLabel(secs.clampedDisappearingSecs())
+
+/** Formats the exact [count]; the plural form comes from [disappearingPluralQuantity], which fits an `Int`. */
+@Composable
+private fun disappearingCountLabel(
+    @PluralsRes id: Int,
+    count: Long,
+): String = pluralStringResource(id, disappearingPluralQuantity(count), count)

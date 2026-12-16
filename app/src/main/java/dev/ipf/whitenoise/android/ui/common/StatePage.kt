@@ -23,6 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,8 +36,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+
+/** Invokes [onEvent] whenever the current lifecycle reaches [event], cleaning up the observer on dispose. */
+@Composable
+internal fun observeLifecycleEvent(
+    event: Lifecycle.Event,
+    vararg keys: Any?,
+    onEvent: () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestOnEvent by rememberUpdatedState(onEvent)
+    DisposableEffect(lifecycle, event, *keys) {
+        val observer = LifecycleEventObserver { _, current -> if (current == event) latestOnEvent() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
 
 /** A state page action with optional leading icon, test tag and control modifier. */
 internal class StateAction(

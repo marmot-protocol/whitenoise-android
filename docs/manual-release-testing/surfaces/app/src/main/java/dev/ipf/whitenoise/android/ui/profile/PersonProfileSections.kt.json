@@ -51,6 +51,14 @@
           "ACC-002",
           "SEC-014"
         ]
+      },
+      {
+        "surface": "ProfileTeamReportSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun ProfileTeamReportSheet(",
+        "test_ids": [
+          "ACC-002"
+        ]
       }
     ],
     "settings_controls": [

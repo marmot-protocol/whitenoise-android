@@ -32,8 +32,15 @@
           "CON-035",
           "NAV-018"
         ]
+      },
+      {
+        "surface": "Dialog width bounds over the app window",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedAlertDialog.kt",
+        "anchor": "fun Modifier.dialogWidthBounds(",
+        "test_ids": [
+          "SET-006"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

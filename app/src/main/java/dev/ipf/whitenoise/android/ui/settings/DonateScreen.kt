@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
@@ -107,12 +106,7 @@ internal fun DonateScreen(onBack: () -> Unit) {
                                 .fillMaxWidth()
                                 .padding(top = DonationTopInset)
                                 .testTag("donate.open")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        donateLabel,
-                                        stringResource(R.string.explanation_organize_donate_open),
-                                    ),
-                                ),
+                                .explainOnLongPress(donateLabel, R.string.explanation_organize_donate_open),
                     ) {
                         Text(donateLabel)
                     }

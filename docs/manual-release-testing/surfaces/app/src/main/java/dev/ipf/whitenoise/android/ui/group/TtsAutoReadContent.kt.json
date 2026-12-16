@@ -75,6 +75,26 @@
           "GRP-042"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "tts_auto_read_use_default_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
+        "anchor": "R.string.tts_auto_read_use_default_off",
+        "test_ids": [
+          "GRP-042",
+          "TTS-001"
+        ]
+      },
+      {
+        "surface": "tts_auto_read_use_default_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
+        "anchor": "R.string.tts_auto_read_use_default_on",
+        "test_ids": [
+          "GRP-042",
+          "TTS-001"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

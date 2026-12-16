@@ -3,10 +3,13 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -45,7 +48,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.emojiSetsBackend
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -313,12 +315,7 @@ private fun EmojiSetQuery(
         Button(
             onClick = { onSearch(field.text.toString().trim()) },
             modifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        findLabel,
-                        stringResource(R.string.explanation_organize_emoji_find),
-                    ),
-                ),
+                Modifier.explainOnLongPress(findLabel, R.string.explanation_organize_emoji_find),
             enabled = !busy,
         ) {
             Text(findLabel)
@@ -379,3 +376,41 @@ private val HexLike = Regex("""[0-9a-fA-F-]{12,}""")
 private val Timestamp = Regex("""\d{8,}""")
 private const val WORD_SEPARATORS = " -_."
 private const val RANDOM_TOKEN_LENGTH = 16
+
+/** One heading of the Emoji sets list; the installed section also lists the pre-installed sets. */
+internal fun LazyListScope.emojiSetSection(
+    @StringRes heading: Int,
+    sets: List<EmojiSetFfi>,
+    busy: Boolean,
+    onShow: (EmojiSetFfi) -> Unit,
+    builtins: BuiltinEmojiSetChoices? = null,
+) {
+    if (sets.isEmpty() && builtins == null) return
+    item(key = "heading.$heading") { SettingsSection(stringResource(heading)) }
+    // The shipped White Noise and Marmot sets sit with the installed sets and can be hidden like them.
+    if (builtins != null) builtinEmojiSetRows(builtins, enabled = !busy)
+    items(sets, key = { it.coordinate }) { set ->
+        SettingsGroup {
+            row("set") { context ->
+                SettingsAction(
+                    context = context,
+                    title = set.displayTitle(),
+                    subtitle =
+                        when {
+                            set.installed?.updateAvailable == true ->
+                                stringResource(R.string.emoji_sets_update_available)
+                            set.installed != null -> stringResource(R.string.emoji_sets_installed)
+                            else -> {
+                                val count = set.emoji.size
+                                pluralStringResource(R.plurals.emoji_sets_item_count, count, count)
+                            }
+                        },
+                    explanation = stringResource(R.string.explanation_organize_emoji_set),
+                    enabled = !busy,
+                    onClick = { onShow(set) },
+                    leading = { SettingsLeadingIcon(R.drawable.ic_category) },
+                )
+            }
+        }
+    }
+}

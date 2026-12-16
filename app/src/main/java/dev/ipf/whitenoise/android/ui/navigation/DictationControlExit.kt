@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // Route and owner types share one presentation policy.
+
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.animation.core.Animatable
@@ -17,13 +19,18 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.continueTarget
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.conversation.composer.DictationControlFacts
+import dev.ipf.whitenoise.android.ui.conversation.composer.controlFacts
+import dev.ipf.whitenoise.android.ui.shouldShowConversationDictationPersistentControl
 import kotlin.math.roundToInt
+import dev.ipf.whitenoise.android.ui.conversation.composer.DictationControlFacts as ControlFacts
 
 internal const val DICTATION_CONTROL_EXIT_MILLIS = APP_MOTION_CLOSE_MILLIS
 
@@ -180,3 +187,73 @@ private fun Modifier.dictationShrink(progress: () -> Float): Modifier =
         val fade = (p - DICTATION_CONTROL_EXIT_FADE_START) / (1f - DICTATION_CONTROL_EXIT_FADE_START)
         alpha = 1f - fade.coerceIn(0f, 1f)
     }
+
+/** Presentation ownership only; this must never become a dictation delivery destination. */
+internal enum class ConversationDictationControlOwner {
+    Hidden,
+    Composer,
+    Persistent,
+}
+
+/** The selected and rendered composer from one shell composition, not notification suppression. */
+internal data class ConversationDictationComposerRoute(
+    val selectedChatId: String?,
+    val selectedGroupIdHex: String?,
+    val renderedChatId: String?,
+    val renderedAccountRef: String?,
+    val navigationAccountStable: Boolean,
+    val composerVisible: Boolean,
+)
+
+/** Transfers controls synchronously with the route while keeping the session target immutable. */
+internal fun conversationDictationControlOwner(
+    state: ConversationDictationState,
+    route: ConversationDictationComposerRoute,
+    appLockScreenVisible: Boolean,
+    recoveryHandedToComposer: Boolean = false,
+): ConversationDictationControlOwner {
+    if (appLockScreenVisible || state.target == null || !state.requiresCompletionControls(recoveryHandedToComposer)) {
+        return ConversationDictationControlOwner.Hidden
+    }
+    val originComposerVisible = conversationDictationOriginComposerVisible(state, route)
+    return when {
+        shouldShowConversationDictationPersistentControl(
+            state = state,
+            originVisible = false,
+            appLockScreenVisible = false,
+        ) -> ConversationDictationControlOwner.Persistent
+        originComposerVisible -> ConversationDictationControlOwner.Composer
+        else -> ConversationDictationControlOwner.Hidden
+    }
+}
+
+/** The measured launcher can seed entry only in the current session's exact rendered origin. */
+internal fun conversationDictationOriginComposerVisible(
+    state: ConversationDictationState,
+    route: ConversationDictationComposerRoute,
+): Boolean {
+    val target = state.target ?: return false
+    return route.navigationAccountStable &&
+        route.composerVisible &&
+        route.selectedChatId != null &&
+        route.selectedChatId == route.renderedChatId &&
+        route.renderedAccountRef.equals(target.accountRef, ignoreCase = true) &&
+        route.selectedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)
+}
+
+/**
+ * Continue records into the active dictation's chat. While another chat's composer is on screen the
+ * control leaves it out, and Dictate in that composer queues a recording for that chat instead.
+ */
+internal fun ConversationDictationController.controlFacts(route: ConversationDictationComposerRoute): ControlFacts {
+    val facts = controlFacts
+    val target = continueTarget ?: return facts
+    val otherChatOnScreen =
+        route.composerVisible &&
+            route.selectedGroupIdHex != null &&
+            !(
+                route.renderedAccountRef.equals(target.accountRef, ignoreCase = true) &&
+                    route.selectedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)
+            )
+    return if (otherChatOnScreen) facts.copy(continueAvailable = false) else facts
+}

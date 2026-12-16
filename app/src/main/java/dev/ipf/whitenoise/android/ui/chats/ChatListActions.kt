@@ -288,3 +288,12 @@ internal fun rememberChatListActions(
         )
     }
 }
+
+internal class ChatFolderHandoffState {
+    var pickerChatIds by mutableStateOf<List<String>?>(null)
+    var editorChatIds by mutableStateOf<Set<String>?>(null)
+    var editingFolderId by mutableStateOf<String?>(null)
+}
+
+@Composable
+internal fun rememberFolderHandoff(accountRef: String?) = remember(accountRef) { ChatFolderHandoffState() }

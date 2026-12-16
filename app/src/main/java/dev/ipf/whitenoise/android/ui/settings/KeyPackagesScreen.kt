@@ -43,7 +43,6 @@ import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -230,12 +229,7 @@ private fun KeyPackagesScreenForAccount(
             onDismiss = { pendingDelete = null },
             destructive = true,
             confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.delete),
-                        stringResource(R.string.explanation_relays_key_package_delete_confirm),
-                    ),
-                ),
+                Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
             identity = {
                 Text(
                     stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
@@ -312,12 +306,12 @@ internal fun KeyPackagesContent(
                     onClick = onRefresh,
                     enabled = state.actionsEnabled,
                     modifier =
-                        Modifier.testTag("key_packages.refresh").explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.refresh),
-                                stringResource(R.string.explanation_relays_key_packages_refresh),
+                        Modifier
+                            .testTag("key_packages.refresh")
+                            .explainOnLongPress(
+                                R.string.refresh,
+                                R.string.explanation_relays_key_packages_refresh,
                             ),
-                        ),
                 ) {
                     Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh))
                 }
@@ -370,12 +364,7 @@ private fun PublishingActions(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.republish),
-                                    stringResource(R.string.explanation_relays_key_packages_republish),
-                                ),
-                            ),
+                            .explainOnLongPress(R.string.republish, R.string.explanation_relays_key_packages_republish),
                 ) {
                     Text(stringResource(R.string.republish))
                 }
@@ -393,10 +382,8 @@ private fun PublishingActions(
                     .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
                     .testTag("key_packages.publish")
                     .explainOnLongPress(
-                        Explanation(
-                            stringResource(R.string.developer_publish_new),
-                            stringResource(R.string.explanation_relays_key_packages_publish_new),
-                        ),
+                        R.string.developer_publish_new,
+                        R.string.explanation_relays_key_packages_publish_new,
                     ),
         ) { Text(stringResource(R.string.developer_publish_new)) }
     }

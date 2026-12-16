@@ -1,3 +1,5 @@
+@file:Suppress("FunctionNaming")
+
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Activity
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -110,21 +111,19 @@ internal fun DiagnosticsImprovementsScreen(
                     destination = SettingsDetail.DiagnosticsImprovements,
                     surface = "diagnostics-choices",
                 ) {
-                    row("usage") { rowContext ->
-                        SettingsSwitch(
-                            context = rowContext,
-                            title = stringResource(R.string.usage_diagnostics_title),
-                            checked = state.selected,
-                            onCheckedChange = { enabled ->
-                                appState.launchMutation { appState.setTelemetryEnabled(enabled) }
-                            },
-                            subtitle = stringResource(R.string.usage_diagnostics_subtitle),
-                            explanation = stringResource(R.string.explanation_diagnostics_usage),
-                            enabled = state.snapshot != null && !state.failed,
-                            busy = state.busy,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_analytics) },
-                        )
-                    }
+                    switchRow(
+                        "usage",
+                        R.string.usage_diagnostics_title,
+                        state.selected,
+                        { enabled ->
+                            appState.launchMutation { appState.setTelemetryEnabled(enabled) }
+                        },
+                        iconRes = R.drawable.ic_analytics,
+                        explanationRes = R.string.explanation_diagnostics_usage,
+                        subtitleRes = R.string.usage_diagnostics_subtitle,
+                        enabled = state.snapshot != null && !state.failed,
+                        busy = state.busy,
+                    )
                     row("audit_logs") { rowContext ->
                         SettingsSwitch(
                             context = rowContext,
@@ -174,44 +173,36 @@ internal fun DiagnosticsImprovementsScreen(
                             },
                         )
                     }
-                    row("select_audit_files") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.choose_audit_files),
-                            modifier = Modifier.testTag("audit.files.open"),
-                            subtitle = stringResource(R.string.choose_audit_files_subtitle),
-                            onClick = { auditPickerOpen = true },
-                            enabled = !auditLogsBusy && !export.inFlight,
-                            explanation = stringResource(R.string.explanation_privacy_audit_choose),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_file_open) },
-                        )
-                    }
-                    row("export") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.export_audit_logs),
-                            onClick = { if (!export.inFlight) exportConfirmOpen = true },
-                            subtitle = stringResource(R.string.export_audit_logs_subtitle),
-                            enabled = !auditLogsBusy && !export.inFlight,
-                            explanation = stringResource(R.string.explanation_privacy_audit_export),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_upload_file) },
-                        )
-                    }
-                    row("delete") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.delete_audit_logs),
-                            modifier = Modifier.semantics { contentDescription = clearLogsDescription },
-                            onClick = { deleteConfirmOpen = true },
-                            subtitle = stringResource(R.string.diagnostics_storage_device),
-                            enabled = !auditLogsBusy && !export.inFlight,
-                            destructive = true,
-                            explanation = stringResource(R.string.explanation_privacy_audit_clear),
-                            leading = {
-                                SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error)
-                            },
-                        )
-                    }
+                    actionRow(
+                        "select_audit_files",
+                        R.string.choose_audit_files,
+                        { auditPickerOpen = true },
+                        iconRes = R.drawable.ic_file_open,
+                        explanationRes = R.string.explanation_privacy_audit_choose,
+                        subtitleRes = R.string.choose_audit_files_subtitle,
+                        modifier = Modifier.testTag("audit.files.open"),
+                        enabled = !auditLogsBusy && !export.inFlight,
+                    )
+                    actionRow(
+                        "export",
+                        R.string.export_audit_logs,
+                        { if (!export.inFlight) exportConfirmOpen = true },
+                        iconRes = R.drawable.ic_upload_file,
+                        explanationRes = R.string.explanation_privacy_audit_export,
+                        subtitleRes = R.string.export_audit_logs_subtitle,
+                        enabled = !auditLogsBusy && !export.inFlight,
+                    )
+                    actionRow(
+                        "delete",
+                        R.string.delete_audit_logs,
+                        { deleteConfirmOpen = true },
+                        iconRes = R.drawable.ic_delete,
+                        explanationRes = R.string.explanation_privacy_audit_clear,
+                        subtitleRes = R.string.diagnostics_storage_device,
+                        modifier = Modifier.semantics { contentDescription = clearLogsDescription },
+                        enabled = !auditLogsBusy && !export.inFlight,
+                        destructive = true,
+                    )
                 }
             }
             item(key = "search.DiagnosticsImprovements.5") {
@@ -419,14 +410,14 @@ internal fun AuditLogExportDestinationDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = {
-                close(onSave)
-            }, enabled = acceptsInput) { Text(stringResource(R.string.export_audit_logs_save)) }
+            TextButton(onClick = { close(onSave) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.export_audit_logs_save))
+            }
         },
         dismissButton = {
-            TextButton(onClick = {
-                close(onShare)
-            }, enabled = acceptsInput) { Text(stringResource(R.string.export_audit_logs_share)) }
+            TextButton(onClick = { close(onShare) }, enabled = acceptsInput) {
+                Text(stringResource(R.string.export_audit_logs_share))
+            }
         },
     )
 }

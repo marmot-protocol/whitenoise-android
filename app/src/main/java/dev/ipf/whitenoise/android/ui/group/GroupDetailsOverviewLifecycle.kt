@@ -50,16 +50,14 @@ internal fun GroupDetailsOverviewLifecycle(
 }
 
 private fun SettingsGroupScope.chatSettingsHubRow(onOpen: () -> Unit) {
-    row("chat_settings") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.chat_settings_section),
-            routeKey = "chat-settings",
-            onClick = onOpen,
-            modifier = Modifier.testTag("chat_info.chat_settings"),
-            leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
-        )
-    }
+    linkRow(
+        "chat_settings",
+        R.string.chat_settings_section,
+        onOpen,
+        iconRes = R.drawable.ic_tune,
+        modifier = Modifier.testTag("chat_info.chat_settings"),
+        routeKey = "chat-settings",
+    )
 }
 
 private fun SettingsGroupScope.groupManagementRow(
@@ -94,14 +92,12 @@ private fun SettingsGroupScope.dmRelaysRow(onOpen: () -> Unit) {
 }
 
 private fun SettingsGroupScope.developerToolsRow(onOpen: () -> Unit) {
-    row("developer_tools") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.developer_tools),
-            routeKey = "group-info",
-            onClick = onOpen,
-            modifier = Modifier.testTag("chat_info.developer_tools"),
-            leading = { SettingsLeadingIcon(R.drawable.ic_settings_handyman) },
-        )
-    }
+    linkRow(
+        "developer_tools",
+        R.string.developer_tools,
+        onOpen,
+        iconRes = R.drawable.ic_settings_handyman,
+        modifier = Modifier.testTag("chat_info.developer_tools"),
+        routeKey = "group-info",
+    )
 }

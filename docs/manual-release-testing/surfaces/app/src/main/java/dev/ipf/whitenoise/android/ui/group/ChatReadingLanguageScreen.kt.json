@@ -20,6 +20,15 @@
           "GRP-001",
           "SET-033"
         ]
+      },
+      {
+        "surface": "TtsAutoReadPickerDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "fun TtsAutoReadPickerDialog(",
+        "test_ids": [
+          "GRP-001",
+          "NAV-011"
+        ]
       }
     ],
     "settings_controls": [
@@ -63,6 +72,14 @@
         "anchor": "R.string.translation_automatic",
         "test_ids": [
           "SET-033"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "GRP-001"
         ]
       }
     ],

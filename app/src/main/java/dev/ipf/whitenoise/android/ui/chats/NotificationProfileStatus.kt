@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.notifications.ActiveNotificationProfile
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.settings.notificationProfileActiveDetail
@@ -67,10 +66,8 @@ internal fun NotificationProfileQuickAction(appState: WhiteNoiseAppState) {
             Modifier
                 .testTag(NOTIFICATION_PROFILE_QUICK_ACTION_TAG)
                 .explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.notification_profiles_title),
-                        stringResource(R.string.explanation_chats_notification_profiles),
-                    ),
+                    R.string.notification_profiles_title,
+                    R.string.explanation_chats_notification_profiles,
                 ),
     ) {
         Icon(
