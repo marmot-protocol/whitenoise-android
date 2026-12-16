@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "fun LearnTopicRow(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "fun LearnTopicsSheet(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ],
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "R.string.learn_all_topics",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -34,7 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "R.string.learn_topic_current",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "R.string.learn_topic_seen",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ]

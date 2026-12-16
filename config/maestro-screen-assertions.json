@@ -7754,7 +7754,7 @@
           }
         }
       ],
-      "remaining": "Seen marks after reading several screens are visual (SET-101). LearnTourScreenshotTest covers the current and seen rows."
+      "remaining": "Seen marks after reading several screens are visual (SET-102). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",

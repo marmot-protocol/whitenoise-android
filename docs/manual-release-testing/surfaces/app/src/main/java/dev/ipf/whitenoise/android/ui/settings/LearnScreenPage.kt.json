@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnArtwork(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnHeroLayout(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnRowIcon(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -33,7 +33,7 @@
         "anchor": "fun LearnRowLine(",
         "test_ids": [
           "SET-071",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "anchor": "fun LearnScreenBody(",
         "test_ids": [
           "SET-071",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -52,7 +52,7 @@
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -62,7 +62,7 @@
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -70,7 +70,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnScreenProgress(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ],
@@ -106,7 +106,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.gestures_title",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -114,7 +114,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_all_topics",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -122,7 +122,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_next_chapter",
         "test_ids": [
-          "SET-101",
+          "SET-102",
           "ONB-032"
         ]
       },
@@ -139,7 +139,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_open_link_failed",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -155,7 +155,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_screen_position",
         "test_ids": [
-          "SET-101",
+          "SET-102",
           "ONB-032"
         ]
       },
@@ -165,7 +165,7 @@
         "anchor": "R.string.learn_try_it",
         "test_ids": [
           "SET-071",
-          "SET-101"
+          "SET-102"
         ]
       }
     ]
