@@ -633,7 +633,10 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                         runCatchingCancellable {
                             GroupAvatarImageLoader
                                 .load(key, ::notificationRemoteAvatarFetchAllowed) {
-                                    marmotIo { downloadGroupBlossomImage(update.accountRef, groupId) }
+                                    marmotIo {
+                                        takeIf { notificationRemoteAvatarFetchAllowed() }
+                                            ?.downloadGroupBlossomImage(update.accountRef, groupId)
+                                    }
                                 }?.asAndroidBitmap()
                                 ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
                         }.getOrNull()
@@ -643,12 +646,8 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
 }
 
 /**
- * #3311: gives the card the picture that has since become available, as
- * one silent rewrite of the same live card under every fence a late
- * correction obeys. It runs after the enrichment permit is released, since
- * it may wait for a download. App lock, a switched account, a newer epoch,
- * or a dismissed, read or replaced card stop it here or at the write, and
- * the presenter leaves redacted and hidden-preview cards alone.
+ * #3311: silently rewrites the live card once late pictures arrive, outside the enrichment permit under all
+ * live account, lock, and card-generation fences; redacted and hidden-preview cards are left untouched.
  */
 private suspend fun WhiteNoiseAppState.refreshLateNotificationIdentity(
     update: NotificationUpdateFfi,

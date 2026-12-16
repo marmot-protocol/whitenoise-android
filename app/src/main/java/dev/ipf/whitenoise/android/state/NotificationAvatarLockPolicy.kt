@@ -46,7 +46,7 @@ internal fun WhiteNoiseAppState.notificationRemoteAvatarFetchAllowed(): Boolean 
         } else {
             notificationRemoteAvatarFetchAllowed(
                 deviceLocked = isNotificationDeviceLockedOrUnavailable(appContext),
-                appLockAllowsNotifications = true,
+                appLockAllowsNotifications = appLock.notificationActionsAllowed,
             )
         }
     }.getOrDefault(false)

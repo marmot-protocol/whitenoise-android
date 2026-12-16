@@ -54,9 +54,7 @@ object AvatarImageLoader {
     /** The account whose public-profile domain decodes kind-0 pictures, attached by the app state. */
     @Volatile private var activeAccount: () -> String? = { null }
 
-    // Bumped by clear(); fetches launched under an older generation discard
-    // their results so a logout/account-switch can't be re-polluted by an
-    // in-flight request that was already on the network.
+    // Bumped by clear(); older in-flight fetches discard results so logout/account switches stay isolated.
     private val cacheLifetime = StalenessGuard()
 
     // Observable presentation token; the guard remains authoritative for async publication.
@@ -388,14 +386,14 @@ object AvatarImageLoader {
     /** Whether [key] still has a fetch or decode in flight, so tests can wait for a skip without sleeping. */
     internal fun isInFlightForTest(key: String) = synchronized(lock) { inFlight.keys.any { it.cacheKey == key } }
 
-    /**
-     * The encoded GIF behind [url]'s cached first frame, or null for a static, uncached or evicted
-     * image. Surfaces animate only from these bytes, so they never fetch or decode a URL themselves.
-     */
-    fun peekAnimatedSource(url: String?): ByteArray? {
-        val key = url ?: return null
-        return synchronized(lock) { animatedSources.get(key) }
-    }
+    /** Whether [key] still has a queued pre-warm job pending completion, even if denied before inFlight. */
+    internal fun isPreWarmQueuedForTest(key: String): Boolean =
+        synchronized(lock) {
+            preWarmQueuedGeneration.keys.any { it.cacheKey == key }
+        }
+
+    /** Encoded GIF behind [url]'s cached first frame, or null when static, uncached, or evicted. */
+    fun peekAnimatedSource(url: String?): ByteArray? = url?.let { synchronized(lock) { animatedSources.get(it) } }
 
     /** Classification belongs to the same bounded first-frame entry, even after encoded bytes are evicted. */
     internal fun cachedAnimationClassification(key: String): Boolean? = synchronized(lock) { cache.isAnimated(key) }

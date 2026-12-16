@@ -106,7 +106,10 @@ class NotificationAvatarLockCoverageTest {
     fun notificationAvatarPolicyAndCoordinatorGateOnDeviceAndAppLock() {
         val policy = mainSource("state/NotificationAvatarLockPolicy.kt")
         assertTrue("checks missing keyguard fails closed", "keyguard == null || isNotificationDeviceLocked(" in policy)
-        assertTrue("checks App Lock notification admission", "appLock.notificationActionsAllowed" in policy)
+        assertTrue(
+            "re-reads App Lock notification admission after keyguard check",
+            "appLockAllowsNotifications = appLock.notificationActionsAllowed" in policy,
+        )
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
 
         val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")
@@ -151,7 +154,7 @@ class NotificationAvatarLockCoverageTest {
         assertTrue(
             "GroupAvatarImageLoader rechecks allowRemoteFetch before and after acquiring loadPermits",
             "!allowRemoteFetch()" in groupLoader.functionBody("load") &&
-                "!allowRemoteFetch()" in groupLoader.functionBody("fetchAndDecode"),
+                "!allowRemoteFetch()" in groupLoader.functionBody("fetchAndDecodeGroupAvatar"),
         )
 
         val content = mainSource("state/AppStateNotificationContent.kt")
@@ -163,6 +166,14 @@ class NotificationAvatarLockCoverageTest {
         val encrypted = content.functionBody("encryptedGroupIdentityLoader")
         assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
         assertTrue("passes lock gate into group loader", "::notificationRemoteAvatarFetchAllowed" in encrypted)
+        val downloadBlock = encrypted.substringAfter("GroupAvatarImageLoader")
+        val marmotIndex = downloadBlock.indexOf("marmotIo")
+        val recheckIndex = downloadBlock.indexOf("notificationRemoteAvatarFetchAllowed()", marmotIndex)
+        val downloadIndex = downloadBlock.indexOf("downloadGroupBlossomImage(")
+        assertTrue(
+            "rechecks lock inside marmotIo immediately before downloadGroupBlossomImage",
+            recheckIndex in 0 until downloadIndex,
+        )
     }
 
     /** Source invariant: presenter, chat-list warming, and profile pre-warm obey lock without Binder fan-out. */

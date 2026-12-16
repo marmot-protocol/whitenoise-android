@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MarmotDispatchers
 import dev.ipf.whitenoise.android.state.StateBNoDrafts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.encryptedGroupIdentityLoader
@@ -31,9 +32,13 @@ import dev.ipf.whitenoise.android.state.preWarmProfileAvatar
 import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,12 +59,15 @@ import java.lang.reflect.Proxy
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
- * Deterministic concurrency proofs for #5394: queued Blossom and HTTPS avatar downloads recheck lock
- * admission after acquiring permits without triggering failure cooldown, deferred profile URLs arriving
- * after locking start no HTTP request, and cached group URL pictures resolve without a bound chat list.
+ * Deterministic concurrency proofs for #5394: queued Blossom, Marmot-IO, and HTTPS avatar downloads
+ * recheck lock admission at every permit and dispatcher boundary without triggering failure cooldown,
+ * deferred profile URLs arriving after locking start no HTTP request, and cached group URL pictures
+ * resolve without a bound chat list.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -97,6 +105,9 @@ class NotificationAvatarLockConcurrencyTest {
             val state = testAppState()
             val groupAEntered = CompletableDeferred<Unit>()
             val releaseGroupA = CompletableDeferred<Unit>()
+            val groupBEntryChecked = CompletableDeferred<Unit>()
+            val groupBPostPermitChecked = CompletableDeferred<Unit>()
+            val groupBAllowCalls = AtomicInteger(0)
             val groupBFetches = AtomicInteger(0)
 
             val first =
@@ -109,40 +120,108 @@ class NotificationAvatarLockConcurrencyTest {
                 }
             groupAEntered.await()
 
-            // Start Group B while unlocked so it queues behind Group A's single load permit.
+            val groupBKey = "account-a|group-b|hash-b"
             assertTrue(state.notificationRemoteAvatarFetchAllowed())
             val queued =
                 async(Dispatchers.Default) {
                     GroupAvatarImageLoader.load(
-                        key = "account-a|group-b|hash-b",
-                        allowRemoteFetch = state::notificationRemoteAvatarFetchAllowed,
+                        key = groupBKey,
+                        allowRemoteFetch = {
+                            val allowed = state.notificationRemoteAvatarFetchAllowed()
+                            if (groupBAllowCalls.incrementAndGet() == 1) {
+                                groupBEntryChecked.complete(Unit)
+                            } else if (!allowed) {
+                                groupBPostPermitChecked.complete(Unit)
+                            }
+                            allowed
+                        },
                     ) {
                         groupBFetches.incrementAndGet()
                         TINY_PNG
                     }
                 }
-            // Wait until Group B is registered in flight behind Group A's held permit.
-            delay(50L)
+            groupBEntryChecked.await()
+            awaitCondition { GroupAvatarImageLoader.isInFlightForTest(groupBKey) }
+            assertTrue("Group B must be queued in flight", GroupAvatarImageLoader.isInFlightForTest(groupBKey))
 
             setDeviceLocked(true)
             releaseGroupA.complete(Unit)
-
             assertNotNull(first.await())
             assertNull("queued Group B must abort after lock engages", queued.await())
+            assertTrue("post-permit lock check must run", groupBPostPermitChecked.isCompleted)
             assertEquals("zero Blossom downloads for locked Group B", 0, groupBFetches.get())
 
-            // Unlocking immediately retries without failure cooldown.
             setDeviceLocked(false)
             val recovered =
-                GroupAvatarImageLoader.load(
-                    key = "account-a|group-b|hash-b",
-                    allowRemoteFetch = state::notificationRemoteAvatarFetchAllowed,
-                ) {
+                GroupAvatarImageLoader.load(groupBKey, state::notificationRemoteAvatarFetchAllowed) {
                     groupBFetches.incrementAndGet()
                     TINY_PNG
                 }
             assertNotNull("Group B recovers immediately once unlocked", recovered)
             assertEquals(1, groupBFetches.get())
+        }
+
+    /** Holding the Marmot IO dispatcher after group permit acquisition prevents native Blossom download once locked. */
+    @Test
+    fun encryptedGroupDownloadQueuedOnMarmotDispatcherSkipsNativeCallWhenLocked() =
+        runBlocking {
+            val singleThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            try {
+                val marmotBlockerEntered = CompletableDeferred<Unit>()
+                val releaseMarmotBlocker = CompletableDeferred<Unit>()
+                val downloadTaskQueued = CompletableDeferred<Unit>()
+                val blossomDownloads = AtomicInteger(0)
+                var watchForDownloadDispatch = false
+
+                val state =
+                    testAppState(
+                        runtime =
+                            groupRuntime(
+                                group = encryptedGroupRecord(),
+                                onBlossomDownload = {
+                                    blossomDownloads.incrementAndGet()
+                                    TINY_PNG
+                                },
+                            ),
+                        marmotIoDispatcher =
+                            dispatchObservingDispatcher(singleThread) {
+                                if (watchForDownloadDispatch) downloadTaskQueued.complete(Unit)
+                            },
+                    )
+
+                // Step 1: resolve loader while unlocked (`groupDetails` runs on marmotIoDispatcher).
+                val loader = requireNotNull(state.encryptedGroupIdentityLoader(groupUpdate()))
+
+                // Step 2: occupy the single-threaded marmotIoDispatcher so the download task queues behind it.
+                val blocker =
+                    launch(singleThread) {
+                        marmotBlockerEntered.complete(Unit)
+                        releaseMarmotBlocker.await()
+                    }
+                marmotBlockerEntered.await()
+
+                // Step 3: invoke loader while unlocked; wait until permit is acquired and marmotIo dispatches.
+                watchForDownloadDispatch = true
+                val pendingLoad = async(Dispatchers.Default) { loader() }
+                downloadTaskQueued.await()
+                assertEquals("native download has not run while dispatcher is held", 0, blossomDownloads.get())
+
+                // Step 4: engage lock before releasing the Marmot dispatcher -> zero native Blossom downloads.
+                setDeviceLocked(true)
+                releaseMarmotBlocker.complete(Unit)
+                blocker.join()
+                assertNull("queued marmotIo Blossom download must return null when locked", pendingLoad.await())
+                assertEquals("zero native downloadGroupBlossomImage calls after lock", 0, blossomDownloads.get())
+
+                // Step 5: unlock and retry immediately -> succeeds with no failure cooldown.
+                watchForDownloadDispatch = false
+                setDeviceLocked(false)
+                val recovered = loader()
+                assertNotNull("unlocked retry downloads encrypted group avatar cleanly", recovered)
+                assertEquals(1, blossomDownloads.get())
+            } finally {
+                singleThread.close()
+            }
         }
 
     /** Queued HTTPS notification avatar behind held permits skips HTTP after lock and retries without cooldown. */
@@ -177,7 +256,6 @@ class NotificationAvatarLockConcurrencyTest {
             hold1Entered.await()
             hold2Entered.await()
 
-            // Notification lane has 2 permits; QUEUED_URL queues behind them while unlocked.
             val queued =
                 async(Dispatchers.Default) {
                     AvatarImageLoader.loadBitmap(
@@ -187,10 +265,7 @@ class NotificationAvatarLockConcurrencyTest {
                         allowRemoteFetch = state::notificationRemoteAvatarFetchAllowed,
                     )
                 }
-            val deadline = System.nanoTime() + 2_000_000_000L
-            while (!AvatarImageLoader.isInFlightForTest(QUEUED_URL) && System.nanoTime() < deadline) {
-                delay(5L)
-            }
+            awaitCondition { AvatarImageLoader.isInFlightForTest(QUEUED_URL) }
             assertTrue("QUEUED_URL entered inFlight queue", AvatarImageLoader.isInFlightForTest(QUEUED_URL))
 
             setDeviceLocked(true)
@@ -214,7 +289,7 @@ class NotificationAvatarLockConcurrencyTest {
             assertEquals(1, queuedFetches.get())
         }
 
-    /** A deferred profile URL arriving after the device locks triggers zero remote HTTP avatar fetches. */
+    /** A deferred profile URL arriving after locking settles its pre-warm coroutine with zero HTTP requests. */
     @Test
     fun deferredProfileUrlArrivingAfterLockTriggersZeroHttpRequests() =
         runBlocking {
@@ -252,20 +327,26 @@ class NotificationAvatarLockConcurrencyTest {
             setDeviceLocked(true)
             releaseProfile.complete(Unit)
 
-            val deadline = System.nanoTime() + 2_000_000_000L
-            while (state.profiles.cachedAvatarUrl(DEFERRED_HEX) == null && System.nanoTime() < deadline) {
+            awaitCondition {
                 shadowOf(Looper.getMainLooper()).idle()
-                delay(10L)
+                state.profiles.cachedAvatarUrl(DEFERRED_HEX) != null
             }
             assertEquals(DEFERRED_URL, state.profiles.cachedAvatarUrl(DEFERRED_HEX))
             shadowOf(Looper.getMainLooper()).idle()
-            // Wait for any off-main preWarm coroutine to settle and confirm zero fetches occurred.
-            val settleDeadline = System.nanoTime() + 1_000_000_000L
-            while (AvatarImageLoader.isInFlightForTest(DEFERRED_URL) && System.nanoTime() < settleDeadline) {
-                delay(5L)
+
+            // Wait until the pre-warm coroutine clears preWarmQueuedGeneration (even when rejected before inFlight).
+            awaitCondition {
+                !AvatarImageLoader.isPreWarmQueuedForTest(DEFERRED_URL) &&
+                    !AvatarImageLoader.isInFlightForTest(DEFERRED_URL)
             }
             assertFalse("deferred URL must not fetch remotely while locked", DEFERRED_URL in fetchedUrls)
             assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+            // Unlocking and requesting pre-warm afterward fetches normally (no cooldown or stuck pending entry).
+            setDeviceLocked(false)
+            state.preWarmProfileAvatar(DEFERRED_HEX, MediaTrustDomain.publicProfiles(ACCOUNT_REF))
+            awaitCondition { DEFERRED_URL in fetchedUrls }
+            assertTrue("unlocked retry fetches deferred URL cleanly", DEFERRED_URL in fetchedUrls)
         }
 
     /** Cached group URL bitmap resolves while locked even when no chat list is bound to the account. */
@@ -290,7 +371,7 @@ class NotificationAvatarLockConcurrencyTest {
                         avatarUrl = GROUP_URL,
                         pendingConfirmation = false,
                     )
-            val state = testAppState(runtime = groupDetailsRuntime(groupRecord))
+            val state = testAppState(runtime = groupRuntime(groupRecord))
             assertNull("no chat list bound to account", state.chatsController)
 
             setDeviceLocked(true)
@@ -302,14 +383,57 @@ class NotificationAvatarLockConcurrencyTest {
             assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
+    /** Polls [condition] with short yields up to [timeoutNanos] for cross-dispatcher test synchronization. */
+    private suspend fun awaitCondition(
+        timeoutNanos: Long = 5_000_000_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + timeoutNanos
+        while (!condition() && System.nanoTime() < deadline) {
+            delay(5L)
+        }
+    }
+
+    /** Wraps [delegate] and invokes [onDispatch] each time a coroutine task is queued onto it. */
+    private fun dispatchObservingDispatcher(
+        delegate: CoroutineDispatcher,
+        onDispatch: () -> Unit,
+    ): CoroutineDispatcher =
+        object : CoroutineDispatcher() {
+            override fun dispatch(
+                context: CoroutineContext,
+                block: Runnable,
+            ) {
+                onDispatch()
+                delegate.dispatch(context, block)
+            }
+        }
+
+    /** Builds an accepted group record carrying an encrypted Blossom avatar hash and no URL. */
+    private fun encryptedGroupRecord(): AppGroupRecordFfi =
+        ShotsFixtures
+            .group(
+                groupIdHex = GROUP_ID,
+                name = "Encrypted Group",
+                admins = emptyList(),
+                nostrGroupIdHex = "44".repeat(32),
+            ).copy(
+                avatarUrl = null,
+                imageHashHex = "ab".repeat(32),
+                pendingConfirmation = false,
+            )
+
     /** Drives Robolectric's KeyguardManager device-lock flag. */
     private fun setDeviceLocked(locked: Boolean) {
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         shadowOf(keyguard).setIsDeviceLocked(locked)
     }
 
-    /** Builds a minimal Marmot runtime answering only `groupDetails` for [group]. */
-    private fun groupDetailsRuntime(group: AppGroupRecordFfi): AppMarmotRuntime {
+    /** Builds a minimal Marmot runtime answering `groupDetails` and optionally `downloadGroupBlossomImage`. */
+    private fun groupRuntime(
+        group: AppGroupRecordFfi,
+        onBlossomDownload: (() -> ByteArray)? = null,
+    ): AppMarmotRuntime {
         val details =
             GroupDetailsFfi(
                 group = group,
@@ -337,16 +461,19 @@ class NotificationAvatarLockConcurrencyTest {
                 ->
                 when (method.name.substringBefore('-')) {
                     "groupDetails" -> details
+                    "downloadGroupBlossomImage" ->
+                        onBlossomDownload?.invoke() ?: error("unexpected Blossom download")
                     else -> error("unexpected native call: ${method.name}")
                 }
             } as MarmotInterface
         return AppMarmotRuntime("test", proxy)
     }
 
-    /** Creates an isolated WhiteNoiseAppState with App Lock off and optional profile reader and runtime. */
+    /** Creates an isolated WhiteNoiseAppState with App Lock off and optional profile/runtime/dispatcher seams. */
     private fun testAppState(
         profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
         runtime: AppMarmotRuntime? = null,
+        marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
     ): WhiteNoiseAppState {
         val prefs = context.getSharedPreferences("wn-5394-conc-${UUID.randomUUID()}", Context.MODE_PRIVATE)
         return WhiteNoiseAppState(
@@ -358,6 +485,7 @@ class NotificationAvatarLockConcurrencyTest {
             profileReader = profileReader,
             profileRefreshRequest = {},
             initialMarmotRuntime = runtime,
+            marmotIoDispatcher = marmotIoDispatcher,
             preferences = prefs,
         ).apply {
             runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
