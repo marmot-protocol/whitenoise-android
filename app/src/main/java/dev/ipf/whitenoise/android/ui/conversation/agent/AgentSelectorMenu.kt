@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
@@ -98,7 +99,7 @@ internal fun AgentSelectorPopup(
     }
     KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
-        BoxWithConstraints {
+        BoxWithConstraints(Modifier.exposePerformanceTestTags()) {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
             val scrollModifier = Modifier.heightIn(max = menuMaxHeight)
             AgentSelectorPopupBody(

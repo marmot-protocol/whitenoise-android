@@ -425,7 +425,7 @@ internal suspend fun ConversationController.publishTextWithRetry(
                         sendTrace(
                             trace,
                             PerformancePhase.FFI_ERROR,
-                            durationMs = elapsedSince(ffiStartMs),
+                            durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L,
                             result = PerformanceResult.FAILURE,
                             layer = PerformanceLayer.FFI,
                             attempt = attempt,

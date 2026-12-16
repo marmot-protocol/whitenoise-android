@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -197,7 +198,8 @@ internal fun AgentWorkingList(
         modifier =
             modifier
                 .widthIn(min = WorkingListMinWidth, max = WorkingListMaxWidth)
-                .testTag(AGENT_WORKING_LIST_TAG),
+                .testTag(AGENT_WORKING_LIST_TAG)
+                .exposePerformanceTestTags(),
     ) {
         Column(Modifier.fadingVerticalScroll(rememberScrollState()).padding(bottom = Dimens.spaceXs)) {
             working.forEach { row ->
