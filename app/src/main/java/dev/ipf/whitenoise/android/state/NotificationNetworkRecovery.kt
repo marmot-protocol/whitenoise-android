@@ -433,7 +433,7 @@ internal class NotificationNetworkRecoveryCoordinator(
     private val catchUpAccounts: suspend () -> AccountCatchUpResult,
     private val awaitRetry: suspend (generation: Long, attempt: Int) -> Unit,
     private val onDrainCompleted: () -> Unit,
-    private val onRecoveryAttemptStarted: (generation: Long) -> Unit = {},
+    private val onRecoveryAttemptStarted: suspend (generation: Long) -> Unit = {},
     private val onRecoveryExhausted: (
         generation: Long,
         outcome: NotificationNetworkRecoveryOutcome,

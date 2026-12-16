@@ -27,7 +27,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 
 /** App-owned state and runtime hooks that push-wake recovery reads without owning. */
 internal interface PushWakeRecoveryHost {
@@ -82,8 +81,16 @@ internal class PushWakeRecoveryController(
     private val host: PushWakeRecoveryHost,
 ) {
     private val accountCatchUpCoordinator = AccountCatchUpCoordinator(notificationScope, catchUpWindow)
-    private val pushWakeCatchUpDrainJob = NotificationJobSlot()
     private val notificationPushWakeRecoveryCircuit = NotificationPushWakeRecoveryCircuit()
+    private val drainScheduler =
+        PushWakeDrainScheduler(
+            pushWakeStorageDispatcher = pushWakeStorageDispatcher,
+            schedulePushWakeRecovery = schedulePushWakeRecovery,
+            notificationScope = notificationScope,
+            host = host,
+            circuit = notificationPushWakeRecoveryCircuit,
+            readPendingPushWakeGeneration = ::readPendingPushWakeGenerationOffMain,
+        )
     private val foregroundCatchUpCooldown = ForegroundCatchUpCooldown()
 
     @Volatile
@@ -100,17 +107,20 @@ internal class PushWakeRecoveryController(
     val pushWakeServiceOwned: Boolean get() = pushWakeServiceOwner != null
 
     /** Reports whether an independent push-wake drain is still running. */
-    fun isDrainActive(): Boolean = pushWakeCatchUpDrainJob.isActive()
+    fun isDrainActive(): Boolean = drainScheduler.isDrainActive()
 
     /** Cancels the independent push-wake drain and waits for it to settle. */
-    suspend fun cancelDrainAndJoin() = pushWakeCatchUpDrainJob.cancelAndJoin()
+    suspend fun cancelDrainAndJoin() = drainScheduler.cancelAndJoin()
+
+    /** Reads the durable push-wake generation off Main so lifecycle paths never contend on storage locks. */
+    private suspend fun readPendingPushWakeGenerationOffMain(): Long? =
+        withContext(pushWakeStorageDispatcher) {
+            observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
+        }
 
     /** Network reconnect catch-up acknowledges a push-wake marker only if one was readable. */
     internal suspend fun catchUpAfterNetworkReconnect(): AccountCatchUpResult {
-        val pendingGeneration =
-            withContext(pushWakeStorageDispatcher) {
-                observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-            } ?: 0L
+        val pendingGeneration = readPendingPushWakeGenerationOffMain() ?: 0L
         // Unknown push storage cannot prevent ordinary relay catch-up or authorize marker acknowledgement.
         return catchUpAfterObservedPushWake(
             pendingGeneration = pendingGeneration,
@@ -118,9 +128,15 @@ internal class PushWakeRecoveryController(
         )
     }
 
-    /** Records that network recovery owns the current push-wake generation for this network edge. */
-    fun noteNetworkRecoveryAttempt(networkGeneration: Long) {
-        observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }?.let { generation ->
+    /** Records off-main that network recovery owns the current push-wake generation for this network edge. */
+    internal suspend fun noteNetworkRecoveryAttempt(networkGeneration: Long) {
+        val runtimeGeneration = host.runtimeGeneration
+        val recoveryGeneration = host.notificationRuntimeRecoveryGeneration()
+        val generation = readPendingPushWakeGenerationOffMain() ?: return
+        if (
+            host.runtimeGeneration == runtimeGeneration &&
+            host.notificationRuntimeRecoveryAllowed(recoveryGeneration)
+        ) {
             notificationPushWakeRecoveryCircuit.noteRecoveryAttempt(
                 networkGeneration = networkGeneration,
                 pushWakeGeneration = generation,
@@ -323,10 +339,7 @@ internal class PushWakeRecoveryController(
             return
         }
         admitPushWakeEpisodeFromLifecycle()
-        val observedPendingGeneration =
-            withContext(pushWakeStorageDispatcher) {
-                observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-            }
+        val observedPendingGeneration = readPendingPushWakeGenerationOffMain()
         val currentKey =
             AccountCatchUpKey(
                 accountRef = host.activeAccountRef,
@@ -484,10 +497,7 @@ internal class PushWakeRecoveryController(
 
     /** Returns fetch success, acknowledging only the matching durable wake after fresh work. */
     internal suspend fun drainPendingPushWakeCatchUpIfNeeded(): Boolean {
-        val pendingGeneration =
-            withContext(pushWakeStorageDispatcher) {
-                observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-            } ?: return false
+        val pendingGeneration = readPendingPushWakeGenerationOffMain() ?: return false
         return pendingGeneration == 0L ||
             catchUpAfterObservedPushWake(
                 pendingGeneration = pendingGeneration,
@@ -521,6 +531,7 @@ internal class PushWakeRecoveryController(
                     false
                 } else {
                     if (cleared) {
+                        drainScheduler.invalidatePendingSchedule()
                         appStateDebug { "pending push wake catch-up drained" }
                     } else {
                         appStateDebug { "newer pending push wake catch-up remains queued" }
@@ -532,66 +543,26 @@ internal class PushWakeRecoveryController(
         return acknowledged
     }
 
-    /** Starts push-wake catch-up only when network recovery does not own the receiver. */
+    /** Starts push-wake catch-up off-main only when network recovery does not own the receiver. */
     internal fun schedulePendingPushWakeCatchUpDrain() {
-        val pendingPushWakeGeneration =
-            observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() } ?: return
-        if (pendingPushWakeGeneration != 0L && !host.networkNotificationRecoverySuppressed) {
-            notificationScope.launch(pushWakeStorageDispatcher) { schedulePushWakeRecovery() }
-        }
-        val networkGeneration = host.validatedConnectivityRecoveryGeneration
-        val runtimeUnavailable =
-            host.networkNotificationRecoverySuppressed ||
-                pendingPushWakeGeneration == 0L ||
-                host.networkRecoveryActive
-        val triggerAlreadyConsumed =
-            !notificationPushWakeRecoveryCircuit.allowsIndependentDrain(
-                networkGeneration = networkGeneration,
-                pushWakeGeneration = pendingPushWakeGeneration,
-            )
-        if (runtimeUnavailable || triggerAlreadyConsumed) {
-            return
-        }
-        pushWakeCatchUpDrainJob.startIfInactive {
-            notificationScope
-                .launch {
-                    if (
-                        notificationPushWakeRecoveryCircuit.claimIndependentDrain(
-                            networkGeneration = networkGeneration,
-                            pushWakeGeneration = pendingPushWakeGeneration,
-                        )
-                    ) {
-                        host.ensureNotificationRuntimeStarted()
-                    }
-                }.also { drainJob ->
-                    drainJob.invokeOnCompletion {
-                        val currentPushWakeGeneration =
-                            observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-                                ?: return@invokeOnCompletion
-                        val currentNetworkGeneration = host.validatedConnectivityRecoveryGeneration
-                        if (
-                            currentPushWakeGeneration != 0L &&
-                            (
-                                currentPushWakeGeneration != pendingPushWakeGeneration ||
-                                    currentNetworkGeneration != networkGeneration
-                            )
-                        ) {
-                            notificationScope.launch {
-                                // Completion can run inline while the job slot lock is held.
-                                yield()
-                                schedulePendingPushWakeCatchUpDrain()
-                            }
-                        }
-                    }
-                }
-        }
+        drainScheduler.schedule()
     }
 
     /** Reopens an exhausted episode off-main before evaluating process and durable owners. */
     internal fun resumePushWakeEpisodeFromLifecycle() {
+        if (host.networkNotificationRecoverySuppressed) return
+        val runtimeGeneration = host.runtimeGeneration
+        val activeAccountRef = host.activeAccountRef
+        val recoveryGeneration = host.notificationRuntimeRecoveryGeneration()
         notificationScope.launch {
             admitPushWakeEpisodeFromLifecycle()
-            schedulePendingPushWakeCatchUpDrain()
+            if (
+                host.runtimeGeneration == runtimeGeneration &&
+                host.activeAccountRef == activeAccountRef &&
+                host.notificationRuntimeRecoveryAllowed(recoveryGeneration)
+            ) {
+                schedulePendingPushWakeCatchUpDrain()
+            }
         }
     }
 }

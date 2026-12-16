@@ -305,13 +305,19 @@ class NotificationPushWakeDrainCoverageTest {
     fun independentDrainDefersToNetworkRecovery() {
         val appState = appModuleSource("$STATE_DIR/AppState.kt")
         val pushWakeRecovery = appModuleSource("$STATE_DIR/PushWakeRecoveryController.kt")
+        val drainScheduler = appModuleSource("$STATE_DIR/PushWakeDrainScheduler.kt")
         val schedule = pushWakeRecovery.functionBody("schedulePendingPushWakeCatchUpDrain")
+        val evaluate = drainScheduler.functionBody("evaluateDrain")
+        assertTrue(
+            "schedulePendingPushWakeCatchUpDrain must delegate to the off-main drain scheduler",
+            "drainScheduler.schedule()" in schedule,
+        )
         assertTrue(
             "connectivity callbacks must defer push-wake drain while reconnect owns receiver readiness",
-            "host.networkRecoveryActive" in schedule &&
-                "notificationPushWakeRecoveryCircuit.allowsIndependentDrain" in schedule &&
-                "notificationPushWakeRecoveryCircuit.claimIndependentDrain" in schedule &&
-                "pushWakeCatchUpDrainJob.startIfInactive" in schedule,
+            "host.networkRecoveryActive" in evaluate &&
+                "circuit.allowsIndependentDrain" in evaluate &&
+                "circuit.claimIndependentDrain" in evaluate &&
+                "pushWakeCatchUpDrainJob.startIfInactive" in evaluate,
         )
         assertTrue(
             "recovery attempts, exhaustion and completion reach the push-wake drain for their exact generation",
