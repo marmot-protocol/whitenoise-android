@@ -100,6 +100,8 @@ internal class TranscriptEdgeFadeGeometry {
     /**
      * The opaque interval for a [heightPx]-tall transcript, optionally projecting [topFadeActive]
      * for a destination scroll position instead of reading the list's current top scroll edge.
+     * When [topFadeActive] is supplied and no composer overlap is present, the ordinary bottom fade
+     * cue is also projected active so available opaque room stays invariant across the travel.
      */
     fun opaqueRangePx(
         heightPx: Float,

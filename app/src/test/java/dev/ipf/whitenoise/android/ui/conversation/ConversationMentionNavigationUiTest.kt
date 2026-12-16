@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -377,7 +378,7 @@ class ConversationMentionNavigationUiTest {
                 padding = 64,
                 overlap = 56,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
@@ -391,7 +392,7 @@ class ConversationMentionNavigationUiTest {
                 padding = 64,
                 overlap = 56,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
@@ -407,7 +408,39 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 90,
                 productionGeometry = true,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
+            ),
+        )
+    }
+
+    /** Approaching an unmeasured short target from the newest edge lands at the fade-cleared top in one travel. */
+    @Test
+    fun farUnmeasuredShortMentionFromNewestEdgeReachesFadeClearedTopInOneTravel() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(40, 28),
+                padding = 64,
+                overlap = 56,
+                initialIndex = 0,
+                productionGeometry = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
+            ),
+        )
+    }
+
+    /** Approaching an unmeasured tall target from the newest edge lands at the fade-cleared top in one travel. */
+    @Test
+    fun farUnmeasuredTallMentionFromNewestEdgeReachesFadeClearedTopInOneTravel() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(720, 28),
+                padding = 64,
+                overlap = 56,
+                initialIndex = 0,
+                productionGeometry = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
@@ -424,7 +457,7 @@ class ConversationMentionNavigationUiTest {
                 oldestIndex = 14,
                 productionGeometry = true,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
@@ -440,6 +473,7 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 90,
                 restoreTail = true,
                 edgeFade = true,
+                expectedLanding = ExpectedLanding.NaturalTail(minFadeClearanceDp = 28),
             ),
         )
     }
@@ -456,6 +490,24 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 0,
                 edgeFade = true,
                 expectNoScrollWrites = true,
+                expectedLanding = ExpectedLanding.NaturalTail(minFadeClearanceDp = 28),
+            ),
+        )
+    }
+
+    /** Approaching the same fade-clearing near-tail mention from history also settles at natural tail and follows. */
+    @Test
+    fun nearTailMentionClearingFadeFromHistorySettlesAtNaturalTailAndFollowsArrival() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(80, 1),
+                viewportHeight = 250,
+                padding = 64,
+                overlap = 32,
+                initialIndex = 90,
+                incomingAfterLanding = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.NaturalTail(minFadeClearanceDp = 28),
             ),
         )
     }
@@ -471,7 +523,7 @@ class ConversationMentionNavigationUiTest {
                 overlap = 32,
                 initialIndex = 0,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
@@ -488,14 +540,14 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 90,
                 productionGeometry = true,
                 edgeFade = true,
-                expectTopClearanceDp = 36,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
             ),
         )
     }
 
-    /** A tightly cramped keyboard-open viewport drops the extra gap and stops at the opaque fade edge. */
+    /** A cramped keyboard-open viewport reduces clearance gradually so opening text remains readable above chrome. */
     @Test
-    fun tightlyCrampedKeyboardViewportDropsExtraGapAtOpaqueBoundary() {
+    fun crampedKeyboardViewportShrinksClearanceToKeepOpeningReadable() {
         assertMentionTop(
             MentionFixture(
                 target = Target(80),
@@ -505,7 +557,24 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 90,
                 productionGeometry = true,
                 edgeFade = true,
-                expectTopClearanceDp = 28,
+                expectedLanding = ExpectedLanding.ClearedTop(20),
+            ),
+        )
+    }
+
+    /** A nearly closed keyboard viewport prefers the clear top rather than pushing the opening behind the composer. */
+    @Test
+    fun nearlyClosedKeyboardViewportFallsBackToClearTop() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(80),
+                viewportHeight = 150,
+                padding = 144,
+                overlap = 120,
+                initialIndex = 90,
+                productionGeometry = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.ClearedTop(0),
             ),
         )
     }
@@ -522,7 +591,7 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 90,
                 productionGeometry = true,
                 edgeFade = true,
-                expectTopClearanceDp = 0,
+                expectedLanding = ExpectedLanding.ClearedTop(0),
             ),
         )
     }
@@ -539,6 +608,24 @@ class ConversationMentionNavigationUiTest {
                 oldestIndex = 11,
                 oldestRowHeight = 16,
                 edgeFade = true,
+                expectedLanding = ExpectedLanding.OldestEdgeClamp(maxClearanceDp = 36),
+            ),
+        )
+    }
+
+    /** Production's permanent 4dp top spacer above the oldest message clamps cleanly without blank history. */
+    @Test
+    fun oldestMessageWithProductionTopSpacerClampsWithoutBlankHistory() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(80, 10),
+                padding = 64,
+                overlap = 56,
+                initialIndex = 0,
+                oldestIndex = 10,
+                topSpacer = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.OldestEdgeClamp(maxClearanceDp = 36, expectTopSpacer = true),
             ),
         )
     }
@@ -554,50 +641,128 @@ class ConversationMentionNavigationUiTest {
                 initialIndex = 0,
                 oldestIndex = 10,
                 edgeFade = true,
-                expectTopClearanceDp = 0,
+                expectedLanding = ExpectedLanding.ClearedTop(0),
             ),
         )
     }
 
-    /** Notification and live-append layouts stay independent of the mention fade clearance policy. */
+    /** Notification and live-append landings stay at the physical top even while the transcript top fade is active. */
     @Test
-    fun notificationAndLiveAppendReadingStartStayIndependentOfMentionFadeClearance() {
-        lateinit var viewport: ConversationTimelineViewport
-        lateinit var density: Density
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                density = LocalDensity.current
-                val listState = rememberLazyListState()
-                viewport = remember(listState) { ConversationTimelineViewport(listState) }
-                SideEffect { viewport.onPaddingMeasured(basePx = 8, overlapPx = 56) }
-                Box(modifier = Modifier.fillMaxWidth().height(420.dp)) {
-                    LazyColumn(
-                        state = listState,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .transcriptEdgeFade(
-                                    listState = listState,
-                                    composerOverlap = 56.dp,
-                                    geometry = viewport.edgeFade,
-                                ),
-                        reverseLayout = true,
-                        contentPadding = PaddingValues(bottom = 64.dp),
-                    ) {
-                        items((0..30).toList(), key = { "message-$it" }) { index ->
-                            Text("Message $index", modifier = Modifier.fillMaxWidth().height(72.dp))
-                        }
+    fun notificationAndLiveAppendLandAtPhysicalTopEvenWithActiveFade() {
+        val actions = arrayOf<() -> Unit>({}, {}, {})
+        composeRule.setContent { PolicyIndependenceFadeHarness(actions) }
+        val listTop = nodeTop("policy-list")
+        composeRule.runOnIdle { actions[0]() }
+        composeRule.waitForIdle()
+        assertEquals(
+            "notification landing ignores mention fade clearance",
+            listTop,
+            nodeTop("policy-message-8"),
+            1f,
+        )
+        composeRule.runOnIdle { actions[2]() }
+        composeRule.waitForIdle()
+        assertEquals(
+            "mention jump clears the active top fade with the gap",
+            listTop + 36f,
+            nodeTop("policy-message-8"),
+            1f,
+        )
+        composeRule.runOnIdle { actions[1]() }
+        composeRule.waitForIdle()
+        assertEquals(
+            "live incoming append ignores mention fade clearance",
+            listTop,
+            nodeTop("policy-message-0"),
+            1f,
+        )
+    }
+
+    /** Returns the unclipped top edge in root dp for the tagged node. */
+    private fun nodeTop(tag: String): Float =
+        composeRule
+            .onNodeWithTag(tag)
+            .getUnclippedBoundsInRoot()
+            .top.value
+
+    /** Real reversed list with an active top fade wired to notification, live-append, and mention commands. */
+    @Composable
+    private fun PolicyIndependenceFadeHarness(actions: Array<() -> Unit>) {
+        WhiteNoiseTheme {
+            val density = LocalDensity.current
+            val listState = rememberLazyListState()
+            val viewport = remember(listState) { ConversationTimelineViewport(listState) }
+            val coordinator =
+                remember(listState) { ConversationScrollCoordinator(LazyListConversationScrollWriter(listState)) }
+            val scope = rememberCoroutineScope()
+            SideEffect { viewport.onPaddingMeasured(basePx = 8, overlapPx = 56) }
+            bindPolicyIndependenceActions(actions, scope, coordinator, viewport, density)
+            Box(modifier = Modifier.fillMaxWidth().height(420.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .transcriptEdgeFade(listState, composerOverlap = 56.dp, geometry = viewport.edgeFade)
+                            .testTag("policy-list"),
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(bottom = 64.dp),
+                ) {
+                    items((0..30).toList(), key = { "message-$it" }) { index ->
+                        val rowHeight = if (index == 0) 600.dp else 72.dp
+                        Text(
+                            "Message $index",
+                            modifier = Modifier.fillMaxWidth().height(rowHeight).testTag("policy-message-$index"),
+                        )
                     }
                 }
             }
         }
-        composeRule.runOnIdle {
-            val sharedReadingStart = viewport.readingStartLayout(index = 8)
-            val mentionReadingStart = viewport.mentionReadingStartLayout(index = 8, density = density)
-            assertEquals(0, sharedReadingStart.topClearancePx)
-            assertEquals(0, sharedReadingStart.activeTopFadePx)
-            assertEquals(36, mentionReadingStart.topClearancePx)
-            assertEquals(28, mentionReadingStart.activeTopFadePx)
+    }
+
+    /** Wires notification, live-append, and mention commands against the shared fade-enabled viewport. */
+    private fun bindPolicyIndependenceActions(
+        actions: Array<() -> Unit>,
+        scope: kotlinx.coroutines.CoroutineScope,
+        coordinator: ConversationScrollCoordinator,
+        viewport: ConversationTimelineViewport,
+        density: Density,
+    ) {
+        actions[0] = {
+            scope.launch {
+                coordinator.settleReadingStart(
+                    targetMessageId = "message-8",
+                    reason = ConversationScrollReason.NotificationTarget,
+                    probe = ConversationReadingStartProbe({ 8 }, { viewport.readingStartLayout(it) }),
+                    approach = ConversationReadingStartApproach.Instant,
+                )
+            }
+        }
+        actions[1] = {
+            scope.launch {
+                coordinator.followAppendOrRevealIncomingStart(
+                    candidates = listOf(ConversationIncomingAppendCandidate("message-0", "message-0")),
+                    probeFor = {
+                        ConversationReadingStartProbe(
+                            resolveTargetIndex = { 0 },
+                            readLayout = { viewport.readingStartLayout(it) },
+                            traceSections = false,
+                        )
+                    },
+                    resolveTailIndex = { 0 },
+                    oversizedSeen = false,
+                    onOversized = {},
+                )
+            }
+        }
+        actions[2] = {
+            scope.launch {
+                coordinator.jumpToMentionReadingStart(
+                    targetMessageId = "message-8",
+                    resolveTargetIndex = { 8 },
+                    readLayout = { viewport.mentionReadingStartLayout(it, density) },
+                )
+            }
         }
     }
 
@@ -744,6 +909,11 @@ class ConversationMentionNavigationUiTest {
                                             .height(height.dp)
                                             .testTag("message-$index"),
                                 )
+                            }
+                            if (fixture.topSpacer) {
+                                item(key = "top-spacer") {
+                                    Spacer(Modifier.fillMaxWidth().height(4.dp).testTag("top-spacer"))
+                                }
                             }
                         }
                         TextButton(
@@ -923,8 +1093,14 @@ class ConversationMentionNavigationUiTest {
             assertTrue("at most one preposition: $writes", writes.size <= 2)
             val edges = state.readingEdges.filterNotNull()
             assertTrue("the target was observed travelling: $edges", edges.isNotEmpty())
-            assertTrue("the reading start never passes the top: $edges", edges.all { it <= 1 })
-            assertEquals("the travel never reverses: $edges", edges.sorted(), edges)
+            val approachingFromOlder = fixture.initialIndex >= fixture.target.index
+            if (approachingFromOlder) {
+                assertTrue("the reading start never passes the top: $edges", edges.all { it <= 1 })
+                assertEquals("the travel never reverses: $edges", edges.sorted(), edges)
+            } else {
+                assertTrue("the reading start never passes the top: $edges", edges.all { it >= -1 })
+                assertEquals("the travel never reverses: $edges", edges.sortedDescending(), edges)
+            }
             assertEquals("it ends at the reading top: $edges", 0, edges.last())
         }
     }
@@ -965,59 +1141,73 @@ class ConversationMentionNavigationUiTest {
         oldestIndex: Int,
         state: MentionHarnessState,
     ): Float {
-        val listTop =
-            composeRule
-                .onNodeWithTag("mention-list")
-                .getUnclippedBoundsInRoot()
-                .top.value
-        val messageTop =
+        val listTop = nodeTop("mention-list")
+        val messageTop = nodeTop("message-${fixture.target.index}")
+        when (val expected = fixture.expectedLanding) {
+            is ExpectedLanding.NaturalTail -> {
+                assertTrue("expected natural tail landing", state.atNaturalTail)
+                assertNaturalTailBounds(fixture, state, listTop, messageTop, expected.minFadeClearanceDp)
+            }
+            is ExpectedLanding.OldestEdgeClamp -> {
+                assertFalse("oldest-edge clamp should not report natural tail", state.atNaturalTail)
+                assertTrue("expected oldest-edge clamp", state.atOldestEdge)
+                val oldestTag = if (expected.expectTopSpacer) "top-spacer" else "message-$oldestIndex"
+                val oldestTop = nodeTop(oldestTag)
+                assertEquals("no blank history above the oldest row", listTop, oldestTop, 1f)
+                assertTrue(
+                    "oldest-edge clamp stays within the requested clearance",
+                    messageTop in (listTop - 1f)..(listTop + expected.maxClearanceDp + 1f),
+                )
+                assertEquals("top fade is inactive at the oldest edge", 0, state.activeTopFadePx)
+            }
+            is ExpectedLanding.ClearedTop -> {
+                assertFalse("cleared-top landing should not stay at natural tail", state.atNaturalTail)
+                assertEquals("top clearance matches policy", expected.clearanceDp, state.topClearancePx)
+                assertEquals(listTop + expected.clearanceDp, messageTop, 1f)
+            }
+            null -> {
+                if (state.atNaturalTail) {
+                    assertNaturalTailBounds(fixture, state, listTop, messageTop, minFadeClearanceDp = 0)
+                } else {
+                    assertEquals(listTop, messageTop, 1f)
+                }
+            }
+        }
+        return messageTop
+    }
+
+    /** Verifies a natural-tail landing clears the header/fade, clears the composer, and adds no tail padding. */
+    private fun assertNaturalTailBounds(
+        fixture: MentionFixture,
+        state: MentionHarnessState,
+        listTop: Float,
+        messageTop: Float,
+        minFadeClearanceDp: Int,
+    ) {
+        val messageBottom =
             composeRule
                 .onNodeWithTag("message-${fixture.target.index}")
                 .getUnclippedBoundsInRoot()
-                .top.value
-        if (state.atNaturalTail) {
-            val messageBottom =
-                composeRule
-                    .onNodeWithTag("message-${fixture.target.index}")
-                    .getUnclippedBoundsInRoot()
-                    .bottom.value
-            assertTrue(
-                "the mention clears the header and active top fade",
-                messageTop >= listTop + state.activeTopFadePx - 1f,
-            )
-            assertTrue(
-                "the mention clears composer overlap",
-                messageBottom <= listTop + fixture.viewportHeight - fixture.overlap + 1f,
-            )
-            val newestBottom =
-                composeRule
-                    .onNodeWithTag("message-${-state.incomingCount}")
-                    .getUnclippedBoundsInRoot()
-                    .bottom.value
-            assertEquals(
-                "only normal padding and structural rows below the newest message",
-                listTop + fixture.viewportHeight - fixture.padding - state.headerCount * 32,
-                newestBottom,
-                1f,
-            )
-        } else if (state.atOldestEdge && state.topClearancePx > 0) {
-            val oldestTop =
-                composeRule
-                    .onNodeWithTag("message-$oldestIndex")
-                    .getUnclippedBoundsInRoot()
-                    .top.value
-            assertEquals("no blank history above the oldest row", listTop, oldestTop, 1f)
-            assertTrue(
-                "oldest-edge clamp stays within the requested clearance",
-                messageTop in (listTop - 1f)..(listTop + state.topClearancePx + 1f),
-            )
-            assertEquals("top fade is inactive at the oldest edge", 0, state.activeTopFadePx)
-        } else {
-            val expectedTopClearance = fixture.expectTopClearanceDp ?: state.topClearancePx
-            assertEquals("top clearance matches policy", expectedTopClearance, state.topClearancePx)
-            assertEquals(listTop + expectedTopClearance, messageTop, 1f)
-        }
-        return messageTop
+                .bottom.value
+        assertTrue(
+            "the mention clears the header and active top fade",
+            messageTop >= listTop + minFadeClearanceDp - 1f,
+        )
+        assertTrue(
+            "the mention clears composer overlap",
+            messageBottom <= listTop + fixture.viewportHeight - fixture.overlap + 1f,
+        )
+        val newestBottom =
+            composeRule
+                .onNodeWithTag("message-${-state.incomingCount}")
+                .getUnclippedBoundsInRoot()
+                .bottom.value
+        assertEquals(
+            "only normal padding and structural rows below the newest message",
+            listTop + fixture.viewportHeight - fixture.padding - state.headerCount * 32,
+            newestBottom,
+            1f,
+        )
     }
 
     /** Enters at the saved row, at the newest edge for a route reopened without a snapshot, else at the seed row. */
@@ -1214,11 +1404,28 @@ class ConversationMentionNavigationUiTest {
         val edgeFade: Boolean = false,
         val oldestIndex: Int? = null,
         val oldestRowHeight: Int? = null,
-        val expectTopClearanceDp: Int? = null,
+        val topSpacer: Boolean = false,
+        val expectedLanding: ExpectedLanding? = null,
         val expectNoScrollWrites: Boolean = false,
     ) {
         val layoutDirection: LayoutDirection
             get() = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    }
+
+    /** Independent landing expectation so boundary checks never branch circularly on observed state. */
+    private sealed interface ExpectedLanding {
+        data class NaturalTail(
+            val minFadeClearanceDp: Int = 0,
+        ) : ExpectedLanding
+
+        data class OldestEdgeClamp(
+            val maxClearanceDp: Int,
+            val expectTopSpacer: Boolean = false,
+        ) : ExpectedLanding
+
+        data class ClearedTop(
+            val clearanceDp: Int,
+        ) : ExpectedLanding
     }
 
     /** Mutable controls belong to this one test's composition and never escape to the app. */

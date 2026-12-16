@@ -51,7 +51,7 @@ internal class ConversationUnreadMentionJump(
     private val currentScrollAnchor: () -> ConversationScrollAnchor,
     private val mentionJumpLayout: (String, Int) -> ConversationMentionJumpLayout,
     private val latest: State<Inputs>,
-    private val density: () -> Density = { Density(1f) },
+    private val density: () -> Density,
 ) {
     /**
      * The values one composition of the screen computed for the jump. A plain class, compared by identity like the

@@ -15,8 +15,9 @@ private val MENTION_JUMP_MIN_OPAQUE_BODY: Dp = Dimens.spaceXxl
 
 /**
  * Mention top clearance from the painted fade geometry: the opaque top edge plus [fadeGapPx] when
- * enough opaque height remains below it for the opening text. Returns zero when no opaque interval
- * exists so a severely cramped viewport still prefers the closest readable position at the top.
+ * enough opaque height remains below it for the opening text. As the clear viewport tightens below
+ * [minReadableBelowTopPx], clearance shrinks gradually toward zero so a cramped viewport prefers
+ * the closest readable position instead of hiding the opening text behind the composer.
  */
 internal fun mentionFadeTopClearancePx(
     opaqueRangePx: ClosedFloatingPointRange<Float>?,
@@ -27,9 +28,9 @@ internal fun mentionFadeTopClearancePx(
     val fadePx = activeTopFadePx(opaqueRangePx, clearViewportHeightPx)
     if (fadePx <= 0 || opaqueRangePx == null) return 0
     val opaqueBottomPx = floor(opaqueRangePx.endInclusive).toInt().coerceAtMost(clearViewportHeightPx)
-    val availableOpaquePx = opaqueBottomPx - fadePx
-    val gapPx = (availableOpaquePx - minReadableBelowTopPx.coerceAtLeast(0)).coerceIn(0, fadeGapPx.coerceAtLeast(0))
-    return fadePx + gapPx
+    val desiredClearance = fadePx + fadeGapPx.coerceAtLeast(0)
+    val maxClearance = (opaqueBottomPx - minReadableBelowTopPx.coerceAtLeast(0)).coerceAtLeast(0)
+    return minOf(desiredClearance, maxClearance)
 }
 
 /** The active painted top fade height in px, or zero when no fade or no opaque interval is present. */
@@ -65,6 +66,7 @@ internal fun ConversationTimelineViewport.withMentionFadeClearance(
         topClearancePx = mentionFadeTopClearancePx(destinationOpaque, clearViewportHeightPx, fadeGapPx, minReadablePx),
         activeTopFadePx = activeTopFadePx(currentOpaque, clearViewportHeightPx),
         isAtOldestEdge = isAtOldestEdge,
+        tailDistancePx = tailDistancePx,
     )
 }
 

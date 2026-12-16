@@ -25,6 +25,7 @@ internal data class ConversationMentionJumpLayout(
     val topClearancePx: Int = 0,
     val activeTopFadePx: Int = 0,
     val isAtOldestEdge: Boolean = false,
+    val tailDistancePx: Int? = null,
 ) {
     private val targetReadingEndOffsetPx: Int
         get() = viewportEndOffsetPx - topClearancePx.coerceAtLeast(0)
@@ -69,6 +70,23 @@ internal data class ConversationMentionJumpLayout(
                 itemOffsetPx + requireNotNull(itemHeightPx) <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
 
     /**
+     * True when stopping at [topClearancePx] left the list just short of the natural tail while moving the
+     * remaining [tailDistancePx] keeps the target completely clear of both the active top fade and composer.
+     */
+    val canSettleAtNaturalTail: Boolean
+        get() {
+            val distance = tailDistancePx ?: return false
+            val offset = itemOffsetPx ?: return false
+            val height = itemHeightPx ?: return false
+            return !isAtNaturalTail &&
+                topClearancePx > 0 &&
+                isMeasured &&
+                distance in 1..topClearancePx &&
+                offset + distance >= viewportStartOffsetPx &&
+                offset + height + distance <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
+        }
+
+    /**
      * A target whose older history fits within [topClearancePx] clamps at the oldest edge without adding blank
      * history. No older history remains beyond the top, so the top fade is inactive and the row is readable there.
      */
@@ -106,6 +124,7 @@ internal fun ConversationTimelineViewport.readingStartLayout(
         itemSpacingPx = layout.mainAxisItemSpacing,
         hasOlderNeighbour = index + 1 < layout.totalItemsCount,
         isAtOldestEdge = isAtOldestEdge,
+        tailDistancePx = tailDistancePx,
     )
 }
 
@@ -232,12 +251,11 @@ private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope
                         placedIndex = resolved
                         val layout = probe.readLayout(resolved)
                         placedOffset = layout.readingStartOffset
-                        // Every laid-out row is older than a target below the viewport, so the travel
-                        // crosses its older neighbour first. That neighbour's newest edge is the target's
-                        // reading start, so the approach stops there even when the unseen target is much
-                        // taller than its estimate, instead of passing its beginning and snapping back.
+                        // From older history, every laid-out row is older than the target; from the newest
+                        // side with an unmeasured fade-cleared target, stopping on the older neighbour's newest
+                        // edge likewise lands the target's reading start without relying on an estimated height.
                         viaOlderNeighbour =
-                            firstVisibleItemIndex > resolved &&
+                            (firstVisibleItemIndex > resolved || (!layout.isMeasured && layout.topClearancePx > 0)) &&
                             layout.hasOlderNeighbour &&
                             layout.viewportEndOffsetPx > 0
                         if (viaOlderNeighbour) {
@@ -279,6 +297,12 @@ private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope
             // coordinate so a resize or saved restore cannot replay the overshoot.
             placement = ConversationReadingStartPlacement(index, -requireNotNull(layout.itemOffsetPx))
             reached = true
+        } else if (layout.canSettleAtNaturalTail && attempt < MAX_READING_START_LAYOUT_CORRECTIONS) {
+            // The approach stopped inside the extra fade gap just short of the newest edge; pull the
+            // remaining pixels to the natural tail so the bubble keeps natural spacing and tail following.
+            probe.traced(ConversationMentionJumpTrace.CORRECTION) { scrollToItem(0, 0) }
+            placement = ConversationReadingStartPlacement(0, 0)
+            probe.traced(ConversationMentionJumpTrace.LAYOUT) { probe.awaitLayout() }
         } else if (
             index == placement.index &&
             layout.readingStartOffset == placement.offsetPx &&
