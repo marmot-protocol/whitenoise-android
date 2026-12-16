@@ -26,10 +26,14 @@ import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /** Static fallback ring alpha when the system removes animations. */
 private const val VOICE_STATIC_RING_ALPHA = 0.4f
+
+/** The review layer's opacity at which its actions start to accept taps, keys and accessibility focus. */
+private const val VOICE_REVIEW_INPUT_ALPHA = 0.5f
 
 // The timer and recording dot share the emoji shortcut's pixels. Give them the first part of the close tween.
 private const val VOICE_CANCEL_HANDOFF = 0.4f
@@ -52,7 +56,7 @@ internal class VoiceInputLayers(
 /**
  * A restored take can arrive over an already visible editor. Run the recording handoff backwards
  * on the pill's opening curve. A live strip owns its own fade, and an initially mounted review
- * already has a hidden editor.
+ * already has a hidden editor. The review's actions accept input only once the layer is half visible.
  */
 @Composable
 internal fun rememberVoiceInputLayers(
@@ -72,16 +76,24 @@ internal fun rememberVoiceInputLayers(
                     label = "composer input visibility",
                 )
         }
-    return remember(progress, reviewing) {
-        if (reviewing) {
-            VoiceInputLayers(
-                derivedStateOf { voiceCancelInputAlpha(progress.value) },
-                Modifier.graphicsLayer { alpha = 1f - voiceCancelStripExit(progress.value) },
-            )
-        } else {
-            VoiceInputLayers(progress)
+    val layers =
+        remember(progress, reviewing) {
+            if (reviewing) {
+                VoiceInputLayers(
+                    derivedStateOf { voiceCancelInputAlpha(progress.value) },
+                    Modifier.graphicsLayer { alpha = 1f - voiceCancelStripExit(progress.value) },
+                )
+            } else {
+                VoiceInputLayers(progress)
+            }
         }
-    }
+    if (!reviewing) return layers
+    // The review starts transparent over a visible editor, so Send and Discard take no input until it is seen.
+    val reviewVisible =
+        remember(progress) {
+            derivedStateOf { 1f - voiceCancelStripExit(progress.value) >= VOICE_REVIEW_INPUT_ALPHA }
+        }
+    return VoiceInputLayers(layers.inputAlpha, layers.reviewModifier.pageInputGuard(reviewVisible.value))
 }
 
 /**
