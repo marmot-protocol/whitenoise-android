@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,11 +22,14 @@ import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.marmotkit.AutomaticFetchPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
 import dev.ipf.whitenoise.android.ui.profile.ProfileTrustedSenderRowState
 import dev.ipf.whitenoise.android.ui.profile.profileTrustedSenderRow
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileTrustedSenderRowState
@@ -155,6 +160,36 @@ class TrustedPeopleScreenBehaviorTest {
                 .isEmpty()
         }
         assertTrue(trusted.getValue(ACCOUNT_A).isEmpty())
+    }
+
+    /** Keeps the official badge with the verified key as a suggestion becomes a trusted sender. */
+    @Test
+    fun officialBadgeFollowsTheVerifiedKeyFromSuggestionToSavedRow() {
+        follows[ACCOUNT_A] = listOf(SUPPORT_HEX, LOOKALIKE_HEX)
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) { TrustedPeopleScreen(appState = appState, onBack = {}) }
+        }
+        val suggestionTag = "trusted_people.suggestion.$SUPPORT_HEX"
+        awaitCondition {
+            composeRule.onAllNodes(hasTestTag(suggestionTag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val lookalikeTag = "trusted_people.suggestion.$LOOKALIKE_HEX"
+        composeRule.onNodeWithTag(lookalikeTag).assertExists()
+        val badge = hasTestTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG)
+        composeRule
+            .onNode(badge and hasAnyAncestor(hasTestTag(suggestionTag)), useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule
+            .onNode(badge and hasAnyAncestor(hasTestTag(lookalikeTag)), useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag("trusted_people.add_suggestion.$SUPPORT_HEX").performClick()
+        composeRule.onNodeWithTag("trusted_people.confirm_trust").performClick()
+        awaitCondition { SUPPORT_HEX in appState.runtimeMirrors.trustedFetch.snapshot.trustedSenders }
+        composeRule
+            .onNode(badge and hasAnyAncestor(hasTestTag("trusted_people.row.$SUPPORT_HEX")), useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(suggestionTag).assertDoesNotExist()
     }
 
     /** Two people with identical display names stay unambiguous via distinct keys and remove independently. */
@@ -344,6 +379,7 @@ class TrustedPeopleScreenBehaviorTest {
                     ALICE_1_HEX, ALICE_2_HEX -> "Alice"
                     BOB_HEX -> "Bob"
                     CHARLIE_HEX -> "Charlie"
+                    SUPPORT_HEX, LOOKALIKE_HEX -> "White Noise Support"
                     else -> null
                 }
             },
@@ -407,6 +443,8 @@ class TrustedPeopleScreenBehaviorTest {
         val ALICE_2_HEX = "bb".repeat(32)
         val BOB_HEX = "cc".repeat(32)
         val CHARLIE_HEX = "dd".repeat(32)
+        val LOOKALIKE_HEX = "33".repeat(32)
+        val SUPPORT_HEX = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
 
         fun policy(audience: AutoFetchSenderAudienceFfi) =
             AutomaticFetchPolicyFfi(
