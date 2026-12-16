@@ -84,21 +84,14 @@ internal enum class LearnScreen(
             LearnRow(R.drawable.ic_imagesmode, R.string.learn_screen_send_shared),
         ),
     ),
-    Listen(
-        R.string.learn_screen_listen_title,
+    Voice(
+        R.string.learn_screen_voice_title,
         R.drawable.ic_record_voice_over,
         R.drawable.learn_listen,
         listOf(
             LearnRow(R.drawable.ic_text_fields, R.string.learn_screen_listen_transcribe, url = OSTT_ZAPSTORE_URL),
             LearnRow(R.drawable.ic_mic, R.string.learn_screen_listen_dictate, SettingsDetail.Composer),
             LearnRow(R.drawable.ic_text_to_speech, R.string.learn_screen_listen_read, SettingsDetail.TextToSpeech),
-        ),
-    ),
-    Language(
-        R.string.learn_screen_language_title,
-        R.drawable.ic_translate,
-        R.drawable.learn_translate,
-        listOf(
             LearnRow(
                 R.drawable.ic_translate,
                 R.string.learn_screen_language_translate,
@@ -186,18 +179,8 @@ internal enum class LearnScreen(
         listOf(
             LearnRow(R.drawable.ic_white_noise_mark, R.string.learn_screen_marmot_protocol),
             LearnRow(R.drawable.ic_group_add, R.string.learn_screen_marmot_apps, url = WhiteNoiseUrls.MARMOT_APPS),
-            LearnRow(R.drawable.ic_dns, R.string.learn_screen_marmot_relays, SettingsDetail.Relays),
             LearnRow(R.drawable.ic_code, R.string.learn_screen_marmot_build, url = WhiteNoiseUrls.AWESOME_MARMOT),
+            LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_marmot_help, SettingsDetail.Help),
         ),
-    ),
-    Explore(
-        R.string.learn_screen_explore_title,
-        R.drawable.ic_help,
-        R.drawable.ic_white_noise_mark,
-        listOf(
-            LearnRow(R.drawable.ic_help, R.string.learn_screen_explore_hold),
-            LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_explore_help, SettingsDetail.Help),
-        ),
-        mark = true,
     ),
 }

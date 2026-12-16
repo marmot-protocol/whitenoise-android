@@ -35,11 +35,10 @@
     <string name="learn_screen_send_voice">Mantén pulsado el micrófono para &lt;b&gt;grabar un mensaje de voz&lt;/b&gt; y desliza hacia arriba para seguir grabando sin usar las manos.</string>
     <string name="learn_screen_send_edit">Después de añadir una foto, toca Editar foto para &lt;b&gt;recortarla, girarla o dibujar&lt;/b&gt; sobre ella.</string>
     <string name="learn_screen_send_shared">Toca el nombre de un chat y luego Compartido en el chat para &lt;b&gt;encontrar todo lo que se ha compartido&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_title">Habla y escucha</string>
+    <string name="learn_screen_voice_title">Voz e idiomas</string>
     <string name="learn_screen_listen_transcribe">Convierte &lt;b&gt;los mensajes de voz en texto&lt;/b&gt; con la app Offline Speech to Text.</string>
     <string name="learn_screen_listen_dictate">Toca + y elige Dictar texto para &lt;b&gt;hablar en lugar de escribir&lt;/b&gt;.</string>
     <string name="learn_screen_listen_read">&lt;b&gt;Escucha los mensajes en voz alta&lt;/b&gt;, uno tras otro, desde el menú de un mensaje.</string>
-    <string name="learn_screen_language_title">Chatea en cualquier idioma</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Traduce mensajes en tu dispositivo&lt;/b&gt; desde el menú de un mensaje, con la app Offline Translator.</string>
     <string name="learn_screen_language_write">Toca + y activa Traducir para &lt;b&gt;escribir en tu propio idioma&lt;/b&gt; y revisar la traducción antes de enviarla.</string>
     <string name="learn_screen_organized_title">Mantén el orden</string>
@@ -71,9 +70,6 @@
     <string name="learn_screen_marmot_title">Basado en Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise funciona con &lt;b&gt;Marmot&lt;/b&gt;, un protocolo abierto para chats de grupo privados sobre el que cualquiera puede crear apps.</string>
     <string name="learn_screen_marmot_apps">Encuentra &lt;b&gt;aplicaciones Marmot compatibles&lt;/b&gt; que tus amigos puedan usar para chatear contigo.</string>
-    <string name="learn_screen_marmot_relays">Tus mensajes viajan a través de &lt;b&gt;relés&lt;/b&gt;, servidores que cualquiera puede gestionar, así que ninguna empresa los controla por sí sola.</string>
     <string name="learn_screen_marmot_build">Los desarrolladores pueden &lt;b&gt;crear su propia app de Marmot&lt;/b&gt; con las herramientas y los ejemplos de Awesome Marmot.</string>
-    <string name="learn_screen_explore_title">Sigue explorando</string>
-    <string name="learn_screen_explore_hold">Para saber qué hacen algunos ajustes, &lt;b&gt;mantén pulsado&lt;/b&gt; su nombre.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Informa de un error&lt;/b&gt; o consulta los detalles de la aplicación en Ayuda.</string>
+    <string name="learn_screen_marmot_help">&lt;b&gt;Informa de un error&lt;/b&gt; o consulta los detalles de la aplicación en Ayuda.</string>
 </resources>

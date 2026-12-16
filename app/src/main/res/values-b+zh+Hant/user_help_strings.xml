@@ -35,11 +35,10 @@
     <string name="learn_screen_send_voice">長按麥克風即可&lt;b&gt;錄製語音訊息&lt;/b&gt;，向上滑動即可放開手指繼續錄音。</string>
     <string name="learn_screen_send_edit">加入照片後，點按「編輯照片」即可對它進行&lt;b&gt;裁切、旋轉或塗鴉&lt;/b&gt;。</string>
     <string name="learn_screen_send_shared">點按聊天名稱，再點按「聊天中的共享內容」，即可&lt;b&gt;找到所有分享過的內容&lt;/b&gt;。</string>
-    <string name="learn_screen_listen_title">說與聽</string>
+    <string name="learn_screen_voice_title">語音和語言</string>
     <string name="learn_screen_listen_transcribe">透過 Offline Speech to Text 應用程式&lt;b&gt;將語音訊息轉成文字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_dictate">點按 + 並選擇「聽寫文字」，即可&lt;b&gt;用說的代替打字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_read">從訊息選單中&lt;b&gt;聆聽訊息朗讀&lt;/b&gt;，一則接一則播放。</string>
-    <string name="learn_screen_language_title">用任何語言聊天</string>
     <string name="learn_screen_language_translate">從訊息選單中透過 Offline Translator 應用程式&lt;b&gt;在你的裝置上翻譯訊息&lt;/b&gt;。</string>
     <string name="learn_screen_language_write">點按 + 並開啟「翻譯」，即可&lt;b&gt;用你自己的語言書寫&lt;/b&gt;，並在傳送前檢查譯文。</string>
     <string name="learn_screen_organized_title">井然有序</string>
@@ -71,9 +70,6 @@
     <string name="learn_screen_marmot_title">以 Marmot 打造</string>
     <string name="learn_screen_marmot_protocol">White Noise 建構於 &lt;b&gt;Marmot&lt;/b&gt; 之上，這是一個開放的私密群組聊天協定，任何人都能以它為基礎開發。</string>
     <string name="learn_screen_marmot_apps">尋找&lt;b&gt;相容的 Marmot 應用程式&lt;/b&gt;，朋友可以用這些程式和你聊天。</string>
-    <string name="learn_screen_marmot_relays">你的訊息透過&lt;b&gt;中繼站&lt;/b&gt;傳遞，這些伺服器任何人都能架設，因此沒有任何一家公司能掌控它們。</string>
     <string name="learn_screen_marmot_build">開發者可以借助 Awesome Marmot 中的工具和範例&lt;b&gt;打造自己的 Marmot 應用程式&lt;/b&gt;。</string>
-    <string name="learn_screen_explore_title">繼續探索</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;長按&lt;/b&gt;部分設定的名稱，就能瞭解這些設定的用途。</string>
-    <string name="learn_screen_explore_help">在說明中&lt;b&gt;回報錯誤&lt;/b&gt;或查看應用程式詳細資料。</string>
+    <string name="learn_screen_marmot_help">在說明中&lt;b&gt;回報錯誤&lt;/b&gt;或查看應用程式詳細資料。</string>
 </resources>

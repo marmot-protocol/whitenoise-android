@@ -5,11 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The tour's order is its table of contents: fourteen screens from the welcome to Keep exploring. */
+/** The tour's order is its table of contents: twelve screens from the welcome to Built on Marmot. */
 class LearnCatalogTest {
-    /** Next follows the accepted tour order, including separate language and agent lessons. */
+    /** Next follows the accepted tour order, with voice and language together and a separate agent lesson. */
     @Test
-    fun theTourHasFourteenScreensInReadingOrder() {
+    fun theTourHasTwelveScreensInReadingOrder() {
         assertEquals(
             listOf(
                 LearnScreen.Welcome,
@@ -17,15 +17,13 @@ class LearnCatalogTest {
                 LearnScreen.Groups,
                 LearnScreen.Reply,
                 LearnScreen.Send,
-                LearnScreen.Listen,
-                LearnScreen.Language,
+                LearnScreen.Voice,
                 LearnScreen.Organized,
                 LearnScreen.Privacy,
                 LearnScreen.Account,
                 LearnScreen.Yours,
                 LearnScreen.Agents,
                 LearnScreen.BuiltOnMarmot,
-                LearnScreen.Explore,
             ),
             LearnScreen.entries,
         )
@@ -64,13 +62,13 @@ class LearnCatalogTest {
         }
     }
 
-    /** The topic list has distinct icons, with the app mark reserved for the opening and closing artwork. */
+    /** The topic list has distinct icons, with the app mark reserved for the welcome artwork. */
     @Test
-    fun everyScreenHasItsOwnListIconAndOnlyTheEndsUseTheMark() {
+    fun everyScreenHasItsOwnListIconAndOnlyTheWelcomeUsesTheMark() {
         val icons = LearnScreen.entries.map { it.icon }
         assertEquals(icons, icons.distinct())
         assertEquals(
-            listOf(LearnScreen.Welcome, LearnScreen.Explore),
+            listOf(LearnScreen.Welcome),
             LearnScreen.entries.filter { it.mark },
         )
     }

@@ -37,7 +37,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The 14-screen tour on a phone-sized display: one path through every screen, a screen list and a way out. */
+/** The 12-screen tour on a phone-sized display: one path through every screen, a screen list and a way out. */
 @Config(qualifiers = "en-rUS-w412dp-h915dp-xhdpi")
 class LearnTourScreenshotTest : ShotsComposeTest() {
     private var closed = 0
@@ -99,15 +99,13 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
             "Talk in groups",
             "Reply, react and more",
             "Send more than text",
-            "Speak and listen",
-            "Chat in any language",
+            "Voice and language",
             "Stay organized",
             "Privacy",
             "Your account",
             "Make it yours",
             "Chat with AI agents",
             "Built on Marmot",
-            "Keep exploring",
         )
 
     /** Walks every lesson and records its AMOLED layout. */
@@ -167,16 +165,16 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(send).performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
-        composeRule.onNodeWithText("5 of 14").assertIsDisplayed()
+        composeRule.onNodeWithText("5 of 12").assertIsDisplayed()
         // Next continues in order from wherever the reader jumped.
         next()
-        composeRule.onNodeWithText("Speak and listen").assertIsDisplayed()
+        composeRule.onNodeWithText("Voice and language").assertIsDisplayed()
     }
 
     @Test
     fun rowsOpenTheirSettingsPage() {
         showTour()
-        jumpTo(LearnScreen.Listen)
+        jumpTo(LearnScreen.Voice)
         composeRule.onNodeWithText("speak instead of typing", substring = true).performClick()
         jumpTo(LearnScreen.Privacy)
         composeRule.onNodeWithText("Block someone", substring = true).performClick()
@@ -191,7 +189,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
     @Test
     fun rowsWithoutAnAvailablePageDoNothing() {
         showTour(settingsAvailable = false)
-        jumpTo(LearnScreen.Listen)
+        jumpTo(LearnScreen.Voice)
         composeRule.onNodeWithText("speak instead of typing", substring = true).assertHasNoClickAction()
         composeRule.onNodeWithText("Offline Speech to Text", substring = true).assertHasClickAction()
         assertEquals(emptyList<SettingsDetail>(), opened)
@@ -247,7 +245,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(learnPageTag(LearnScreen.Reply)).performTouchInput { swipeLeft() }
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
-        composeRule.onNodeWithText("5 of 14").assertIsDisplayed()
+        composeRule.onNodeWithText("5 of 12").assertIsDisplayed()
     }
 
     @Test

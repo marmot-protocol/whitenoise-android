@@ -35,11 +35,10 @@
     <string name="learn_screen_send_voice">&lt;b&gt;Sesli mesaj kaydetmek&lt;/b&gt; için mikrofona basılı tutun, eller serbest kayda devam etmek için yukarı kaydırın.</string>
     <string name="learn_screen_send_edit">Fotoğraf ekledikten sonra &lt;b&gt;kırpmak, döndürmek veya üzerine çizmek&lt;/b&gt; için “Fotoğrafı düzenle” seçeneğine dokunun.</string>
     <string name="learn_screen_send_shared">&lt;b&gt;Paylaşılan her şeyi bulmak&lt;/b&gt; için sohbetin adına, ardından “Sohbette paylaşılanlar” seçeneğine dokunun.</string>
-    <string name="learn_screen_listen_title">Konuşun ve dinleyin</string>
+    <string name="learn_screen_voice_title">Ses ve diller</string>
     <string name="learn_screen_listen_transcribe">Offline Speech to Text uygulamasıyla &lt;b&gt;sesli mesajları metne dönüştürün&lt;/b&gt;.</string>
     <string name="learn_screen_listen_dictate">&lt;b&gt;Yazmak yerine konuşmak&lt;/b&gt; için + simgesine dokunup “Metni dikte et” seçeneğini seçin.</string>
     <string name="learn_screen_listen_read">Bir mesajın menüsünden &lt;b&gt;mesajları art arda sesli dinleyin&lt;/b&gt;.</string>
-    <string name="learn_screen_language_title">Her dilde sohbet edin</string>
     <string name="learn_screen_language_translate">Bir mesajın menüsünden, Offline Translator uygulamasıyla &lt;b&gt;mesajları cihazınızda çevirin&lt;/b&gt;.</string>
     <string name="learn_screen_language_write">&lt;b&gt;Kendi dilinizde yazmak&lt;/b&gt; ve çeviriyi gönderilmeden önce kontrol etmek için + simgesine dokunup “Çevir” seçeneğini açın.</string>
     <string name="learn_screen_organized_title">Düzenli kalın</string>
@@ -71,9 +70,6 @@
     <string name="learn_screen_marmot_title">Marmot üzerine kurulu</string>
     <string name="learn_screen_marmot_protocol">White Noise, herkesin üzerine uygulama geliştirebileceği, özel grup sohbetleri için açık bir protokol olan &lt;b&gt;Marmot&lt;/b&gt; üzerinde çalışır.</string>
     <string name="learn_screen_marmot_apps">Arkadaşlarınızın sizinle sohbet etmek için kullanabileceği &lt;b&gt;uyumlu Marmot uygulamalarını&lt;/b&gt; bulun.</string>
-    <string name="learn_screen_marmot_relays">Mesajlarınız, herkesin çalıştırabileceği sunucular olan &lt;b&gt;röleler&lt;/b&gt; üzerinden iletilir, böylece hiçbir şirket onları tek başına kontrol edemez.</string>
     <string name="learn_screen_marmot_build">Geliştiriciler Awesome Marmot’taki araçlar ve örneklerle &lt;b&gt;kendi Marmot uygulamalarını geliştirebilir&lt;/b&gt;.</string>
-    <string name="learn_screen_explore_title">Keşfetmeye devam edin</string>
-    <string name="learn_screen_explore_hold">Bazı ayarların ne işe yaradığını görmek için adlarına &lt;b&gt;basılı tutun&lt;/b&gt;.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Hata bildirin&lt;/b&gt; veya Yardım bölümünde uygulama ayrıntılarını bulun.</string>
+    <string name="learn_screen_marmot_help">&lt;b&gt;Hata bildirin&lt;/b&gt; veya Yardım bölümünde uygulama ayrıntılarını bulun.</string>
 </resources>

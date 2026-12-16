@@ -43,11 +43,11 @@ name: settings-help-support
     id: "learn.topic.Send"
 - assertVisible: "Send more than text"
 - repeat:
-    times: 9
+    times: 7
     commands:
       - tapOn:
           id: "learn.next"
-- assertVisible: "Keep exploring"
+- assertVisible: "Built on Marmot"
 - tapOn: "Done"
 - assertVisible:
     id: "settings.help_support.group"

@@ -15,7 +15,7 @@
     <string name="learn_open_link">Open link</string>
     <!-- Accessibility action on a tour row that opens the practice chat. -->
     <string name="learn_try_it">Try it</string>
-    <!-- Tour position: the screen's number and the number of screens. Example: "3 of 14". -->
+    <!-- Tour position: the screen's number and the number of screens. Example: "3 of 12". -->
     <string name="learn_screen_position">%1$d of %2$d</string>
     <!-- Accessibility state of a topic the reader already opened in this tour. -->
     <string name="learn_topic_seen">Seen</string>
@@ -44,11 +44,10 @@
     <string name="learn_screen_send_voice">Touch and hold the mic to &lt;b&gt;record a voice message&lt;/b&gt;, and slide up to keep recording hands-free.</string>
     <string name="learn_screen_send_edit">After adding a photo, tap Edit photo to &lt;b&gt;crop, rotate or draw&lt;/b&gt; on it.</string>
     <string name="learn_screen_send_shared">Tap a chat’s name, then Shared in chat, to &lt;b&gt;find everything that was shared&lt;/b&gt;.</string>
-    <string name="learn_screen_listen_title">Speak and listen</string>
+    <string name="learn_screen_voice_title">Voice and language</string>
     <string name="learn_screen_listen_transcribe">Turn &lt;b&gt;voice messages into text&lt;/b&gt; with the Offline Speech to Text app.</string>
     <string name="learn_screen_listen_dictate">Tap + and choose Dictate text to &lt;b&gt;speak instead of typing&lt;/b&gt;.</string>
     <string name="learn_screen_listen_read">&lt;b&gt;Hear messages read aloud&lt;/b&gt;, one after another, from a message’s menu.</string>
-    <string name="learn_screen_language_title">Chat in any language</string>
     <string name="learn_screen_language_translate">&lt;b&gt;Translate messages on your device&lt;/b&gt; from a message’s menu, with the Offline Translator app.</string>
     <string name="learn_screen_language_write">Tap + and turn on Translate to &lt;b&gt;write in your own language&lt;/b&gt; and check the translation before it’s sent.</string>
     <string name="learn_screen_organized_title">Stay organized</string>
@@ -80,9 +79,6 @@
     <string name="learn_screen_marmot_title">Built on Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise runs on &lt;b&gt;Marmot&lt;/b&gt;, an open protocol for private group chat that anyone can build on.</string>
     <string name="learn_screen_marmot_apps">Find &lt;b&gt;compatible Marmot apps&lt;/b&gt; that friends can use to chat with you.</string>
-    <string name="learn_screen_marmot_relays">Your messages travel through &lt;b&gt;relays&lt;/b&gt;, servers anyone can run, so no single company controls them.</string>
     <string name="learn_screen_marmot_build">Developers can &lt;b&gt;build their own Marmot app&lt;/b&gt; with the tools and examples in Awesome Marmot.</string>
-    <string name="learn_screen_explore_title">Keep exploring</string>
-    <string name="learn_screen_explore_hold">Some settings explain what they do when you &lt;b&gt;touch and hold&lt;/b&gt; their name.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Report a bug&lt;/b&gt; or find app details under Help.</string>
+    <string name="learn_screen_marmot_help">&lt;b&gt;Report a bug&lt;/b&gt; or find app details under Help.</string>
 </resources>

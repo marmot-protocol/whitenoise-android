@@ -70,14 +70,14 @@ class SettingsSearchNavigationTest {
         mount(initialDetail = SettingsDetail.HelpSupport)
         composeRule.onNodeWithText(context.getString(R.string.learn_white_noise)).performClick()
         composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).performClick()
-        val explore = learnTopicRowTag(LearnScreen.Explore)
-        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(explore))
-        composeRule.onNodeWithTag(explore).performClick()
+        val marmot = learnTopicRowTag(LearnScreen.BuiltOnMarmot)
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(marmot))
+        composeRule.onNodeWithTag(marmot).performClick()
         composeRule.onNodeWithText("Report a bug or find app details under Help.").performClick()
         composeRule.onNodeWithTag("help.destinations").assertIsDisplayed()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithTag(learnPageTag(LearnScreen.Explore)).assertIsDisplayed()
-        composeRule.onNodeWithText("14 of 14").assertIsDisplayed()
+        composeRule.onNodeWithTag(learnPageTag(LearnScreen.BuiltOnMarmot)).assertIsDisplayed()
+        composeRule.onNodeWithText("12 of 12").assertIsDisplayed()
     }
 
     @Test fun resultRevealsBelowFoldControlWithoutOpeningItsDialogAndToolbarBackRestoresQuery() {

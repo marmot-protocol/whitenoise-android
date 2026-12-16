@@ -50,7 +50,7 @@ internal fun LearnWhiteNoiseRoute(
 }
 
 /**
- * The tour: one page per [LearnScreen], from the welcome to Keep exploring. Next walks it in order, All topics
+ * The tour: one page per [LearnScreen], from the welcome to Built on Marmot. Next walks it in order, All topics
  * jumps to any screen, and Close or Android Back leaves from any page. [openSetting] returns the action that opens
  * a row's Settings page, or null where that page is unavailable, such as in the first-run tour.
  */

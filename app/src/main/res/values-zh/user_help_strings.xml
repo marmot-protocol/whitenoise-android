@@ -35,11 +35,10 @@
     <string name="learn_screen_send_voice">长按麦克风即可&lt;b&gt;录制语音消息&lt;/b&gt;，向上滑动即可松手继续录音。</string>
     <string name="learn_screen_send_edit">添加照片后，点按“编辑照片”即可对其进行&lt;b&gt;裁剪、旋转或涂画&lt;/b&gt;。</string>
     <string name="learn_screen_send_shared">点按聊天名称，再点按“聊天中的共享内容”，即可&lt;b&gt;找到所有分享过的内容&lt;/b&gt;。</string>
-    <string name="learn_screen_listen_title">说与听</string>
+    <string name="learn_screen_voice_title">语音和语言</string>
     <string name="learn_screen_listen_transcribe">通过 Offline Speech to Text 应用&lt;b&gt;将语音消息转为文字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_dictate">点按 + 并选择“听写文本”，即可&lt;b&gt;用说话代替打字&lt;/b&gt;。</string>
     <string name="learn_screen_listen_read">从消息菜单中&lt;b&gt;收听消息朗读&lt;/b&gt;，一条接一条播放。</string>
-    <string name="learn_screen_language_title">用任何语言聊天</string>
     <string name="learn_screen_language_translate">从消息菜单中通过 Offline Translator 应用&lt;b&gt;在你的设备上翻译消息&lt;/b&gt;。</string>
     <string name="learn_screen_language_write">点按 + 并开启“翻译”，即可&lt;b&gt;用你自己的语言书写&lt;/b&gt;，并在发送前检查译文。</string>
     <string name="learn_screen_organized_title">井井有条</string>
@@ -71,9 +70,6 @@
     <string name="learn_screen_marmot_title">基于 Marmot 构建</string>
     <string name="learn_screen_marmot_protocol">White Noise 基于 &lt;b&gt;Marmot&lt;/b&gt; 运行，这是一个开放的私密群聊协议，任何人都可以在此基础上开发。</string>
     <string name="learn_screen_marmot_apps">查找&lt;b&gt;兼容的 Marmot 应用&lt;/b&gt;，好友可以用它们和你聊天。</string>
-    <string name="learn_screen_marmot_relays">你的消息通过&lt;b&gt;中继器&lt;/b&gt;传递，这些服务器任何人都可以运行，因此没有哪一家公司能控制它们。</string>
     <string name="learn_screen_marmot_build">开发者可以借助 Awesome Marmot 中的工具和示例&lt;b&gt;构建自己的 Marmot 应用&lt;/b&gt;。</string>
-    <string name="learn_screen_explore_title">继续探索</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;长按&lt;/b&gt;某些设置的名称，即可了解它们的作用。</string>
-    <string name="learn_screen_explore_help">在帮助中&lt;b&gt;报告错误&lt;/b&gt;或查看应用详情。</string>
+    <string name="learn_screen_marmot_help">在帮助中&lt;b&gt;报告错误&lt;/b&gt;或查看应用详情。</string>
 </resources>

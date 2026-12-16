@@ -162,10 +162,10 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.mainClock.advanceTimeBy(600)
         composeRule
             .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
-            .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.Explore)))
-        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Explore)).performClick()
+            .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)))
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)).performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Keep exploring").assertIsDisplayed()
+        composeRule.onNodeWithText("Built on Marmot").assertIsDisplayed()
         composeRule.onNodeWithText("Done").assertIsDisplayed()
     }
 
