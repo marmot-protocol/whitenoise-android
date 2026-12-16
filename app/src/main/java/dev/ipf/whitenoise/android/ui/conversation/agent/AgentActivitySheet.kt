@@ -166,6 +166,16 @@ internal class ConversationAgentActivity(
         open.value = true
     }
 
+    /** Dismisses the whole sheet and clears the agent and thread chosen for this visit. */
+    fun close() {
+        open.value = false
+        logOpen.value = false
+        threadPath.value = emptyList()
+        selectedAgent.value = null
+        displayedAgent.value = null
+        pinned.value = false
+    }
+
     /** What the transcript's agent rows read from this chat: request progress, the thread opener and agent reads. */
     fun transcriptLocals(): Array<ProvidedValue<*>> =
         arrayOf(
@@ -209,15 +219,9 @@ internal class ConversationAgentActivity(
                     resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value, pinned.value)
                 }
             val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
-            val close = {
-                open.value = false
-                logOpen.value = false
-                displayedAgent.value = null
-                threadPath.value = emptyList()
-            }
             AgentActivitySheet(
                 title = sheetTitle(taskId, showLog, overviews, unavailableAgentHex, controller),
-                onClose = close,
+                onClose = ::close,
                 onBack =
                     when {
                         taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
@@ -229,7 +233,7 @@ internal class ConversationAgentActivity(
                 val sheetReadOnly = readOnly || controller.group.pendingConfirmation
                 // A draft put in the message box is for the chat, so the sheet steps aside to show it.
                 CompositionLocalProvider(
-                    LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, close),
+                    LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, ::close),
                 ) {
                     AgentSheetBody(
                         load = load,
