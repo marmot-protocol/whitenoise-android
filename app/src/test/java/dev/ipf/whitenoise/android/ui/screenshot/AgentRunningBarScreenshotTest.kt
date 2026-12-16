@@ -127,8 +127,9 @@ class AgentRunningBarScreenshotTest : ShotsComposeTest() {
     @Test fun workingRowAnnouncesNamesAndAction() {
         setContent(dark = false, amoled = false, rtl = false) { bar(null, working("Codex", "Claude", "Goose")) }
         val collapsed = context.getString(R.string.onboarding_details_collapsed)
+        val description = context.getString(R.string.agent_working_description, "Codex, Claude, and Goose")
         composeRule
-            .onNodeWithContentDescription(context.getString(R.string.agent_working_description, "Codex, Claude, Goose"))
+            .onNodeWithContentDescription(description)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsed))
             .assert(

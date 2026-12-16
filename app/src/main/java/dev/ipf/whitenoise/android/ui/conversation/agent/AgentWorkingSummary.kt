@@ -96,7 +96,7 @@ private fun AgentWorkingSummaryRow(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val description = stringResource(R.string.agent_working_description, names.joinToString(", "))
+    val description = stringResource(R.string.agent_working_description, listNames(names))
     val state =
         stringResource(if (open) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
     Surface(

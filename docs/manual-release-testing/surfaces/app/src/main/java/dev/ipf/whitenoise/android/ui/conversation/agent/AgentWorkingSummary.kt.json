@@ -44,7 +44,7 @@
         ]
       },
       {
-        "surface": "R.string.agent_working_description",
+        "surface": "Working agents row TalkBack names as a locale list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
         "anchor": "R.string.agent_working_description",
         "test_ids": [
