@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,9 @@ import java.io.Closeable
 
 /** One pending-words flow per MDK account at a time: begin, confirm and forget never interleave across screens. */
 private val setupMutex = Mutex()
+
+/** Maximum consecutive non-advancing stream ends or errors before [HistoryBackupsController.watchRestore] stops. */
+internal const val WATCH_RESTORE_MAX_RETRIES: Int = 6
 
 /**
  * Drives one account's history backups through MDK. MDK owns eligibility, the words, publication and restore;
@@ -44,6 +48,8 @@ internal class HistoryBackupsController(
 
     private var actionJob: Job? = null
     private var watchJob: Job? = null
+
+    @Volatile
     private var closed = false
 
     /** Checks that the screen and its native owner are still active. */
@@ -69,8 +75,15 @@ internal class HistoryBackupsController(
         return result
     }
 
-    /** Reloads backup settings for the current account. */
-    fun refresh() = run(HistoryBackupAction.Refresh) { reloadSettings() }
+    /** Reloads backup settings and restore status for the current account, and re-arms restore watching if inactive. */
+    fun refresh() =
+        run(HistoryBackupAction.Refresh) {
+            reloadSettings()
+            if (mutableState.value.status != HistoryBackupStatus.Unavailable) {
+                reloadRestoreStatus()
+                watchRestore()
+            }
+        }
 
     /** Asks MDK for new words. Words already on screen are replaced; MDK forgets the old ones too. */
     fun beginSetup() =
@@ -121,10 +134,11 @@ internal class HistoryBackupsController(
             reloadSettings()
         }
 
-    /** Starts a history-only restore. The words go straight to MDK; nothing here keeps a copy. */
+    /** Starts a history-only restore and re-arms restore watching if inactive. The words go straight to MDK. */
     fun beginRestore(words: String) {
         run(HistoryBackupAction.BeginRestore) {
             applyRestore(owned { beginRestore(words) })
+            watchRestore()
         }
     }
 
@@ -137,15 +151,11 @@ internal class HistoryBackupsController(
         }
     }
 
-    /** Follows restore progress until [close]. Closing the watch never cancels a restore. */
+    /** Follows restore progress with bounded backoff until [close] or retirement. Closing never cancels a restore. */
     fun watchRestore() {
         val access = access ?: return
         if (watchJob?.isActive == true || !current()) return
-        watchJob =
-            scope.launch {
-                // A closed worker ends observation; the status row keeps the last report.
-                runCatchingCancellable { access.followRestore { if (current()) applyRestore(it) } }
-            }
+        watchJob = scope.launch { runWatchRestoreLoop(access) }
     }
 
     /** Forgets unconfirmed words here and in MDK and stops observing. Restores keep running in MDK. */
@@ -185,6 +195,71 @@ internal class HistoryBackupsController(
                 },
             )
         mutableState.update { it.copy(status = status) }
+    }
+
+    /** Reads the latest restore state, ignoring non-cancellation failures so settings reload still settles. */
+    private suspend fun reloadRestoreStatus() {
+        runCatchingCancellable { owned { restoreStatus() } }.onSuccess(::applyRestore)
+    }
+
+    /** Follows restore updates with bounded exponential backoff until [close], retirement, or retry exhaustion. */
+    private suspend fun runWatchRestoreLoop(access: HistoryBackupsAccess) {
+        var consecutiveFailures = 0
+        var retryDelayMs = LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
+        var highestRevision: ULong? =
+            mutableState.value.restore
+                ?.revision
+                ?.takeIf { it >= 0L }
+                ?.toULong()
+        while (current() && currentCoroutineContext().isActive) {
+            val outcome = observeRestoreOnce(access, highestRevision)
+            highestRevision = outcome.highestRevision
+            when (outcome.attempt) {
+                WatchRestoreAttempt.Stop -> return
+                WatchRestoreAttempt.Advanced -> {
+                    consecutiveFailures = 0
+                    retryDelayMs = LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
+                }
+                WatchRestoreAttempt.Retry -> {
+                    consecutiveFailures += 1
+                    if (consecutiveFailures > WATCH_RESTORE_MAX_RETRIES) return
+                }
+            }
+            delay(retryDelayMs)
+            retryDelayMs = nextLiveSubscriptionRetryDelayMillis(retryDelayMs)
+        }
+    }
+
+    /** Runs one [HistoryBackupsAccess.followRestore] round and classifies whether to reset, retry, or stop. */
+    private suspend fun observeRestoreOnce(
+        access: HistoryBackupsAccess,
+        initialHighestRevision: ULong?,
+    ): WatchRestoreOutcome {
+        var highestRevision = initialHighestRevision
+        var advanced = false
+        var unavailable = false
+        runCatchingCancellable {
+            access.followRestore { status ->
+                if (!current()) return@followRestore
+                applyRestore(status)
+                val previous = highestRevision
+                if (previous == null || status.revision > previous) {
+                    highestRevision = status.revision
+                    if (previous != null || status.phase != BackupRestorePhaseFfi.IDLE) {
+                        advanced = true
+                    }
+                }
+            }
+        }.onFailure { error ->
+            unavailable = historyBackupProblem(error) == HistoryBackupProblem.Unavailable
+        }
+        val attempt =
+            when {
+                !current() || !currentCoroutineContext().isActive || unavailable -> WatchRestoreAttempt.Stop
+                advanced -> WatchRestoreAttempt.Advanced
+                else -> WatchRestoreAttempt.Retry
+            }
+        return WatchRestoreOutcome(attempt, highestRevision)
     }
 
     /** Publishes restore progress unless a newer revision is already visible. */
@@ -230,4 +305,22 @@ internal class HistoryBackupsController(
             )
         }
     }
+
+    /** Classification of one [HistoryBackupsAccess.followRestore] round. */
+    private enum class WatchRestoreAttempt {
+        /** The stream delivered a newer revision (or initial non-idle state); reset retry budget and backoff. */
+        Advanced,
+
+        /** The stream ended or failed transiently without new progress; retry with exponential backoff. */
+        Retry,
+
+        /** The owner retired, backups are unavailable in this build, or the coroutine stopped. */
+        Stop,
+    }
+
+    /** Result of one [HistoryBackupsAccess.followRestore] round together with the highest seen revision. */
+    private data class WatchRestoreOutcome(
+        val attempt: WatchRestoreAttempt,
+        val highestRevision: ULong?,
+    )
 }
