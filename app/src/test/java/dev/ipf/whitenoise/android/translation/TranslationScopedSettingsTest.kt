@@ -150,7 +150,8 @@ class TranslationScopedSettingsTest {
                 .putInt("privacy_notice_version", 1)
                 .putString(chatKey("account-a"), "OFF")
                 .commit()
-            val deviceKey = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, TRANSLATION_ENABLED_SETTING.id))
+            val deviceKey =
+                checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, TRANSLATION_ENABLED_SETTING.id))
             main.edit().putString(deviceKey, TRANSLATION_ENABLED_SETTING.codec.encode(true)).commit()
             val state = appState()
             val beforeImport = Snapshot.takeSnapshot()

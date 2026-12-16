@@ -29,7 +29,10 @@ internal class ScopedSettingsView(
     ): Boolean = ScopedPreferenceKey.encode(scope, migration.markerId)?.let { it in scoped } == true
 
     /** The raw preferences of [migration]'s legacy file as of this view. */
-    fun legacyFor(migration: ScopedSettingsMigration): Map<String, *> = migration.legacyFile?.let { legacyFiles[it].orEmpty() } ?: legacy
+    fun legacyFor(migration: ScopedSettingsMigration): Map<String, *> {
+        val file = migration.legacyFile ?: return legacy
+        return legacyFiles[file].orEmpty()
+    }
 
     /**
      * [migration]'s pending import for [owner], decoded once per view and account list, so the legacy
@@ -39,5 +42,8 @@ internal class ScopedSettingsView(
         migration: ScopedSettingsMigration,
         owner: SettingOwner,
         owners: List<SettingOwner>,
-    ): LegacyImport = ownerImports.getOrPut(Triple(migration, owner, owners)) { migration.owner(legacyFor(migration), owner, owners) }
+    ): LegacyImport =
+        ownerImports.getOrPut(Triple(migration, owner, owners)) {
+            migration.owner(legacyFor(migration), owner, owners)
+        }
 }

@@ -1,29 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
-import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-/** Creates the settings store with the legacy files it must publish alongside canonical values. */
-internal fun createScopedSettingsStore(
-    preferences: SharedPreferences,
-    commitMutex: Mutex,
-    context: Context,
-): ScopedSettingsStore {
-    val legacyFiles =
-        SCOPED_SETTINGS_MIGRATIONS.values
-            .distinct()
-            .mapNotNull { migration ->
-                val name = migration.legacyFile ?: return@mapNotNull null
-                migration.legacyPreferences(context)?.let { name to it }
-            }.toMap()
-    return ScopedSettingsStore(preferences, commitMutex, legacyFiles = legacyFiles)
-}
 
 /** The scoped settings owner of loaded account [accountRef], or null before the account list holds it. */
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =

@@ -181,7 +181,7 @@ internal class ScopedSettingsStore(
     ) {
         val scoped = next.filterKeys { it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
         val legacy = legacyValues(raw)
-        val separate = readLegacyFiles()
+        val separate = legacyFiles.readLegacyFiles()
         val current = composeView
         if (current.scoped == scoped && current.legacy == legacy && current.legacyFiles == separate) return
         val published = ScopedSettingsView(scoped, legacy, separate)
@@ -198,13 +198,13 @@ internal class ScopedSettingsStore(
     /** The initial view of canonical and legacy values read from disk. */
     private fun preferenceView(): ScopedSettingsView {
         val raw = loadPreferences()
-        return ScopedSettingsView(scopedValues(raw), legacyValues(raw), readLegacyFiles())
+        return ScopedSettingsView(scopedValues(raw), legacyValues(raw), legacyFiles.readLegacyFiles())
     }
-
-    /** Copies raw legacy preferences so an older view can still resolve values after their keys are retired. */
-    private fun readLegacyFiles(): Map<String, Map<String, *>> =
-        legacyFiles.mapValues { (_, preferences) -> runCatching { preferences.all }.getOrNull().orEmpty() }
 }
+
+/** Copies raw legacy preferences so an older view can still resolve values after their keys are retired. */
+private fun Map<String, SharedPreferences>.readLegacyFiles(): Map<String, Map<String, *>> =
+    mapValues { (_, preferences) -> runCatching { preferences.all }.getOrNull().orEmpty() }
 
 /** Writes [value] with its own preference type; other types are not stored in the main preferences. */
 private fun SharedPreferences.Editor.putTyped(

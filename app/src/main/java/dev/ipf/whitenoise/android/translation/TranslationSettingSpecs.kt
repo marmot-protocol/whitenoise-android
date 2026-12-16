@@ -49,8 +49,10 @@ internal val TRANSLATION_TARGET =
  */
 internal object TranslationTargetEditor : ScopedSettingEditor<String> {
     @Composable
-    override fun label(value: String): String =
-        rememberTranslationLanguageChoices(allowDetection = false).targetLabel(value)
+    override fun label(value: String): String {
+        val choices = rememberTranslationLanguageChoices(allowDetection = false)
+        return choices.targetLabel(value)
+    }
 
     @Suppress("FunctionNaming")
     @Composable
