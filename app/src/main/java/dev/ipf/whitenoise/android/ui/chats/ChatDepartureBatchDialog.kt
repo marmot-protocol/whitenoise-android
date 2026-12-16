@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.BulkLeaveBlockReason
+import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.ChatDepartureStage
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -108,16 +109,16 @@ internal class ChatDepartureUi {
     /** Both batches prepare then choose one group at a time under the existing departure step deadline. */
     fun <T> prepare(
         controller: ChatsController,
-        candidates: (T) -> List<AppGroupMemberRecordFfi>,
+        preparation: (T) -> BulkLeavePreparation,
         read: suspend (String) -> T,
     ): suspend (String) -> T =
         { groupId ->
             releaseRoster()
-            val snapshot = DepartureRoster(controller, groupId) { candidates(read(groupId)) }
+            val snapshot = DepartureRoster(controller, groupId) { preparation(read(groupId)) }
             snapshot.readStable { read(groupId) }.also { result ->
                 // Register before the preparation child returns to the batch. A removal and a
                 // subsequent invalidation can both land before the chooser gets its first frame.
-                if (candidates(result).isNotEmpty()) {
+                if (preparation(result) is BulkLeavePreparation.NeedsSuccessor) {
                     roster = snapshot
                     controller.memberSnapshotEvictions.add(onEviction)
                 }
@@ -315,7 +316,7 @@ internal fun departureCallbacks(
     val onProgress = { title: String, completed: Int, total: Int -> ui.progress = "$completed / $total · $title" }
     if (request.abandon) return abandonmentDepartureCallbacks(controller, onProgress)
     return ChatDepartureCallbacks(
-        ui.prepare(controller, { it }, controller::prepareChatListDeparture),
+        ui.prepare(controller, { it.departurePreparation() }, controller::prepareChatListDeparture),
         choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         remove = { target, successor -> removeChatDepartureTarget(target, successor, controller, ui, isCurrent) },
         onProgress = onProgress,
@@ -328,7 +329,7 @@ internal suspend fun chooseDepartureSuccessor(
     ui: ChatDepartureUi,
     target: ChatDepartureTarget,
     members: List<AppGroupMemberRecordFfi>,
-): AppGroupMemberRecordFfi? {
+): DepartureChoice? {
     val decision = ChatDepartureDecision(target, members, ui.roster)
     return try {
         if (!ui.active) return null
@@ -394,7 +395,7 @@ internal fun ChatDepartureSuccessor(
         key(decision) {
             val conflict = decision.roster?.conflictingRoles(decision.members)
             LaunchedEffect(conflict) {
-                if (conflict != null && canChoose()) decision.refreshCandidates()
+                if (conflict != null && canChoose()) decision.refreshCandidates { canChoose() && ui.selected == null }
             }
             appState.showTransferAdminPicker(
                 description = decision.target.title,

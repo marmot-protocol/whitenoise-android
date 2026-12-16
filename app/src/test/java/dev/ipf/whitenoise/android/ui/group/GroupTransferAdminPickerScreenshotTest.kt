@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.foldGroup
@@ -25,10 +26,12 @@ import dev.ipf.whitenoise.android.ui.chats.ChatDepartureDecision
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureSuccessor
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
+import dev.ipf.whitenoise.android.ui.chats.DepartureChoice
 import dev.ipf.whitenoise.android.ui.chats.DepartureRoster
 import dev.ipf.whitenoise.android.ui.chats.PendingChatDeparture
 import dev.ipf.whitenoise.android.ui.chats.bulkLeaveCallbacks
 import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
+import dev.ipf.whitenoise.android.ui.chats.departurePreparation
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
@@ -112,7 +115,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     @Test fun bulkLeaveUsesTheSameRankingAndRejectsARemovedMember() {
         runBlocking {
             var eligible = listOf(bob, nora)
-            val read = departure.prepare(chats, { it }) { _: String -> eligible }
+            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> eligible }
             val prepared = read(target.groupId)
             val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
             val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
@@ -162,7 +165,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     @Test fun removalDuringPreparationExcludesTheStaleCandidate() {
         runBlocking {
             val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
-            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, nora) }
+            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> listOf(bob, nora) }
             val prepared = read(target.groupId)
             chats.applyLocalGroupDetails(group, listOf(self, bob))
             val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
@@ -178,7 +181,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     @Test fun evictionBeforeChooserKeepsTheRemoval() {
         runBlocking {
             val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
-            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, nora) }
+            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> listOf(bob, nora) }
             val prepared = read(target.groupId)
             chats.applyLocalGroupDetails(group, listOf(self, bob))
             chats.foldGroup(group.copy(name = "Renamed"))
@@ -215,7 +218,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             }
             chats.groupRecordsById = mapOf(target.groupId to group)
             chats.applyLocalGroupDetails(group, listOf(self, bob, other))
-            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, other) }
+            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> listOf(bob, other) }
             val prepared = read(target.groupId)
             val result = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
             val pending = checkNotNull(departure.decision)
@@ -244,7 +247,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             // ConfirmDialog delivers the choice after the popup's last exit frame.
             composeRule.waitForIdle()
             assertTrue(pending.answer.isCompleted)
-            assertEquals(nora, result.await())
+            assertEquals(DepartureChoice.Selected(nora), result.await())
         }
     }
 
@@ -261,7 +264,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             chats.applyLocalGroupDetails(earlier, listOf(self, bob, nora))
             var reads = 0
             val read =
-                departure.prepare(chats, { it }) { _: String ->
+                departure.prepare(chats, { it.departurePreparation() }) { _: String ->
                     reads++
                     if (reads == 1 || stillEligible) listOf(bob, nora) else listOf(bob)
                 }
@@ -308,7 +311,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             chats.applyLocalGroupDetails(earlier, listOf(self, nora))
             var reads = 0
             val read =
-                departure.prepare(chats, { it }) { _: String ->
+                departure.prepare(chats, { it.departurePreparation() }) { _: String ->
                     reads++
                     if (reads == 1 || stillEligible) listOf(nora) else emptyList()
                 }
@@ -328,7 +331,13 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
                 composeRule.waitForIdle()
             }
             assertTrue(pending.answer.isCompleted)
-            assertEquals(if (stillEligible) nora else null, result.await())
+            val expected =
+                if (stillEligible) {
+                    DepartureChoice.Selected(nora)
+                } else {
+                    DepartureChoice.Refreshed(BulkLeavePreparation.Ready)
+                }
+            assertEquals(expected, result.await())
         }
     }
 

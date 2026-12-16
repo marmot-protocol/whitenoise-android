@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.ui.chats.DepartureRoster
 import dev.ipf.whitenoise.android.ui.chats.PendingChatDeparture
 import dev.ipf.whitenoise.android.ui.chats.bulkLeaveCallbacks
 import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
+import dev.ipf.whitenoise.android.ui.chats.departurePreparation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -101,6 +102,32 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         assertTrue(!decision.answer.isCompleted)
     }
 
+    /** A user dismissal wins even if a promotion finishes loading just afterwards. */
+    @Test fun dismissalDuringPromotionStillSkipsTheGroup() {
+        val chats = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID))).seededChatsController()
+        try {
+            runBlocking {
+                val started = CompletableDeferred<Unit>()
+                val resume = CompletableDeferred<Unit>()
+                val roster =
+                    DepartureRoster(chats, GROUP_ID) {
+                        started.complete(Unit)
+                        resume.await()
+                        BulkLeavePreparation.Ready
+                    }
+                val decision = ChatDepartureDecision(target, listOf(members().last(), extra), roster)
+                val refresh = async { decision.refreshCandidates { !decision.answer.isCompleted } }
+                withTimeout(5_000) { started.await() }
+                decision.answer.complete(null)
+                resume.complete(Unit)
+                assertTrue(!refresh.await())
+                assertNull(decision.answer.await())
+            }
+        } finally {
+            chats.onCleared()
+        }
+    }
+
     /** A preflight with no question or a disposed picker must leave no eviction listener behind. */
     @Test fun skippedChooserReleasesTheRoster() {
         val chats = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID))).seededChatsController()
@@ -108,7 +135,7 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
             runBlocking {
                 val ui = ChatDepartureUi()
                 var eligible = emptyList<AppGroupMemberRecordFfi>()
-                val read = ui.prepare(chats, { it }) { _: String -> eligible }
+                val read = ui.prepare(chats, { it.departurePreparation() }) { _: String -> eligible }
                 read(GROUP_ID)
                 assertTrue(chats.memberSnapshotEvictions.isEmpty())
                 eligible = listOf(members().last())
@@ -132,7 +159,7 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
             chats.applyLocalGroupDetails(group, members())
             runBlocking {
                 val ui = ChatDepartureUi()
-                val read = ui.prepare(chats, { it }) { _: String -> listOf(members().last()) }
+                val read = ui.prepare(chats, { it.departurePreparation() }) { _: String -> listOf(members().last()) }
                 val prepared = read(GROUP_ID)
                 val callbacks = bulkLeaveCallbacks(chats, ui, { true }, { false })
                 val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }

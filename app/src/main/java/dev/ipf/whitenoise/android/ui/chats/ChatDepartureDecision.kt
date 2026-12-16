@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.ChatsController
 import kotlinx.coroutines.CompletableDeferred
 
@@ -13,7 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 internal class DepartureRoster(
     val chats: ChatsController,
     private val groupId: String,
-    private val readCandidates: (suspend () -> List<AppGroupMemberRecordFfi>)? = null,
+    private val readPreparation: (suspend () -> BulkLeavePreparation)? = null,
 ) {
     private var initialGroup = chats.groupRecordsById[groupId]
     private var initialRoster = chats.memberCacheByGroup[groupId]
@@ -42,16 +43,17 @@ internal class DepartureRoster(
     }
 
     /** Keep the existing decision intact until the same preflight resolves the conflicting projection. */
-    suspend fun refresh(): Pair<DepartureRoster, List<AppGroupMemberRecordFfi>> {
-        val fresh = DepartureRoster(chats, groupId, readCandidates)
-        return fresh to fresh.readStable { readCandidates?.invoke().orEmpty() }
+    suspend fun refresh(): Pair<DepartureRoster, BulkLeavePreparation>? {
+        val read = readPreparation ?: return null
+        val fresh = DepartureRoster(chats, groupId, readPreparation)
+        return fresh to fresh.readStable(read)
     }
 
     /** Check changes to roles while browsing, including an old admin list repeated by a rename. */
     fun conflictingRoles(prepared: List<AppGroupMemberRecordFfi>): AppGroupRecordFfi? {
         val group = chats.groupRecordsById[groupId]?.takeUnless { it === initialGroup }
         val actor = chats.boundAccountIdHex()
-        if (group == null || readCandidates == null || actor == null) return null
+        if (group == null || readPreparation == null || actor == null) return null
         val lostCandidate = prepared.any { !GroupProjector.canTransferAdminTo(group, it, actor) }
         val formerAdmin = initialGroup?.admins?.any { it !in group.admins } == true
         return group.takeIf { lostCandidate || formerAdmin }
@@ -93,6 +95,21 @@ internal class DepartureRoster(
     }
 }
 
+/** A dismissed picker returns null. Only a fresh preflight may waive the handover. */
+internal sealed interface DepartureChoice {
+    data class Selected(
+        val member: AppGroupMemberRecordFfi,
+    ) : DepartureChoice
+
+    data class Refreshed(
+        val preparation: BulkLeavePreparation,
+    ) : DepartureChoice
+}
+
+/** Leave and delete only lists candidates when a transfer is required. */
+internal fun List<AppGroupMemberRecordFfi>.departurePreparation(): BulkLeavePreparation =
+    if (isEmpty()) BulkLeavePreparation.Ready else BulkLeavePreparation.NeedsSuccessor(this)
+
 internal class ChatDepartureDecision(
     val target: ChatDepartureTarget,
     members: List<AppGroupMemberRecordFfi>,
@@ -103,23 +120,30 @@ internal class ChatDepartureDecision(
     var roster by mutableStateOf(roster)
         private set
     var confirmationRequested by mutableStateOf(false)
-    val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
+    val answer = CompletableDeferred<DepartureChoice?>()
 
-    /** A timeout leaves the last projection in place. Only a native decision can cancel a pending choice. */
-    suspend fun refreshCandidates(): Boolean {
-        val previous = roster ?: return false
-        val fresh = departureStep({ false }) { previous.refresh() }.getOrNull()
-        if (fresh != null) {
-            roster = fresh.first
-            members = fresh.second
+    /** Return a terminal preflight to the batch. A failed read cannot authorize a departure. */
+    suspend fun refreshCandidates(canChoose: () -> Boolean): Boolean {
+        val previous = roster
+        val refresh = departureStep({ false }) { previous?.refresh() }.getOrNull()
+        val (fresh, result) = refresh?.takeIf { canChoose() } ?: return false
+        if (result is BulkLeavePreparation.NeedsSuccessor) {
+            roster = fresh
+            members = result.candidates
+        } else {
+            answer.complete(DepartureChoice.Refreshed(result))
         }
-        return fresh != null
+        return true
     }
 
     /** Compare against the actual read even if another group event arrives as the coroutine resumes. */
-    private suspend fun excluded(member: AppGroupMemberRecordFfi): Boolean {
+    private suspend fun excluded(
+        member: AppGroupMemberRecordFfi,
+        canChoose: () -> Boolean,
+    ): Boolean {
         if (roster == null) return true
-        return refreshCandidates() && members.none { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
+        return refreshCandidates(canChoose) &&
+            members.none { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
     }
 
     /** Keep the confirmation open through a delayed role update, including the dialog's last exit frame. */
@@ -128,13 +152,13 @@ internal class ChatDepartureDecision(
         canChoose: () -> Boolean,
     ) {
         if (!canChoose()) return
-        val removed = current(member) == null && excluded(member)
+        val removed = current(member) == null && excluded(member, canChoose)
         if (!canChoose()) return
         if (removed) {
             answer.complete(null)
         } else if (confirmationRequested) {
             // An inconclusive read cannot turn a tap into a skip. Execution rechecks under the commit lock.
-            answer.complete(current(member) ?: member)
+            answer.complete(DepartureChoice.Selected(current(member) ?: member))
         }
     }
 

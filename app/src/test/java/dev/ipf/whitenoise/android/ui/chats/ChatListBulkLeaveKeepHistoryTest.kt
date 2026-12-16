@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,24 +37,30 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.foldGroup
 import dev.ipf.whitenoise.android.state.leaveKeepHistoryFromChatList
 import dev.ipf.whitenoise.android.state.prepareBulkLeaveKeepHistory
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -68,6 +75,77 @@ class ChatListBulkLeaveKeepHistoryTest {
     private val selfMember = AppGroupMemberRecordFfi(SELF_HEX, null, true)
     private val peerMember = AppGroupMemberRecordFfi(PEER_HEX, null, false)
     private val otherAdminMember = AppGroupMemberRecordFfi(OTHER_ADMIN_HEX, null, false)
+
+    /** A promotion can remove the handover requirement while the unselected picker is open. */
+    @Test fun promotionBeforeSelectionKeepsHistory() = checkPromotion(keepHistory = true)
+
+    /** An empty leave-and-delete preflight now means the same thing before and during the picker. */
+    @Test fun promotionBeforeSelectionAllowsLeaveAndDelete() = checkPromotion(keepHistory = false)
+
+    /** A pending leave discovered during the refresh is reported without a second submission. */
+    @Test fun pendingDuringSelectionDoesNotSubmit() = checkPromotion(keepHistory = true, pending = true)
+
+    /** Drive both real preflights off-window and intercept only the final mutation. */
+    private fun checkPromotion(
+        keepHistory: Boolean,
+        pending: Boolean = false,
+    ) = runBlocking {
+        val id = "book"
+        val members = listOf(selfMember, peerMember, otherAdminMember)
+        val native = FakeBulkLeaveNative()
+        native.putGroup(id, "Book club", members, listOf(SELF_HEX))
+        val state = appState(native.proxy())
+        val controller = ChatsController(state, ACCOUNT_A) { _, _ -> emptyList() }
+        val ui = ChatDepartureUi()
+        val targets = listOf(ChatDepartureTarget(id, "Book club", false))
+        val submissions = mutableListOf<AppGroupMemberRecordFfi?>()
+        try {
+            controller.foldGroup(native.record(id))
+            val request = PendingChatDeparture(emptyList(), controller, state, GroupTitleCopy.Default)
+            val leave = bulkLeaveCallbacks(controller, ui, { true }, { false })
+            val delete = departureCallbacks(request, controller, ui, { true }, { false })
+            val choose = if (keepHistory) leave.choose else delete.choose
+            val pick: suspend (ChatDepartureTarget, List<AppGroupMemberRecordFfi>) -> DepartureChoice? =
+                { target, candidates ->
+                    val choice = async(start = CoroutineStart.UNDISPATCHED) { choose(target, candidates) }
+                    val decision = checkNotNull(ui.decision)
+                    assertNull(ui.selected)
+                    assertTrue(controller.chatRows.isEmpty())
+                    composeRule.setContent { WhiteNoiseTheme { ChatDepartureSuccessor(ui, state) } }
+                    composeRule.onNodeWithTag("entity.choice.$PEER_HEX").assertIsDisplayed()
+                    composeRule.runOnIdle {
+                        native.putGroup(id, "Book club", members, listOf(SELF_HEX, PEER_HEX), pending)
+                        controller.foldGroup(native.record(id))
+                    }
+                    assertNotNull(decision.roster?.conflictingRoles(decision.members))
+                    composeRule.waitUntil(5_000) {
+                        // The native read returns on the main looper outside Compose's test clock.
+                        shadowOf(Looper.getMainLooper()).idle()
+                        decision.answer.isCompleted
+                    }
+                    withTimeout(5_000) { choice.await() }
+                }
+            val result =
+                if (keepHistory) {
+                    val callbacks =
+                        BulkLeaveCallbacks(leave.prepare, pick, { _, successor ->
+                            submissions.add(successor)
+                            BulkLeaveExecutionResult.Completed
+                        })
+                    runBulkLeaveKeepHistoryBatch(targets, { true }, callbacks)
+                } else {
+                    val callbacks = ChatDepartureCallbacks(delete.prepare, pick, { _, next -> submissions.add(next) })
+                    runChatDepartureBatch(targets, { true }, callbacks)
+                }
+            val expected = if (pending) ChatDepartureOutcome.PENDING else ChatDepartureOutcome.COMPLETED
+            assertEquals(expected, result.outcomes[id])
+            assertEquals(if (pending) emptyList() else listOf(null), submissions)
+            assertTrue(controller.memberSnapshotEvictions.isEmpty())
+            assertTrue(native.mutatingCalls.isEmpty())
+        } finally {
+            controller.onCleared()
+        }
+    }
 
     @Test
     fun soleMemberOnlyAndDmOnlySelectionsStayOutsideBulkLeaveAction() {
@@ -539,6 +617,8 @@ class ChatListBulkLeaveKeepHistoryTest {
                 )
             groups[id] = GroupEntry(row, details, management, rowAfterLeave)
         }
+
+        fun record(id: String) = groups.getValue(id).details.group
 
         fun proxy(): MarmotInterface =
             Proxy.newProxyInstance(
