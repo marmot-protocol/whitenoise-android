@@ -40,10 +40,16 @@ internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
     accounts: List<AccountSummaryFfi>,
     wipedRef: String,
     inView: String?,
-): String? =
-    selectSuccessorAfterWipe(accounts, wipedRef, inView) { candidate ->
-        clearWipedDrafts(candidate, reportFailure = false)
+): String? {
+    val selected =
+        selectSuccessorAfterWipe(accounts, wipedRef, inView) { candidate ->
+            clearWipedDrafts(candidate, reportFailure = false)
+        }
+    if (selected == null && accounts.any { it.label != wipedRef && it.isSignedInSigningAccount() }) {
+        presentAccountWipeCleanupFailure()
     }
+    return selected
+}
 
 /** The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open. */
 internal suspend fun selectSuccessorAfterWipe(

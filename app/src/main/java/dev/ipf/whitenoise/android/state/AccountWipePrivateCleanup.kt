@@ -16,6 +16,16 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 
+internal class AccountWipeCleanupPending : IllegalStateException("Removed account cleanup is still pending")
+
+internal fun WhiteNoiseAppState.presentAccountWipeCleanupFailure() =
+    presentFailure(
+        R.string.toast_couldnt_sign_in_account,
+        "ACCOUNT_WIPE_CLEANUP",
+        AccountWipeCleanupPending(),
+        detail = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+    )
+
 /** App-private drafts and editor state a departing account leaves behind. */
 internal data class AccountWipeCleanup(
     val account: String,
@@ -436,13 +446,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
         cleanup != null &&
             runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
                 .getOrDefault(false)
-    if (!finished && reportFailure) {
-        presentFailure(
-            R.string.toast_couldnt_sign_in_account,
-            "ACCOUNT_WIPE_CLEANUP",
-            IllegalStateException("Removed account cleanup is still pending"),
-        )
-    }
+    if (!finished && reportFailure) presentAccountWipeCleanupFailure()
     return finished
 }
 

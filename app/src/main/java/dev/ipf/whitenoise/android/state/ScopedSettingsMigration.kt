@@ -12,6 +12,8 @@ internal class ScopedSettingsOwners(
     val isCurrent: () -> Boolean = { true },
 )
 
+internal class ScopedSettingsOwnersChanged : IllegalStateException("Account list changed during scoped settings import")
+
 /**
  * One setting family's one-way import of its legacy preference values. [device] and [owner] decode the raw
  * preferences with the family's historical rules; [owner] receives every known owner so a legacy record that several
@@ -56,20 +58,19 @@ internal suspend fun ScopedSettingsStore.migrate(
             owners.mapNotNull { ScopedPreferenceKey.normalizedOwner(it)?.let(SettingScope::Account) }.distinct()
     var failure: Throwable? = null
     scopes.forEach { scope ->
-        if (!migrated(migration, scope)) {
-            migrateScope(migration, scope, requireCurrent, currentOwners).onFailure { failure = failure ?: it }
-        }
+        migrateScope(migration, scope, requireCurrent, currentOwners).onFailure { failure = failure ?: it }
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
 
 /** Imports [scope] using the same owners for decoding and filtering. A stale decode retires no legacy keys. */
-private suspend fun ScopedSettingsStore.migrateScope(
+internal suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
     requireCurrent: Boolean,
     currentOwners: () -> ScopedSettingsOwners,
 ): Result<Unit> {
+    if (migrated(migration, scope)) return Result.success(Unit)
     val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
     return edit { snapshot, raw ->
         if (marker in snapshot) return@edit null
@@ -82,7 +83,7 @@ private suspend fun ScopedSettingsStore.migrateScope(
                 else -> migration.device(raw)
             }
         if (!current.isCurrent()) {
-            check(!requireCurrent) { "Account list changed during scoped settings import" }
+            if (requireCurrent) throw ScopedSettingsOwnersChanged()
             return@edit null
         }
         ScopedSettingsEdit(

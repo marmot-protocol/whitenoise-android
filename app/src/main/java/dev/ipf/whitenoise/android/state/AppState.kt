@@ -2596,25 +2596,12 @@ class WhiteNoiseAppState private constructor(
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            val activationTarget = resolveStartupActivationTarget()
-            if (activationTarget == null) {
+            val activationTargets = resolveStartupActivationTargets()
+            if (activationTargets.isEmpty()) {
                 completeStartupWithoutAccount()
             } else {
-                val target = activationTarget.account.label
-                firstRunChats.complete(target)
-                val activated =
-                    startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                        // Mount shell on local activation, before profile, push, notification and unread warmup.
-                        setActiveAccount(
-                            label = target,
-                            deferUnreadRefresh = true,
-                            preloadPolicy = activationTarget.preloadPolicy,
-                            awaitPostActivationWork = { completeReceiverGatedStartup() },
-                            onActivated = { phase = AppPhase.Ready },
-                        )
-                    }
-                check(activated || accountSetup.controller != null) {
-                    "startup account activation did not complete"
+                startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
+                    activateStartupAccount(activationTargets, ::completeReceiverGatedStartup)
                 }
             }
             bootstrapCompleted = true
@@ -3098,10 +3085,11 @@ class WhiteNoiseAppState private constructor(
         preloadPolicy: AccountSwitchPreloadPolicy = AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT,
         awaitPostActivationWork: suspend () -> Unit = {},
         expectedSelection: Long? = null,
+        onWipeCleanupBlocked: ((Long) -> Unit)? = null,
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
-            AccountSessionActivationRequest(label, deferUnreadRefresh, shouldActivate, preloadPolicy),
+            AccountSessionActivationRequest(label, deferUnreadRefresh, shouldActivate, preloadPolicy, onWipeCleanupBlocked),
             awaitPostActivationWork,
             {
                 phase = AppPhase.Ready
@@ -3165,7 +3153,11 @@ class WhiteNoiseAppState private constructor(
             switchingAccounts: Boolean,
         ): PreparedAccountSessionActivation? {
             val target = accounts.firstOrNull { it.label == request.label }
-            if (!clearWipedDrafts(request.label) || !restoreSignedOutAccountForActivation(target, request)) return null
+            if (!clearWipedDrafts(request.label, reportFailure = request.onWipeCleanupBlocked == null)) {
+                request.onWipeCleanupBlocked?.invoke(generation)
+                return null
+            }
+            if (!restoreSignedOutAccountForActivation(target, request)) return null
             return PreparedAccountSessionActivation(
                 runtimeGeneration,
                 StartupSelfProfilePresentation(revision = null, seeds = emptyList()),

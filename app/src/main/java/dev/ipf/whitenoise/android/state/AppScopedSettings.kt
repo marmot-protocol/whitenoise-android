@@ -91,22 +91,43 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 }
 
 /**
- * Stores [value] for [key] at [at], or clears it to inherit again when null. Pending legacy imports run first, so a
- * later import can never restore a value this write cleared. A value for an account that has since left the account
- * list is dropped, since that account's cleanup may already have run.
+ * Stores [value] for [key] at [at], or clears it to inherit again when null. A canonical value takes precedence over
+ * a later import. Clearing first settles only the affected family's scope, so a later import cannot restore the
+ * cleared choice. The store drops explicit writes for accounts that have left the list.
  */
 internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     key: SettingKey<T>,
     at: SettingScope,
     value: T?,
 ): Result<Unit> {
-    val imported = migrateScopedSettings()
-    return when {
-        imported.isFailure -> imported
-        value == null -> scopedSettings.clear(key, at)
-        else -> scopedSettings.set(key, at, value, this::ownerLive)
+    if (value != null) return scopedSettings.set(key, at, value, this::ownerLive)
+    SCOPED_SETTINGS_MIGRATIONS[key.id]?.let { migration ->
+        val scope = if (at is SettingScope.Chat) at.parent else at
+        val imported = migrateScopeForClear(migration, scope)
+        val settled =
+            if (imported.exceptionOrNull() is ScopedSettingsOwnersChanged) {
+                migrateScopeForClear(migration, scope)
+            } else {
+                imported
+            }
+        if (settled.isFailure) return settled
     }
+    return scopedSettings.clear(key, at)
 }
+
+private suspend fun WhiteNoiseAppState.migrateScopeForClear(
+    migration: ScopedSettingsMigration,
+    scope: SettingScope,
+): Result<Unit> =
+    scopedSettings.migrateScope(migration, scope, requireCurrent = true) {
+        if (scope == SettingScope.Device) {
+            ScopedSettingsOwners(emptyList())
+        } else {
+            // A refresh can start without changing the owner list visible to this action.
+            val published = accounts
+            ScopedSettingsOwners(scopedSettingOwners(published)) { accounts === published }
+        }
+    }
 
 /**
  * Removes every setting of chat [groupIdHex] under account [label] and retires its legacy keys in the same commit, so

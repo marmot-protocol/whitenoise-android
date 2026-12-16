@@ -107,7 +107,7 @@ internal data class StartupActivationTarget(
  * account directly with target-first preloading instead of hydrating the previous account's full
  * chat list first (#5229).
  */
-internal fun WhiteNoiseAppState.resolveStartupActivationTarget(): StartupActivationTarget? {
+internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupActivationTarget> {
     val coldTarget =
         notificationOpenPriority.eligibleColdStartMessageTarget(
             target = notificationOpenPriority.consumeColdStartTarget(),
@@ -119,12 +119,50 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTarget(): StartupActivat
         coldTarget?.let { target ->
             accounts.firstOrNull { it.label == target.accountRef && !it.signedOut }
         }
-    val account = preferred ?: startupAccount() ?: return null
-    val preloadPolicy =
-        if (preferred != null) {
-            AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST
-        } else {
-            AccountSwitchPreloadPolicy.STARTUP_RESTORATION
+    val ordered = listOfNotNull(preferred, startupAccount()) + accounts.filter { it.isSignedInSigningAccount() }
+    return ordered.distinctBy(AccountSummaryFfi::label).map { account ->
+        val preloadPolicy =
+            if (account.label == preferred?.label) {
+                AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST
+            } else {
+                AccountSwitchPreloadPolicy.STARTUP_RESTORATION
+            }
+        StartupActivationTarget(account, preloadPolicy)
+    }
+}
+
+/** Tries the next signed-in startup target only when local wipe cleanup blocks the previous one. */
+internal suspend fun WhiteNoiseAppState.activateStartupAccount(
+    targets: List<StartupActivationTarget>,
+    awaitPostActivationWork: suspend () -> Unit,
+) {
+    var blockedSelection: Long? = null
+    for (activationTarget in targets) {
+        val target = activationTarget.account.label
+        val stillSignedIn = { accounts.any { it.label == target && !it.signedOut } }
+        if (!stillSignedIn()) continue
+        var blockedAttempt: Long? = null
+        // Mount the shell on local activation before profile, push, notification and unread warmup.
+        val activated =
+            setActiveAccount(
+                label = target,
+                deferUnreadRefresh = true,
+                shouldActivate = stillSignedIn,
+                preloadPolicy = activationTarget.preloadPolicy,
+                awaitPostActivationWork = awaitPostActivationWork,
+                expectedSelection = blockedSelection,
+                onWipeCleanupBlocked = { blockedAttempt = it },
+            )
+        if (blockedAttempt != null) {
+            blockedSelection = blockedAttempt
+            continue
         }
-    return StartupActivationTarget(account = account, preloadPolicy = preloadPolicy)
+        check(activated || accountSetup.controller != null) {
+            "startup account activation did not complete"
+        }
+        if (!activated) firstRunChats.complete(target)
+        return
+    }
+    blockedSelection?.let { throw AccountWipeCleanupPending() }
+    error("startup account activation did not complete")
 }
