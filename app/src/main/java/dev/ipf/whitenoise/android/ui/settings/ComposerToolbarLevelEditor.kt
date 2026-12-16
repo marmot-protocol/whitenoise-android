@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,16 +74,26 @@ internal fun ChatComposerToolbarPage(
     ComposerToolbarLevelPage(appState.chatSettingEditRequest(controller, COMPOSER_TOOLBAR, onClose))
 }
 
-/** The toolbar editor of one account or chat, with Default above it. */
+/**
+ * The toolbar editor of one account or chat, with Default above it. Until this visit changes anything it follows the
+ * committed choice, so a save that lands after the page opens is not undone by the next change. After Default, the
+ * shown toolbar follows the parent until the next change.
+ */
 @Composable
 internal fun ComposerToolbarLevelPage(
     request: ScopedSettingEditRequest<ComposerToolbarSettings>,
     onClose: () -> Unit = request.onDismiss,
 ) {
     val parent = request.parent
-    var inherits by remember { mutableStateOf(request.explicit == null) }
-    var resets by remember { mutableIntStateOf(0) }
-    val edit = remember(resets) { ComposerToolbarEditState(request.explicit?.takeUnless { inherits } ?: parent.value) }
+    var chosen by remember { mutableStateOf(false) }
+    var chosenDefault by remember { mutableStateOf(false) }
+    val inherits = if (chosen) chosenDefault else request.explicit == null
+    val seed = request.explicit?.takeUnless { inherits } ?: parent.value
+    var edited by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf(ComposerToolbarEditState(seed)) }
+    LaunchedEffect(seed) {
+        if (!edited && edit.draft != seed.normalized()) edit = ComposerToolbarEditState(seed)
+    }
     SettingsScaffold(
         title = stringResource(COMPOSER_TOOLBAR.title),
         onBack = onClose,
@@ -92,8 +102,10 @@ internal fun ComposerToolbarLevelPage(
         Column(Modifier.fillMaxSize()) {
             ComposerToolbarDefaultRow(parent, selected = inherits) {
                 if (!inherits) {
-                    inherits = true
-                    resets++
+                    chosen = true
+                    chosenDefault = true
+                    edited = false
+                    edit = ComposerToolbarEditState(parent.value)
                     request.onSelect(null)
                 }
             }
@@ -101,7 +113,9 @@ internal fun ComposerToolbarLevelPage(
                 state = edit,
                 saving = false,
                 onSave = { settings, done ->
-                    inherits = false
+                    chosen = true
+                    chosenDefault = false
+                    edited = true
                     request.onSelect(settings)
                     done(true)
                 },
