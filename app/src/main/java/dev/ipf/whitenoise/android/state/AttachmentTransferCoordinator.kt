@@ -537,10 +537,22 @@ private fun refreshedState(
  */
 internal fun Throwable.failedTransferState(): AttachmentTransferState =
     when {
-        isAutomaticUntrustedSenderDeferral() -> AttachmentTransferState.Remote
+        isAutomaticPolicyDeferral() -> AttachmentTransferState.Remote
         nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED -> AttachmentTransferState.StorageBlocked
         nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED -> AttachmentTransferState.Remote
         else -> AttachmentTransferState.Failed
+    }
+
+/** True when [this] or a wrapped cause is a host automatic-download policy or permission deferral. */
+internal fun Throwable.isAutomaticPolicyDeferral(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is AttachmentAutomaticPolicyDeferredException || cause is AttachmentPermissionPendingException
+    }
+
+/** True when [this] or a wrapped cause is a native demand that MDK left unadmitted (`NOT_REQUESTED`). */
+internal fun Throwable.isNativeNotAdmitted(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is NativeAttachmentNotAdmittedException
     }
 
 /** True when [this] or a wrapped cause is a host automatic-download deferral for sender trust policy. */

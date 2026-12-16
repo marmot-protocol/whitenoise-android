@@ -639,17 +639,17 @@ internal fun rememberImageLoadState(
             mine &&
             controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
-    val policy =
-        computeImageMaterializationPolicy(
+    val admission =
+        rememberForegroundImageAdmissionPolicy(
             loadTarget,
             mine,
             automaticDownloadsPaused,
             cachedPlaintextOnEntry,
             retainedPlaintextOnEntry,
         )
-    val cancelledByReader = policy.cancelledByReader
-    val automaticNetworkAllowed by rememberUpdatedState(policy.automaticNetworkAllowed)
-    val policyAllowsMaterialization = policy.policyAllowsMaterialization
+    val cancelledByReader = admission.policy.cancelledByReader
+    val automaticNetworkAllowed by rememberUpdatedState(admission.policy.automaticNetworkAllowed)
+    val policyAllowsMaterialization = admission.policy.policyAllowsMaterialization
     var appliedPolicy by remember { mutableStateOf<Boolean?>(null) }
     var materializationIntent by
         rememberAttachmentMaterializationIntent(
@@ -657,6 +657,12 @@ internal fun rememberImageLoadState(
             policyAllowsMaterialization = policyAllowsMaterialization,
             onPolicyApplied = { appliedPolicy = it },
         )
+    ReAdmitOnNativePermissionChangeEffect(
+        intentIdentity,
+        admission.appliedAllowingRevision,
+        policyAllowsMaterialization,
+        failed,
+    ) { materializationIntent = materializationIntent.withPolicyAllowed(true) }
     val startDownload = materializationIntent.shouldMaterialize
     val cacheAvailabilityResolved by cacheAvailability.resolved
     // Offer Download only once the probes answered and the intent has absorbed the policy they produced.
@@ -776,14 +782,12 @@ internal fun rememberImageLoadState(
         awaitingOriginal = false
         try {
             val data =
-                imageAttachmentBytes(
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                    priority = materializationIntent.priority,
-                    allowNetwork = attachmentTransferAllowsNetwork(materializationIntent, automaticNetworkAllowed),
+                foregroundImageAttachmentBytes(
+                    loadTarget,
+                    mine,
+                    sender,
+                    materializationIntent.priority,
+                    attachmentTransferAllowsNetwork(materializationIntent, automaticNetworkAllowed),
                 ) ?: run {
                     cachedPlaintextOnEntry = false
                     materializationIntent =
@@ -793,11 +797,9 @@ internal fun rememberImageLoadState(
                     return@LaunchedEffect
                 }
             if (!loadCurrent()) return@LaunchedEffect
-            if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) {
-                return@LaunchedEffect
-            }
-            val decoded =
-                appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_DECODE) {
+            if (presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
+            val decodeResult =
+                measureImagePreviewDecode(appState) {
                     decodeBubbleAttachmentImage(
                         bytes = data,
                         mediaType = reference.mediaType,
@@ -805,6 +807,7 @@ internal fun rememberImageLoadState(
                         domain = controller.mediaTrustDomain,
                     )
                 }
+            val decoded = (decodeResult as? ImagePreviewDecodeResult.Decoded)?.presentation
             if (!loadCurrent()) {
                 decoded?.releaseOwnedPresentation()
                 return@LaunchedEffect
@@ -812,19 +815,13 @@ internal fun rememberImageLoadState(
             availabilityProbe++
             if (decoded != null) {
                 presentationPersisted = false
-                if (decoded is DecodedAttachmentPresentation.Static && !decoded.animationDeferred) {
-                    controller.cacheThumbnail(messageIdHex, attachmentIndex, decoded.bitmap, requestedMaxEdgePx)
-                }
-                mediaApplyHostAttempt.replace(
-                    appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY),
-                )
+                recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest)
+                mediaApplyHostAttempt.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY))
                 presentation = decoded
                 presentationMaxEdgePx = requestedMaxEdgePx
-                if (decoded is DecodedAttachmentPresentation.Static) {
-                    decodeRequest.onDecodedSize(decoded.bitmap.width, decoded.bitmap.height)
-                }
             } else {
-                markFailed()
+                val cause = (decodeResult as? ImagePreviewDecodeResult.Failed)?.cause
+                logAndFailImagePreviewDecode(failureLogTag, cause, ::markFailed)
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             materializationIntent = materializationIntent.afterProducerCancellation(cancel)

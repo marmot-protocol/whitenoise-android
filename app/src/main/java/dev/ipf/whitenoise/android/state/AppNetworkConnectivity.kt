@@ -113,8 +113,15 @@ internal class AppNetworkConnectivity(
     @Volatile
     internal var hasActiveNetworkSnapshot = false
 
+    private val systemSaverRestrictedFlowMutable = MutableStateFlow(false)
+    internal val systemSaverRestrictedFlow: StateFlow<Boolean> = systemSaverRestrictedFlowMutable.asStateFlow()
+
     @Volatile
     internal var systemSaverRestrictedSnapshot = false
+        set(value) {
+            field = value
+            systemSaverRestrictedFlowMutable.value = value
+        }
 
     @Volatile
     private var batteryLowSnapshot = false
