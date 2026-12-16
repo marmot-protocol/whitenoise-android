@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
 import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
 import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.state.nativeRefusalDemandRevision
 import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.runForegroundAutomaticAttachmentDownload
@@ -221,7 +222,9 @@ private suspend fun downloadForegroundAutomaticImageBytes(
                     error.isNativeNotAdmitted() ||
                     error.isAutomaticPolicyDeferral()
             if (isAutomaticDeferral) {
-                tracker.lastRefusedRevision = tracker.lastAdmittedRevision
+                val refusalRevision = error.nativeRefusalDemandRevision()
+                tracker.lastRefusedRevision =
+                    if (refusalRevision != null) refusalRevision.appliedRevision else tracker.lastAdmittedRevision
             }
         }.getOrThrow()
     }

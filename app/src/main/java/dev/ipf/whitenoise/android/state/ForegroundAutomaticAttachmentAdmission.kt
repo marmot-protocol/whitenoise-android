@@ -108,6 +108,16 @@ internal suspend fun WhiteNoiseAppState.awaitForegroundAutomaticAdmission(
     throw AttachmentPermissionPendingException()
 }
 
+/** The host permission revision applied when a refused shared native acquisition issued its demand, if known. */
+internal fun Throwable.nativeRefusalDemandRevision(): NativeDemandRevision? =
+    generateSequence(this) { it.cause }.firstNotNullOfOrNull { cause ->
+        when (cause) {
+            is NativeAttachmentTerminalException -> cause.demandRevision
+            is NativeAttachmentNotAdmittedException -> cause.demandRevision
+            else -> null
+        }
+    }
+
 /** Classifies a foreground refusal: retries revocation-window refusals and joined pause timeouts, defers holds. */
 private fun WhiteNoiseAppState.shouldRetryForegroundAutomaticRefusal(
     accountRef: String,
@@ -119,8 +129,12 @@ private fun WhiteNoiseAppState.shouldRetryForegroundAutomaticRefusal(
     val isPolicyRefusal =
         error.nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED || error.isNativeNotAdmitted()
     val permissions = attachmentPermissionRefresh.permissions
+    val currentRevision = permissions.appliedRevision(accountRef)
+    val refusalRevision = error.nativeRefusalDemandRevision()
+    val refusalFromOlderRevision = refusalRevision != null && currentRevision != refusalRevision.appliedRevision
     val approvalChanged =
-        permissions.appliedRevision(accountRef) != admittedRevision ||
+        currentRevision != admittedRevision ||
+            refusalFromOlderRevision ||
             !permissions.appliedState(accountRef).allows(type)
     return when {
         error.isNativePaused() -> true
