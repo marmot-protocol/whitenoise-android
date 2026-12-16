@@ -94,44 +94,6 @@ class BackgroundAccountWorkerRuntimeTest {
             assertNull(MarmotClientRootGate.withLease { fixture.worker.takeForBootstrap() })
         }
 
-    /** A cold lightweight visit receives the borrowed client and account inventory, then closes it on completion. */
-    @Test
-    fun visitWithRuntimeProvidesColdClientAndClosesWhenUnadopted() =
-        runTest {
-            val fixture = ClientFixture()
-            val visitedLabels =
-                fixture.worker.visitWithRuntime(skipped = emptyList()) { visit ->
-                    assertSame(fixture.runtime.marmot, visit.marmot)
-                    visit.accounts.map { it.label }
-                }
-
-            assertEquals(listOf("fixture"), visitedLabels)
-            assertEquals(1, fixture.opens)
-            assertEquals(1, fixture.closes)
-            assertNull(MarmotClientRootGate.withLease { fixture.worker.takeForBootstrap() })
-        }
-
-    /** A warm lightweight visit reuses the existing runtime without opening or closing a client. */
-    @Test
-    fun visitWithRuntimeReusesLiveRuntimeWithoutClosingIt() =
-        runTest {
-            val fixture = ClientFixture()
-            val worker =
-                BackgroundAccountWorkerRuntime(
-                    existingRuntime = { fixture.runtime.marmot },
-                    openRuntime = { error("must reuse live runtime") },
-                )
-            val visitedLabels =
-                worker.visitWithRuntime(skipped = emptyList()) { visit ->
-                    assertSame(fixture.runtime.marmot, visit.marmot)
-                    visit.accounts.map { it.label }
-                }
-
-            assertEquals(listOf("fixture"), visitedLabels)
-            assertEquals(0, fixture.opens)
-            assertEquals(0, fixture.closes)
-        }
-
     private class ClientFixture(
         val accounts: List<AccountSummaryFfi> = listOf(signingAccount()),
     ) {

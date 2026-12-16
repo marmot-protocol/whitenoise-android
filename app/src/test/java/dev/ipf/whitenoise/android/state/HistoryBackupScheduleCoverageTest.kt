@@ -10,15 +10,16 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import dev.ipf.whitenoise.android.propertyInitializerCall
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -26,9 +27,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /**
- * Guards backup scheduling at the account inventory, backup-settings, first-frame, and lightweight worker boundaries.
+ * Guards backup scheduling at the account inventory, setup-eligibility, backup-settings, first-frame, and
+ * invalidation-signal boundaries.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = MediaDecodeTestApplication::class)
@@ -90,12 +93,14 @@ class HistoryBackupScheduleCoverageTest {
             val firstFrame = MutableStateFlow(false)
             val revisions = MutableStateFlow(0L)
             val enabledByAccount = mutableMapOf<String, Boolean?>("personal" to false, "other" to false)
+            var setupEligibility: (AccountSummaryFfi) -> Boolean? = { true }
             backgroundScope.launch {
                 HistoryBackupWorker.observeAccountInventory(
                     context = context,
                     authoritativeAccounts = inventory.authoritativeAccounts,
                     schedulingReleased = firstFrame,
                     revisions = revisions,
+                    setupEligibility = { setupEligibility(it) },
                     readBackupEnabled = { enabledByAccount[it] },
                 )
             }
@@ -111,11 +116,12 @@ class HistoryBackupScheduleCoverageTest {
             runCurrent()
             val armed = activeWork().single()
 
-            // A transient read failure on the other account preserves the armed schedule.
-            enabledByAccount["other"] = null
+            // A transient onboarding read failure preserves the armed schedule instead of cancelling it.
+            setupEligibility = { if (it.label == "personal") null else true }
             revisions.value += 1
             runCurrent()
             assertEquals(armed.id, activeWork().single().id)
+            setupEligibility = { true }
 
             // Unknown account inventory preserves the armed schedule.
             inventory.loaded = false
@@ -137,18 +143,71 @@ class HistoryBackupScheduleCoverageTest {
             val rearmed = activeWork().single()
             assertNotEquals(armed.id, rearmed.id)
 
-            // A transient settings read failure preserves the armed job instead of cancelling it.
-            enabledByAccount["other"] = null
-            revisions.value += 1
-            runCurrent()
-            assertEquals(rearmed.id, activeWork().single().id)
-
             // Turning backups off cancels the periodic job while the account stays signed in.
             enabledByAccount["other"] = false
             revisions.value += 1
             runCurrent()
             assertTrue(activeWork().isEmpty())
             assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(rearmed.id).get()?.state)
+        }
+
+    /** A transient settings read failure retries with bounded backoff and recovers without another revision. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun transientSettingsFailureRetriesWithBoundedBackoffAndRecovers() =
+        runTest {
+            val inventory = AccountInventory(listOf(signingAccount("personal")))
+            val firstFrame = MutableStateFlow(true)
+            val revisions = MutableStateFlow(0L)
+            var attempts = 0
+            backgroundScope.launch {
+                HistoryBackupWorker.observeAccountInventory(
+                    context = context,
+                    authoritativeAccounts = inventory.authoritativeAccounts,
+                    schedulingReleased = firstFrame,
+                    revisions = revisions,
+                    readBackupEnabled = {
+                        attempts += 1
+                        if (attempts == 1) null else true
+                    },
+                )
+            }
+            runCurrent()
+            assertEquals(1, attempts)
+            assertTrue("first transient failure leaves no schedule yet", activeWork().isEmpty())
+
+            advanceTimeBy(TimeUnit.SECONDS.toMillis(30))
+            runCurrent()
+            assertEquals(2, attempts)
+            assertEquals(1, activeWork().size)
+        }
+
+    /** Persistent settings read failures stop after the bounded retry schedule instead of spinning forever. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun persistentSettingsFailuresStopAfterBoundedRetries() =
+        runTest {
+            val inventory = AccountInventory(listOf(signingAccount("personal")))
+            val firstFrame = MutableStateFlow(true)
+            val revisions = MutableStateFlow(0L)
+            var attempts = 0
+            backgroundScope.launch {
+                HistoryBackupWorker.observeAccountInventory(
+                    context = context,
+                    authoritativeAccounts = inventory.authoritativeAccounts,
+                    schedulingReleased = firstFrame,
+                    revisions = revisions,
+                    readBackupEnabled = {
+                        attempts += 1
+                        null
+                    },
+                )
+            }
+            runCurrent()
+            advanceTimeBy(TimeUnit.HOURS.toMillis(2))
+            runCurrent()
+            assertEquals(1 + HistoryBackupWorker.DEFAULT_UNKNOWN_RETRY_DELAYS_MILLIS.size, attempts)
+            assertTrue(activeWork().isEmpty())
         }
 
     /**
@@ -183,12 +242,9 @@ class HistoryBackupScheduleCoverageTest {
             assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
         }
 
-    /**
-     * Work is wired to account inventory, setup eligibility, backup settings, and invalidation signals; execution
-     * stays lightweight.
-     */
+    /** Work is wired to account inventory, three-valued setup eligibility, backup settings, and post-frame handoff. */
     @Test
-    fun applicationWiresBackupScheduleAndWorkerNeverBootsNotificationRuntime() {
+    fun applicationWiresBackupSchedulingToInventoryAndHandoff() {
         val application = appModuleSource("src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt")
         val observerCall =
             "HistoryBackupWorker.observeAccountInventory(" +
@@ -196,32 +252,33 @@ class HistoryBackupScheduleCoverageTest {
                 "authoritativeAccounts=state.authoritativeAccounts," +
                 "schedulingReleased=historyBackupSchedulingReleased," +
                 "revisions=HistoryBackupScheduleSignals.revisions," +
-                "isAccountEligible=state.accountSetup::eligible," +
+                "setupEligibility=state.accountSetup.backupScheduleEligibility," +
                 "readBackupEnabled=state::readHistoryBackupEnabled,)"
         assertTrue(observerCall in application.filterNot(Char::isWhitespace))
         val handoff = application.functionBody("ensurePeriodicWorkScheduled")
         assertTrue("historyBackupSchedulingReleased.value = true" in handoff)
         assertEquals("(false)", application.propertyInitializerCall("historyBackupSchedulingReleased"))
+    }
 
-        val workerSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/HistoryBackupWorker.kt")
+    /** Local toggles, linked-device updates, reconnects, runtime attach, signer registration, and setup invalidate. */
+    @Test
+    fun backupLifecycleSignalsInvalidateSchedule() {
         val backupsSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateHistoryBackups.kt")
-        assertFalse(
-            "HistoryBackupWorker must not start the notification runtime",
-            "ensureNotificationRuntimeStarted" in workerSource,
+        assertTrue(
+            "confirmWords must notify backup schedule",
+            "onSettingsChanged()" in backupsSource.functionBody("confirmWords"),
         )
-        assertFalse(
-            "HistoryBackupWorker must not construct appState",
-            "app.appState" in workerSource,
-        )
-        assertFalse(
-            "AppStateHistoryBackups must not start the notification runtime",
-            "ensureNotificationRuntimeStarted" in backupsSource,
+        assertTrue(
+            "turnOff must notify backup schedule",
+            "onSettingsChanged()" in backupsSource.functionBody("turnOff"),
         )
 
-        val confirmWords = backupsSource.functionBody("confirmWords")
-        val turnOff = backupsSource.functionBody("turnOff")
-        assertTrue("confirmWords must notify backup schedule", "onSettingsChanged()" in confirmWords)
-        assertTrue("turnOff must notify backup schedule", "onSettingsChanged()" in turnOff)
+        val controllerSource =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/HistoryBackupsController.kt")
+        assertTrue(
+            "turnOff must run uninterruptibly through settlement",
+            "uninterruptible = true" in controllerSource.functionBody("turnOff"),
+        )
 
         val notices = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/NotificationEventNotices.kt")
         assertTrue(
@@ -229,10 +286,46 @@ class HistoryBackupScheduleCoverageTest {
             "LinkedDevicesChanged" in notices && "HistoryBackupScheduleSignals.invalidate()" in notices,
         )
 
+        val syncSignals = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetentionSyncSignals.kt")
+        assertTrue(
+            "event-stream reconnect must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in syncSignals.functionBody("refreshRetentionAndKeys"),
+        )
+
         val conditions = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/HistoryBackupConditions.kt")
         assertTrue(
             "attaching a runtime must invalidate backup schedule",
             "HistoryBackupScheduleSignals.invalidate()" in conditions.functionBody("attach"),
+        )
+    }
+
+    /** External-signer registration/reconnect and setup-eligibility transitions invalidate backup scheduling. */
+    @Test
+    fun externalSignerAndSetupSignalsInvalidateSchedule() {
+        val signers = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateExternalSigners.kt")
+        assertTrue(
+            "reregisterExternalSigners must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in signers.functionBody("reregisterExternalSigners"),
+        )
+        assertTrue(
+            "reconnectAmberSetupSigner must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in signers.functionBody("reconnectAmberSetupSigner"),
+        )
+        val resumeSuccessStart = signers.indexOf("onSuccess = { session ->")
+        assertTrue("resumeRemoteSigner onSuccess block missing", resumeSuccessStart >= 0)
+        val resumeSuccessBlock =
+            signers.kotlinBlockFrom(
+                openDelimiter = resumeSuccessStart,
+                description = "resumeRemoteSigner onSuccess",
+                searchForOpening = true,
+            )
+        assertTrue(
+            "resumeRemoteSigner must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in resumeSuccessBlock,
+        )
+        assertTrue(
+            "repairRemoteSigner must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in signers.functionBody("repairRemoteSigner"),
         )
 
         val setup =
@@ -240,8 +333,8 @@ class HistoryBackupScheduleCoverageTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupCoordinator.kt",
             )
         assertTrue(
-            "setup eligibility changes must invalidate backup schedule",
-            "HistoryBackupScheduleSignals.invalidate()" in setup.functionBody("acceptAccounts"),
+            "setup eligibility updates must invalidate backup schedule",
+            "HistoryBackupScheduleSignals.invalidate()" in setup.functionBody("updateEligibility"),
         )
     }
 

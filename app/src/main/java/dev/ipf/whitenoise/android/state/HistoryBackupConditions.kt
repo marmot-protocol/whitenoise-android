@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.ConnectivityManager
 import android.os.BatteryManager
 import android.util.Log
 import dev.ipf.marmotkit.MarmotInterface
@@ -30,23 +29,6 @@ internal fun WhiteNoiseAppState.historyBackupFacts(): HistoryBackupFacts {
         charging = appContext.isCharging(),
     )
 }
-
-/** Reads network and charging facts directly from system services without constructing [WhiteNoiseAppState]. */
-internal fun Context.readHistoryBackupFacts(): HistoryBackupFacts {
-    val network = activeNetworkTypesDirect()
-    return HistoryBackupFacts(
-        wifi = MediaAutoDownloadNetwork.WiFi in network && MediaAutoDownloadNetwork.Metered !in network,
-        charging = isCharging(),
-    )
-}
-
-/** Queries ConnectivityManager directly for one-shot background work on an IO thread. */
-private fun Context.activeNetworkTypesDirect(): Set<MediaAutoDownloadNetwork> =
-    runCatchingCancellable {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptySet()
-        val network = cm.activeNetwork ?: return emptySet()
-        cm.getNetworkCapabilities(network)?.let(::networkTypesFor) ?: emptySet()
-    }.getOrDefault(emptySet())
 
 /** Charging or full on external power, as WorkManager's charging constraint reads the battery. */
 private fun Context.isCharging(): Boolean {
@@ -104,25 +86,18 @@ internal object HistoryBackupConditions {
     /**
      * Tells [marmot] the current facts and returns once MDK has them, skipping a repeat of its last report. False
      * when the report failed, so a caller about to run a pass knows MDK may still hold the closed default.
-     *
-     * When [marmot] is not attached to [WhiteNoiseAppState] (a cold background worker visit), [fallbackFacts] reads
-     * platform conditions directly without booting app state.
      */
-    suspend fun reportNow(
-        marmot: MarmotInterface,
-        fallbackFacts: (() -> HistoryBackupFacts)? = null,
-    ): Boolean =
+    suspend fun reportNow(marmot: MarmotInterface): Boolean =
         reportMutex.withLock {
-            val attached = runtime === marmot
-            val readFacts = if (attached) facts else fallbackFacts ?: return@withLock false
+            if (runtime !== marmot) return@withLock false
             runCatchingCancellable {
                 withContext(Dispatchers.IO) {
-                    val current = readFacts()
-                    if (!attached || lastReported?.let { it.first === marmot && it.second == current } != true) {
+                    val current = facts()
+                    if (lastReported?.let { it.first === marmot && it.second == current } != true) {
                         // Until the setter succeeds, a later visit must report the facts again.
-                        if (attached) lastReported = null
+                        lastReported = null
                         marmot.setRuntimeBackupBackgroundConditions(current.wifi, current.charging)
-                        if (attached) lastReported = marmot to current
+                        lastReported = marmot to current
                     }
                 }
             }.onFailure { Log.w(TAG, "backup_conditions_report_failed ${it.javaClass.simpleName}") }

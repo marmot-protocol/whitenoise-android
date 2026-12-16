@@ -117,7 +117,7 @@ internal class HistoryBackupsController(
     /** Disables future backups and reloads the status. */
     fun turnOff() =
         run(HistoryBackupAction.TurnOff) {
-            owned { turnOff() }
+            owned(uninterruptible = true) { turnOff() }
             reloadSettings()
         }
 

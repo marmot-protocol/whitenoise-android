@@ -18,7 +18,6 @@ import dev.ipf.marmotkit.BackgroundBackupOutcomeFfi
 import dev.ipf.marmotkit.BackupSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import kotlinx.coroutines.CancellationException
@@ -36,7 +35,7 @@ import java.lang.reflect.Proxy
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
-/** Verifies lightweight [HistoryBackupWorker] execution without constructing AppState or notification runtimes. */
+/** Verifies [HistoryBackupWorker] self-cancellation, preflight boundaries, and per-account backup execution. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = MediaDecodeTestApplication::class)
 class HistoryBackupWorkerTest {
@@ -55,185 +54,97 @@ class HistoryBackupWorkerTest {
         )
     }
 
-    /** A cold visit with backups off leaves AppState uninitialized, skips backup passes, and cancels stale work. */
-    @Test
-    fun backupsOffCancelsStalePeriodicWorkWithoutConstructingAppState() =
-        runBlocking {
-            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
-            val previous = activeWork().single()
-            val fake = FakeBackupMarmot(accounts = listOf(account("alice")), enabledByAccount = mapOf("alice" to false))
-            var conditionReports = 0
-            val worker =
-                buildWorker(
-                    fake = fake,
-                    reportConditions = {
-                        conditionReports += 1
-                        true
-                    },
-                )
-
-            assertNull(application.initializedAppState())
-            assertEquals(Result.success(), worker.doWork())
-            assertNull("worker must never construct AppState", application.initializedAppState())
-            assertEquals(0, conditionReports)
-            assertTrue(fake.passesRun.isEmpty())
-            assertEquals(1, fake.opens)
-            assertEquals(1, fake.closes)
-            assertTrue(activeWork().isEmpty())
-            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
-        }
-
-    /** An empty signed-out cold inventory skips work, closes its temporary client, and cancels stale work. */
+    /** A signed-out cold inventory never constructs AppState, skips visits, and cancels stale periodic work. */
     @Test
     fun signedOutColdInventoryCancelsStalePeriodicWorkWithoutConstructingAppState() =
         runBlocking {
             HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
             val previous = activeWork().single()
+            var visitCalls = 0
             val fake = FakeBackupMarmot(accounts = listOf(account("alice", signedOut = true)))
-            val worker = buildWorker(fake = fake)
-
-            assertEquals(Result.success(), worker.doWork())
-            assertNull(application.initializedAppState())
-            assertTrue(fake.passesRun.isEmpty())
-            assertEquals(1, fake.opens)
-            assertEquals(1, fake.closes)
-            assertTrue(activeWork().isEmpty())
-            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
-        }
-
-    /** Builds with device groups off (`roster_unsupported`) treat backups as off and cancel stale work. */
-    @Test
-    fun rosterUnsupportedCancelsStalePeriodicWork() =
-        runBlocking {
-            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
-            val previous = activeWork().single()
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("alice")),
-                    settingsErrorByAccount =
-                        mapOf("alice" to MarmotKitException.Runtime("device group refused: roster_unsupported")),
-                )
-            val worker = buildWorker(fake = fake)
-
-            assertEquals(Result.success(), worker.doWork())
-            assertNull(application.initializedAppState())
-            assertTrue(activeWork().isEmpty())
-            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
-        }
-
-    /** A cold visit with backups enabled reports conditions and runs passes directly against MDK without AppState. */
-    @Test
-    fun enabledColdVisitRunsDuePassesDirectlyWithoutConstructingAppState() =
-        runBlocking {
-            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
-            val scheduled = activeWork().single()
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("enabled"), account("disabled"), account("pending")),
-                    enabledByAccount = mapOf("enabled" to true, "disabled" to false, "pending" to true),
-                    pendingSetupAccounts = setOf("pending"),
-                )
             val worker =
                 buildWorker(
                     fake = fake,
-                    reportConditions = { marmot ->
-                        HistoryBackupConditions.reportNow(marmot) { HistoryBackupFacts(wifi = true, charging = true) }
+                    visitOverride = {
+                        visitCalls += 1
+                        HistoryBackupVisitOutcome.Settled
                     },
                 )
 
             assertNull(application.initializedAppState())
             assertEquals(Result.success(), worker.doWork())
-            assertNull("worker must never construct AppState", application.initializedAppState())
-            assertEquals(listOf(true to true), fake.reportedConditions)
-            assertEquals(listOf("enabled"), fake.passesRun)
+            assertNull("signed-out cold preflight must not construct AppState", application.initializedAppState())
+            assertEquals(0, visitCalls)
             assertEquals(1, fake.opens)
             assertEquals(1, fake.closes)
-            assertEquals(scheduled.id, activeWork().single().id)
+            assertTrue(activeWork().isEmpty())
+            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
         }
 
-    /** A warm process visit reuses the existing live runtime without closing it or starting notification work. */
+    /** When all accounts have backups off, the worker self-cancels stale periodic work. */
     @Test
-    fun warmProcessReusesLiveRuntimeWithoutClosingIt() =
+    fun notNeededVisitSelfCancelsStalePeriodicWork() =
         runBlocking {
-            val fake = FakeBackupMarmot(accounts = listOf(account("alice")), enabledByAccount = mapOf("alice" to true))
-            val runtime =
-                BackgroundAccountWorkerRuntime(
-                    existingRuntime = { fake.marmot },
-                    openRuntime = { error("must reuse existing runtime") },
-                )
+            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
+            val previous = activeWork().single()
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
+            val worker = buildWorker(fake = fake, visitOverride = { HistoryBackupVisitOutcome.NotNeeded })
+
+            assertEquals(Result.success(), worker.doWork())
+            assertTrue(activeWork().isEmpty())
+            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
+        }
+
+    /** A backup-state signal arriving mid-visit prevents a stale NotNeeded outcome from cancelling the schedule. */
+    @Test
+    fun concurrentSettingsSignalPreventsStaleSelfCancel() =
+        runBlocking {
+            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
+            val scheduled = activeWork().single()
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
             val worker =
                 buildWorker(
-                    runtime = runtime,
-                    reportConditions = { marmot ->
-                        HistoryBackupConditions.reportNow(marmot) { HistoryBackupFacts(wifi = true, charging = true) }
+                    fake = fake,
+                    visitOverride = {
+                        HistoryBackupScheduleSignals.invalidate()
+                        HistoryBackupVisitOutcome.NotNeeded
                     },
                 )
 
             assertEquals(Result.success(), worker.doWork())
-            assertEquals(listOf(true to true), fake.reportedConditions)
-            assertEquals(listOf("alice"), fake.passesRun)
-            assertEquals(0, fake.opens)
-            assertEquals(0, fake.closes)
+            assertEquals(scheduled.id, activeWork().single().id)
         }
 
-    /** A transient settings read failure preserves the schedule and asks WorkManager to retry. */
+    /** Settled visits succeed and keep the periodic schedule; unsettled or failing visits retry. */
     @Test
-    fun transientSettingsReadFailureRetriesWithoutCancellingSchedule() =
+    fun settledVisitSucceedsAndRetryOrFailureRetries() =
         runBlocking {
             HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
             val scheduled = activeWork().single()
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("alice")),
-                    settingsErrorByAccount =
-                        mapOf("alice" to MarmotKitException.Runtime("device group refused: roster_unavailable")),
-                )
-            val worker = buildWorker(fake = fake)
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
 
-            assertEquals(Result.retry(), worker.doWork())
+            val settledWorker = buildWorker(fake = fake, visitOverride = { HistoryBackupVisitOutcome.Settled })
+            assertEquals(Result.success(), settledWorker.doWork())
             assertEquals(scheduled.id, activeWork().single().id)
-            assertEquals(1, fake.closes)
+
+            val retryWorker = buildWorker(fake = fake, visitOverride = { HistoryBackupVisitOutcome.Retry })
+            assertEquals(Result.retry(), retryWorker.doWork())
+
+            val failingWorker = buildWorker(fake = fake, visitOverride = { throw IOException("offline") })
+            assertEquals(Result.retry(), failingWorker.doWork())
+            assertEquals(scheduled.id, activeWork().single().id)
         }
 
-    /** Failed condition reporting skips passes and retries. */
-    @Test
-    fun conditionReportFailureSkipsPassesAndRetries() =
-        runBlocking {
-            val fake = FakeBackupMarmot(accounts = listOf(account("alice")), enabledByAccount = mapOf("alice" to true))
-            val worker = buildWorker(fake = fake, reportConditions = { false })
-
-            assertEquals(Result.retry(), worker.doWork())
-            assertTrue(fake.passesRun.isEmpty())
-            assertEquals(1, fake.closes)
-        }
-
-    /** A failing backup pass retries and closes the borrowed cold client. */
-    @Test
-    fun failingPassRetriesAndClosesColdClient() =
-        runBlocking {
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("alice")),
-                    enabledByAccount = mapOf("alice" to true),
-                    passErrorByAccount = mapOf("alice" to IOException("relay offline")),
-                )
-            val worker = buildWorker(fake = fake, reportConditions = { true })
-
-            assertEquals(Result.retry(), worker.doWork())
-            assertEquals(1, fake.closes)
-        }
-
-    /** Cancellation propagates to WorkManager and still closes the borrowed cold client. */
+    /** Cancellation propagates to WorkManager and closes any borrowed cold preflight client. */
     @Test
     fun cancellationPropagatesAndClosesColdClient() =
         runBlocking {
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("alice")),
-                    enabledByAccount = mapOf("alice" to true),
-                    passErrorByAccount = mapOf("alice" to CancellationException("constraints lost")),
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
+            val worker =
+                buildWorker(
+                    fake = fake,
+                    visitOverride = { throw CancellationException("constraints lost") },
                 )
-            val worker = buildWorker(fake = fake, reportConditions = { true })
 
             var cancelled = false
             try {
@@ -243,24 +154,6 @@ class HistoryBackupWorkerTest {
             }
             assertTrue(cancelled)
             assertEquals(1, fake.closes)
-        }
-
-    /** A backup-state signal arriving mid-visit prevents a stale NotNeeded outcome from cancelling the schedule. */
-    @Test
-    fun concurrentSettingsSignalPreventsStaleSelfCancel() =
-        runBlocking {
-            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
-            val scheduled = activeWork().single()
-            val fake =
-                FakeBackupMarmot(
-                    accounts = listOf(account("alice")),
-                    enabledByAccount = mapOf("alice" to false),
-                    onSettingsRead = { HistoryBackupScheduleSignals.invalidate() },
-                )
-            val worker = buildWorker(fake = fake)
-
-            assertEquals(Result.success(), worker.doWork())
-            assertEquals(scheduled.id, activeWork().single().id)
         }
 
     /** A context outside WhiteNoiseApplication succeeds without touching WorkManager or native state. */
@@ -275,6 +168,214 @@ class HistoryBackupWorkerTest {
             assertEquals(Result.success(), worker.doWork())
         }
 
+    /** All accounts with backups off or roster_unsupported return NotNeeded without reporting conditions or passes. */
+    @Test
+    fun runtimeVisitReturnsNotNeededWhenBackupsOffOrUnavailable() =
+        runBlocking {
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("off"), account("unsupported")),
+                    enabledByAccount = mapOf("off" to false),
+                    settingsErrorByAccount =
+                        mapOf("unsupported" to MarmotKitException.Runtime("device group refused: roster_unsupported")),
+                )
+            var conditionReports = 0
+            val outcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = fake.marmot,
+                    accounts = fake.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = {
+                        conditionReports += 1
+                        true
+                    },
+                )
+
+            assertEquals(HistoryBackupVisitOutcome.NotNeeded, outcome)
+            assertEquals(0, conditionReports)
+            assertTrue(fake.passesRun.isEmpty())
+        }
+
+    /** Enabled accounts run due passes while disabled and confirmed-pending accounts are skipped. */
+    @Test
+    fun runtimeVisitRunsPassesOnlyForEnabledEligibleAccounts() =
+        runBlocking {
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("enabled"), account("disabled"), account("pending")),
+                    enabledByAccount = mapOf("enabled" to true, "disabled" to false, "pending" to true),
+                )
+            var conditionReports = 0
+            val outcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = fake.marmot,
+                    accounts = fake.accounts,
+                    setupEligibility = { it.label != "pending" },
+                    budgetMillis = 60_000L,
+                    reportConditions = {
+                        conditionReports += 1
+                        true
+                    },
+                )
+
+            assertEquals(HistoryBackupVisitOutcome.Settled, outcome)
+            assertEquals(1, conditionReports)
+            assertEquals(listOf("enabled"), fake.passesRun)
+        }
+
+    /** Unknown onboarding eligibility or transient settings failures retry instead of returning NotNeeded. */
+    @Test
+    fun runtimeVisitRetriesOnUncertainSetupOrSettingsRead() =
+        runBlocking {
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("uncertain")),
+                    enabledByAccount = mapOf("uncertain" to false),
+                )
+            val unknownSetupOutcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = fake.marmot,
+                    accounts = fake.accounts,
+                    setupEligibility = { null },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                )
+            assertEquals(HistoryBackupVisitOutcome.Retry, unknownSetupOutcome)
+
+            val failingSettings =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    settingsErrorByAccount =
+                        mapOf("alice" to MarmotKitException.Runtime("device group refused: roster_unavailable")),
+                )
+            val unknownSettingsOutcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = failingSettings.marmot,
+                    accounts = failingSettings.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                )
+            assertEquals(HistoryBackupVisitOutcome.Retry, unknownSettingsOutcome)
+        }
+
+    /** Condition failure and pass failure skip/retry without marking the visit settled. */
+    @Test
+    fun runtimeVisitRetriesOnConditionOrPassFailure() =
+        runBlocking {
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")), enabledByAccount = mapOf("alice" to true))
+            assertEquals(
+                HistoryBackupVisitOutcome.Retry,
+                runDueHistoryBackupsForRuntime(
+                    marmot = fake.marmot,
+                    accounts = fake.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = { false },
+                ),
+            )
+            assertTrue(fake.passesRun.isEmpty())
+
+            val failingPass =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    enabledByAccount = mapOf("alice" to true),
+                    passErrorByAccount = mapOf("alice" to IOException("offline")),
+                )
+            assertEquals(
+                HistoryBackupVisitOutcome.Retry,
+                runDueHistoryBackupsForRuntime(
+                    marmot = failingPass.marmot,
+                    accounts = failingPass.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                ),
+            )
+        }
+
+    /** Budget expiry returns Retry while cancellation propagates cleanly. */
+    @Test
+    fun runtimeVisitRetriesOnBudgetExpiryAndPropagatesCancellation() =
+        runBlocking {
+            val hanging =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    enabledByAccount = mapOf("alice" to true),
+                    hangPass = true,
+                )
+            assertEquals(
+                HistoryBackupVisitOutcome.Retry,
+                runDueHistoryBackupsForRuntime(
+                    marmot = hanging.marmot,
+                    accounts = hanging.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 25L,
+                    reportConditions = { true },
+                ),
+            )
+
+            val cancelling =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    enabledByAccount = mapOf("alice" to true),
+                    passErrorByAccount = mapOf("alice" to CancellationException("stopped")),
+                )
+            var cancelled = false
+            try {
+                runDueHistoryBackupsForRuntime(
+                    marmot = cancelling.marmot,
+                    accounts = cancelling.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                )
+            } catch (_: CancellationException) {
+                cancelled = true
+            }
+            assertTrue(cancelled)
+        }
+
+    /** Admitted turnOff and confirmWords still invalidate scheduling on cancellation; retired owners do not. */
+    @Test
+    fun nativeAccessInvalidatesScheduleEvenIfCancelledAfterAdmission() =
+        runBlocking {
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    turnOffError = CancellationException("screen disposed after admit"),
+                )
+            var invalidations = 0
+            val retired =
+                NativeHistoryBackupsAccess(
+                    account = "alice",
+                    marmot = fake.marmot,
+                    owns = { false },
+                    onSettingsChanged = { invalidations += 1 },
+                )
+            try {
+                retired.turnOff()
+            } catch (_: CancellationException) {
+                // expected
+            }
+            assertEquals("retired owner must not invalidate before native admission", 0, invalidations)
+
+            val active =
+                NativeHistoryBackupsAccess(
+                    account = "alice",
+                    marmot = fake.marmot,
+                    owns = { true },
+                    onSettingsChanged = { invalidations += 1 },
+                )
+            try {
+                active.turnOff()
+            } catch (_: CancellationException) {
+                // expected
+            }
+            assertEquals("admitted turnOff must invalidate even on cancellation", 1, invalidations)
+        }
+
     private fun activeWork(): List<WorkInfo> {
         val scheduled = workManager.getWorkInfosForUniqueWork("history_backup").get()
         return scheduled.filterNot { it.state.isFinished }
@@ -282,16 +383,7 @@ class HistoryBackupWorkerTest {
 
     private fun buildWorker(
         fake: FakeBackupMarmot,
-        reportConditions: (suspend (MarmotInterface) -> Boolean)? = { true },
-    ): HistoryBackupWorker =
-        buildWorker(
-            runtime = BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = { fake.open() }),
-            reportConditions = reportConditions,
-        )
-
-    private fun buildWorker(
-        runtime: BackgroundAccountWorkerRuntime,
-        reportConditions: (suspend (MarmotInterface) -> Boolean)? = { true },
+        visitOverride: PerformHistoryBackupVisit,
     ): HistoryBackupWorker =
         TestListenableWorkerBuilder
             .from<HistoryBackupWorker>(appContext, HistoryBackupWorker::class.java)
@@ -303,7 +395,9 @@ class HistoryBackupWorkerTest {
                         workerParameters: WorkerParameters,
                     ): ListenableWorker? {
                         if (workerClassName != HistoryBackupWorker::class.java.name) return null
-                        return HistoryBackupWorker(appContext, workerParameters, runtime, reportConditions)
+                        val runtime =
+                            BackgroundAccountWorkerRuntime(existingRuntime = { null }, openRuntime = { fake.open() })
+                        return HistoryBackupWorker(appContext, workerParameters, visitOverride, runtime)
                     }
                 },
             ).build()
@@ -322,18 +416,17 @@ class HistoryBackupWorkerTest {
         )
 
     private class FakeBackupMarmot(
-        private val accounts: List<AccountSummaryFfi>,
+        val accounts: List<AccountSummaryFfi>,
         private val enabledByAccount: Map<String, Boolean> = emptyMap(),
-        private val pendingSetupAccounts: Set<String> = emptySet(),
         private val settingsErrorByAccount: Map<String, Throwable> = emptyMap(),
         private val passErrorByAccount: Map<String, Throwable> = emptyMap(),
-        private val onSettingsRead: () -> Unit = {},
+        private val turnOffError: Throwable? = null,
+        private val hangPass: Boolean = false,
     ) {
         var opens = 0
             private set
         var closes = 0
             private set
-        val reportedConditions = mutableListOf<Pair<Boolean, Boolean>>()
         val passesRun = mutableListOf<String>()
 
         val marmot: MarmotInterface =
@@ -343,14 +436,8 @@ class HistoryBackupWorkerTest {
             ) { _, method, args ->
                 when (method.name) {
                     "listAccounts" -> accounts
-                    "onboardingRecoveryRequired" -> false
-                    "onboardingSnapshot" -> {
-                        val account = args[0] as String
-                        readySnapshot(account, ready = account !in pendingSetupAccounts)
-                    }
                     "backupSettings" -> {
                         val account = args[0] as String
-                        onSettingsRead()
                         val error = settingsErrorByAccount[account]
                         if (error != null) {
                             failSuspend(args, error)
@@ -358,19 +445,25 @@ class HistoryBackupWorkerTest {
                             BackupSettingsFfi(enabled = enabledByAccount[account] == true, thisDeviceWrites = true)
                         }
                     }
-                    "setRuntimeBackupBackgroundConditions" -> {
-                        reportedConditions += (args[0] as Boolean) to (args[1] as Boolean)
-                        Unit
-                    }
                     "runDueBackupPass" -> {
                         val account = args[0] as String
                         val error = passErrorByAccount[account]
-                        if (error != null) {
-                            failSuspend(args, error)
-                        } else {
-                            passesRun += account
-                            BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT
+                        when {
+                            hangPass -> {
+                                // Sleep past the 25ms test budget without leaving an uncancellable continuation hung.
+                                Thread.sleep(100L)
+                                BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT
+                            }
+                            error != null -> failSuspend(args, error)
+                            else -> {
+                                passesRun += account
+                                BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT
+                            }
                         }
+                    }
+                    "turnOffBackups" -> {
+                        val error = turnOffError
+                        if (error != null) failSuspend(args, error) else Unit
                     }
                     "shutdownAndClose" -> {
                         closes += 1
@@ -395,21 +488,6 @@ class HistoryBackupWorkerTest {
             continuation.resumeWith(kotlin.Result.failure(error))
             return COROUTINE_SUSPENDED
         }
-
-        private fun readySnapshot(
-            account: String,
-            ready: Boolean,
-        ): OnboardingSnapshotFfi =
-            OnboardingSnapshotFfi(
-                accountIdHex = "hex-$account",
-                recoveryEpoch = null,
-                revision = 1u,
-                ready = ready,
-                steps = emptyList(),
-                proposal = null,
-                singleDeviceNotice = null,
-                cancellationPending = false,
-            )
     }
 
     private class ForeignApplicationContext(

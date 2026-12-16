@@ -44,14 +44,14 @@ internal class AccountSetupCoordinator(
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
     private var generation = 0L
-    private var pending by mutableStateOf(emptySet<String>())
-    private var recoveryRequired by mutableStateOf(emptySet<String>())
+    private val eligibilityState = AccountSetupEligibilityState()
     private val commands = Commands()
 
     /** Account-scoped setup eligibility returned from one runtime generation. */
     internal data class AccountsState(
         val pending: Set<String>,
         val recoveryRequired: Set<String>,
+        val readFailed: Set<String> = emptySet(),
     )
 
     /** Rebuilds eligibility exclusively from MDK's persisted setup state. */
@@ -59,11 +59,13 @@ internal class AccountSetupCoordinator(
         app.marmotIo {
             val recovery = mutableSetOf<String>()
             val pending = mutableSetOf<String>()
+            val failed = mutableSetOf<String>()
             accounts.forEach { account ->
                 val accountRef = account.label
                 val recoveryRead = runCatchingCancellable { onboardingRecoveryRequired(accountRef) }
                 if (recoveryRead.isFailure) {
                     pending += accountRef
+                    failed += accountRef
                     appStateDebug {
                         "onboarding recovery-state read failed for ${accountRef.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
                     }
@@ -76,6 +78,7 @@ internal class AccountSetupCoordinator(
                 val snapshotRead = runCatchingCancellable { onboardingSnapshot(accountRef) }
                 if (snapshotRead.isFailure) {
                     pending += accountRef
+                    failed += accountRef
                     appStateDebug {
                         "onboarding checkpoint read failed for ${accountRef.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
                     }
@@ -83,22 +86,28 @@ internal class AccountSetupCoordinator(
                 }
                 if (snapshotRead.getOrNull()?.requiresSetup() == true) pending += accountRef
             }
-            AccountsState(pending = pending, recoveryRequired = recovery)
+            AccountsState(pending = pending, recoveryRequired = recovery, readFailed = failed)
         }
 
     /** Publishes eligibility together with the account list after its stale-read guard accepts both. */
-    fun acceptAccounts(state: AccountsState) {
-        val changed = pending != state.pending || recoveryRequired != state.recoveryRequired
-        pending = state.pending
-        recoveryRequired = state.recoveryRequired
-        if (changed) HistoryBackupScheduleSignals.invalidate()
-    }
+    fun acceptAccounts(state: AccountsState) =
+        eligibilityState.updateEligibility(
+            nextPending = state.pending,
+            nextRecoveryRequired = state.recoveryRequired,
+            nextReadFailed = state.readFailed,
+        )
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
-    fun needsRecovery(account: String): Boolean = account in recoveryRequired
+    fun needsRecovery(account: String): Boolean = eligibilityState.needsRecovery(account)
 
     /** Pending accounts stay visible in the picker but are excluded from normal background work. */
-    fun eligible(account: AccountSummaryFfi): Boolean = account.label !in pending && account.label !in recoveryRequired
+    fun eligible(account: AccountSummaryFfi): Boolean = eligibilityState.eligible(account)
+
+    /**
+     * Three-valued setup eligibility for backup scheduling: null when the account's onboarding read failed
+     * transiently so callers preserve an armed schedule instead of cancelling it.
+     */
+    val backupScheduleEligibility: (AccountSummaryFfi) -> Boolean? = eligibilityState::backupScheduleEligibility
 
     /** Imports only local identity material and then mounts the saved preflight route. */
     suspend fun begin(
@@ -141,7 +150,7 @@ internal class AccountSetupCoordinator(
             superseded() -> true
 
             recoveryRead.isFailure -> {
-                pending = pending + account
+                eligibilityState.markReadFailed(account)
                 appStateDebug {
                     "onboarding recovery-state read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
                 }
@@ -149,13 +158,12 @@ internal class AccountSetupCoordinator(
             }
 
             recoveryRead.getOrThrow() -> {
-                pending = pending - account
-                recoveryRequired = recoveryRequired + account
+                eligibilityState.markRecoveryRequired(account)
                 true
             }
 
             else -> {
-                recoveryRequired = recoveryRequired - account
+                eligibilityState.clearRecoveryRequired(account)
                 val snapshotRead =
                     withContext(Dispatchers.IO) {
                         runCatchingCancellable { owner.runtime.onboardingSnapshot(account) }
@@ -165,7 +173,7 @@ internal class AccountSetupCoordinator(
                     superseded() -> true
 
                     snapshotRead.isFailure -> {
-                        pending = pending + account
+                        eligibilityState.markReadFailed(account)
                         appStateDebug {
                             "onboarding checkpoint read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
                         }
@@ -178,7 +186,7 @@ internal class AccountSetupCoordinator(
                     }
 
                     else -> {
-                        pending = pending - account
+                        eligibilityState.markReady(account)
                         false
                     }
                 }
@@ -244,7 +252,7 @@ internal class AccountSetupCoordinator(
                 val runtimeGeneration = owner.epoch
                 val runtime = owner.runtime
                 val account = snapshot.accountIdHex
-                pending = pending + account
+                eligibilityState.markPending(account)
                 val isMountCurrent = {
                     generation == token &&
                         app.runtimeGeneration == runtimeGeneration &&
@@ -395,4 +403,58 @@ private fun requireSetupAction(
     message: String,
 ) {
     if (!current) throw CancellationException(message)
+}
+
+/** Holds Compose-backed setup eligibility sets and invalidates backup scheduling on every state transition. */
+private class AccountSetupEligibilityState {
+    private var pending by mutableStateOf(emptySet<String>())
+    private var recoveryRequired by mutableStateOf(emptySet<String>())
+    private var readFailed by mutableStateOf(emptySet<String>())
+
+    fun needsRecovery(account: String): Boolean = account in recoveryRequired
+
+    fun eligible(account: AccountSummaryFfi): Boolean = account.label !in pending && account.label !in recoveryRequired
+
+    fun backupScheduleEligibility(account: AccountSummaryFfi): Boolean? =
+        when {
+            account.label in readFailed -> null
+            account.label in pending || account.label in recoveryRequired -> false
+            else -> true
+        }
+
+    fun markReadFailed(account: String) {
+        updateEligibility(nextPending = pending + account, nextReadFailed = readFailed + account)
+    }
+
+    fun markRecoveryRequired(account: String) =
+        updateEligibility(
+            nextPending = pending - account,
+            nextRecoveryRequired = recoveryRequired + account,
+            nextReadFailed = readFailed - account,
+        )
+
+    fun clearRecoveryRequired(account: String) = updateEligibility(nextRecoveryRequired = recoveryRequired - account)
+
+    fun markPending(account: String) {
+        updateEligibility(nextPending = pending + account, nextReadFailed = readFailed - account)
+    }
+
+    fun markReady(account: String) {
+        updateEligibility(nextPending = pending - account, nextReadFailed = readFailed - account)
+    }
+
+    fun updateEligibility(
+        nextPending: Set<String> = pending,
+        nextRecoveryRequired: Set<String> = recoveryRequired,
+        nextReadFailed: Set<String> = readFailed,
+    ) {
+        val changed =
+            pending != nextPending ||
+                recoveryRequired != nextRecoveryRequired ||
+                readFailed != nextReadFailed
+        pending = nextPending
+        recoveryRequired = nextRecoveryRequired
+        readFailed = nextReadFailed
+        if (changed) HistoryBackupScheduleSignals.invalidate()
+    }
 }

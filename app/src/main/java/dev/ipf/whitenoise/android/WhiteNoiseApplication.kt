@@ -98,7 +98,7 @@ open class WhiteNoiseApplication :
                         authoritativeAccounts = state.authoritativeAccounts,
                         schedulingReleased = historyBackupSchedulingReleased,
                         revisions = HistoryBackupScheduleSignals.revisions,
-                        isAccountEligible = state.accountSetup::eligible,
+                        setupEligibility = state.accountSetup.backupScheduleEligibility,
                         readBackupEnabled = state::readHistoryBackupEnabled,
                     )
                 }

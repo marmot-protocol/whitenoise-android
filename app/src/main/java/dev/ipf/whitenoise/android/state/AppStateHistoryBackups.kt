@@ -6,7 +6,6 @@ import dev.ipf.marmotkit.BackupRestoreStatusFfi
 import dev.ipf.marmotkit.BackupSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RecoveryWordsFfi
-import dev.ipf.whitenoise.android.ui.onboarding.setup.requiresSetup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -46,19 +45,33 @@ internal class NativeHistoryBackupsAccess(
     /** Starts setup and returns the words and confirmation positions. */
     override suspend fun beginWords(): RecoveryWordsFfi = call { beginRecoveryWords(account) }
 
-    /** Submits the answers in the order requested by MarmotKit. */
+    /** Submits the answers in the order requested by MarmotKit and invalidates backup scheduling if admitted. */
     override suspend fun confirmWords(answers: List<String>) {
-        call { confirmRecoveryWords(account, answers) }
-        onSettingsChanged()
+        var admitted = false
+        try {
+            call {
+                admitted = true
+                confirmRecoveryWords(account, answers)
+            }
+        } finally {
+            if (admitted) onSettingsChanged()
+        }
     }
 
     /** Clears any unfinished setup for the captured account. */
     override suspend fun forgetWords() = withContext(dispatcher) { marmot.cancelRecoveryWords(account) }
 
-    /** Stops future backups while retaining existing archives. */
+    /** Stops future backups while retaining existing archives and invalidates backup scheduling if admitted. */
     override suspend fun turnOff() {
-        call { turnOffBackups(account) }
-        onSettingsChanged()
+        var admitted = false
+        try {
+            call {
+                admitted = true
+                turnOffBackups(account)
+            }
+        } finally {
+            if (admitted) onSettingsChanged()
+        }
     }
 
     /** Starts a history-only restore and returns its initial status. */
@@ -151,26 +164,33 @@ internal suspend fun readHistoryBackupEnabled(
     )
 
 /**
- * One background visit (#3655, #5400): inspects eligible signing accounts directly against [marmot] without starting
- * [WhiteNoiseAppState] or the notification runtime. Reports device conditions and runs due passes only for accounts
- * with backups enabled. A pass outliving [budgetMillis] is detached, not cancelled in MDK, and retried next visit.
+ * One background visit (#3655, #5400): starts the app runtime so receive ownership, privacy consent, attachment
+ * policy, external signers, and live condition listeners stay intact while pinned MDK still starts account workers
+ * on backup calls. Inspects per-account backup enablement, reports conditions and runs due passes only for enabled
+ * accounts, and returns [HistoryBackupVisitOutcome.NotNeeded] when all eligible accounts have backups off so stale
+ * periodic work can self-cancel. A pass outliving [budgetMillis] is detached, not cancelled in MDK.
  */
-internal suspend fun runDueHistoryBackups(
+internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long): HistoryBackupVisitOutcome {
+    ensureNotificationRuntimeStarted()
+    val marmot = retentionSweepRuntimeOrNull() ?: return HistoryBackupVisitOutcome.Retry
+    return runDueHistoryBackupsForRuntime(
+        marmot = marmot,
+        accounts = accounts,
+        setupEligibility = accountSetup.backupScheduleEligibility,
+        budgetMillis = budgetMillis,
+        reportConditions = HistoryBackupConditions::reportNow,
+    )
+}
+
+/** Evaluates enabled accounts on [marmot], reports conditions, and runs due backup passes within [budgetMillis]. */
+internal suspend fun runDueHistoryBackupsForRuntime(
     marmot: MarmotInterface,
     accounts: List<AccountSummaryFfi>,
+    setupEligibility: (AccountSummaryFfi) -> Boolean?,
     budgetMillis: Long,
     reportConditions: suspend (MarmotInterface) -> Boolean,
 ): HistoryBackupVisitOutcome {
-    val enabled = mutableListOf<String>()
-    var uncertain = false
-    for (account in accounts) {
-        if (!account.isSignedInSigningAccount()) continue
-        when (readAccountBackupVisitState(marmot, account.label)) {
-            true -> enabled += account.label
-            false -> Unit
-            null -> uncertain = true
-        }
-    }
+    val (enabled, uncertain) = collectEnabledBackupAccounts(marmot, accounts, setupEligibility)
     return when {
         enabled.isEmpty() && uncertain -> HistoryBackupVisitOutcome.Retry
         enabled.isEmpty() -> HistoryBackupVisitOutcome.NotNeeded
@@ -186,33 +206,29 @@ internal suspend fun runDueHistoryBackups(
     }
 }
 
-/**
- * Checks whether [account] has completed onboarding and has history backups enabled directly against [marmot].
- * Returns false when onboarding is incomplete or backups are off/unavailable, and null on transient read failures.
- */
-private suspend fun readAccountBackupVisitState(
+/** Collects eligible signed-in accounts with backups enabled and records whether any eligibility read failed. */
+private suspend fun collectEnabledBackupAccounts(
     marmot: MarmotInterface,
-    account: String,
-): Boolean? {
-    val recoveryRequired =
-        runCatchingCancellable {
-            withContext(Dispatchers.IO) { marmot.onboardingRecoveryRequired(account) }
-        }.getOrNull()
-    val snapshot =
-        if (recoveryRequired == false) {
-            runCatchingCancellable {
-                withContext(Dispatchers.IO) { marmot.onboardingSnapshot(account) }
+    accounts: List<AccountSummaryFfi>,
+    setupEligibility: (AccountSummaryFfi) -> Boolean?,
+): Pair<List<String>, Boolean> {
+    val enabled = mutableListOf<String>()
+    var uncertain = false
+    for (account in accounts) {
+        if (!account.isSignedInSigningAccount()) continue
+        val state =
+            when (setupEligibility(account)) {
+                null -> null
+                false -> false
+                true -> readHistoryBackupEnabled(marmot, account.label)
             }
-        } else {
-            null
+        when (state) {
+            true -> enabled += account.label
+            null -> uncertain = true
+            false -> Unit
         }
-    return when {
-        recoveryRequired == null -> null
-        recoveryRequired -> false
-        snapshot == null || snapshot.isFailure -> null
-        snapshot.getOrNull()?.requiresSetup() == true -> false
-        else -> readHistoryBackupEnabled(marmot, account)
     }
+    return enabled to uncertain
 }
 
 /** Runs [pass] for each account within one shared budget; true only when every pass settled in time. */
