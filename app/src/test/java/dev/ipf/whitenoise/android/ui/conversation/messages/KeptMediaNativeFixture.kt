@@ -64,7 +64,8 @@ internal class KeptMediaNativeFixture(
 
     fun publish(phase: AttachmentTransferStateFfi) {
         synchronized(feeds) {
-            latest = AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, phase, 1u, 0u, null, null)))
+            val status = AttachmentTransferStatusFfi(null, phase, null, 1u, 0u, null, null)
+            latest = AttachmentTransferSnapshotFfi(listOf(status))
             feeds.forEach { it.trySend(latest) }
         }
     }

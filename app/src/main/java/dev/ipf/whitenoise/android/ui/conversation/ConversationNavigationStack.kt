@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,18 +27,21 @@ internal fun BoxScope.ConversationNavigationStack(
     composerOverlap: Dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = composerOverlap)
-                .padding(horizontal = 12.dp)
-                .padding(bottom = FloatingControlGap)
-                .floatingDictationCapsuleClearance(),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(FloatingControlGap),
-        content = content,
-    )
+    // On a very wide pane the controls sit at the end of the transcript's reading column.
+    Box(Modifier.matchParentSize().conversationReadingColumn()) {
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = composerOverlap)
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = FloatingControlGap)
+                    .floatingDictationCapsuleClearance(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(FloatingControlGap),
+            content = content,
+        )
+    }
 }
 
 /** One transcript navigation control on the shared floating control motion. */

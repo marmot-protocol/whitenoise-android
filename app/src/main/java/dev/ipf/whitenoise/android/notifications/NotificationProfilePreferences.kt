@@ -264,7 +264,7 @@ internal class NotificationProfilePreferences(
         private const val KEY_ALIAS = "whitenoise.notification_profiles.aes_gcm.v1"
         private const val STATE_KEY = "state.v1"
         private val instanceLock = Any()
-        private var instance: Pair<Context, NotificationProfilePreferences>? = null
+        private var instance: Pair<Context, Lazy<NotificationProfilePreferences>>? = null
         private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
 
         private fun createSecureStore(
@@ -285,12 +285,19 @@ internal class NotificationProfilePreferences(
         @VisibleForTesting
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keyProviders.install(provider)
 
+        /**
+         * The process store for [context]'s application. Loading reads and may write preferences, so it runs
+         * outside [instanceLock]: callers for the same application wait on that application's load alone, and a
+         * stalled load for one application never blocks a lookup for another.
+         */
         fun forContext(context: Context): NotificationProfilePreferences {
             val app = context.applicationContext
-            return synchronized(instanceLock) {
-                instance?.takeIf { it.first === app }?.second
-                    ?: NotificationProfilePreferences(app).also { instance = app to it }
-            }
+            val store =
+                synchronized(instanceLock) {
+                    instance?.takeIf { it.first === app }?.second
+                        ?: lazy { NotificationProfilePreferences(app) }.also { instance = app to it }
+                }
+            return store.value
         }
     }
 }

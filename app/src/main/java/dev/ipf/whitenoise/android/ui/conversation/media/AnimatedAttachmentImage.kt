@@ -34,7 +34,7 @@ sealed interface DecodedAttachmentPresentation {
  * worker generation that serves only [domain], the conversation's own.
  */
 @Suppress("UNUSED_PARAMETER", "LongParameterList") // MIME is advisory, admission trusts content; one decode request.
-suspend fun decodeMessageAttachmentImage(
+internal suspend fun decodeMessageAttachmentImage(
     bytes: ByteArray,
     mediaType: String,
     staticMaxEdgePx: Int,
@@ -43,12 +43,14 @@ suspend fun decodeMessageAttachmentImage(
     viewerOriginalAnimation: Boolean = false,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+    precomputedAdmission: AnimationSourceAdmission? = null,
 ): DecodedAttachmentPresentation? =
     dev.ipf.whitenoise.android.media.decodeOwnedMedia(decode = {
         dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(domain) {
             val admission =
-                dev.ipf.whitenoise.android.media
-                    .admitAnimationSource(bytes)
+                precomputedAdmission
+                    ?: dev.ipf.whitenoise.android.media
+                        .admitAnimationSource(bytes)
             val animationDeferred =
                 !animationAllowed && admission is dev.ipf.whitenoise.android.media.AnimationSourceAdmission.Admitted
             decodeAdmittedAttachmentImage<DecodedAttachmentPresentation>(
@@ -56,10 +58,15 @@ suspend fun decodeMessageAttachmentImage(
                 admission = admission,
                 decodeAnimated = {
                     val drawable =
-                        when {
-                            !animationAllowed -> null
-                            viewerOriginalAnimation -> MediaPipeline.decodeViewerAnimatedDrawable(bytes)
-                            else -> MediaPipeline.decodeAnimatedDrawable(bytes, animatedMaxEdgePx)
+                        if (!animationAllowed) {
+                            null
+                        } else {
+                            dev.ipf.whitenoise.android.media.decodePreAdmittedAnimatedDrawable(
+                                bytes = bytes,
+                                admission = admission,
+                                maxEdgePx = animatedMaxEdgePx,
+                                viewerOriginal = viewerOriginalAnimation,
+                            )
                         }
                     drawable?.let {
                         DecodedAttachmentPresentation.Animated(it)

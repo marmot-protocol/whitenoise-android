@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,6 +12,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -72,6 +77,45 @@ class BlockedAgentChromeCoverageTest {
         // Unblocking the agent restores the waiting approval row and open turn immediately.
         composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
         composeRule.waitUntil(5_000L) { waiting.value.isNotEmpty() && working.value.isNotEmpty() }
+    }
+
+    /** A blocked agent known in the roster seeds no Stop, slash commands or selector entry. */
+    @Test
+    fun blockedRosterAgentSeedsNoControls() {
+        val native = FakeAgentTimeline(AgentRecordingFixtures.load("claude_approval_denied", events = 4))
+        val state = harness.appState("Claude", native.marmot())
+        installBlockList(state, revision = 1uL, blocked = AgentRecordingFixtures.AGENT_ID)
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        var working = listOf<AgentItem>()
+        var commands = listOf<dev.ipf.whitenoise.android.core.agent.AgentCommandSet>()
+        var slots = listOf<AgentSelectorSlot>()
+        var roster = listOf<String>()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(AgentRecordingFixtures.AGENT_ID)),
+            ) {
+                working = rememberWorkingAgentTurns(controller, state)
+                commands = rememberAgentCommandSets(controller)
+                roster = rememberRosterAgents(controller)
+                slots = rememberAgentSelectorAgents(state, controller, roster)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.waitForIdle()
+        // The roster seed also names the chat's agents in the activity entry, so it leaves the blocked agent out.
+        assertTrue(
+            roster.isEmpty() && working.isEmpty() && commands.none { it.commands.isNotEmpty() } && slots.isEmpty(),
+        )
+
+        // Unblocking lets the roster seed the same controls.
+        composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
+        composeRule.waitUntil(15_000L) {
+            // Run the main looper and step the clock so the debounced reads the change asks for post their results.
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeBy(100L)
+            val hasCommands = commands.any { it.commands.isNotEmpty() }
+            roster.isNotEmpty() && working.isNotEmpty() && hasCommands && slots.isNotEmpty()
+        }
     }
 
     private fun assertChromeSuppressed(

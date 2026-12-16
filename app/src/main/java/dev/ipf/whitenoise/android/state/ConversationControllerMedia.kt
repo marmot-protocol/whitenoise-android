@@ -196,8 +196,7 @@ internal suspend fun ConversationController.performMediaUpload(
             // Once MDK has accepted the send, no retry uploads again, so large snapshots can go now instead of
             // waiting, possibly offline for hours, for it to settle. Until then a stale-epoch refusal needs them.
             retained.releaseStagedSources(appState::closeStagedUploadSourceOffMain)
-            completeDurableAcceptance(key)
-            if (retained.replyTarget != null && replySelectionVersion == retained.replyVersion) replyingTo = null
+            completeDurableAcceptanceAndClearReply(key, retained)
             sendHostAttempt.success()
             val canonicalId = summary.messageIds.firstOrNull()
             diagnostics.alias(tempId, canonicalId)
@@ -581,5 +580,17 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     if (retained.acceptedPending) {
         retainedMediaUploads.remove(optimisticKey)
         activeUploadKeys.remove(optimisticKey)
+    }
+}
+
+/** Runs durable-acceptance cleanup and clears [replyingTo] only if this send still owned the reply and draft. */
+private fun ConversationController.completeDurableAcceptanceAndClearReply(
+    key: String,
+    retained: RetainedMediaUpload,
+) {
+    val ownsDraft = retained.draftSendClearToken == null || ownsDraftCaption(retained)
+    completeDurableAcceptance(key)
+    if (retained.replyTarget != null && replySelectionVersion == retained.replyVersion && ownsDraft) {
+        replyingTo = null
     }
 }

@@ -226,7 +226,7 @@ private fun ConversationTranscriptBody(
             controller.conversationGroupRecoveryRowVisible() ->
             EmptyConversationRecoveryContent(
                 state = conversationEmptyState(controller.group.disappearingMessageSecs),
-                modifier = Modifier.fillMaxSize().padding(bottom = overlayPadding),
+                modifier = Modifier.fillMaxSize().padding(bottom = overlayPadding).conversationReadingColumn(),
             ) {
                 ConversationGroupRecoveryCard(controller, appState)
             }

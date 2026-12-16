@@ -141,7 +141,7 @@ class StorageParkReadTest {
 
     /** The one-item snapshot MDK returns for a single target. */
     private fun snapshot(state: AttachmentTransferStateFfi) =
-        AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, 0u, 0u, null, null)))
+        AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, null, 0u, 0u, null, null)))
 
     private companion object {
         const val ACCOUNT = "alice"

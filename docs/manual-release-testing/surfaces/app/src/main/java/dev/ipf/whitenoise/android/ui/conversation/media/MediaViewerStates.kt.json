@@ -1,0 +1,76 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+  "legacy_sha256": "d694bf18fec4169999e18a8d92550a1fd0376ff996a88d8769d47ebe1ded2bf8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MediaViewerTooLargeToPreview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "internal fun MediaViewerTooLargeToPreview(",
+        "test_ids": [
+          "MED-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_too_large_to_preview (viewer)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_too_large_to_preview",
+        "test_ids": [
+          "MED-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_too_large_to_preview_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_too_large_to_preview_hint",
+        "test_ids": [
+          "MED-027"
+        ]
+      },
+      {
+        "surface": "R.string.media_animation_preview_limit_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_animation_preview_limit_hint",
+        "test_ids": [
+          "MED-026"
+        ]
+      },
+      {
+        "surface": "R.string.video_play (viewer GIF preview limit)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.video_play",
+        "test_ids": [
+          "MED-026"
+        ]
+      },
+      {
+        "surface": "MediaViewerLoadFailed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "fun MediaViewerLoadFailed(",
+        "test_ids": [
+          "MED-017"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.media_couldnt_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "MED-017",
+          "MED-026"
+        ]
+      },
+      {
+        "surface": "R.string.media_tap_to_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_tap_to_retry",
+        "test_ids": [
+          "MED-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

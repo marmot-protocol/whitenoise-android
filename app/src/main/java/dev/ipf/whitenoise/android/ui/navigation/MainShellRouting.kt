@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -104,7 +105,7 @@ internal fun conversationRouteForwardDirection(layoutDirection: LayoutDirection)
     }
 
 /**
- * One staged share's post-account-switch chat open, bound to the share request that produced it.
+ * One staged share's chat open, bound to the share request that produced it.
  * [stagedAtElapsedMillis] is [SystemClock.elapsedRealtime] at staging, so a token restored long after
  * the share (or across a reboot) is discarded instead of reopening a chat out of context.
  */
@@ -113,8 +114,18 @@ internal data class PendingStagedShareOpen(
     val accountRef: String,
     val groupIdHex: String,
     val otherChatCount: Int,
+    val accountIdHex: String,
+    val runtimeGeneration: Int,
     val stagedAtElapsedMillis: Long = SystemClock.elapsedRealtime(),
 ) {
+    /** A reused label must never transfer a staged destination to a different signing identity. */
+    fun isCurrentFor(appState: WhiteNoiseAppState): Boolean =
+        isFresh() &&
+            runtimeGeneration == appState.runtimeGeneration &&
+            appState.accounts.any {
+                it.label == accountRef && it.accountIdHex == accountIdHex && it.isSignedInSigningAccount()
+            }
+
     /** True while the account-switch handoff is still recent enough to follow the user's share. */
     fun isFresh(nowElapsedMillis: Long = SystemClock.elapsedRealtime()): Boolean =
         nowElapsedMillis - stagedAtElapsedMillis in 0L..STAGED_SHARE_OPEN_MAX_AGE_MILLIS

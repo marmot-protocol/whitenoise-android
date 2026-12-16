@@ -397,8 +397,10 @@ internal class NotificationBootstrapTestFixture(
                     accounts.toList()
                 }
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
-                "beginAttachmentPermissionUpdate" -> "fixture-permission-generation"
-                "setAttachmentAutomaticPermission" -> true
+                "automaticFetchPolicy" -> NativeFetchPolicyFixture().policy
+                "setAutomaticFetchPolicy" -> Unit
+                "beginNetworkClassUpdate" -> "fixture-generation"
+                "setRuntimeNetworkClass" -> true
                 "attachmentHistoryVersion" -> allocateWithoutConstructor(FixtureHistoryVersion::class.java)
                 "attachmentHistoryPage" -> handleAttachmentHistoryPage(arguments!!)
                 "listMedia" -> emptyList<Any>().also { listMediaCalls.incrementAndGet() }
@@ -457,7 +459,7 @@ internal class NotificationBootstrapTestFixture(
                 "cachedIdentityProjections" -> handleCachedIdentityProjections(arguments.strList(0))
                 "downloadProfileImage" -> {
                     val download = profileImageDownload ?: error("Unexpected Marmot call: downloadProfileImage")
-                    download(arguments.str(0), (arguments!![1] as Long).toULong())
+                    download(arguments.str(2), (arguments!![3] as Long).toULong())
                 }
                 "groupDetails" -> {
                     notificationGroupDetailsCalls.incrementAndGet()

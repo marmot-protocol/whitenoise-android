@@ -6,6 +6,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.LocusIdCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -53,7 +54,7 @@ private suspend fun LocalNotificationPresenter.enrichMessagingNotification(
     isPostStillAllowed: () -> Boolean,
 ) {
     val (conversationAvatarBitmap, senderAvatarBitmap) =
-        resolveMessagingAvatars(messaging, notificationConversationDomain(update), notificationSenderDomain(update))
+        resolveMessagingAvatars(messaging, update)
     val avatarChanged =
         conversationAvatarBitmap !== messaging.conversationAvatarBitmap ||
             senderAvatarBitmap !== messaging.senderAvatarBitmap
@@ -79,13 +80,11 @@ private suspend fun LocalNotificationPresenter.enrichMessagingNotification(
 }
 
 /**
- * Resolves the post's picture inputs, fetching only a slot that has a URL and no bitmap. The conversation slot
- * decodes in [conversationDomain], the sender slot in [senderDomain].
+ * Resolves only missing slots, using the receiving account and the sender of this particular post.
  */
 private suspend fun LocalNotificationPresenter.resolveMessagingAvatars(
     messaging: MessagingPostContext,
-    conversationDomain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-    senderDomain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    update: NotificationUpdateFfi,
 ): Pair<Bitmap?, Bitmap?> =
     resolveAvatars(
         NotificationIdentityPictureSources(
@@ -93,9 +92,10 @@ private suspend fun LocalNotificationPresenter.resolveMessagingAvatars(
             conversationUrl = messaging.conversationAvatarUrl,
             senderBitmap = messaging.senderAvatarBitmap,
             senderUrl = messaging.senderAvatarUrl,
-            conversationDomain = conversationDomain,
-            senderDomain = senderDomain,
+            conversationDomain = notificationConversationDomain(update),
+            senderDomain = notificationSenderDomain(update),
         ),
+        update,
     )
 
 /**
@@ -108,8 +108,10 @@ private suspend fun LocalNotificationPresenter.resolveMessagingAvatars(
  * started decoder still gets the picture. A loader that stops behind the app lock or fails is never followed by
  * a URL fetch (#3635). A loader that fails yields no picture for its slot without cancelling the other.
  */
-@Suppress("MaxLineLength")
-internal suspend fun LocalNotificationPresenter.resolveAvatars(sources: NotificationIdentityPictureSources): Pair<Bitmap?, Bitmap?> =
+internal suspend fun LocalNotificationPresenter.resolveAvatars(
+    sources: NotificationIdentityPictureSources,
+    update: NotificationUpdateFfi,
+): Pair<Bitmap?, Bitmap?> =
     withContext(Dispatchers.Default) {
         coroutineScope {
             val conversationAvatar =
@@ -118,9 +120,12 @@ internal suspend fun LocalNotificationPresenter.resolveAvatars(sources: Notifica
                         ?: sources.conversationBitmap
                         ?: sources.conversationLoader?.let { boundedIdentityLoad(it) }
                         ?: sources.conversationUrl.takeUnless { sources.hasConversationLoader }?.let { url ->
-                            withContext(MediaTrustScope.element(sources.conversationDomain)) {
-                                avatarBitmapResolver(url)
-                            }
+                            resolveNotificationAvatarBitmap(
+                                url,
+                                sources.conversationDomain,
+                                update.sender.accountIdHex.takeIf { update.isDm },
+                                publicUrl = !update.isDm,
+                            )
                         }
                 }
             val senderAvatar =
@@ -128,13 +133,29 @@ internal suspend fun LocalNotificationPresenter.resolveAvatars(sources: Notifica
                     sources.senderBitmap
                         ?: sources.senderLoader?.let { boundedIdentityLoad(it) }
                         ?: sources.senderUrl.takeIf { sources.senderLoader == null }?.let { url ->
-                            withContext(MediaTrustScope.element(sources.senderDomain)) {
-                                avatarBitmapResolver(url)
-                            }
+                            resolveNotificationAvatarBitmap(url, sources.senderDomain, update.sender.accountIdHex)
                         }
                 }
             conversationAvatar.await() to senderAvatar.await()
         }
+    }
+
+private const val AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS = 2_500L
+
+/** Only a group's own URL is public. MDK checks each profile URL against the sender and receiving account. */
+private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
+    url: String,
+    domain: MediaTrustDomain,
+    owner: String?,
+    publicUrl: Boolean = false,
+): Bitmap? =
+    withContext(MediaTrustScope.element(domain)) {
+        avatarBitmapResolver?.let { return@withContext it(url) }
+        if (url.isBlank()) return@withContext null
+        AvatarImageLoader.peekBitmap(url)
+            ?: withTimeoutOrNull(AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS) {
+                AvatarImageLoader.loadBitmap(url, domain, owner, publicUrl)
+            }
     }
 
 /** Runs one late picture loader within its bound; a failure yields no picture, never a crash. */

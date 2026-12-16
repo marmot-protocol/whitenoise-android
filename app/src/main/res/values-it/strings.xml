@@ -331,7 +331,7 @@
     <string name="profile_name_from_profile">Nome (dal profilo): %1$s</string>
     <string name="profile_nickname_and_notes">Soprannome e note</string>
     <string name="profile_add_nickname_and_notes">Aggiungi soprannome e note</string>
-    <string name="profile_contact_name_hint">Nome</string>
+    <string name="profile_contact_name_hint">Soprannome</string>
     <string name="profile_contact_notes_hint">Note</string>
     <string name="profile_contact_editor_private_hint">I soprannomi vengono salvati per questo profilo su questo dispositivo. Possono apparire nelle notifiche Android, anche quando le notifiche vengono duplicate sui dispositivi associati. Le note restano su questo dispositivo e sono visibili solo a te. Svuota il soprannome per mostrare di nuovo il nome del profilo. I soprannomi possono contenere fino a 80 caratteri.</string>
     <string name="dismiss">Chiudi</string>
@@ -486,7 +486,7 @@
     <string name="forward_blocked_failed">Riprova a caricare l’allegato prima di inoltrarlo</string>
     <string name="forward_blocked_malformed">Questo allegato non può essere inoltrato</string>
     <string name="forward_blocked_expired">Questo allegato è scaduto</string>
-    <string name="forward_blocked_unavailable">Scarica questo allegato prima di inoltrarlo</string>
+    <string name="forward_blocked_unavailable">Prima scarica il file</string>
     <string name="forward_blocked_restricted">Non è consentito inoltrare questo allegato</string>
     <string name="forward_blocked_unsupported">Questo messaggio non può essere inoltrato</string>
     <string name="forward_blocked_too_long">Questo messaggio è troppo lungo per essere inoltrato</string>
@@ -1141,6 +1141,7 @@
     <string name="media_tap_to_retry">Tocca per riprovare</string>
     <string name="media_too_large_to_preview">Troppo grande per l\'anteprima</string>
     <string name="media_too_large_to_preview_hint">Salva o condividi questa immagine per vederla in un\'altra app</string>
+    <string name="media_animation_preview_limit_hint">Supera il limite per l\'anteprima automatica. Riproducila una volta qui oppure salvala per vederla in un\'altra app.</string>
     <string name="media_tap_to_download">Tocca per scaricare</string>
     <string name="media_preparing_download">Preparazione del download</string>
     <string name="media_preparing_attachment">Preparazione dell\'allegato</string>
@@ -3011,6 +3012,7 @@
         <item quantity="other">%1$d gruppi</item>
     </plurals>
     <string name="profile_contact_settings_title">Impostazioni contatto</string>
+    <string name="profile_contact_settings_subtitle">Notifiche, soprannome e note</string>
     <string name="document_save_cancelled">Salvataggio annullato</string>
     <string name="document_save_folder_unavailable">La cartella salvata non è più disponibile. Scegli un\'altra destinazione.</string>
 </resources>

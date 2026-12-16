@@ -355,7 +355,7 @@
     <string name="profile_name_from_profile">Имя (из профиля): %1$s</string>
     <string name="profile_nickname_and_notes">Псевдоним и заметки</string>
     <string name="profile_add_nickname_and_notes">Добавить псевдоним и заметки</string>
-    <string name="profile_contact_name_hint">Имя</string>
+    <string name="profile_contact_name_hint">Псевдоним</string>
     <string name="profile_contact_notes_hint">Заметки</string>
     <string name="profile_contact_editor_private_hint">Псевдонимы сохраняются для этого профиля на этом устройстве. Они могут появляться в уведомлениях Android, в том числе при дублировании уведомлений на сопряжённых устройствах. Заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — не более 80 символов.</string>
     <string name="dismiss">Закрыть</string>
@@ -510,7 +510,7 @@
     <string name="forward_blocked_failed">Повторите загрузку вложения перед пересылкой</string>
     <string name="forward_blocked_malformed">Это вложение нельзя переслать</string>
     <string name="forward_blocked_expired">Срок действия этого вложения истёк</string>
-    <string name="forward_blocked_unavailable">Скачайте это вложение перед пересылкой</string>
+    <string name="forward_blocked_unavailable">Сначала скачайте файл</string>
     <string name="forward_blocked_restricted">Пересылка этого вложения запрещена</string>
     <string name="forward_blocked_unsupported">Это сообщение нельзя переслать</string>
     <string name="forward_blocked_too_long">Это сообщение слишком длинное для пересылки</string>
@@ -1195,6 +1195,7 @@
     <string name="media_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="media_too_large_to_preview">Слишком большое для предпросмотра</string>
     <string name="media_too_large_to_preview_hint">Сохраните это изображение или поделитесь им, чтобы открыть его в другом приложении</string>
+    <string name="media_animation_preview_limit_hint">Превышает лимит автопредпросмотра. Воспроизведите один раз здесь или сохраните, чтобы открыть в другом приложении.</string>
     <string name="media_tap_to_download">Нажмите, чтобы скачать</string>
     <string name="media_preparing_download">Подготовка к скачиванию</string>
     <string name="media_preparing_attachment">Подготовка вложения</string>
@@ -3133,6 +3134,7 @@
         <item quantity="other">%1$d группы</item>
     </plurals>
     <string name="profile_contact_settings_title">Настройки контакта</string>
+    <string name="profile_contact_settings_subtitle">Уведомления, псевдоним и заметки</string>
     <string name="document_save_cancelled">Сохранение отменено</string>
     <string name="document_save_folder_unavailable">Сохранённая папка больше недоступна. Выберите другое место сохранения.</string>
 </resources>

@@ -316,7 +316,7 @@
     <string name="profile_name_from_profile">名称（来自个人资料）：%1$s</string>
     <string name="profile_nickname_and_notes">昵称和备注</string>
     <string name="profile_add_nickname_and_notes">添加昵称和备注</string>
-    <string name="profile_contact_name_hint">名称</string>
+    <string name="profile_contact_name_hint">昵称</string>
     <string name="profile_contact_notes_hint">备注</string>
     <string name="profile_contact_editor_private_hint">昵称保存在此设备上的当前个人资料中。昵称可能出现在 Android 通知中，包括镜像到配对设备的通知。备注仅保存在此设备上，只有你能看到。清除昵称即可恢复显示对方的个人资料名称。昵称最多 80 个字符。</string>
     <string name="dismiss">关闭</string>
@@ -471,7 +471,7 @@
     <string name="forward_blocked_failed">请重试上传附件后再转发</string>
     <string name="forward_blocked_malformed">无法转发此附件</string>
     <string name="forward_blocked_expired">此附件已过期</string>
-    <string name="forward_blocked_unavailable">请先下载此附件再转发</string>
+    <string name="forward_blocked_unavailable">请先下载附件</string>
     <string name="forward_blocked_restricted">不允许转发此附件</string>
     <string name="forward_blocked_unsupported">无法转发此消息</string>
     <string name="forward_blocked_too_long">此消息过长，无法转发</string>
@@ -1116,6 +1116,7 @@
     <string name="media_tap_to_retry">点按重试</string>
     <string name="media_too_large_to_preview">文件过大，无法预览</string>
     <string name="media_too_large_to_preview_hint">保存或分享此图片，以在其他应用中查看</string>
+    <string name="media_animation_preview_limit_hint">超出自动预览上限。可在此播放一次，或保存后在其他应用中查看。</string>
     <string name="media_tap_to_download">点按下载</string>
     <string name="media_preparing_download">准备下载</string>
     <string name="media_preparing_attachment">正在准备附件</string>
@@ -2946,6 +2947,7 @@
         <item quantity="other">%1$d 个群组</item>
     </plurals>
     <string name="profile_contact_settings_title">联系人设置</string>
+    <string name="profile_contact_settings_subtitle">通知、昵称和备注</string>
     <string name="document_save_cancelled">已取消保存</string>
     <string name="document_save_folder_unavailable">已保存的文件夹不再可用。请选择其他位置。</string>
 </resources>

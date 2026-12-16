@@ -49,6 +49,27 @@ internal fun awaitChatListCondition(condition: () -> Boolean) {
     throw AssertionError("Chat-list condition not met within 5 simulated seconds")
 }
 
+/** Waits up to five seconds of wall time for [opened] to count a window handle, then asserts one opened. */
+internal fun awaitWindowHandleOpened(opened: AtomicInteger) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (opened.get() == 0 && System.nanoTime() < deadline) Thread.sleep(2)
+    assertTrue("a window set must open before teardown", opened.get() > 0)
+}
+
+/**
+ * Retired window sets close their handles on an IO cleanup job, after `close()` or `onCleared()` returns.
+ * Waits up to five seconds for [closed] to reach [opened], then asserts the two counts are equal.
+ */
+internal fun assertWindowHandleCloses(
+    message: String,
+    opened: AtomicInteger,
+    closed: AtomicInteger,
+) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (closed.get() < opened.get() && System.nanoTime() < deadline) Thread.sleep(2)
+    assertEquals(message, opened.get(), closed.get())
+}
+
 /** Builds an app state whose live chat-list sources are fully controlled by this test. */
 internal fun chatListTestAppState(
     diagnostics: NotificationNetworkRecoveryDiagnostics,

@@ -76,17 +76,20 @@ internal data class ViewerSourceInspection(
 /** The real source inspection boundary is interruptible, serialized by its page's source-work owner. */
 internal suspend fun inspectViewerSource(
     bytes: ByteArray,
+    precomputedAdmission: dev.ipf.whitenoise.android.media.AnimationSourceAdmission? = null,
     inspect: (ByteArray) -> ImageInspection? = {
         IsolatedMediaDecoder.inspect(it) ?: IsolatedMediaDecoder.svgInspect(it)
     },
 ): ViewerSourceInspection? =
     decodeOwnedMedia(
         decode = {
+            val admission =
+                precomputedAdmission
+                    ?: dev.ipf.whitenoise.android.media
+                        .admitAnimationSource(bytes)
             ViewerSourceInspection(
                 inspect(bytes),
-                dev.ipf.whitenoise.android.media
-                    .admitAnimationSource(bytes) is
-                    dev.ipf.whitenoise.android.media.AnimationSourceAdmission.NotAnimation,
+                admission is dev.ipf.whitenoise.android.media.AnimationSourceAdmission.NotAnimation,
             )
         },
         discard = {},

@@ -1,13 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.Marmot
-import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.media.FixtureSession
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -19,25 +14,9 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
-/** What the real-tile device tests share: the loopback runtime, a receiver controller and the row a tile renders. */
+/** What the real-tile device tests share: a receiver controller and the row a tile renders. */
 internal object TileFixtureSupport {
-    /** Opens the generated loopback-only runtime used by every fixture probe. */
-    fun openRuntime(
-        root: File,
-        relays: List<String>,
-    ): Marmot =
-        Marmot.newWithConfiguration(
-            root.absolutePath,
-            relays,
-            MarmotOptions(
-                deployment = marmotDeploymentWhiteNoise(),
-                relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-            ),
-        )
-
     /** One state and controller per account, with every automatic-download cell off for images and videos. */
     suspend fun receiverController(
         session: FixtureSession,

@@ -105,9 +105,13 @@ internal fun ComposeContentTestRule.setFeatureScaledContent(
     )
 }
 
-/** Pumps the Robolectric main looper while waiting for [condition]. */
+/**
+ * Pumps the Robolectric main looper while waiting for [condition]. With `mainClock.autoAdvance` on, each check advances
+ * one frame, so an animation needs a set number of checks however long each one takes; the default bound is a hang
+ * guard for a busy CI fork, not a performance assertion.
+ */
 internal fun ComposeContentTestRule.waitUntilIdleLooper(
-    timeoutMillis: Long = 5_000L,
+    timeoutMillis: Long = 30_000L,
     condition: () -> Boolean,
 ) = waitUntil(timeoutMillis = timeoutMillis) {
     shadowOf(Looper.getMainLooper()).idle()

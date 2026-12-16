@@ -9,22 +9,26 @@ import dev.ipf.whitenoise.android.ui.common.WindowFold
 import dev.ipf.whitenoise.android.ui.common.WindowFolds
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
 
-/** Widest the chat list grows on regular-height windows such as tablets; the rest goes to the conversation. */
-internal val TwoPaneListWidth = 360.dp
-
-/** Share of the width after the divider that the chat list takes on regular-height windows. */
-internal const val REGULAR_WINDOW_LIST_FRACTION = 0.4f
-
 /**
- * Share of the width after the divider that the chat list takes on short, wide windows such as a
- * phone held horizontally (#3866), up to [ShortWindowListMaxWidth].
+ * Widest the chat list's content grows on regular-height windows such as tablets; the rest goes to the
+ * conversation, where message bubbles stop at 560dp and extra width would stay empty.
  */
-internal const val SHORT_WINDOW_LIST_FRACTION = 0.5f
+internal val TwoPaneListWidth = 420.dp
+
+/** Share of the usable width that the chat list takes on regular-height windows. */
+internal const val REGULAR_WINDOW_LIST_FRACTION = 0.45f
 
 /**
- * Widest the chat list grows on short windows. Phones held horizontally stay below it and keep the
- * even split; wider short windows, such as a tablet in split screen or a desktop window, give the
- * extra width to the conversation instead of the list.
+ * Share of the usable width that the chat list takes on short, wide windows such as a phone held
+ * horizontally (#3866), up to [ShortWindowListMaxWidth]. The conversation needs no more than a phone's
+ * width there, so the list takes the larger part and its rows show more of each chat name.
+ */
+internal const val SHORT_WINDOW_LIST_FRACTION = 0.55f
+
+/**
+ * Widest the chat list's content grows on short windows. A phone held horizontally without a camera
+ * cutout on the list's edge reaches it; wider short windows, such as a tablet in split screen or a
+ * desktop window, give the extra width to the conversation instead of the list.
  */
 internal val ShortWindowListMaxWidth = 480.dp
 
@@ -47,12 +51,23 @@ internal data class ChatPaneSplit(
 )
 
 /**
+ * What the proportional split needs besides the width: whether the window is short, and the horizontal
+ * safe-drawing insets in pixels that each pane keeps on its outer edge, the list at the start and the
+ * conversation at the end. A camera cutout or navigation bar there takes room from that pane's content.
+ */
+internal data class PaneProportion(
+    val shortWindow: Boolean,
+    val listInset: Int = 0,
+    val conversationInset: Int = 0,
+)
+
+/**
  * Splits [width] pixels between the chat list and the conversation.
  *
  * A half-open fold always sets the split, so neither pane is drawn across the hinge. A flat fold
- * sets it when its crease leaves both panes a good width. Otherwise the list takes a share of the
- * width, never narrower than [ListPaneMinWidth] and never leaving the conversation narrower than
- * [DetailPaneMinWidth].
+ * sets it when its crease leaves both panes a good width. Otherwise the list's content takes a share
+ * of the width left after the divider and both panes' insets, never narrower than [ListPaneMinWidth]
+ * and never leaving the conversation narrower than [DetailPaneMinWidth].
  *
  * [folds] are measured from the window's left edge, so they apply only while the frame spans the
  * whole window; pass none otherwise.
@@ -60,19 +75,21 @@ internal data class ChatPaneSplit(
 internal fun Density.chatPaneSplit(
     width: Int,
     dividerWidth: Int,
-    shortWindow: Boolean,
+    proportion: PaneProportion,
     folds: List<WindowFold>,
     layoutDirection: LayoutDirection,
 ): ChatPaneSplit {
     foldSplit(width, dividerWidth, folds, layoutDirection)?.let { return it }
     val space = (width - dividerWidth).coerceAtLeast(0)
-    // Truncating gives an odd leftover pixel to the conversation.
-    val preferred =
-        if (shortWindow) {
-            minOf((space * SHORT_WINDOW_LIST_FRACTION).toInt(), ShortWindowListMaxWidth.roundToPx())
+    val usable = (space - proportion.listInset - proportion.conversationInset).coerceAtLeast(0)
+    val (fraction, maxContent) =
+        if (proportion.shortWindow) {
+            SHORT_WINDOW_LIST_FRACTION to ShortWindowListMaxWidth
         } else {
-            (space * REGULAR_WINDOW_LIST_FRACTION).toInt().coerceAtMost(TwoPaneListWidth.roundToPx())
+            REGULAR_WINDOW_LIST_FRACTION to TwoPaneListWidth
         }
+    // Truncating gives an odd leftover pixel to the conversation.
+    val preferred = minOf((usable * fraction).toInt(), maxContent.roundToPx()) + proportion.listInset
     val minList = ListPaneMinWidth.roundToPx()
     val maxList = maxOf(minList, space - DetailPaneMinWidth.roundToPx())
     val listWidth = preferred.coerceIn(minList, maxList).coerceAtMost(space)

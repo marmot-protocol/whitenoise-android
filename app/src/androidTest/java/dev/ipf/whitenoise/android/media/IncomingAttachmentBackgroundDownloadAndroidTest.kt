@@ -48,7 +48,6 @@ import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.openNativeAttachment
 import dev.ipf.whitenoise.android.state.processNotificationUpdateForTest
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
-import dev.ipf.whitenoise.android.ui.conversation.media.TileFixtureSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -169,7 +168,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         root = RestartAttachmentRetentionProbe.createRoot(context, "prepare", session)
         var handedOff = false
         try {
-            val runtime = TileFixtureSupport.openRuntime(root, relays).also { marmot = it }
+            val runtime = FixtureSession.openMarmot(root, relays, blobPort).also { marmot = it }
             runtime.start()
             val (sender, receiver, group) = createPeers(runtime)
             bindReceiver(runtime, receiver)
@@ -495,7 +494,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             check(WorkInfo.State.ENQUEUED in beforeBind && beforeBind.none { it == WorkInfo.State.SUCCEEDED }) {
                 "the stopped work ran before the fixture bound its account: $beforeBind"
             }
-            val runtime = TileFixtureSupport.openRuntime(root, relays).also { marmot = it }
+            val runtime = FixtureSession.openMarmot(root, relays, blobPort).also { marmot = it }
             runtime.start()
             val receiver = runtime.listAccounts().single { it.label == manifest.getString("receiver") }
             bindReceiver(runtime, receiver)

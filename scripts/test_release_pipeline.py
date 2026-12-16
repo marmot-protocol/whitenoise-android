@@ -1685,6 +1685,132 @@ class WorkflowBoundaryTests(unittest.TestCase):
             if name != 'build':
                 self.assertNotIn('android-staging-signing', body, name)
 
+    def test_scheduled_staging_builds_one_qualified_develop_source(self):
+        """Twice-daily runs may fall back to a green ancestor; every build name and check uses that commit."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        triggers = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+        self.assertIn("    - cron: '7 3,15 * * *'\n", triggers)
+        qualify = workflow.split('\n  qualify:\n', 1)[1].split('\n  build:\n', 1)[0]
+        # Only the schedule falls back; dispatch keeps exact-head qualification. The checkout
+        # must hold the head and every ancestor the script may walk.
+        self.assertIn("FALLBACK_ANCESTORS: ${{ github.event_name == 'schedule' && '50' || '0' }}", qualify)
+        self.assertIn('          fetch-depth: 51\n', qualify)
+        self.assertIn('--fallback-ancestors "$FALLBACK_ANCESTORS" --output "$GITHUB_OUTPUT"', qualify)
+        self.assertIn('      sha: ${{ steps.green.outputs.sha }}\n', qualify)
+        self.assertIn('        id: green\n', qualify)
+
+        build = workflow.split('\n  build:\n', 1)[1].split('\n  tag-staging:\n', 1)[0]
+        self.assertIn('      STAGING_SOURCE_SHA: ${{ needs.qualify.outputs.sha }}\n', build)
+        self.assertIn('      sha: ${{ needs.qualify.outputs.sha }}\n', build)
+        self.assertIn('          ref: ${{ env.STAGING_SOURCE_SHA }}\n', build)
+        self.assertEqual(2, build.count('require_green_android_ci.py develop "$STAGING_SOURCE_SHA"\n'))
+        for usage in ('commits/$STAGING_SOURCE_SHA/pulls', '--commit "$STAGING_SOURCE_SHA"',
+                      'apk-size-staging-${{ github.run_number }}-${{ env.STAGING_SOURCE_SHA }}',
+                      '"${STAGING_SOURCE_SHA::7}"',
+                      'whitenoise-staging-v8a-release-${{ github.run_number }}-${{ steps.sha.outputs.short }}'):
+            self.assertIn(usage, build)
+        self.assertNotIn('github.sha', build)
+        ancestry = build.split('      - name: Require develop history for the staging source\n', 1)[1]
+        ancestry = ancestry.split('\n      - name: ', 1)[0]
+        # GITHUB_SHA is only the develop head that bounds the qualified commit.
+        self.assertEqual(build.count('$GITHUB_SHA'), ancestry.count('$GITHUB_SHA'))
+        self.assertLess(build.index('Require develop history for the staging source'), build.index('secrets.'))
+        self.assertLess(build.index('Checkout qualified staging source'),
+                        build.index('Require develop history for the staging source'))
+
+        script = '\n'.join(line[10:] for line in ancestry.split('        run: |\n', 1)[1].splitlines())
+        head, older = 'a' * 40, 'b' * 40
+        cases = (
+            (head, head, 'identical', True), (older, older, 'ahead', True),
+            (older, older, 'behind', False), (older, older, 'diverged', False),
+            (older, head, 'ahead', False), ('', head, 'identical', False), ('B' * 40, 'B' * 40, 'ahead', False),
+        )
+        for source, checkout, status, allowed in cases:
+            with self.subTest(source=source, checkout=checkout, status=status), \
+                    tempfile.TemporaryDirectory() as directory:
+                stubs = Path(directory)
+                for name, body in (('git', f'echo {checkout}'), ('gh', f'printf "%s\\n" "$@" > {stubs}/gh.log; echo {status}')):
+                    (stubs / name).write_text(f'#!/bin/sh\n{body}\n')
+                    (stubs / name).chmod(0o755)
+                env = {'PATH': f'{stubs}:{os.environ["PATH"]}', 'STAGING_SOURCE_SHA': source, 'GITHUB_SHA': head,
+                       'GITHUB_REPOSITORY': 'example/app', 'GITHUB_STEP_SUMMARY': str(stubs / 'summary')}
+                result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, check=False)
+                self.assertEqual(allowed, result.returncode == 0, result.stderr)
+                if allowed:
+                    self.assertIn(f'repos/example/app/compare/{source}...{head}\n',
+                                  (stubs / 'gh.log').read_text())
+
+    def test_staging_labels_must_name_the_built_commit(self):
+        """A fallback runs the older commit's tools, so the build job sets and then checks every label."""
+        workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()
+        build = workflow.split('\n  build:\n', 1)[1].split('\n  tag-staging:\n', 1)[0]
+
+        def step(name):
+            """Return the run script of the named build step without its YAML indentation."""
+            body = build.split(f'      - name: {name}\n', 1)[1].split('\n      - name: ', 1)[0]
+            return '\n'.join(line[10:] for line in body.split('        run: |\n', 1)[1].splitlines())
+
+        # Older trees read only GITHUB_SHA, so the commands that run them get the built commit.
+        self.assertIn('GITHUB_SHA="$STAGING_SOURCE_SHA" ./scripts/release.sh --flavor staging', build)
+        self.assertIn('GITHUB_SHA="$STAGING_SOURCE_SHA" .github/scripts/generate-audit-attestation.py', build)
+        guard = 'Require the built commit in the staging APK labels'
+        self.assertLess(build.index('Build staging APK'), build.index(guard))
+        self.assertLess(build.index(guard), build.index('Upload staging APK'))
+        self.assertLess(build.index('Generate trusted audit attestation'), build.index('Build staging APK'))
+
+        built, head = '1234567' + 'a' * 33, '89abcde' + 'b' * 33
+        attest = step('Generate trusted audit attestation')
+        # The generator stands in for an older tree's copy, which reads only GITHUB_SHA.
+        for generator, allowed in (('"$GITHUB_SHA"', True), (f'"{head}"', False)):
+            with self.subTest(generator=generator), tempfile.TemporaryDirectory() as directory:
+                tree = Path(directory)
+                script = tree / '.github/scripts/generate-audit-attestation.py'
+                script.parent.mkdir(parents=True)
+                script.write_text(f'#!/bin/sh\nprintf \'{{"source_revision":"%s"}}\' {generator} > "$1"\n')
+                script.chmod(0o755)
+                (tree / 'app/src/staging/assets').mkdir(parents=True)
+                env = {**os.environ, 'STAGING_SOURCE_SHA': built, 'GITHUB_SHA': head,
+                       'GITHUB_ENV': str(tree / 'env')}
+                result = subprocess.run(['bash', '-c', attest], cwd=tree, env=env, capture_output=True, text=True)
+                self.assertEqual(allowed, result.returncode == 0, result.stderr)
+                if not allowed:
+                    self.assertIn('Attestation names the wrong commit', result.stderr)
+
+        labels = step(guard)
+        good = {'apk': f'whitenoise-staging-v8a-release-2026-12-15-{built[:7]}.apk',
+                'version': f'2026.12.15-staging-{built[:7]}', 'revision': built, 'revisions': 1}
+        cases = (
+            ({}, True),
+            ({'version': f'2026.12.15-staging-{built[:7]}-startup-diagnostics'}, True),
+            ({'apk': f'whitenoise-staging-v8a-release-2026-12-15-{head[:7]}.apk'}, False),
+            ({'version': f'2026.12.15-staging-{head[:7]}'}, False),
+            ({'version': f'2026.12.15-staging-{built[:7]}0'}, False),
+            ({'revision': head}, False),
+            ({'revisions': 0}, False),
+        )
+        for overrides, allowed in cases:
+            case = good | overrides
+            with self.subTest(**case), tempfile.TemporaryDirectory() as directory:
+                tree = Path(directory)
+                outputs = tree / 'app/build/outputs/apk/stagingZapstore/release'
+                outputs.mkdir(parents=True)
+                (outputs / case['apk']).write_bytes(b'apk')
+                stubs = tree / 'bin'
+                stubs.mkdir()
+                (stubs / 'apkanalyzer').write_text(f'#!/bin/sh\necho {case["version"]}\n')
+                (stubs / 'apkanalyzer').chmod(0o755)
+                if case['revisions']:
+                    source = tree / 'app/build/generated/kotlin/generateStagingZapstoreReleaseAppRevision'
+                    source = source / 'dev/ipf/whitenoise/android/AppRevision.kt'
+                    source.parent.mkdir(parents=True)
+                    source.write_text(f'object AppRevision {{\n    const val FULL_SHA: String = "{case["revision"]}"\n}}\n')
+                env = {**os.environ, 'PATH': f'{stubs}:{os.environ["PATH"]}', 'STAGING_SOURCE_SHA': built,
+                       'GITHUB_SHA': head}
+                result = subprocess.run(['bash', '-c', labels], cwd=tree, env=env, capture_output=True, text=True)
+                self.assertEqual(allowed, result.returncode == 0, result.stderr)
+                if not allowed:
+                    self.assertIn('Staging APK names the wrong commit', result.stderr)
+
     def test_staging_signer_runs_nightly_and_only_for_the_exact_develop_ref(self):
         """The nightly stays scheduled, and a case variant of develop stops before the signer."""
         workflow = (ROOT / '.github/workflows/android-staging-apk.yml').read_text()

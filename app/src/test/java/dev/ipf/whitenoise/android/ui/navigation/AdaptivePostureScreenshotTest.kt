@@ -20,8 +20,10 @@ import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowFold
 import dev.ipf.whitenoise.android.ui.common.WindowFolds
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -32,6 +34,9 @@ import org.robolectric.annotation.Config
  * device held half open, a flip phone in the tabletop posture and a flip phone's cover screen.
  */
 class AdaptivePostureScreenshotTest : ShotsComposeV2Test() {
+    /** Pins dates and times to UTC, so baselines match on CI and on any developer's machine. */
+    @get:Rule val clock = ShotsClockRule()
+
     /** Golden: an unfolded book-style foldable in portrait fits the list beside the chat. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w673dp-h841dp-mdpi")
@@ -47,7 +52,7 @@ class AdaptivePostureScreenshotTest : ShotsComposeV2Test() {
     @Config(sdk = [36], qualifiers = "ar-rEG-ldrtl-w673dp-h841dp-mdpi")
     fun halfOpenBookFoldableRtl() = capture("posture_half_open_book_rtl", darkTheme = true, folds = ::bookFold)
 
-    /** Golden: large text in the 300dp list and its adjacent conversation. */
+    /** Golden: large text in the narrow list and its adjacent conversation. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w673dp-h841dp-mdpi")
     fun unfoldedPortraitFoldableLargeText() = captureLargeText("posture_unfolded_portrait_large_text")

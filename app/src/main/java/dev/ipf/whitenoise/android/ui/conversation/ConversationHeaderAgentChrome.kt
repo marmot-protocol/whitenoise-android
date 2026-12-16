@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.conversation.agent.rosterKnownAgents
 
 /** True when a group conversation's current roster contains at least one non-self known AI agent. */
 internal fun conversationHasKnownAgentMember(
@@ -28,10 +29,7 @@ internal fun conversationHasKnownAgentMember(
     knownAgents: KnownAgentAccounts,
 ): Boolean {
     if (isDm) return false
-    return members.any { member ->
-        !member.memberIdHex.equals(selfAccountIdHex, ignoreCase = true) &&
-            knownAgents.contains(member.memberIdHex)
-    }
+    return rosterKnownAgents(members, selfAccountIdHex, knownAgents).isNotEmpty()
 }
 
 /**

@@ -153,7 +153,7 @@ internal fun PreWarmedNotificationAvatars.lateIdentitySources(
         conversationUrl = (if (isDm) warmed.senderAvatarUrl else warmed.groupAvatarUrl).takeUnless { reactorOnly },
         senderBitmap = senderAvatarBitmap,
         senderUrl = warmed.senderAvatarUrl,
-        conversationDomain = conversationDomain,
+        conversationDomain = if (isDm) senderDomain else conversationDomain,
         senderDomain = senderDomain,
     )
 
@@ -193,7 +193,7 @@ internal suspend fun NotificationIdentityPictureSources.withLateLoaders(
     storedShown: Boolean,
     row: suspend () -> LateRowIdentity?,
     encryptedGroupLoader: suspend () -> (suspend () -> Bitmap?)?,
-    urlLoader: (String, MediaTrustDomain) -> suspend () -> Bitmap?,
+    urlLoader: (String, MediaTrustDomain, Boolean) -> suspend () -> Bitmap?,
 ): NotificationIdentityPictureSources {
     val conversation =
         if (reactorOnly || storedShown) {
@@ -207,7 +207,7 @@ internal suspend fun NotificationIdentityPictureSources.withLateLoaders(
                 identityContact = stored?.contact,
                 conversationLoader =
                     when {
-                        url != null -> urlLoader(url, conversationDomain)
+                        url != null -> urlLoader(url, conversationDomain, !isDm)
                         !isDm && !shown -> encryptedGroupLoader()
                         else -> null
                     },
@@ -215,7 +215,7 @@ internal suspend fun NotificationIdentityPictureSources.withLateLoaders(
         }
     return conversation.senderUrl
         ?.takeIf { conversation.senderBitmap == null }
-        ?.let { url -> conversation.copy(senderLoader = urlLoader(url, conversation.senderDomain)) }
+        ?.let { url -> conversation.copy(senderLoader = urlLoader(url, conversation.senderDomain, false)) }
         ?: conversation
 }
 

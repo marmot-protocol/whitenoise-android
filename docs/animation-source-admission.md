@@ -40,7 +40,8 @@ acquisition limit, and the send itself is unchanged.
 | Canvas edge | 4096 px | GIF logical screen, VP8X canvas |
 | Canvas area | 4 Mi pixels (4,194,304) | same |
 | Frames | 1000 | GIF image descriptors, ANMF chunks |
-| Aggregate work | 32 Mi pixels (33,554,432), provisional | canvas area × frame count |
+| Aggregate work (automatic preview) | 32 Mi pixels (33,554,432), provisional | canvas area × frame count |
+| Aggregate work (explicit fullscreen GIF Play) | 36 Mi pixels (37,748,736), provisional | received GIF attachments only, single pass (`repeatCount = 0`), 60 s session cap |
 
 Each frame counts as the full canvas area, even when its rectangle is smaller,
 because the decoder still composites it onto the whole canvas. The work figure

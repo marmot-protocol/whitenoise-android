@@ -200,6 +200,7 @@ internal fun attachmentFilePresentationState(
                 .AttachmentTransferStatusFfi(
                     null,
                     native.phase,
+                    native.policyBlockReason,
                     native.attempt,
                     native.received,
                     native.total,

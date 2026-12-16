@@ -34,6 +34,14 @@
         "test_ids": [
           "CON-028"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt",
+        "surface": "Unread mention targeting, paging and count reconciliation consume MDK's authoritative per-row mentionsViewer flag",
+        "anchor": "internal fun timelineMessageMentionsSelf(",
+        "test_ids": [
+          "CON-028"
+        ]
       }
     ]
   }
