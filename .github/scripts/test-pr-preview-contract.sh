@@ -203,9 +203,13 @@ staging=.github/workflows/android-staging-apk.yml
 source_pr_step=$(sed -n '/^          source_pr=""$/,/^          echo "APP_SOURCE_PR=/p' "$staging")
 test -n "$source_pr_step"
 grep -Fq 'pull-requests: read' "$staging"
-export GITHUB_REPOSITORY=example/app GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+# A scheduled run may build an ancestor of its develop head: the step must name the built commit.
+export GITHUB_REPOSITORY=example/app STAGING_SOURCE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+export GITHUB_SHA=cccccccccccccccccccccccccccccccccccccccc
 export GITHUB_ENV="$fixture/source-pr.env"
+# Stands in for the source PR lookup and fails on any request other than the built commit.
 gh() {
+  [[ $* == "api repos/example/app/commits/$STAGING_SOURCE_SHA/pulls" ]] || { echo "unexpected gh $*" >&2; exit 1; }
   if [[ $LOOKUP_STATUS != 0 ]]; then return "$LOOKUP_STATUS"; fi
   printf '%s' "$LOOKUP_PULLS"
 }
@@ -224,6 +228,8 @@ check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"b
 check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"number":43,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'
 check_source_pr '' '[]' 1
 check_source_pr '' 'invalid JSON'
+check_source_pr '' '[{"number":44,"merged_at":"2026-11-12","merge_commit_sha":"cccccccccccccccccccccccccccccccccccccccc"}]'
+unset STAGING_SOURCE_SHA
 
 # Run the actual resolver with fake PR reads. Refused requests must export no source.
 resolver=$(awk '
