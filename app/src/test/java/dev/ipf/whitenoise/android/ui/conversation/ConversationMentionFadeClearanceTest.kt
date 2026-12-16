@@ -140,6 +140,51 @@ class ConversationMentionFadeClearanceTest {
         )
     }
 
+    /**
+     * Both natural-tail checks exclude the decorative leading sender gap when checking bubble top clearance
+     * against the top fade while keeping the composer clearance check on the row's bottom edge.
+     */
+    @Test
+    fun naturalTailChecksUseMeasuredSenderGapForBubbleTopAndKeepRowBottomForComposer() {
+        val atTailWithSenderGap =
+            ConversationMentionJumpLayout(
+                viewportEndOffsetPx = 186,
+                viewportStartOffsetPx = -32,
+                itemHeightPx = 88,
+                itemOffsetPx = 74,
+                isAtNaturalTail = true,
+                topClearancePx = 36,
+                activeTopFadePx = 28,
+                leadingSenderGapPx = 12,
+            )
+        // Row top sits at y = 24 (< 28px fade), but bubble top after 12px sender gap sits at y = 36 (>= 28px).
+        assertTrue(atTailWithSenderGap.isFullyVisibleAtNaturalTail)
+        assertFalse(
+            "without the sender gap, a row top at y = 24 sits under the 28px fade",
+            atTailWithSenderGap.copy(leadingSenderGapPx = 0).isFullyVisibleAtNaturalTail,
+        )
+        assertFalse(
+            "row bottom behind composer is still rejected even with a leading sender gap",
+            atTailWithSenderGap.copy(itemOffsetPx = -33).isFullyVisibleAtNaturalTail,
+        )
+
+        val approachingFromHistory =
+            atTailWithSenderGap.copy(
+                itemOffsetPx = 62,
+                isAtNaturalTail = false,
+                tailDistancePx = 12,
+            )
+        assertTrue(approachingFromHistory.canSettleAtNaturalTail)
+        assertFalse(
+            "without the sender gap, moving 12px to tail would place top at y = 24 under the fade",
+            approachingFromHistory.copy(leadingSenderGapPx = 0).canSettleAtNaturalTail,
+        )
+        assertFalse(
+            "row bottom behind composer after tail move is still rejected",
+            approachingFromHistory.copy(itemOffsetPx = -45).canSettleAtNaturalTail,
+        )
+    }
+
     /** Stopping inside the extra fade gap just short of the newest edge settles onto the natural tail. */
     @Test
     fun nearTailStoppedInExtraGapSettlesToNaturalTailWhenBubbleClearsFade() =

@@ -27,6 +27,7 @@ internal data class ConversationMentionJumpLayout(
     val destinationTopFadePx: Int = activeTopFadePx,
     val isAtOldestEdge: Boolean = false,
     val tailDistancePx: Int? = null,
+    val leadingSenderGapPx: Int = 0,
 ) {
     private val targetReadingEndOffsetPx: Int
         get() = viewportEndOffsetPx - topClearancePx.coerceAtLeast(0)
@@ -63,29 +64,34 @@ internal data class ConversationMentionJumpLayout(
 
     /** A clamped target is readable without inventing blank space below the newest row. */
     val isFullyVisibleAtNaturalTail: Boolean
-        get() =
-            isAtNaturalTail &&
+        get() {
+            val offset = itemOffsetPx ?: return false
+            val height = itemHeightPx ?: return false
+            val contentHeight = height - leadingSenderGapPx.coerceIn(0, height)
+            return isAtNaturalTail &&
                 isMeasured &&
-                itemOffsetPx != null &&
-                itemOffsetPx >= viewportStartOffsetPx &&
-                itemOffsetPx + requireNotNull(itemHeightPx) <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
+                offset >= viewportStartOffsetPx &&
+                offset + contentHeight <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
+        }
 
     /**
      * True when stopping at [topClearancePx] left the list just short of the natural tail while moving the
-     * remaining [tailDistancePx] keeps the target completely clear of both the destination top fade and composer.
+     * remaining [tailDistancePx] keeps the target's bubble clear of the destination top fade and its row bottom
+     * clear of the composer.
      */
     val canSettleAtNaturalTail: Boolean
         get() {
             val distance = tailDistancePx ?: return false
             val offset = itemOffsetPx ?: return false
             val height = itemHeightPx ?: return false
+            val contentHeight = height - leadingSenderGapPx.coerceIn(0, height)
             val destinationFadePx = maxOf(activeTopFadePx, destinationTopFadePx).coerceAtLeast(0)
             return !isAtNaturalTail &&
                 topClearancePx > 0 &&
                 isMeasured &&
-                distance in 1..topClearancePx &&
+                distance > 0 &&
                 offset + distance >= viewportStartOffsetPx &&
-                offset + height + distance <= viewportEndOffsetPx - destinationFadePx
+                offset + contentHeight + distance <= viewportEndOffsetPx - destinationFadePx
         }
 
     /**
@@ -127,6 +133,7 @@ internal fun ConversationTimelineViewport.readingStartLayout(
         hasOlderNeighbour = index + 1 < layout.totalItemsCount,
         isAtOldestEdge = isAtOldestEdge,
         tailDistancePx = tailDistancePx,
+        leadingSenderGapPx = row?.let { senderGapMeasurements[it.key] } ?: 0,
     )
 }
 

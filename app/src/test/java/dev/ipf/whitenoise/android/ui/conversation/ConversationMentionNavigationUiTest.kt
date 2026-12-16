@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -512,6 +513,46 @@ class ConversationMentionNavigationUiTest {
         )
     }
 
+    /**
+     * At a sender change, the 12 dp blank gap above the bubble lets a row starting at y = 24 dp place its bubble
+     * at y = 36 dp (clear of the 28 dp fade); jumping from history settles at the natural tail and follows arrivals.
+     */
+    @Test
+    fun nearTailMentionWithSenderChangeClearsFadeAtNaturalTailAndFollowsArrival() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(88, 1),
+                viewportHeight = 250,
+                padding = 64,
+                overlap = 32,
+                initialIndex = 90,
+                restoreTail = true,
+                incomingAfterLanding = true,
+                edgeFade = true,
+                targetSenderGapDp = 12,
+                expectedLanding = ExpectedLanding.NaturalTail(minFadeClearanceDp = 28),
+            ),
+        )
+    }
+
+    /** Already at the natural tail, a sender-changed mention whose bubble clears the fade stays put with no scroll. */
+    @Test
+    fun nearTailMentionWithSenderChangeAlreadyAtNaturalTailStaysAtTail() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(88, 1),
+                viewportHeight = 250,
+                padding = 64,
+                overlap = 32,
+                initialIndex = 0,
+                edgeFade = true,
+                targetSenderGapDp = 12,
+                expectNoScrollWrites = true,
+                expectedLanding = ExpectedLanding.NaturalTail(minFadeClearanceDp = 28),
+            ),
+        )
+    }
+
     /** A near-tail mention whose top sits under the active fade moves down to clear it with the gap. */
     @Test
     fun nearTailMentionUnderActiveFadeMovesBelowFadeWithGap() {
@@ -919,14 +960,11 @@ class ConversationMentionNavigationUiTest {
                             ) { index ->
                                 val height =
                                     mentionFixtureRowHeight(index, targetIndex, oldestIndex, fixture, state)
-                                Text(
-                                    "Message $index",
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(height.dp)
-                                            .testTag("message-$index"),
+                                MentionFixtureRow(
+                                    index = index,
+                                    heightDp = height,
+                                    senderGapDp = if (index == targetIndex) fixture.targetSenderGapDp else 0,
+                                    viewport = fadeViewport,
                                 )
                             }
                             if (fixture.topSpacer) {
@@ -1154,6 +1192,49 @@ class ConversationMentionNavigationUiTest {
     private fun mentionFixtureArrangement(productionGeometry: Boolean): Arrangement.Vertical =
         if (productionGeometry) CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT else Arrangement.Bottom
 
+    /** Renders one timeline row, optionally with a measured leading sender-change gap like production TimelineRow. */
+    @Composable
+    private fun MentionFixtureRow(
+        index: Int,
+        heightDp: Int,
+        senderGapDp: Int,
+        viewport: ConversationTimelineViewport?,
+    ) {
+        if (senderGapDp > 0) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .measureConversationSenderGap(
+                            measurements = viewport?.senderGapMeasurements,
+                            key = "message-$index",
+                            gap = senderGapDp.dp,
+                        ).padding(top = senderGapDp.dp)
+                        .testTag("message-$index"),
+            ) {
+                Text(
+                    "Message $index",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height((heightDp - senderGapDp).dp)
+                            .testTag("message-$index-bubble"),
+                )
+            }
+        } else {
+            Text(
+                "Message $index",
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(heightDp.dp)
+                        .testTag("message-$index"),
+            )
+        }
+    }
+
     /** Validates either the natural tail clamp, the oldest-edge clamp, or the reading top against composed bounds. */
     private fun assertMentionLandingBounds(
         fixture: MentionFixture,
@@ -1162,10 +1243,16 @@ class ConversationMentionNavigationUiTest {
     ): Float {
         val listTop = nodeTop("mention-list")
         val messageTop = nodeTop("message-${fixture.target.index}")
+        val bubbleTop =
+            if (fixture.targetSenderGapDp > 0) {
+                nodeTop("message-${fixture.target.index}-bubble")
+            } else {
+                messageTop
+            }
         when (val expected = fixture.expectedLanding) {
             is ExpectedLanding.NaturalTail -> {
                 assertTrue("expected natural tail landing", state.atNaturalTail)
-                assertNaturalTailBounds(fixture, state, listTop, messageTop, expected.minFadeClearanceDp)
+                assertNaturalTailBounds(fixture, state, listTop, bubbleTop, expected.minFadeClearanceDp)
             }
             is ExpectedLanding.OldestEdgeClamp -> {
                 assertFalse("oldest-edge clamp should not report natural tail", state.atNaturalTail)
@@ -1424,6 +1511,7 @@ class ConversationMentionNavigationUiTest {
         val oldestIndex: Int? = null,
         val oldestRowHeight: Int? = null,
         val topSpacer: Boolean = false,
+        val targetSenderGapDp: Int = 0,
         val expectedLanding: ExpectedLanding? = null,
         val expectNoScrollWrites: Boolean = false,
     ) {
