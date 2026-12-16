@@ -109,6 +109,28 @@ class MessageShowLessBehaviorTest {
         tail.assertIsDisplayed()
     }
 
+    /** A message the reader expanded stays expanded when the chat's collapse default changes underneath it. */
+    @Test
+    fun readMoreSurvivesACollapseDefaultChange() {
+        val fixture =
+            swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = false)
+        val longBody = (1..90).joinToString("\n") { "Message line $it" }
+        val item = fixture.item.copy(record = fixture.item.record.copy(plaintext = longBody), projected = null)
+        var collapse by mutableStateOf(true)
+        composeRule.setContent {
+            SwipeTestBubbleHost(surface = fixture.copy(item = item), collapseLongMessages = collapse)
+        }
+        val readMore = visibleReadMore()
+        readMore.performClick()
+        readMore.assertDoesNotExist()
+
+        composeRule.runOnIdle { collapse = false }
+        composeRule.runOnIdle { collapse = true }
+
+        composeRule.waitForIdle()
+        readMore.assertDoesNotExist()
+    }
+
     /** Finds the real footer action while ignoring the zero-size measurement copy. */
     private fun visibleReadMore() =
         composeRule.onNode(

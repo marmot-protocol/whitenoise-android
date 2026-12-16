@@ -26,7 +26,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.settingForDevice
+import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
@@ -129,6 +133,27 @@ internal fun SettingsGroupScope.scopedSettingRow(
     }
 }
 
+/** Shows the device switch whose value accounts and chats inherit. */
+@Composable
+internal fun ScopedDeviceSwitch(
+    context: SettingsRowContext,
+    appState: WhiteNoiseAppState,
+    spec: ScopedSettingSpec<Boolean>,
+    tag: String,
+    @StringRes subtitle: Int? = spec.description,
+) {
+    SettingsSwitch(
+        context = context,
+        title = stringResource(spec.title),
+        explanation = spec.explanation?.let { stringResource(it) },
+        checked = appState.settingForDevice(spec.key).value,
+        subtitle = subtitle?.let { stringResource(it) },
+        modifier = Modifier.testTag(tag),
+        onCheckedChange = { appState.updateSetting(spec.key, SettingScope.Device, it) },
+        leading = { SettingsLeadingIcon(spec.icon) },
+    )
+}
+
 /** The value, its source icon and the customized-chat count under a scoped setting row. */
 @Composable
 private fun ScopedSettingValueLine(state: ScopedSettingRowState) {
@@ -176,6 +201,28 @@ internal fun <T : Any> ScopedSettingPicker(
     }
 }
 
+/** The visible label and source cue shared by Default rows in a dialog or on an editor page. */
+internal class ScopedDefaultChoice(
+    val title: String,
+    val accessibilityLabel: String? = null,
+    val trailing: (@Composable () -> Unit)? = null,
+)
+
+/** Labels an inherited value and announces its source once, through the row's accessibility label. */
+@Composable
+internal fun scopedDefaultChoice(
+    valueLabel: String,
+    source: SettingSource?,
+): ScopedDefaultChoice {
+    val title = stringResource(R.string.setting_default_value, valueLabel)
+    if (source == null) return ScopedDefaultChoice(title)
+    val sourceLabel = stringResource(settingSourceDescription(source))
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    return ScopedDefaultChoice(title, "$title, $sourceLabel") {
+        ScopedSourceIcon(source, tint, Modifier.clearAndSetSemantics {})
+    }
+}
+
 /**
  * The shared picker of one level: Default first, naming the inherited value beside its source icon, then each option.
  * Default stores nothing so the level follows its parent again; any option is stored at this level.
@@ -186,20 +233,16 @@ internal fun <T : Any> ScopedChoiceDialog(
     request: ScopedSettingEditRequest<T>,
 ) {
     val parent = request.parent
-    val defaultLabel = stringResource(R.string.setting_default_value, spec.valueLabel(parent.value))
-    val defaultSpoken = defaultLabel + ", " + stringResource(settingSourceDescription(parent.source))
+    val defaultChoice = scopedDefaultChoice(spec.valueLabel(parent.value), parent.source)
     val labels = spec.options.associate { it.value to stringResource(it.label) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    // The Default choice's spoken label already names the source, so its icon stays silent.
-    val sourceCue: @Composable () -> Unit = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) }
     ChoiceDialog<T?>(
         title = stringResource(spec.title),
         values = listOf(null) + spec.options.map { it.value },
         selected = request.explicit,
-        label = { value -> value?.let(labels::getValue) ?: defaultLabel },
+        label = { value -> value?.let(labels::getValue) ?: defaultChoice.title },
         supportingText = spec.description?.let { stringResource(it) },
-        trailing = { value -> sourceCue.takeIf { value == null } },
-        accessibilityLabel = { value -> if (value == null) defaultSpoken else null },
+        trailing = { value -> defaultChoice.trailing.takeIf { value == null } },
+        accessibilityLabel = { value -> defaultChoice.accessibilityLabel.takeIf { value == null } },
         onDismiss = request.onDismiss,
         onSelect = { value ->
             request.onDismiss()

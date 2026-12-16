@@ -1925,7 +1925,7 @@
     <string name="add_group_description">Add group description</string>
     <string name="see_all_members">See all</string>
     <string name="collapse_long_messages">Collapse long messages</string>
-    <string name="collapse_long_messages_subtitle">Show a preview of long messages in this chat.</string>
+    <string name="collapse_long_messages_subtitle">Show a preview of long messages.</string>
     <string name="sounds_and_notifications">Sounds &amp; notifications</string>
     <string name="notify_all_messages">All messages</string>
     <string name="notify_only_mentions">Only mentions</string>
@@ -3196,7 +3196,6 @@
     <string name="chat_settings_section">Chat settings</string>
     <string name="chat_reading_and_language">Reading &amp; language</string>
     <string name="chat_reading_default">Default</string>
-    <string name="chat_reading_collapse_on">Long messages collapsed</string>
     <string name="chat_reading_translate_on">Auto-translate: On</string>
     <string name="chat_reading_translate_off">Auto-translate: Off</string>
     <string name="group_management_title">Group management</string>

@@ -104,21 +104,6 @@ internal fun WhiteNoiseAppState.updateChatBubbleColor(
     }
 }
 
-/**
- * Local UI preference for the active account's per-group long-message collapse
- * gate (#1180). Default ON preserves the existing Read More behavior for every
- * account/group until the user disables it from that group's details screen.
- */
-@Suppress("MaxLineLength")
-fun WhiteNoiseAppState.collapseLongMessagesInGroup(groupIdHex: String): Boolean = longMessageCollapseState.collapseLongMessages(activeAccountRef, groupIdHex)
-
-fun WhiteNoiseAppState.updateCollapseLongMessagesInGroup(
-    groupIdHex: String,
-    enabled: Boolean,
-) {
-    longMessageCollapseState.updateCollapseLongMessages(activeAccountRef, groupIdHex, enabled)
-}
-
 /** Creates the immutable target channel before making it the persisted active choice. */
 fun WhiteNoiseAppState.setConversationVibrationPattern(
     groupIdHex: String,

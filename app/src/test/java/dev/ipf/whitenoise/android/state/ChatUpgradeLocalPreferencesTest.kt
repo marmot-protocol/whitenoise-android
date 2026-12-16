@@ -77,7 +77,7 @@ class ChatUpgradeLocalPreferencesTest {
         )
         assertTrue(app.collapseLongMessagesInGroup(old))
         assertFalse(app.collapseLongMessagesInGroup(head))
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(app.preferences, OTHER_ACCOUNT, old))
+        assertFalse(app.collapseLongMessagesInGroup(old, OTHER_ACCOUNT))
         assertNull(app.wideGroupMessagesForChat(old, ACCOUNT).explicitValue)
         assertEquals(true, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
         assertEquals(true, app.wideGroupMessagesForChat(old, OTHER_ACCOUNT).explicitValue)
@@ -129,6 +129,7 @@ class ChatUpgradeLocalPreferencesTest {
             // Newer head choices already saved before the late upgrade finishes.
             BubbleColorPreferences.writeChatColor(app.preferences, ACCOUNT, head, BubbleSide.Mine, 0xFFAA0000L)
             app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
+            app.scopedSettings.set(LONG_MESSAGE_COLLAPSE_SETTING, chat(app, ACCOUNT, head), true).getOrThrow()
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT, head, agentB)
             val translation = TranslationPreferences(app.appContext)
             try {
@@ -145,6 +146,7 @@ class ChatUpgradeLocalPreferencesTest {
             assertEquals(0xFFAA0000L, app.chatBubbleColorArgb(head, BubbleSide.Mine))
             assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
             assertEquals(false, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
+            assertEquals(true, app.longMessageCollapseForChat(head, ACCOUNT).explicitValue)
             assertEquals(agentB, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
             val checkTranslation = TranslationPreferences(app.appContext)
             try {
@@ -489,7 +491,7 @@ class ChatUpgradeLocalPreferencesTest {
     ) {
         BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Mine, mineColor)
         BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Other, otherColor)
-        app.longMessageCollapseState.updateCollapseLongMessages(account, groupId, false)
+        app.scopedSettings.set(LONG_MESSAGE_COLLAPSE_SETTING, chat(app, account, groupId), false).getOrThrow()
         app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, account, groupId), true).getOrThrow()
         app.agentMessageTargetPreferences.updateTarget(account, groupId, agentHex)
         app.appContext

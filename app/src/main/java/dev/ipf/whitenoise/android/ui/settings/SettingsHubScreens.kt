@@ -11,13 +11,13 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
 import dev.ipf.whitenoise.android.state.SignInAlertTier
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesDeviceDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.devices.DevicesRowTrailing
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesScreen
@@ -255,27 +255,22 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_mood) },
                         )
                     }
-                    wideGroupMessagesRow(appState)
-                    quickAccountSwitchingRow(appState)
+                    chatPreferenceSwitches(appState)
                 }
             }
         }
     }
 }
 
-private fun SettingsGroupScope.wideGroupMessagesRow(appState: WhiteNoiseAppState) {
+/** The Chats hub's inline device switches. */
+private fun SettingsGroupScope.chatPreferenceSwitches(appState: WhiteNoiseAppState) {
     row("wide_group_messages") { context ->
-        SettingsSwitch(
-            context = context,
-            title = stringResource(R.string.wide_group_messages),
-            explanation = stringResource(R.string.wide_group_messages_explanation),
-            checked = appState.wideGroupMessagesForDevice().value,
-            subtitle = stringResource(R.string.wide_group_messages_subtitle),
-            modifier = Modifier.testTag("settings.chats.wide_group_messages"),
-            onCheckedChange = appState::updateWideGroupMessagesDeviceDefault,
-            leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
-        )
+        ScopedDeviceSwitch(context, appState, WIDE_GROUP_MESSAGES, "settings.chats.wide_group_messages")
     }
+    row("collapse_long_messages") { context ->
+        ScopedDeviceSwitch(context, appState, LONG_MESSAGE_COLLAPSE, "settings.chats.collapse_long_messages")
+    }
+    quickAccountSwitchingRow(appState)
 }
 
 private fun SettingsGroupScope.quickAccountSwitchingRow(appState: WhiteNoiseAppState) {

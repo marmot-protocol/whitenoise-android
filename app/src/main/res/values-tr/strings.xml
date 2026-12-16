@@ -1644,7 +1644,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Android ayarlarında özel</string>
     <string name="vibration_pattern_android_override">%1$s · Android ayarları</string>
     <string name="chat_muted_badge">Sessize alındı</string>
-    <string name="collapse_long_messages_subtitle">Bu sohbetteki uzun mesajların önizlemesini gösterir.</string>
+    <string name="collapse_long_messages_subtitle">Uzun mesajların önizlemesini gösterir.</string>
     <string name="search_members">Üye ara</string>
     <string name="member_list_sort_and_filter">Sırala ve filtrele</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -2982,7 +2982,6 @@
     <string name="chat_settings_section">Sohbet ayarları</string>
     <string name="chat_reading_and_language">Okuma ve dil</string>
     <string name="chat_reading_default">Varsayılan</string>
-    <string name="chat_reading_collapse_on">Uzun mesajlar daraltıldı</string>
     <string name="chat_reading_translate_on">Otomatik çeviri: Açık</string>
     <string name="chat_reading_translate_off">Otomatik çeviri: Kapalı</string>
     <string name="group_management_title">Grup yönetimi</string>

@@ -16,14 +16,6 @@ internal val WIDE_GROUP_MESSAGES =
         groupsOnly = true,
     )
 
-/** The device default for omitting sender photos beside incoming group messages, and whether it was chosen. */
-internal fun WhiteNoiseAppState.wideGroupMessagesForDevice() = settingForDevice(WIDE_GROUP_MESSAGES_SETTING)
-
-/** Saves the device default that accounts and chats without their own choice follow. */
-internal fun WhiteNoiseAppState.updateWideGroupMessagesDeviceDefault(enabled: Boolean) {
-    updateSetting(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device, enabled)
-}
-
 /** [accountRef]'s default for its chats, or null before that account loads. */
 internal fun WhiteNoiseAppState.wideGroupMessagesForAccount(accountRef: String?): ResolvedSetting<Boolean>? =
     settingForAccount(WIDE_GROUP_MESSAGES_SETTING, accountRef)

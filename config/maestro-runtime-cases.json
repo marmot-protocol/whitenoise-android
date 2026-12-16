@@ -543,9 +543,10 @@
     "groups-notifications-back": {
       "suite": "groups",
       "manual_ids": [
-        "GRP-016"
+        "GRP-016",
+        "SET-106"
       ],
-      "assertions": "Conversation notification settings and the Wide group messages picker open through group details, and Back restores that group.",
+      "assertions": "Conversation notification settings and both display pickers open through group details. Collapse long messages offers Default following the device, On and Off. Back restores group details.",
       "postcondition": "none"
     },
     "polls-cancel": {

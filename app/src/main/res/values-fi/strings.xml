@@ -1836,7 +1836,7 @@
     <string name="add_group_description">Lisää ryhmän kuvaus</string>
     <string name="see_all_members">Näytä kaikki</string>
     <string name="collapse_long_messages">Tiivistä pitkät viestit</string>
-    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu tässä keskustelussa.</string>
+    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu.</string>
     <string name="sounds_and_notifications">Äänet ja ilmoitukset</string>
     <string name="notify_all_messages">Kaikki viestit</string>
     <string name="notify_only_mentions">Vain maininnat</string>
@@ -3074,7 +3074,6 @@
     <string name="chat_settings_section">Keskustelun asetukset</string>
     <string name="chat_reading_and_language">Lukeminen ja kieli</string>
     <string name="chat_reading_default">Oletus</string>
-    <string name="chat_reading_collapse_on">Pitkät viestit tiivistetty</string>
     <string name="chat_reading_translate_on">Automaattinen käännös: Päällä</string>
     <string name="chat_reading_translate_off">Automaattinen käännös: Pois</string>
     <string name="group_management_title">Ryhmän hallinta</string>

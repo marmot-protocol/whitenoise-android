@@ -836,6 +836,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.wide_group_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.collapse_long_messages"
         }
       ]
     },
@@ -892,6 +896,10 @@
         {
           "declaration": "\"wide_group_messages\"",
           "represented_by": "Chats.wide_group_messages"
+        },
+        {
+          "declaration": "\"collapse_long_messages\"",
+          "represented_by": "Chats.collapse_long_messages"
         },
         {
           "declaration": "\"quick_account_switching\"",

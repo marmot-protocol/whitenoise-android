@@ -8058,7 +8058,7 @@
         {
           "case": "groups-notifications-back",
           "selector": {
-            "text": "Collapse long messages"
+            "id": "chat_reading_language.group"
           },
           "scope": "Layer 2 Reading & language screen opened from Chat settings and dismissed with Back.",
           "opened_by": {

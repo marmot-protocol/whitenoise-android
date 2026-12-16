@@ -42,9 +42,9 @@ import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
-import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
 import dev.ipf.whitenoise.android.state.wideGroupMessagesInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -108,9 +108,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             WhiteNoiseTheme { ChatsScreen(appState, onBack = {}, onOpenDetail = {}) }
         }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff().performClick()
-        awaitWrite { appState.wideGroupMessagesForDevice().value }
+        awaitWrite { appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOn().performClick()
-        awaitWrite { !appState.wideGroupMessagesForDevice().value }
+        awaitWrite { !appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff()
 
         val eligibility =
