@@ -5699,6 +5699,19 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+      "symbol": "ChatDeparturePicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Fixture successor group"
+          },
+          "scope": "The picker identifies the group before a successor is selected."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
       "symbol": "ChatDepartureSuccessor",
       "bindings": [
         {

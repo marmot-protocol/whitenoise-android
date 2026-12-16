@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -218,7 +219,8 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             }
             chats.groupRecordsById = mapOf(target.groupId to group)
             chats.applyLocalGroupDetails(group, listOf(self, bob, other))
-            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> listOf(bob, other) }
+            var eligible = listOf(bob, other)
+            val read = departure.prepare(chats, { it.departurePreparation() }) { _: String -> eligible }
             val prepared = read(target.groupId)
             val result = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
             val pending = checkNotNull(departure.decision)
@@ -229,7 +231,10 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             val promoted = group.copy(admins = group.admins + nora.memberIdHex)
             composeRule.runOnIdle { chats.applyLocalGroupDetails(promoted, joined) }
             composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
-            composeRule.runOnIdle { chats.applyLocalGroupDetails(group, joined) }
+            composeRule.runOnIdle {
+                eligible = listOf(bob, other, nora)
+                chats.applyLocalGroupDetails(group, joined)
+            }
             composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
             composeRule.runOnIdle {
                 assertEquals(nora, departure.selected)
@@ -248,6 +253,46 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             composeRule.waitForIdle()
             assertTrue(pending.answer.isCompleted)
             assertEquals(DepartureChoice.Selected(nora), result.await())
+        }
+    }
+
+    /** Filter a new member immediately, then restore them if a delayed admin update was stale. */
+    @Test fun delayedPromotionOfNewMemberRechecksTheHeldQuery() {
+        runBlocking {
+            val other = detailsMember("4".repeat(64))
+            val initial = listOf(bob, other)
+            val resume = CompletableDeferred<Unit>()
+            var reads = 0
+            chats.applyLocalGroupDetails(group, listOf(self) + initial)
+            val read =
+                departure.prepare(chats, { it.departurePreparation() }) { _: String ->
+                    if (++reads == 1) {
+                        initial
+                    } else {
+                        resume.await()
+                        initial + nora
+                    }
+                }
+            val prepared = read(target.groupId)
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val choice = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            try {
+                openBulkPicker()
+                search.performTextReplacement(REVIEW_SECOND_MEMBER_HEX)
+                composeRule.runOnIdle { chats.applyLocalGroupDetails(group, listOf(self) + initial + nora) }
+                composeRule.onNodeWithTag(noraTag).assertIsDisplayed()
+                composeRule.runOnIdle { chats.foldGroup(group.copy(admins = group.admins + nora.memberIdHex)) }
+                composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
+                assertEquals(2, reads)
+                resume.complete(Unit)
+                composeRule.onNodeWithTag(noraTag).assertIsDisplayed()
+                assertEquals(2, reads)
+            } finally {
+                resume.complete(Unit)
+                pending.answer.complete(null)
+            }
+            assertNull(choice.await())
         }
     }
 

@@ -55,19 +55,26 @@ internal class DepartureRoster(
         val actor = chats.boundAccountIdHex()
         if (group == null || readPreparation == null || actor == null) return null
         val lostCandidate = prepared.any { !GroupProjector.canTransferAdminTo(group, it, actor) }
-        val formerAdmin = initialGroup?.admins?.any { it !in group.admins } == true
-        return group.takeIf { lostCandidate || formerAdmin }
+        val formerAdmin = initialGroup?.admins?.any { !GroupProjector.isAdminRef(group, it) } == true
+        // A delayed admin record can also hide someone who joined after the native read.
+        val promoted =
+            published()?.any {
+                !GroupProjector.isActiveAccountMember(it, actor) && GroupProjector.isAdmin(group, it)
+            } == true
+        return group.takeIf { lostCandidate || formerAdmin || promoted }
+    }
+
+    /** Off-window groups may never reload after a rename. Retain even an explicitly empty roster. */
+    private fun published(): List<AppGroupMemberRecordFfi>? {
+        chats.memberSnapshotsRevision
+        return chats.memberCacheByGroup[groupId]?.takeUnless { it === initialRoster } ?: lastEvicted
     }
 
     /** A sole admin can offer any other member until a newer role projection says otherwise. */
     fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
-        chats.memberSnapshotsRevision
         val actor = chats.boundAccountIdHex() ?: return emptyList()
-        val current = chats.memberCacheByGroup[groupId]
-        // A live group update evicts the roster even on a rename. Off-window rows may never
-        // reload it. Keep the last published membership, including an explicitly empty list.
         val group = chats.groupRecordsById[groupId]
-        val published = current?.takeUnless { it === initialRoster } ?: lastEvicted
+        val published = published()
         val known = if (published == null) emptySet() else prepared.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
         val members = published?.withoutActor(actor, known) ?: prepared
         return when {
@@ -122,18 +129,28 @@ internal class ChatDepartureDecision(
     var confirmationRequested by mutableStateOf(false)
     val answer = CompletableDeferred<DepartureChoice?>()
 
-    /** Return a terminal preflight to the batch. A failed read cannot authorize a departure. */
+    /** Dismissal can start between the native read and the chooser resuming. */
+    private fun completeIfCurrent(
+        choice: DepartureChoice?,
+        canChoose: () -> Boolean,
+    ): Boolean = canChoose() && answer.complete(choice)
+
+    /** Return true when the read installs a new roster or completes the decision. */
     suspend fun refreshCandidates(canChoose: () -> Boolean): Boolean {
         val previous = roster
-        val refresh = departureStep({ false }) { previous?.refresh() }.getOrNull()
-        val (fresh, result) = refresh?.takeIf { canChoose() } ?: return false
-        if (result is BulkLeavePreparation.NeedsSuccessor) {
-            roster = fresh
-            members = result.candidates
-        } else {
-            answer.complete(DepartureChoice.Refreshed(result))
-        }
-        return true
+        val result =
+            departureStep({ false }) {
+                val (fresh, preparation) = previous?.refresh() ?: return@departureStep null
+                if (!canChoose() || roster !== previous) return@departureStep null
+                if (preparation is BulkLeavePreparation.NeedsSuccessor) {
+                    // Route evictions to the new snapshot before this child returns to the chooser.
+                    roster = fresh
+                    members = preparation.candidates
+                }
+                preparation
+            }.getOrNull() ?: return false
+        return result is BulkLeavePreparation.NeedsSuccessor ||
+            completeIfCurrent(DepartureChoice.Refreshed(result), canChoose)
     }
 
     /** Compare against the actual read even if another group event arrives as the coroutine resumes. */
@@ -153,12 +170,11 @@ internal class ChatDepartureDecision(
     ) {
         if (!canChoose()) return
         val removed = current(member) == null && excluded(member, canChoose)
-        if (!canChoose()) return
         if (removed) {
-            answer.complete(null)
+            completeIfCurrent(null, canChoose)
         } else if (confirmationRequested) {
             // An inconclusive read cannot turn a tap into a skip. Execution rechecks under the commit lock.
-            answer.complete(DepartureChoice.Selected(current(member) ?: member))
+            completeIfCurrent(DepartureChoice.Selected(current(member) ?: member), canChoose)
         }
     }
 
@@ -168,4 +184,22 @@ internal class ChatDepartureDecision(
     /** A roster refresh may replace a detailed member record with its identifier-only projection. */
     fun current(member: AppGroupMemberRecordFfi): AppGroupMemberRecordFfi? =
         candidates().firstOrNull { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
+}
+
+/** Waits for the choice belonging to this group and releases only its own pending decision. */
+internal suspend fun chooseDepartureSuccessor(
+    ui: ChatDepartureUi,
+    target: ChatDepartureTarget,
+    members: List<AppGroupMemberRecordFfi>,
+): DepartureChoice? {
+    val decision = ChatDepartureDecision(target, members, ui.roster)
+    return try {
+        if (!ui.active) return null
+        ui.selected = decision.candidates().singleOrNull()?.takeIf { ui.roster?.conflictingRoles(members) == null }
+        ui.decision = decision
+        decision.answer.await()
+    } finally {
+        ui.releaseRoster()
+        if (ui.decision === decision) ui.decision = null
+    }
 }

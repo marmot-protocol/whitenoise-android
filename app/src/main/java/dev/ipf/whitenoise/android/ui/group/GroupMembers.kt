@@ -156,6 +156,7 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     candidates: () -> List<AppGroupMemberRecordFfi>,
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
+    whileOpen: @Composable (isOpen: () -> Boolean) -> Unit = {},
     row: @Composable (AppGroupMemberRecordFfi, Int, Int, () -> Unit) -> Unit,
 ) {
     val search = rememberSaveable { mutableStateOf("") }
@@ -190,6 +191,7 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
         searchTag = "entity.search",
         onDismiss = onDismiss,
     ) { terminal ->
+        if (terminal.acceptsPendingResult) whileOpen { terminal.acceptsPendingResult }
         WhiteNoiseLazyColumn(
             modifier =
                 Modifier

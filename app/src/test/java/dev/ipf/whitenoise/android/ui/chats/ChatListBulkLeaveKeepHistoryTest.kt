@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,6 +33,7 @@ import dev.ipf.whitenoise.android.state.BulkLeaveExecutionResult
 import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MarmotDispatchers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.chatRow
@@ -43,7 +43,10 @@ import dev.ipf.whitenoise.android.state.prepareBulkLeaveKeepHistory
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -60,7 +63,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -75,6 +77,104 @@ class ChatListBulkLeaveKeepHistoryTest {
     private val selfMember = AppGroupMemberRecordFfi(SELF_HEX, null, true)
     private val peerMember = AppGroupMemberRecordFfi(PEER_HEX, null, false)
     private val otherAdminMember = AppGroupMemberRecordFfi(OTHER_ADMIN_HEX, null, false)
+
+    /** A ready result during the picker exit must not let Leave and delete submit. */
+    @Test fun closeDuringPromotionSkipsLeaveAndDelete() = checkExitDuringPromotion(selected = false)
+
+    /** Cancel also takes effect before the confirmation finishes its exit animation. */
+    @Test fun cancelDuringPromotionSkipsLeaveAndDelete() = checkExitDuringPromotion(selected = true)
+
+    /** Release the second preflight after the tap and before advancing the animation clock. */
+    private fun checkExitDuringPromotion(selected: Boolean) =
+        runBlocking {
+            val id = "book"
+            val native = FakeBulkLeaveNative()
+            val members = listOf(selfMember, peerMember, otherAdminMember)
+            native.putGroup(id, "Book club", members, listOf(SELF_HEX))
+            val state = appState(native.proxy())
+            val controller = ChatsController(state, ACCOUNT_A) { _, _ -> emptyList() }
+            val ui = ChatDepartureUi()
+            val resume = CompletableDeferred<Unit>()
+            var reads = 0
+            var ready = false
+            var submissions = 0
+            try {
+                controller.foldGroup(native.record(id))
+                val prepare =
+                    ui.prepare(controller, { it.departurePreparation() }) { _: String ->
+                        if (++reads == 1) {
+                            if (selected) listOf(peerMember) else listOf(peerMember, otherAdminMember)
+                        } else {
+                            resume.await()
+                            ready = true
+                            emptyList()
+                        }
+                    }
+                val callbacks =
+                    ChatDepartureCallbacks(
+                        prepare,
+                        choose = { target, candidates ->
+                            val choice =
+                                async(start = CoroutineStart.UNDISPATCHED) {
+                                    chooseDepartureSuccessor(ui, target, candidates)
+                                }
+                            val decision = checkNotNull(ui.decision)
+                            composeRule.setContent { WhiteNoiseTheme { ChatDepartureSuccessor(ui, state) } }
+                            dismissDuringRecheck(selected, decision, resume, { ready }) {
+                                composeRule.runOnIdle {
+                                    controller.foldGroup(native.record(id).copy(admins = listOf(SELF_HEX, PEER_HEX)))
+                                }
+                                composeRule.waitForIdle()
+                                assertEquals(2, reads)
+                            }
+                            withTimeout(5_000) { choice.await() }
+                        },
+                        remove = { _, _ ->
+                            submissions++
+                            true
+                        },
+                    )
+                val targets = listOf(ChatDepartureTarget(id, "Book club", false))
+                val result = runChatDepartureBatch(targets, { true }, callbacks)
+                assertEquals(ChatDepartureOutcome.SKIPPED, result.outcomes[id])
+                assertEquals(0, submissions)
+                assertTrue(controller.memberSnapshotEvictions.isEmpty())
+            } finally {
+                resume.complete(Unit)
+                composeRule.mainClock.autoAdvance = true
+                ui.releaseRoster()
+                controller.onCleared()
+            }
+        }
+
+    /** The batch waits for the accepted exit even when the native read finishes first. */
+    private fun dismissDuringRecheck(
+        selected: Boolean,
+        decision: ChatDepartureDecision,
+        resume: CompletableDeferred<Unit>,
+        ready: () -> Boolean,
+        promote: () -> Unit,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cancel =
+            if (selected) {
+                composeRule.onNodeWithTag("confirmation.cancel")
+            } else {
+                composeRule.onNodeWithContentDescription(context.getString(R.string.close))
+            }
+        cancel.assertIsDisplayed()
+        promote()
+        composeRule.mainClock.autoAdvance = false
+        cancel.performClick()
+        composeRule.runOnIdle { resume.complete(Unit) }
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertTrue(ready())
+            assertFalse(decision.answer.isCompleted)
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+    }
 
     /** A promotion can remove the handover requirement while the unselected picker is open. */
     @Test fun promotionBeforeSelectionKeepsHistory() = checkPromotion(keepHistory = true)
@@ -94,7 +194,8 @@ class ChatListBulkLeaveKeepHistoryTest {
         val members = listOf(selfMember, peerMember, otherAdminMember)
         val native = FakeBulkLeaveNative()
         native.putGroup(id, "Book club", members, listOf(SELF_HEX))
-        val state = appState(native.proxy())
+        // The fake returns synchronously. Keep those reads on the same clock as the picker.
+        val state = appState(native.proxy(), dispatcher = Dispatchers.Unconfined)
         val controller = ChatsController(state, ACCOUNT_A) { _, _ -> emptyList() }
         val ui = ChatDepartureUi()
         val targets = listOf(ChatDepartureTarget(id, "Book club", false))
@@ -116,13 +217,10 @@ class ChatListBulkLeaveKeepHistoryTest {
                     composeRule.runOnIdle {
                         native.putGroup(id, "Book club", members, listOf(SELF_HEX, PEER_HEX), pending)
                         controller.foldGroup(native.record(id))
+                        assertNotNull(decision.roster?.conflictingRoles(decision.members))
                     }
-                    assertNotNull(decision.roster?.conflictingRoles(decision.members))
-                    composeRule.waitUntil(5_000) {
-                        // The native read returns on the main looper outside Compose's test clock.
-                        shadowOf(Looper.getMainLooper()).idle()
-                        decision.answer.isCompleted
-                    }
+                    composeRule.waitForIdle()
+                    assertTrue(decision.answer.isCompleted)
                     withTimeout(5_000) { choice.await() }
                 }
             val result =
@@ -549,6 +647,7 @@ class ChatListBulkLeaveKeepHistoryTest {
     private fun appState(
         native: MarmotInterface,
         activeAccountRef: String = ACCOUNT_A,
+        dispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(
@@ -562,6 +661,7 @@ class ChatListBulkLeaveKeepHistoryTest {
                 ),
             activeAccountRef = activeAccountRef,
             initialMarmotRuntime = AppMarmotRuntime("test", native),
+            marmotIoDispatcher = dispatcher,
         )
     }
 

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.chats.departurePreparation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -100,6 +101,95 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         assertEquals(reads + 1, fixture.calls.chatListRow.get())
         assertEquals(PEER_ID, decision.current(selected)?.memberIdHex)
         assertTrue(!decision.answer.isCompleted)
+    }
+
+    /** A removal queued by the refresh can be evicted before the awaiting chooser resumes. */
+    @Test fun evictionDuringRefreshKeepsTheRemoval() {
+        val group = group().copy(admins = listOf(ACCOUNT_ID))
+        val chats = fixture(groupRecord = group).seededChatsController()
+        val ui = ChatDepartureUi()
+        try {
+            runBlocking {
+                val prepared = listOf(members().last(), extra)
+                var reads = 0
+                var evicted = false
+                val read =
+                    ui.prepare(chats, { it.departurePreparation() }) { _: String ->
+                        if (++reads == 2) {
+                            launch {
+                                chats.applyLocalGroupDetails(group, members())
+                                chats.foldGroup(group.copy(name = "Later rename"))
+                                evicted = true
+                            }
+                        }
+                        prepared
+                    }
+                val initial = read(GROUP_ID)
+                val callbacks = bulkLeaveCallbacks(chats, ui, { true }, { false })
+                val choice = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, initial) }
+                val decision = checkNotNull(ui.decision)
+                try {
+                    chats.foldGroup(group.copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex)))
+                    assertTrue(decision.refreshCandidates { true })
+                    assertTrue(evicted)
+                    assertNull(chats.memberCacheByGroup[GROUP_ID])
+                    assertEquals(listOf(PEER_ID), decision.candidates().map { it.memberIdHex })
+                } finally {
+                    decision.answer.complete(null)
+                }
+                assertNull(choice.await())
+                assertTrue(chats.memberSnapshotEvictions.isEmpty())
+            }
+        } finally {
+            ui.releaseRoster()
+            chats.onCleared()
+        }
+    }
+
+    /** A case-only change in the admin list is not a demotion. */
+    @Test fun adminHexCasingDoesNotRequestAnotherRead() {
+        val group = group().copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex))
+        val chats = fixture(groupRecord = group).seededChatsController()
+        try {
+            chats.groupRecordsById = mapOf(GROUP_ID to group)
+            val roster = DepartureRoster(chats, GROUP_ID) { error("A rename should not need another read") }
+            chats.foldGroup(group.copy(name = "Renamed", admins = group.admins.map { it.uppercase() }))
+            assertNull(roster.conflictingRoles(listOf(members().last())))
+        } finally {
+            chats.onCleared()
+        }
+    }
+
+    /** Lose the chooser after the read, before a refreshed result, selection or skip can complete it. */
+    @Test fun dismissalBeforeResumeBlocksEveryAnswer() {
+        val chats = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID))).seededChatsController()
+        try {
+            runBlocking {
+                val initial = listOf(members().last())
+                val results =
+                    listOf(
+                        BulkLeavePreparation.Ready,
+                        BulkLeavePreparation.NeedsSuccessor(listOf(extra)),
+                        BulkLeavePreparation.NeedsSuccessor(initial),
+                    )
+                for (result in results) {
+                    var open = true
+                    val roster =
+                        DepartureRoster(chats, GROUP_ID) {
+                            launch { open = false }
+                            result
+                        }
+                    val decision = ChatDepartureDecision(target, initial, roster)
+                    decision.confirmationRequested = true
+                    decision.settle(extra) { open }
+                    assertTrue(!open)
+                    if (result is BulkLeavePreparation.NeedsSuccessor) assertEquals(result.candidates, decision.members)
+                    assertTrue(!decision.answer.isCompleted)
+                }
+            }
+        } finally {
+            chats.onCleared()
+        }
     }
 
     /** A user dismissal wins even if a promotion finishes loading just afterwards. */

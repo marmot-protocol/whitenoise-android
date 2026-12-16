@@ -172,6 +172,7 @@ internal suspend fun runBulkLeaveKeepHistoryBatch(
     return ChatDepartureBatchResult(state.outcomes.toMap(), state.blockReasons.toMap())
 }
 
+/** Resolve this group’s handover or refreshed eligibility before the batch changes any group. */
 private suspend fun preflightBulkLeaveTarget(
     target: ChatDepartureTarget,
     isCurrent: () -> Boolean,

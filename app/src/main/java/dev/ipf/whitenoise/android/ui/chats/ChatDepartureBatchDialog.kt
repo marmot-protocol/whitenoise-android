@@ -181,6 +181,7 @@ internal fun ChatDepartureBatchDialog(
     }
 }
 
+/** Runs one reviewed selection and releases its roster even if the account changes mid-batch. */
 private fun launchChatDepartureBatch(
     targets: List<ChatDepartureTarget>,
     request: PendingChatDeparture,
@@ -324,24 +325,6 @@ internal fun departureCallbacks(
     )
 }
 
-/** Waits for the choice belonging to this group and releases only its own pending decision. */
-internal suspend fun chooseDepartureSuccessor(
-    ui: ChatDepartureUi,
-    target: ChatDepartureTarget,
-    members: List<AppGroupMemberRecordFfi>,
-): DepartureChoice? {
-    val decision = ChatDepartureDecision(target, members, ui.roster)
-    return try {
-        if (!ui.active) return null
-        ui.selected = decision.candidates().singleOrNull()?.takeIf { ui.roster?.conflictingRoles(members) == null }
-        ui.decision = decision
-        decision.answer.await()
-    } finally {
-        ui.releaseRoster()
-        if (ui.decision === decision) ui.decision = null
-    }
-}
-
 private suspend fun removeChatDepartureTarget(
     target: ChatDepartureTarget,
     successor: AppGroupMemberRecordFfi?,
@@ -392,33 +375,12 @@ internal fun ChatDepartureSuccessor(
     if (!isCurrent()) {
         LaunchedEffect(decision) { decision.answer.complete(null) }
     } else if (selected == null) {
-        key(decision) {
-            val conflict = decision.roster?.conflictingRoles(decision.members)
-            LaunchedEffect(conflict) {
-                if (conflict != null && canChoose()) decision.refreshCandidates { canChoose() && ui.selected == null }
-            }
-            appState.showTransferAdminPicker(
-                description = decision.target.title,
-                candidates = decision::candidates,
-                onPick = { if (canChoose()) ui.selected = it },
-                onDismiss = { decision.answer.complete(null) },
-            ) { member, index, count, pick ->
-                val hex = member.memberIdHex
-                WhiteNoisePickerRow(
-                    item = WhiteNoisePickerItem(hex, appState.displayName(hex)),
-                    index = index,
-                    count = count,
-                    checked = false,
-                    multiple = false,
-                    onSelect = { pick() },
-                    modifier = Modifier.testTag("entity.choice.$hex"),
-                )
-            }
-        }
+        ChatDeparturePicker(ui, appState, decision, ::canChoose)
     } else {
+        var dismissing by remember(decision) { mutableStateOf(false) }
         val conflict = decision.current(selected) == null
         LaunchedEffect(decision, selected, conflict, decision.confirmationRequested) {
-            decision.settle(selected) { canChoose() && ui.selected == selected }
+            decision.settle(selected) { !dismissing && canChoose() && ui.selected == selected }
         }
         val hex = selected.memberIdHex
         val name = appState.displayName(hex)
@@ -441,8 +403,49 @@ internal fun ChatDepartureSuccessor(
             onConfirm = {
                 if (canChoose() && ui.selected == selected) decision.confirmationRequested = true
             },
+            onDismissStart = { dismissing = true },
             onDismiss = { decision.answer.complete(null) },
         )
+    }
+}
+
+/** Keep a role refresh tied to the picker that requested it, including its exit animation. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ChatDeparturePicker(
+    ui: ChatDepartureUi,
+    appState: WhiteNoiseAppState,
+    decision: ChatDepartureDecision,
+    canChoose: () -> Boolean,
+) {
+    key(decision) {
+        val conflict = decision.roster?.conflictingRoles(decision.members)
+        // Renames during the same unresolved role change should not restart the native read.
+        val admins = conflict?.admins?.map { it.lowercase() }?.toSet()
+        appState.showTransferAdminPicker(
+            description = decision.target.title,
+            candidates = decision::candidates,
+            onPick = { if (canChoose()) ui.selected = it },
+            onDismiss = { decision.answer.complete(null) },
+            whileOpen = { isOpen ->
+                LaunchedEffect(admins) {
+                    if (conflict != null && canChoose()) {
+                        decision.refreshCandidates { isOpen() && canChoose() && ui.selected == null }
+                    }
+                }
+            },
+        ) { member, index, count, pick ->
+            val hex = member.memberIdHex
+            WhiteNoisePickerRow(
+                item = WhiteNoisePickerItem(hex, appState.displayName(hex)),
+                index = index,
+                count = count,
+                checked = false,
+                multiple = false,
+                onSelect = { pick() },
+                modifier = Modifier.testTag("entity.choice.$hex"),
+            )
+        }
     }
 }
 

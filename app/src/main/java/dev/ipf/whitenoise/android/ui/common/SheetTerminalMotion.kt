@@ -26,6 +26,10 @@ internal class SheetTerminalMotion(
     private var accepted by mutableStateOf(false)
 
     val acceptsInput: Boolean get() = active && !accepted
+
+    /** A pending result loses authority as soon as Close wins or Material starts hiding the sheet. */
+    val acceptsPendingResult: Boolean get() = acceptsInput && sheet.targetValue != SheetValue.Hidden
+
     private var job: Job? = null
 
     fun close(action: () -> Unit) = closeWhenReady({ true }, action)
