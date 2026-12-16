@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "WhiteNoiseAppState.compactSenderKey",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
+        "anchor": "fun WhiteNoiseAppState.compactSenderKey(",
+        "test_ids": [
+          "SYS-004"
+        ]
+      },
+      {
         "surface": "ShareChatPickerAccountIdentity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
         "anchor": "fun ShareChatPickerAccountIdentity(",

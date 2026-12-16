@@ -361,7 +361,8 @@ internal fun ChatDepartureSuccessor(
             description = decision.target.title,
             items =
                 decision.members.map {
-                    WhiteNoisePickerItem(it.memberIdHex, appState.displayName(it.memberIdHex))
+                    val hex = it.memberIdHex
+                    WhiteNoisePickerItem(hex, appState.displayName(hex), officialAccount = hex)
                 },
             onSelect = { id -> ui.selected = decision.members.firstOrNull { it.memberIdHex == id } },
             onDismiss = { decision.answer.complete(null) },

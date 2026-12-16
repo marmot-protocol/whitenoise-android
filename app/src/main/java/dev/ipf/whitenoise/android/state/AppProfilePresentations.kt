@@ -495,8 +495,8 @@ internal class AppProfilePresentations(
         }
     }
 
-    /** Uses the existing materialization/refresh owners; identity encoding never runs in name composition. */
-    private suspend fun readNpubPresentation(accountIdHex: String): String? =
+    /** Reads the canonical key off the UI thread on a cache miss. The caller owns publication and lifetime. */
+    internal suspend fun readNpubPresentation(accountIdHex: String): String? =
         runCatchingCancellable {
             val cached = npubs.get(accountIdHex)
             val encoded =

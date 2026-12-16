@@ -125,12 +125,7 @@ internal fun TransferAdminSheet(
     val candidates = remember(controller.members) { controller.transferAdminCandidates() }
     val filtered =
         remember(query, candidates) {
-            rankedTransferAdminCandidates(
-                query = query,
-                candidates = candidates,
-                displayName = controller::memberDisplayName,
-                npub = appState::npub,
-            )
+            rankedTransferAdminCandidates(query, candidates, controller::memberDisplayName, appState::npub)
         }
 
     WhiteNoiseModalBottomSheet(
@@ -188,6 +183,7 @@ internal fun TransferAdminSheet(
                                 index = index,
                                 count = filtered.size,
                                 followedAccount = member.memberIdHex,
+                                officialAccount = member.memberIdHex,
                                 enabled = !busy,
                                 onClick = { terminal.close(member, onPick) },
                                 publicKey = keys.publicKey,

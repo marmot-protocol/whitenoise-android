@@ -101,7 +101,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/SelectedMembersComponents.kt",
         "anchor": "RecipientPersonRow(",
         "test_ids": [
-          "MED-013"
+          "GRP-005"
         ]
       }
     ]

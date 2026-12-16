@@ -15,6 +15,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -121,7 +125,7 @@ internal fun ChatPickerSendingAccountRow(
     // A published title can itself be the sender’s abbreviated key, even without a subtitle.
     val npub =
         if (compact && name != null) {
-            appState.profiles.cachedNpub(account.accountIdHex).orEmpty()
+            appState.compactSenderKey(account.accountIdHex, name)
         } else {
             appState.npubForDisplay(account.accountIdHex)
         }
@@ -160,6 +164,19 @@ internal fun ChatPickerSendingAccountRow(
             }
         }
     }
+}
+
+/** Only a key-shaped title needs a cache miss resolved. A different sender must never inherit the result. */
+@Composable
+private fun WhiteNoiseAppState.compactSenderKey(
+    accountIdHex: String,
+    title: String,
+): String {
+    val cached = profiles.cachedNpub(accountIdHex)
+    if (cached != null || !title.trimStart().startsWith(NPUB_PREFIX)) return cached.orEmpty()
+    val resolved = remember(this, activeAccountRef, runtimeGeneration, accountIdHex) { mutableStateOf("") }
+    LaunchedEffect(resolved) { resolved.value = profiles.readNpubPresentation(accountIdHex).orEmpty() }
+    return resolved.value
 }
 
 /** Name and short identity block for one sending account. */

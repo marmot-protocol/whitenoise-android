@@ -16,7 +16,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isNotSelected
@@ -58,7 +60,7 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
     private val shortKey = IdentityFormatter.short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
     private var submissions = 0
 
-    /** Moving a verified contact from the directory to the selection keeps the same badge. */
+    /** The badge follows a verified contact from the directory through the final invitation dialog. */
     @Test fun officialContactKeepsBadgeWhenSelected() {
         val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
         val app =
@@ -76,6 +78,33 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
         badge.assertIsDisplayed()
         assertEquals(hex, selected.single().accountIdHex)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/add_member_official_amoled.png")
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        val inDialog = hasAnyAncestor(isDialog())
+        val official = hasTestTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG)
+        composeRule.onNode(official and inDialog, useUnmergedTree = true).assertIsDisplayed()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        val member = hasTestTag("group.members.review.member")
+        val spokenBadge = hasContentDescription(description, substring = true)
+        val spokenKey = hasContentDescription(SupportContact.NPUB, substring = true)
+        composeRule.onNode(member and inDialog and spokenBadge and spokenKey).assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/add_member_official_review_amoled.png")
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(0, submissions)
+    }
+
+    /** The name alone must never grant the badge in the confirmation dialog. */
+    @Test fun matchingSupportNameDoesNotVerifyAnOrdinaryMember() {
+        val name = "White Noise Support"
+        val app = emptyAppState(profiles = mutableMapOf(REVIEW_FIRST_MEMBER_HEX to profile(name, name)))
+        selected.add(RecipientSearch.Candidate(REVIEW_FIRST_MEMBER_HEX, name, REVIEW_FIRST_MEMBER_NPUB))
+        showPicker(app)
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        composeRule.onNode(hasText(name) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true).assertDoesNotExist()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        composeRule.onNode(hasContentDescription(description, substring = true)).assertDoesNotExist()
     }
 
     /** Pasting someone outside the directory leaves a checked row. Cancel keeps it editable. */

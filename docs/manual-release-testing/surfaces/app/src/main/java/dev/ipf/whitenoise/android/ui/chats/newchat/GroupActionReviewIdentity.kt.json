@@ -106,6 +106,14 @@
         "test_ids": [
           "GRP-034"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupActionReviewIdentity.kt",
+        "surface": "R.string.official_account_badge_content_description",
+        "anchor": "R.string.official_account_badge_content_description",
+        "test_ids": [
+          "GRP-005"
+        ]
       }
     ]
   },

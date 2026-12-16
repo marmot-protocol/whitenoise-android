@@ -251,6 +251,7 @@ internal fun WhiteNoisePickerRow(
         title = item.title,
         subtitle = null,
         avatarSeed = item.avatarSeed,
+        officialAccount = item.officialAccount,
         avatarUrl = item.avatarUrl,
         avatarDomain = MediaTrustDomain.Unique,
         modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
@@ -267,6 +268,8 @@ data class WhiteNoisePickerItem(
     val avatarUrl: String? = null,
     val enabled: Boolean = true,
     val chat: ChatListItem? = null,
+    // A folder or chat can use the same avatar seed as a person. Only an explicit account can be verified.
+    val officialAccount: String? = null,
 )
 
 private const val SHEET_HEIGHT_SHARE = 0.88f

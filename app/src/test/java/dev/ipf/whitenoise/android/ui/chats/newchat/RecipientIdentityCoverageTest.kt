@@ -15,8 +15,6 @@ class RecipientIdentityCoverageTest {
     /** One non-recipient row per exemption. A second call in the same file needs its own review. */
     private val otherRows =
         mapOf(
-            "ui/common/WhiteNoiseEntityPickerSheet.kt" to "Generic entities can be chats or folders.",
-            "ui/group/GroupMembers.kt" to "Transfer chooses an existing member by their group seat.",
             "ui/group/GroupRosterMutationUi.kt" to "Pending invite status has only an avatar seed.",
             "ui/settings/BlockedUsersScreen.kt" to "This list unblocks an account.",
             "ui/share/ShareChatPickerAccountSheet.kt" to "The account switcher selects the sender.",

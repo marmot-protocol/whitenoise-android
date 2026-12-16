@@ -3,9 +3,13 @@ package dev.ipf.whitenoise.android.ui.share
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountSwitchProfileSeed
@@ -25,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -76,6 +82,56 @@ class ShareSenderIdentityTest {
 
     /** A published name matching the sender’s own key stays copyable without a second label. */
     @Test fun compactPublishedKeyIsCopyable() = assertSender(named = true, compact = true, publishKey = true)
+
+    /** A cache miss restores the title's copy action off the UI thread without opening the account selector. */
+    @Test fun coldCompactPublishedKeyIsCopyable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        val account = testAccount("Mira", "a".repeat(64))
+        val key = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
+        val title = IdentityFormatter.short(key, prefix = 10, suffix = 8)
+        val reads = AtomicInteger()
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                profileReader = { null },
+                profileDisplayNameReader = { null },
+                npubPresentationReader = { hex ->
+                    check(Looper.myLooper() != Looper.getMainLooper())
+                    reads.incrementAndGet()
+                    key.takeIf { hex == account.accountIdHex }
+                },
+            )
+        state.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(account.accountIdHex, profile(title), null))
+        assertEquals(title, state.networkDisplayNameOrNull(account.accountIdHex))
+        var opened = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ChatPickerSendingAccountRow(state, account, true, { opened++ }, compact = true)
+            }
+        }
+        val copy = hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(copy, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(copy, useUnmergedTree = true).performTouchInput { click(center) }
+        composeRule.runOnIdle {
+            assertEquals(
+                key,
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString(),
+            )
+            assertEquals(1, reads.get())
+            assertEquals(0, opened)
+        }
+    }
 
     /** Checks the visible sender identity and the full key copied by tapping its short form. */
     private fun assertSender(
