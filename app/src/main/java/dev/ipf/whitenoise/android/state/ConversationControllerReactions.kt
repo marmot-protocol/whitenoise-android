@@ -48,7 +48,7 @@ internal class ConversationControllerReactions(
 
         val outcome =
             try {
-                convergeReactionIntent(owner, emoji, key, initialMine)
+                convergeReactionIntent(emoji, key, initialMine)
             } catch (cancel: CancellationException) {
                 recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target))
                 throw cancel
@@ -88,16 +88,17 @@ internal class ConversationControllerReactions(
 
     /** Drives native state toward the newest intent without blocking later optimistic taps. */
     private suspend fun convergeReactionIntent(
-        owner: ReactionMutationTarget,
         emoji: String,
         key: Pair<String, String>,
         initialMine: Boolean,
     ): ReactionIntentDrainOutcome =
-        drainReactionIntent(key, reactionIntentConflator, initialMine) { commitMine ->
-            retryBusyReactionMutation(
-                stillDesired = { reactionIntentConflator.latest(key)?.desiredMine == commitMine },
-            ) {
-                if (commitMine) {
+        drainReactionIntent(key, reactionIntentConflator, initialMine) { intent ->
+            fun isCurrent() = reactionIntentConflator.latest(key) === intent
+
+            // The group lock may outlive this tap, even if a later tap chooses the same state.
+            val owner = intent.owner.copy(stillAvailable = { isCurrent() && intent.owner.stillAvailable() })
+            retryBusyReactionMutation(stillDesired = ::isCurrent) {
+                if (intent.desiredMine) {
                     controller.commitReactionAdd(owner, emoji) {
                         if (controller.window
                                 .references(owner.messageId)
@@ -176,7 +177,7 @@ internal class ConversationControllerReactions(
             val desired = !base
             optimisticReactionChanges[overlay] = OptimisticReactionChange(target, emoji, add = desired)
             recomputeReactions(setOf(target))
-            val submitted = reactionIntentConflator.submit(key, desired)
+            val submitted = reactionIntentConflator.submit(key, desired, owner)
             onLocalIntent(desired)
             base.takeIf { submitted.shouldDrain }
         }

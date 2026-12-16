@@ -15,6 +15,8 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_REF
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +28,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Exercise the real bubble, including pointer hit testing and the controller's native reaction target. */
 @RunWith(RobolectricTestRunner::class)
@@ -161,6 +165,59 @@ class DoubleTapReactionTest : MessageBubbleTextGestureFixture() {
             val target = listOf(TARGET_REF, group, item.record.messageIdHex, "😂")
             val expected = listOf(listOf("reactToMessage") + target, listOf("unreactFromMessageMatching") + target)
             assertEquals(expected, calls.toList())
+        } finally {
+            state.swipePreferences.setDoubleTapReaction(null)
+            controller.onCleared()
+        }
+    }
+
+    /** A double-tap queued behind a menu removal must still resolve the row in the live timeline. */
+    @Test
+    fun queuedDoubleTapCannotRestoreAReactionAfterEviction() {
+        val calls = CopyOnWriteArrayList<String>()
+        val releaseRemoval = CountDownLatch(1)
+        val native =
+            ConversationActionFixtures.native { name, _ ->
+                check(name == "reactToMessage" || name == "unreactFromMessageMatching")
+                calls.add(name)
+                if (name == "unreactFromMessageMatching") check(releaseRemoval.await(15, TimeUnit.SECONDS))
+                ConversationActionFixtures.summary()
+            }
+        val state = ConversationActionFixtures.appState(native, activeAccountRef = TARGET_REF)
+        val controller = runBlocking { ConversationActionFixtures.controller(state) }
+        val original = timelineMessage("Sliding row")
+        val item = original.copy(record = original.record.copy(groupIdHex = ConversationActionFixtures.GROUP_ID))
+        val target = item.record.messageIdHex
+        val main = shadowOf(Looper.getMainLooper())
+        try {
+            state.swipePreferences.setDoubleTapReaction("😂")
+            controller.timelineItemsById[item.id] = item
+            controller.timeline = listOf(item)
+            renderSingleBubble(item, controller, state)
+            runBlocking {
+                controller.toggleReaction("😂", item.record)
+                val menu = launch(Dispatchers.Main.immediate) { controller.toggleReaction("😂", item.record) }
+                try {
+                    composeRule.waitUntil(timeoutMillis = 10_000) {
+                        main.idleFor(Duration.ofMillis(10))
+                        "unreactFromMessageMatching" in calls
+                    }
+                    assertTrue(controller.reactions[target].isNullOrEmpty())
+                    doubleTapOnMessageText("Sliding row")
+                    main.idleFor(Duration.ofSeconds(1))
+                    assertTrue(controller.reactions[target].orEmpty().isNotEmpty())
+                    controller.timelineItemsById.remove(item.id)
+                    controller.timeline = emptyList()
+                } finally {
+                    releaseRemoval.countDown()
+                }
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    main.idleFor(Duration.ofMillis(10))
+                    menu.isCompleted
+                }
+            }
+            assertEquals(listOf("reactToMessage", "unreactFromMessageMatching"), calls.toList())
+            assertTrue(controller.reactions[target].isNullOrEmpty())
         } finally {
             state.swipePreferences.setDoubleTapReaction(null)
             controller.onCleared()
