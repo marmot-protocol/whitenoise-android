@@ -15,6 +15,8 @@ import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.AGENT_ID
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -100,6 +102,47 @@ class AgentChromeRosterReadTest {
         assertEquals(listOf(seen, AGENT_ID, target), activity.knownAgents)
     }
 
+    /** Only threads opened during the same sheet visit retain the agent picked in More settings. */
+    @Test
+    fun reopeningOnAThreadDoesNotReuseTheClosedSheetsPin() {
+        val state = harness.appState("Claude")
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val open = mutableStateOf(false)
+        val logOpen = mutableStateOf(false)
+        val threadPath = mutableStateOf(emptyList<String>())
+        val selected = mutableStateOf<String?>(null)
+        val pinned = mutableStateOf(false)
+        val activity =
+            ConversationAgentActivity(
+                controller = controller,
+                showShortcut = false,
+                agents = mutableStateOf(listOf(AGENT_ID)),
+                rosterAgents = mutableStateOf(emptyList()),
+                open = open,
+                logOpen = logOpen,
+                threadPath = threadPath,
+                selectedAgent = selected,
+                pinned = pinned,
+                requestProgress = AgentRequestProgress(),
+            )
+
+        activity.show(AGENT_ID)
+        activity.showThread("nested")
+        assertTrue(pinned.value)
+        assertEquals(AGENT_ID, selected.value)
+        assertEquals(listOf("nested"), threadPath.value)
+
+        activity.close()
+        assertFalse(open.value)
+        assertFalse(logOpen.value)
+        activity.showThread("from-transcript")
+        assertTrue(open.value)
+        assertTrue(logOpen.value)
+        assertEquals(listOf("from-transcript"), threadPath.value)
+        assertFalse(pinned.value)
+        assertNull(selected.value)
+    }
+
     /** A failed latest-turn read keeps the Stop for a turn whose row is not loaded, and a later read replaces it. */
     @Test
     fun failedTurnReadKeepsStop() {
@@ -114,10 +157,10 @@ class AgentChromeRosterReadTest {
         }
         awaitReads { working.isNotEmpty() }
 
-        // A new message asks for a read, which fails.
+        // Loading the agent's other rows asks for a read, which fails, and so does its retry.
         native.failing = true
-        composeRule.runOnIdle { controller.timeline = chatRow() }
-        awaitReads { native.failures > 0 }
+        composeRule.runOnIdle { controller.timeline = rows.withoutTurn() }
+        awaitReads { native.failures > 1 }
         composeRule.waitForIdle()
         assertEquals(listOf(AGENT_ID), working.map { it.agentPubkeyHex })
 
@@ -141,7 +184,7 @@ class AgentChromeRosterReadTest {
         // A new version of the approval asks for a read, which fails.
         native.failing = true
         composeRule.runOnIdle { controller.timeline = rows.withoutSession().withApprovalVersion(2uL) }
-        awaitReads { native.failures > 0 && waiting.singleOrNull()?.version == 2L }
+        awaitReads { native.failures > 1 && waiting.singleOrNull()?.version == 2L }
         composeRule.waitForIdle()
         assertEquals(2L, waiting.single().version)
     }
@@ -193,8 +236,8 @@ class AgentChromeRosterReadTest {
             row.copy(projected = row.projected?.copy(agentItem = item.copy(version = version)))
         }
 
-    /** A timeline holding only a chat message. */
-    private fun chatRow() = AgentRecordingFixtures.load("claude_approval_denied", events = 0, prompt = "Stop?")
+    /** These rows without the turn row, as when it sits outside the loaded window. */
+    private fun List<TimelineMessage>.withoutTurn() = filterNot { it.projected?.agentItem?.itemType == "turn" }
 
     private companion object {
         const val TIMEOUT_MS = 15_000L

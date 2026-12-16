@@ -37,8 +37,6 @@ import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
 import dev.ipf.whitenoise.android.translation.LocalTranslationPreferences
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
-import dev.ipf.whitenoise.android.ui.conversation.agent.LocalAgentRequestProgress
-import dev.ipf.whitenoise.android.ui.conversation.agent.LocalOpenAgentThread
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceTranscription
@@ -93,9 +91,8 @@ internal fun ConversationTranscriptContent(
             LocalKeptMessages provides transcript.keptMessagesController,
             LocalReactionArtworkSource provides reactionArtwork,
             LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
-            LocalAgentRequestProgress provides agentActivity.requestProgress,
+            *agentActivity.transcriptLocals(),
             provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
-            LocalOpenAgentThread provides agentActivity::showThread,
             // Bubbles mark their own matches while search is open, so a hit is obvious on any
             // bubble colour rather than only on the one the jump happened to land on.
             LocalConversationSearchMarking provides

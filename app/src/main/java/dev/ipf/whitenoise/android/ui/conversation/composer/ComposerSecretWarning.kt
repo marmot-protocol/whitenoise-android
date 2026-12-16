@@ -37,10 +37,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.OutgoingSecretKind
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+
+internal typealias ComposerAttachmentSend = (ComposerAgentPrompt, (Boolean) -> Unit) -> Unit
 
 internal const val COMPOSER_SECRET_BANNER_TAG = "composer.secret_warning.banner"
 internal const val COMPOSER_SECRET_BANNER_REMOVE_TAG = "composer.secret_warning.banner.remove"
@@ -116,13 +119,19 @@ internal class ComposerSecretGuard(
             requestSend(text = text, onProceed = { send(text, callback) })
         }
 
+    /** Preserves the held model through the outgoing secret confirmation. */
+    fun <T> wrapComposerSend(send: (ComposerAgentPrompt, T) -> Unit): (ComposerAgentPrompt, T) -> Unit =
+        { prompt, callback ->
+            requestSend(text = prompt.text, onProceed = { send(prompt, callback) })
+        }
+
     /** Wraps an attachment-caption send callback, resetting its in-flight callback on dismissal. */
-    fun wrapSendAttachments(send: ((String, (Boolean) -> Unit) -> Unit)?): ((String, (Boolean) -> Unit) -> Unit)? =
+    fun wrapSendAttachments(send: ComposerAttachmentSend?): ComposerAttachmentSend? =
         send?.let { delegate ->
-            { caption, onResult ->
+            { prompt, onResult ->
                 requestSend(
-                    text = caption,
-                    onProceed = { delegate(caption, onResult) },
+                    text = prompt.text,
+                    onProceed = { delegate(prompt, onResult) },
                     onCancel = { onResult(false) },
                 )
             }

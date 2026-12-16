@@ -56,6 +56,9 @@ internal class RetainedMediaUpload(
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
     var checksAgentModelBeforePublish: Boolean = false
 
+    /** The choice that released this prompt. A later model cannot inherit this queued Send. */
+    var releasedModelChoices: AgentModelPromptChoices? = null
+
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY

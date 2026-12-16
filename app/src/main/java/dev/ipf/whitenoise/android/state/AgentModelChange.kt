@@ -68,7 +68,7 @@ internal data class AgentModelSession(
     fun reports(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
-            model == change.value &&
+            agentModelMatches(change.value, model) &&
             change.confirmedVersion?.let { it <= version } != false
 }
 
@@ -86,9 +86,35 @@ internal data class AgentModelSettlement(
     fun matches(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
-            model == change.value &&
+            agentModelMatches(change.value, model) &&
             version != null
 }
+
+/**
+ * True when the model an agent reports is the one a person chose. An agent can confirm a short name such as "sonnet"
+ * and report the full id it resolved, such as "claude-sonnet-4-5" or "claude-3-5-sonnet-20241022", once the next turn
+ * starts. A chosen name without a separator therefore also matches a reported id that holds it as a whole part
+ * followed only by version numbers, so "o3" does not match "o3-mini". "default" names no model and only matches
+ * itself.
+ */
+internal fun agentModelMatches(
+    chosen: String,
+    reported: String?,
+): Boolean =
+    when {
+        reported == null -> false
+        reported == chosen -> true
+        chosen.isEmpty() || chosen.equals(AGENT_DEFAULT_MODEL, ignoreCase = true) -> false
+        chosen.any { it in MODEL_ID_SEPARATORS } -> false
+        else -> {
+            val parts = reported.split(*MODEL_ID_SEPARATORS)
+            val at = parts.indexOfFirst { it.equals(chosen, ignoreCase = true) }
+            at >= 0 && parts.drop(at + 1).all { part -> part.isNotEmpty() && part.all(Char::isDigit) }
+        }
+    }
+
+private const val AGENT_DEFAULT_MODEL = "default"
+private val MODEL_ID_SEPARATORS = charArrayOf('-', '.', '_', ':', '/', '@', ' ')
 
 /** Reads model receipts from valid native history records. */
 internal fun AppMessageRecordFfi.agentModelSettlements(): Sequence<AgentModelSettlement> =
@@ -196,6 +222,17 @@ private fun parseAgentModelBody(fields: String): AgentItemBody? =
 private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNNING || this == AgentItemStateFfi.WAITING
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L
+
+/** Carries an explicit Send through UI consent and authoritative model admission. */
+internal data class ComposerAgentPrompt(
+    val text: String,
+    val released: HeldAgentModelPrompt? = null,
+    val onHeld: ((AgentModelPromptChoices) -> Unit)? = null,
+) {
+    fun isCurrent(): Boolean = released?.isCurrent?.invoke() != false
+
+    fun matches(choices: AgentModelPromptChoices): Boolean = released?.choices?.matches(choices) != false
+}
 
 /** The exact addressed text and model choices admitted together by the composer. */
 internal data class AgentAddressedComposerPrompt(
