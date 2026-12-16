@@ -75,4 +75,16 @@ internal object WideGroupMessagesPreferences {
             WideGroupMessagesOverride.OFF -> false
             null -> globalDefaultEnabled
         }
+
+    /** Returns normalized group IDs with an explicit override stored for [accountRef]. */
+    fun chatGroupIds(
+        preferences: SharedPreferences,
+        accountRef: String?,
+    ): Set<String> {
+        val account = LongMessageCollapsePreferences.normalizedAccountRef(accountRef) ?: return emptySet()
+        val prefix = "$CHAT_KEY_PREFIX$account:"
+        return preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { LongMessageCollapsePreferences.normalizedGroupId(it.removePrefix(prefix)) }
+    }
 }

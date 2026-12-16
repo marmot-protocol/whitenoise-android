@@ -33,15 +33,19 @@ internal fun WhiteNoiseAppState.globalBubbleColorArgb(
         }.value
 }
 
+internal val chatBubbleColorMutationLock = Any()
+
 internal fun WhiteNoiseAppState.chatBubbleColorArgb(
     groupIdHex: String,
     side: BubbleSide,
 ): Long? {
     val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return null
-    return chatBubbleColors
-        .getOrPut(key) {
-            mutableStateOf(BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side))
-        }.value
+    return synchronized(chatBubbleColorMutationLock) {
+        chatBubbleColors
+            .getOrPut(key) {
+                mutableStateOf(BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side))
+            }.value
+    }
 }
 
 internal fun WhiteNoiseAppState.effectiveBubbleColorArgb(
@@ -93,9 +97,11 @@ internal fun WhiteNoiseAppState.updateChatBubbleColor(
     argb: Long?,
 ) {
     val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return
-    BubbleColorPreferences.writeChatColor(preferences, activeAccountRef, groupIdHex, side, argb)
-    val color = BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side)
-    chatBubbleColors.getOrPut(key) { mutableStateOf(color) }.value = color
+    synchronized(chatBubbleColorMutationLock) {
+        BubbleColorPreferences.writeChatColor(preferences, activeAccountRef, groupIdHex, side, argb)
+        val color = BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side)
+        chatBubbleColors.getOrPut(key) { mutableStateOf(color) }.value = color
+    }
 }
 
 /**

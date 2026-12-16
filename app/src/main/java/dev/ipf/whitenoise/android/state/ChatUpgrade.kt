@@ -4,14 +4,20 @@ import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
+import dev.ipf.whitenoise.android.notifications.NotificationProfilesState
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.coroutineContext
 
 /**
  * A successor id in a retired record is only a hint. Only a native read of the old id that returns a
@@ -100,9 +106,15 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 memberMutePreferences.moveMemberMutes(account, previousId, target)
                 chatFolderPreferences.moveChatFolders(account, previousId, target)
                 ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
+                val remainingFailure =
+                    runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target) }
+                        .exceptionOrNull()
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
-                    if (platform.isSuccess) resources.complete(account, previousId, movedTo.groupIdHex, current)
+                    if (platform.isSuccess && remainingFailure == null) {
+                        resources.complete(account, previousId, movedTo.groupIdHex, current)
+                    }
                 }
+                remainingFailure?.let { throw it }
                 platform.isSuccess && current()
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
@@ -181,6 +193,14 @@ internal class ChatUpgradeProbes(
     )
 
     private val pending = mutableMapOf<String, Pending>()
+    private val retryingDiscovery = AtomicBoolean(false)
+    private val discoveryRetryLock = Any()
+    private var discoveryRetryJob: Job? = null
+    private var discoveryRetryAttempt = 0
+    internal var discoveryRetryDelayMillis: (Int) -> Long = { attempt ->
+        (INITIAL_DISCOVERY_RETRY_MS shl attempt.coerceIn(0, MAX_DISCOVERY_RETRY_SHIFT))
+            .coerceAtMost(MAX_DISCOVERY_RETRY_MS)
+    }
     val verified = mutableStateMapOf<String, String>()
     var read: suspend (String, String) -> AppGroupRecordFfi = { owner, id ->
         chats.appState.marmotIo { groupDetails(owner, id).group }
@@ -201,6 +221,70 @@ internal class ChatUpgradeProbes(
     fun clear() {
         pending.clear()
         verified.clear()
+        cancelDiscoveryRetry()
+        retryingDiscovery.set(false)
+    }
+
+    /** Cancels any scheduled cold-start discovery backoff retry for the bound chat list. */
+    fun cancelDiscoveryRetry() {
+        val job =
+            synchronized(discoveryRetryLock) {
+                discoveryRetryAttempt = 0
+                discoveryRetryJob.also { discoveryRetryJob = null }
+            }
+        job?.cancel()
+    }
+
+    /** Whether a scheduled cold-start discovery retry is currently pending for the bound chat list. */
+    internal fun hasScheduledDiscoveryRetry(): Boolean =
+        synchronized(discoveryRetryLock) {
+            discoveryRetryJob?.isActive == true
+        }
+
+    /** Schedules an account-scoped cold-start discovery retry with backoff for the active chat-list binding. */
+    fun scheduleDiscoveryRetry(
+        owner: ChatUpgradeOwner,
+        epoch: Long,
+    ) {
+        if (!chats.isActiveBindEpoch(epoch) || chats.appState.chatUpgradeOwner(chats.accountRef) != owner) return
+        synchronized(discoveryRetryLock) {
+            if (discoveryRetryJob?.isActive == true) return
+            val delayMs = discoveryRetryDelayMillis(discoveryRetryAttempt)
+            discoveryRetryAttempt += 1
+            discoveryRetryJob =
+                chats.recomputeScope.launch {
+                    delay(delayMs)
+                    synchronized(discoveryRetryLock) {
+                        if (discoveryRetryJob === coroutineContext[Job]) discoveryRetryJob = null
+                    }
+                    val active =
+                        chats.isActiveBindEpoch(epoch) && chats.appState.chatUpgradeOwner(chats.accountRef) == owner
+                    if (active) retryDiscoveryIfNeeded()
+                }
+        }
+    }
+
+    /** Re-runs cold-start preference discovery for the bound account once an unavailable store recovers. */
+    fun retryDiscoveryIfNeeded() {
+        val owner = chats.appState.chatUpgradeOwner(chats.accountRef) ?: return
+        val upgrades = chats.appState.chatMuteOwner.upgrades
+        val shouldRetry =
+            upgrades.needsDiscoveryRetry(owner.label, owner) &&
+                retryingDiscovery.compareAndSet(false, true)
+        if (!shouldRetry) return
+        val epoch = chats.bindEpoch
+        chats.recomputeScope.launch {
+            try {
+                chats.restoreChatUpgrades(emptyMap())
+            } finally {
+                retryingDiscovery.set(false)
+                val active =
+                    chats.isActiveBindEpoch(epoch) &&
+                        chats.appState.chatUpgradeOwner(chats.accountRef) == owner &&
+                        upgrades.needsDiscoveryRetry(owner.label, owner)
+                if (active) scheduleDiscoveryRetry(owner, epoch)
+            }
+        }
     }
 
     /** A partial invitation can be projected before the replacement is joined locally. */
@@ -265,15 +349,30 @@ internal class ChatUpgradeProbes(
     }
 }
 
+/** Discovery output plus the exact immutable store snapshots inspected, so Session stays current after reloads. */
+internal data class NotificationPreferenceDiscovery(
+    val preferenceIds: Set<String>,
+    val inventory: Long,
+    val members: Set<String>,
+    val modes: ChatNotificationState,
+    val alerts: Map<String, Boolean>,
+    val vibration: Map<String, ConversationVibrationPattern>,
+    val profiles: NotificationProfilesState,
+)
+
 /** Enumerate only groups with device-specific choices, including pre-index choices where ids are known. */
 internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
     owner: String,
     knownIds: Collection<String>,
+    inventoryUnavailable: () -> Unit = {},
 ): Set<String> =
     withContext(Dispatchers.IO) {
         val speech = ttsAutoReadPreferences.state.value.overrides.keys
         val spoken = speech.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
-        notificationPreferenceIds(owner, knownIds) + chatFolderPreferences.upgradeCandidates(owner) + spoken
+        notificationPreferenceIds(owner, knownIds, inventoryUnavailable) +
+            chatFolderPreferences.upgradeCandidates(owner) +
+            spoken +
+            remainingChatPreferenceIds(owner, inventoryUnavailable)
     }
 
 /** A headless push needs only preferences that affect notification delivery. */
@@ -281,15 +380,44 @@ internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
     owner: String,
     knownIds: Collection<String>,
     inventoryUnavailable: () -> Unit = {},
-): Set<String> =
+): Set<String> = discoverNotificationPreferences(owner, knownIds, inventoryUnavailable).preferenceIds
+
+/** Discovers notification preference ids together with the exact store snapshots used for that discovery. */
+internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(
+    owner: String,
+    knownIds: Collection<String>,
+    inventoryUnavailable: () -> Unit = {},
+): NotificationPreferenceDiscovery =
     withContext(Dispatchers.IO) {
+        val inventory = ChatUpgradeResources.revision
         memberMutePreferences.awaitReady()
-        val modes = chatMutePreferences.state.value.notificationModes
-        val modeIds = modes.keys.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
-        memberMutePreferences.groupIdsForAccount(owner) +
-            conversationVibrationPreferences.groupIdsForAccount(owner) +
-            conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-            modeIds + pendingResourceIds(owner, inventoryUnavailable)
+        val members = memberMutePreferences.state.value
+        val modes = chatMutePreferences.state.value
+        val alerts = conversationAlertPreferences.state.value
+        val vibration = conversationVibrationPreferences.state.value
+        val modeIds =
+            modes.notificationModes.keys
+                .filter { it.substringBeforeLast('|') == owner }
+                .map { it.substringAfterLast('|') }
+        var profiles = notificationProfiles.state.value
+        val profileChats =
+            runCatching {
+                notificationProfiles.allowedChatGroupIdsForAccount(owner) { profiles = it }
+            }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
+        val preferenceIds =
+            memberMutePreferences.groupIdsForAccount(owner) +
+                conversationVibrationPreferences.groupIdsForAccount(owner) +
+                conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
+                modeIds + profileChats + pendingResourceIds(owner, inventoryUnavailable)
+        NotificationPreferenceDiscovery(
+            preferenceIds = preferenceIds,
+            inventory = inventory,
+            members = members,
+            modes = modes,
+            alerts = alerts,
+            vibration = vibration,
+            profiles = profiles,
+        )
     }
 
 /** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
@@ -303,17 +431,32 @@ private fun WhiteNoiseAppState.pendingResourceIds(
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
 internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {
-    val owner = appState.chatUpgradeOwner(accountRef) ?: return
-    if (owner.label != appState.activeAccountRef) return
+    val owner = appState.chatUpgradeOwner(accountRef)?.takeIf { it.label == appState.activeAccountRef } ?: return
     val epoch = bindEpoch
     val current = groupRecordsById
+    var inventoryUnavailable = false
     val candidates =
         withContext(Dispatchers.IO) {
-            val choices = appState.chatPreferenceIds(owner.label, previous.keys + current.keys)
+            val choices =
+                appState.chatPreferenceIds(owner.label, previous.keys + current.keys) {
+                    inventoryUnavailable = true
+                }
             (previous.keys + choices) - current.keys
         }
+    if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
+    if (inventoryUnavailable) {
+        appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
+        upgrades.scheduleDiscoveryRetry(owner, epoch)
+    } else {
+        appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
+        upgrades.cancelDiscoveryRetry()
+    }
     for (id in candidates) {
         if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
         readChatUpgrade(id)
     }
 }
+
+private const val INITIAL_DISCOVERY_RETRY_MS = 500L
+private const val MAX_DISCOVERY_RETRY_MS = 30_000L
+private const val MAX_DISCOVERY_RETRY_SHIFT = 6

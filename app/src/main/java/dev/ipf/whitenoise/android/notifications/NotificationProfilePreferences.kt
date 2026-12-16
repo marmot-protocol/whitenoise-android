@@ -149,6 +149,52 @@ internal class NotificationProfilePreferences(
         removeMatchingAccounts(throwOnCommitFailure = true) { match.label(it) }
     }
 
+    /** Moves any allowed-chat entry from [previousId] to [currentId] across an MLS group upgrade. */
+    fun moveAllowedChat(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldChat = normalizedChat(NotificationProfileChat(account, previousId))
+        val newChat = normalizedChat(NotificationProfileChat(account, currentId))
+        if (oldChat.groupIdHex.isEmpty() || newChat.groupIdHex.isEmpty() || oldChat == newChat) return
+        synchronized(mutationLock) {
+            check(ensureLoadedLocked()) { "notification profiles unavailable for chat upgrade" }
+            val current = _state.value
+            val updated =
+                current.copy(
+                    profiles =
+                        current.profiles.map { profile ->
+                            if (oldChat in profile.allowedChats) {
+                                profile.copy(allowedChats = (profile.allowedChats - oldChat) + newChat)
+                            } else {
+                                profile
+                            }
+                        },
+                )
+            if (updated == current) return
+            check(persistDurablyLocked(updated)) { "notification profile chat move not saved" }
+            if (preferences.contains(STATE_KEY)) preferences.edit().remove(STATE_KEY).commit()
+            _state.value = updated
+        }
+    }
+
+    /** Returns normalized group IDs referenced by any profile's allowed-chats list for [account]. */
+    fun allowedChatGroupIdsForAccount(
+        account: String,
+        onSnapshot: (NotificationProfilesState) -> Unit = {},
+    ): Set<String> =
+        synchronized(mutationLock) {
+            check(ensureLoadedLocked()) { "notification profiles unavailable" }
+            val snapshot = _state.value
+            onSnapshot(snapshot)
+            snapshot.profiles.flatMapTo(mutableSetOf()) { profile ->
+                profile.allowedChats
+                    .filter { it.accountRef == account }
+                    .map { it.groupIdHex }
+            }
+        }
+
     @Suppress("ReturnCount")
     private fun removeMatchingAccounts(
         throwOnCommitFailure: Boolean,

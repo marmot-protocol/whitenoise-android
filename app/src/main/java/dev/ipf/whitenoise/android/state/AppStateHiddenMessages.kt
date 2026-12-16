@@ -35,8 +35,9 @@ fun WhiteNoiseAppState.hiddenMessageIdsInGroup(
     groupIdHex: String,
 ): Set<String> {
     val key = MessageHidePreferences.preferenceKey(accountRef, groupIdHex) ?: return emptySet()
-    return hiddenMessageIdsByAccountGroup[key]?.value
-        ?: MessageHidePreferences.readHiddenMessageIdsByKey(hiddenMessagesStore, key)
+    val ids = hiddenMessageIdsByAccountGroup[key]?.value ?: hiddenMessagesStore.readHiddenIdsOrNull(key)
+    if (ids != null) scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
+    return ids.orEmpty()
 }
 
 /**
@@ -62,6 +63,7 @@ suspend fun WhiteNoiseAppState.hideMessageForMe(
         }
     // A successful local hide retracts the message's notification content too (#3323).
     if (hidden && accountRef != null) {
+        scheduleChatUpgradeDiscoveryRetryIfPending(accountRef)
         // The hide is already persisted, so its retraction completes even if the caller is cancelled.
         withContext(NonCancellable) {
             retractNotificationContent(RemovedNotificationMessage(accountRef, groupIdHex, messageIdHex))
@@ -94,4 +96,50 @@ internal fun WhiteNoiseAppState.removeHiddenMessagesForAccounts(match: AccountRe
     }
     hiddenMessagesStore.removeMatchingDurably(throwOnCommitFailure = true, predicate = predicate)
     hiddenMessageIdsByAccountGroup.removeAll(predicate)
+}
+
+/** Moves local hidden-message IDs across an MLS group upgrade as a union, retrying if Keystore is unavailable. */
+internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
+    accountRef: String,
+    previousId: String,
+    currentId: String,
+) {
+    val oldKey = MessageHidePreferences.preferenceKey(accountRef, previousId)
+    val newKey = MessageHidePreferences.preferenceKey(accountRef, currentId)
+    if (oldKey == null || newKey == null || oldKey == newKey) return
+    val moved =
+        withContext(NonCancellable) {
+            hiddenMessageMutationMutex.withLock {
+                val merged =
+                    withContext(Dispatchers.IO) {
+                        hiddenMessagesStore.moveGroup(oldKey, newKey)
+                    }
+                if (merged != null) {
+                    hiddenMessageIdsByAccountGroup.remove(oldKey)
+                    hiddenMessageIdsByAccountGroup.getOrPut(newKey) { mutableStateOf(merged) }.value = merged
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    val hasMountedSuccessor =
+        moved &&
+            conversationControllers.snapshot().any {
+                it.conversationAccountRef == accountRef && it.group.groupIdHex.equals(currentId, true)
+            }
+    if (hasMountedSuccessor) {
+        withContext(Dispatchers.Main.immediate) {
+            conversationControllers
+                .snapshot()
+                .filter { it.conversationAccountRef == accountRef && it.group.groupIdHex.equals(currentId, true) }
+                .forEach { it.publishTimelineFromIndexes() }
+        }
+    }
+}
+
+private fun WhiteNoiseAppState.scheduleChatUpgradeDiscoveryRetryIfPending(accountRef: String?) {
+    val owner = chatUpgradeOwner(accountRef) ?: return
+    if (!chatMuteOwner.upgrades.needsDiscoveryRetry(owner.label, owner)) return
+    boundChats(owner.label)?.upgrades?.retryDiscoveryIfNeeded()
 }
