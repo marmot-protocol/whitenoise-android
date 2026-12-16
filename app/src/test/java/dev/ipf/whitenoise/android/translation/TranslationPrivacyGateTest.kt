@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.translation
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -73,20 +74,40 @@ class TranslationPrivacyGateTest {
             assertEquals(0, engine.requests)
         }
 
+    /** Nostr private keys never reach the underlying translation engine across the privacy gate. */
+    @Test
+    fun privateKeysNeverReachTranslationEngineThroughPrivacyGate() =
+        runTest {
+            val nsec = "nsec1" + "q".repeat(58)
+            val ncryptsec = "ncryptsec1" + "q".repeat(152)
+            val engine = CountingEngine(TranslationTrust.LOCAL)
+            assertEquals(nsec, translateWithPrivacyGate(engine, nsec, "", "fr"))
+            assertEquals("nostr:$ncryptsec", translateWithPrivacyGate(engine, "nostr:$ncryptsec", "", "fr"))
+            assertEquals(0, engine.requests)
+
+            val embedded = "Save $nsec and $ncryptsec safely"
+            val result = translateWithPrivacyGate(engine, embedded, "", "fr")
+            assertFalse(engine.texts.any { it.contains("nsec1", ignoreCase = true) })
+            assertFalse(engine.texts.any { it.contains("ncryptsec1", ignoreCase = true) })
+            assertEquals("translated $nsec translated $ncryptsec translated", result)
+        }
+
     private class CountingEngine(
         override val trust: TranslationTrust,
     ) : TranslationEngine {
         override val identity = TranslationEngineIdentity("provider", "verified", 1)
         val pairs = mutableListOf<Pair<String, String>>()
+        val texts = mutableListOf<String>()
         val requests get() = pairs.size
 
-        /** Records the submitted language pair and returns a fixed rendition. */
+        /** Records the submitted text and language pair and returns a fixed rendition. */
         override suspend fun translate(
             text: String,
             source: String,
             target: String,
         ): String {
             pairs += source to target
+            texts += text
             return "translated"
         }
     }

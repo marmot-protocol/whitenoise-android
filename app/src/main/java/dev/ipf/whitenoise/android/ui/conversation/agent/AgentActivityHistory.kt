@@ -72,7 +72,8 @@ internal fun AgentActivityHistory(
     }
 
     val page = history.page
-    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty())
+    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
+    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty(), subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
     val rows =
@@ -81,7 +82,6 @@ internal fun AgentActivityHistory(
                 ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
                 .orEmpty()
         }
-    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
@@ -132,7 +132,8 @@ private fun activeAgentSessions(
     if (visible.isEmpty()) return emptyMap()
     val group = controller.group.groupIdHex
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
-    var selected by remember(changes, visible) { mutableStateOf(emptyMap<String, String>()) }
+    // Kept across page changes, so a failed read after one keeps the ids of senders still visible.
+    var selected by remember(changes) { mutableStateOf(emptyMap<String, String>()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(changes, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -142,25 +143,23 @@ private fun activeAgentSessions(
     LaunchedEffect(changes, visible, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val senders = visible.map { it.first }.toSet()
-            selected = appState.readActiveAgentSessions(account, group, senders)
-            for (ignored in changes) {
-                delay(AGENT_SESSION_REFRESH_MS)
-                selected = appState.readActiveAgentSessions(account, group, senders)
+            agentSessionReads(changes, refresh = false, { appState.readActiveAgentSessions(account, group, senders) }) {
+                selected = it
             }
         }
     }
-    return selected
+    return remember(selected, visible) { selected.filterKeys { sender -> visible.any { it.first == sender } } }
 }
 
 /**
- * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one and
- * returning an empty map if the read fails.
+ * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one; null
+ * if the read fails.
  */
 private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
     account: String,
     group: String,
     senders: Set<String>,
-): Map<String, String> =
+): Map<String, String>? =
     runCatchingCancellable {
         marmotIo {
             senders
@@ -168,7 +167,7 @@ private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
                     latestAgentSession(account, group, agent)?.let { agent to it.messageIdHex }
                 }.toMap()
         }
-    }.getOrDefault(emptyMap())
+    }.getOrNull()
 
 /** The bounded history window can omit a newer session and its subsequent deletion. */
 internal suspend fun observeAgentSessionChanges(

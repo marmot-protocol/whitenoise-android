@@ -531,7 +531,7 @@ class ChatsController private constructor(
     // (account switch, sign-out, or re-bind), the captured epoch no
     // longer matches and the job drops its result instead of poisoning
     // the new account's cache with stale members.
-    private val bindLifetime = StalenessGuard()
+    internal val bindLifetime = StalenessGuard()
 
     /** Current account-binding token passed through projection helpers. */
     internal val bindEpoch: Long
@@ -597,9 +597,6 @@ class ChatsController private constructor(
     internal fun revalidateConnectionReadinessOnRelaySample() =
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
 
-    /** Records a closed rendered banner state in the active opt-in readiness episode. */
-    internal fun noteConnectionPresentation(phase: PerformancePhase) = connectionOwner.notePresentation(phase)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 
@@ -617,7 +614,7 @@ class ChatsController private constructor(
                 } else {
                     this.accountRef = null
                     boundAccountRef = null
-                    invalidateConnectionReadiness()
+                    detachReadinessAndUpgrades()
                     subscriptionOwner.take()
                 }
             } ?: return
@@ -656,7 +653,7 @@ class ChatsController private constructor(
             resetBackingState()
         }
         bindLifetime.advance()
-        presentationLifetime.reset()
+        resetPresentationAndUpgrades()
         val epoch = bindEpoch
         initialLoadWatchdog?.cancel()
         if (isLoading) {
@@ -1587,7 +1584,7 @@ class ChatsController private constructor(
     fun onCleared() {
         if (isCleared) return
         isCleared = true
-        bindLifetime.advance()
+        advanceBindEpoch()
         val jobToCancel =
             synchronized(liveSubscriptionLock) {
                 accountRef = null

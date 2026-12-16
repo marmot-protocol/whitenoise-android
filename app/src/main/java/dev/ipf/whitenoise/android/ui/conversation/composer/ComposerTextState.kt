@@ -9,6 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AgentAnswerWrites
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentAnswerWrites
+import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
 /**
  * Hoisted composer text state (#1206). Sharing one instance across the main
@@ -21,9 +25,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 @Stable
 internal class ComposerTextState(
     initial: TextFieldValue,
+    internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
+    internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
+
+    /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
+    internal val agentAnswerPending: Boolean get() = answerWrites.inProgress
 
     /** Direct edits from either composer surface; selection/composition and external restoration do not advance it. */
     var userTextEditRevision by mutableStateOf(0L)
@@ -78,6 +87,12 @@ internal class ComposerTextState(
         return { clearAccepted(token) }
     }
 
+    /** Same as [captureCaptionSettlement], returning whether this send still owned and cleared the caption. */
+    fun captureCaptionSettlementOwnership(): () -> Boolean {
+        val token = acceptanceToken()
+        return { clearAccepted(token) }
+    }
+
     /** Applies field state while advancing acceptance ownership only for content edits. */
     fun updateValue(value: TextFieldValue) {
         if (value.text != valueState.value.text) {
@@ -118,3 +133,16 @@ internal fun rememberComposerTextState(
     initialDraft: TextFieldValue = TextFieldValue(""),
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
+
+/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+@Composable
+internal fun ConversationController.rememberConversationComposerTextState(
+    initialDraft: TextFieldValue,
+    externalRevision: Any?,
+): ComposerTextState {
+    val account = boundAccountRef
+    val groupId = group.groupIdHex
+    return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
+        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
+    }
+}

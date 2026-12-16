@@ -10,16 +10,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -271,7 +277,16 @@ class DownloadNeverOpensTest {
                 .isNotEmpty()
         }
         composeRule.runOnIdle { assertFalse("a finished download attempted an open", openAttempted()) }
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
         composeRule.onNodeWithText(row.reference.fileName).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule
+                .onAllNodesWithTag(EXTERNAL_OPEN_CONFIRM_TAG)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             openAttempted()
@@ -301,6 +316,61 @@ class DownloadNeverOpensTest {
             VoicePlaybackController.state.value.sessionId != initialSession
         }
         composeRule.runOnIdle { VoicePlaybackController.stop() }
+    }
+
+    @Test
+    fun aSharedMediaVoiceRowCancelsThenRetriesAndDownloadsWithoutPlaying() {
+        fixture.verifyOggVoice()
+        fixture.emitAdmissionSnapshot = true
+        // Shared media is outside the conversation timeline destination.
+        fixture.state.attachmentOpens.setDestination(null)
+        val row = sharedMediaRow(reference(0).copy(mediaType = "audio/ogg", fileName = "note.ogg"))
+        val initialSession = VoicePlaybackController.state.value.sessionId
+        var visible by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (visible) {
+                    VoiceLibraryRow(row, controller, fixture.state, onJumpToMessage = {})
+                }
+            }
+        }
+        val download = appString(R.string.media_tap_to_download)
+        val cancelAction =
+            SemanticsMatcher("clickLabel=${appString(R.string.media_cancel_download)}") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == appString(R.string.media_cancel_download)
+            }
+        val cancelled = appString(R.string.media_download_cancelled)
+        awaitDescribed(download)
+        composeRule.onNodeWithContentDescription(download).performClick()
+        awaitSingleTransfer()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(cancelAction).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Cancel the active download; the row must clear loading and offer Download again.
+        composeRule.onNode(cancelAction).performClick()
+        awaitDescribed(cancelled)
+        composeRule.onNodeWithContentDescription(cancelled).assertIsEnabled()
+
+        // Switch tabs and return: unmounting the row releases its in-memory cancellation state, so the next tap
+        // must still use the persisted cancellation flag to route through retryAttachmentTransfer.
+        composeRule.runOnIdle { visible = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { visible = true }
+        awaitDescribed(download)
+        composeRule.onNodeWithContentDescription(download).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.retryDemands.get() == 1 && fixture.calls.size == 2
+        }
+        composeRule.runOnIdle { fixture.calls.last().succeed(byteArrayOf(1, 2, 3, 4)) }
+        awaitDescribed(appString(R.string.voice_message_play))
+        assertEquals(
+            "a retried download started playback instead of waiting for Play",
+            initialSession,
+            VoicePlaybackController.state.value.sessionId,
+        )
     }
 
     @Test

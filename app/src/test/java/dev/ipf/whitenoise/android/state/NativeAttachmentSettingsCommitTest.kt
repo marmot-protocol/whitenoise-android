@@ -55,15 +55,16 @@ class NativeAttachmentSettingsCommitTest {
         val granted = CountDownLatch(1)
         val calls = CopyOnWriteArrayList<String>()
         val permissions = CopyOnWriteArrayList<AttachmentAutomaticPermissionFfi>()
+        val fetchPolicy = NativeFetchPolicyFixture()
         val engine =
-            nativeBoundary { method, args ->
+            nativeBoundary(fetchPolicy) { method, args ->
                 when (method) {
-                    "beginAttachmentPermissionUpdate" -> {
+                    "beginNetworkClassUpdate" -> {
                         calls += "revoke"
                         "generation"
                     }
-                    "setAttachmentAutomaticPermission" -> {
-                        permissions += args[2] as AttachmentAutomaticPermissionFfi
+                    "setRuntimeNetworkClass" -> {
+                        permissions += fetchPolicy.applied(args[2])
                         granted.countDown()
                         true
                     }

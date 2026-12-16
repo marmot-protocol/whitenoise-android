@@ -367,6 +367,14 @@ class AutomaticAttachmentSourceGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
             )
         pausedSurfaces.forEach(::assertControllerPausedSurface)
+        val policySource =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDownloadPolicy.kt",
+            )
+        assertTrue(
+            "automaticEncryptedAttachmentDownloadsPaused must delegate to automaticAttachmentDownloadsPaused",
+            "return automaticAttachmentDownloadsPaused(" in policySource,
+        )
         val stickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerImage.kt")
         assertTrue(
@@ -376,7 +384,8 @@ class AutomaticAttachmentSourceGuardTest {
     }
 
     private fun assertControllerPausedSurface(path: String) {
-        val controllerPausedPattern = Regex("""controller\??\.automaticAttachmentDownloadsPaused\(""")
+        val controllerPausedPattern =
+            Regex("""controller\??\.automatic(?:Encrypted)?AttachmentDownloadsPaused\(""")
         val appStatePausedPattern = Regex("""appState\.automaticAttachmentDownloadsPaused\(""")
         val controllerFallbackPattern =
             Regex(
@@ -387,7 +396,8 @@ class AutomaticAttachmentSourceGuardTest {
             "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt"
         val source = appModuleSource(path)
         assertTrue(
-            "$path must call controller.automaticAttachmentDownloadsPaused(...)",
+            "$path must call controller.automaticAttachmentDownloadsPaused(...) or " +
+                "automaticEncryptedAttachmentDownloadsPaused(...)",
             controllerPausedPattern.containsMatchIn(source),
         )
         val appStateMatches = appStatePausedPattern.findAll(source).count()

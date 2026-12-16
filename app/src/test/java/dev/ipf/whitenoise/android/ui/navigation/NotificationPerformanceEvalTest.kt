@@ -65,7 +65,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Invariant gate and repeatable eval benchmark for notification arrival and tap-to-open (#5229):
- * 1) Receive -> first post collapses duplicate per-update FFI reads and finishes under the 75ms budget
+ * 1) Receive -> first post reads the presented row and one timeline page once each and resolves content without the
+ *    fallback. The main clock is held here, so `NotificationHapticVisualTimingDeviceTest` and the deadline boundary
+ *    cases in `NotificationFirstPostContentCoordinatorTest` own real timing
  * 2) Warm push-wake runtime start begins catch-up ahead of push-token sync without skipping sync
  * 3) Notification tap-to-open renders zero full-screen or transcript loading spinners
  * 4) Foreground maintenance defers until notification first frame while App Lock keeps cold-start isolation
@@ -105,7 +107,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             createReceiveFixture(counters, groupId, messageId, row, record).use { fixture ->
                 fixture.bootstrap()
                 counters.reset()
-                val startWallMs = SystemClock.elapsedRealtime()
+                val startWallNanos = System.nanoTime()
                 fixture.emitNotification(
                     fixture.update.copy(
                         groupName = "Team Chat",
@@ -113,11 +115,15 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                         trigger = NotificationTriggerFfi.NEW_MESSAGE,
                     ),
                 )
-                fixture.awaitNotificationPosted()
+                // The content budget and its timeout run on the main-looper clock; hold it until content resolves,
+                // so loaded CI cannot burn the 75ms budget by pumping the looper while the slowed reads run.
+                fixture.awaitNotificationPosted(
+                    advanceMainClock = { counters.stage(NotificationFirstPostTimingStage.ContentComplete) != null },
+                )
                 awaitMainLooper {
                     counters.events.any { it.stage == NotificationFirstPostTimingStage.NotifyWritten }
                 }
-                val wallMs = SystemClock.elapsedRealtime() - startWallMs
+                val wallMs = (System.nanoTime() - startWallNanos) / 1_000_000L
                 val content = counters.stage(NotificationFirstPostTimingStage.ContentComplete)
                 val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
                 val notify = counters.stage(NotificationFirstPostTimingStage.NotifyWritten)
@@ -152,6 +158,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             val catchUpAtMs = AtomicLong(0L)
             val syncAtMs = AtomicLong(0L)
             val syncDone = AtomicBoolean(false)
+            val nativeOrder = java.util.Collections.synchronizedList(mutableListOf<String>())
             val account = evalAccount("account-a", "11".repeat(32))
             PushTokenStore.create(appContext).setToken("eval-fcm-token-123")
             try {
@@ -166,11 +173,15 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     fcmTokenReader = { "eval-fcm-token-123" },
                     nativePushCapabilityResolver = { NativePushCapability.Available },
                     onUpsertPushRegistration = {
+                        nativeOrder += "sync"
                         syncAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
                         Thread.sleep(60L)
                         syncDone.set(true)
                     },
-                    onCatchUpAccounts = { catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime()) },
+                    onCatchUpAccounts = {
+                        nativeOrder += "catchUp"
+                        catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
+                    },
                 ).use { fixture ->
                     fixture.bootstrap()
                     PushTokenStore.create(appContext).recordPendingPushWakeCatchUp()
@@ -178,6 +189,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     catchUpAtMs.set(0L)
                     syncAtMs.set(0L)
                     syncDone.set(false)
+                    nativeOrder.clear()
                     val wakeStartMs = SystemClock.elapsedRealtime()
                     fixture.ensureNotificationRuntimeStarted()
                     val catchUpDelayMs = (catchUpAtMs.get() - wakeStartMs).coerceAtLeast(0L)
@@ -189,6 +201,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     assertTrue("push-wake catch-up must execute", catchUpAtMs.get() > 0L)
                     assertTrue("pending push sync must still complete before return", syncDone.get())
                     assertTrue("catch-up must not wait behind push registration sync", catchUpBeforeSync)
+                    assertEquals(listOf("catchUp", "sync"), nativeOrder.toList())
                 }
             } finally {
                 NotificationStreamForegroundService.stop(appContext)

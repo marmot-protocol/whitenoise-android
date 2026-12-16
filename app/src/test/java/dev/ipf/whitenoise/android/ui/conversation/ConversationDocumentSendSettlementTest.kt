@@ -79,7 +79,7 @@ class ConversationDocumentSendSettlementTest {
                 val settlement = requireNotNull(canSettle)
                 assertTrue(settlement())
                 val completion =
-                    StagedMediaSendCompletion({}, {}) {
+                    StagedMediaSendCompletion({}, {}) { _ ->
                         if (settlement()) owner.forgetAcceptedAttachments(emptySet(), setOf(uri))
                     }
                 completion.reject()

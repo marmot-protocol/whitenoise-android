@@ -106,8 +106,31 @@ internal class ConversationWindowState {
     /** Bounded references for one displayed message, or null when the window does not retain it. */
     fun references(messageIdHex: String): ConversationMessageReferencesFfi? = frame?.references?.get(messageIdHex)
 
-    /** Installs a newer frame. */
-    fun install(frame: ConversationWindowFrame) {
+    private val retainedMentionsViewer = HashMap<String, Boolean>()
+
+    /**
+     * Authoritative viewer-mention classification MDK prepared for [messageIdHex], or null when no
+     * prepared window has classified this row yet. Reads [frame] first so snapshot observers react
+     * to every installed window replacement, then falls back to classifications retained across
+     * contiguous window extensions.
+     */
+    fun mentionsViewer(messageIdHex: String): Boolean? =
+        frame?.references?.get(messageIdHex)?.mentionsViewer
+            ?: retainedMentionsViewer[messageIdHex]
+
+    /** Installs a newer frame and retains mention classifications for rows still held in the timeline. */
+    fun install(
+        frame: ConversationWindowFrame,
+        retainedMessageIds: Set<String>? = null,
+    ) {
+        frame.references.forEach { (messageIdHex, references) ->
+            retainedMentionsViewer[messageIdHex] = references.mentionsViewer
+        }
+        if (retainedMessageIds != null) {
+            retainedMentionsViewer.keys.retainAll { it in retainedMessageIds || it in frame.references }
+        } else {
+            retainedMentionsViewer.keys.retainAll(frame.references.keys)
+        }
         this.frame = frame
     }
 
@@ -129,6 +152,7 @@ internal class ConversationWindowState {
     fun clear() {
         frame = null
         readySubscription = null
+        retainedMentionsViewer.clear()
     }
 }
 
@@ -479,7 +503,7 @@ internal fun reactionTalliesForWindow(
 internal fun ConversationController.installWindowFrame(frame: ConversationWindowFrame?): Set<String> {
     if (frame == null) return emptySet()
     val reactionChanges = window.reactionReferenceChanges(frame)
-    window.install(frame)
+    window.install(frame, retainedMessageIds = timelineRecords.keys)
     val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
     if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
     return reactionChanges

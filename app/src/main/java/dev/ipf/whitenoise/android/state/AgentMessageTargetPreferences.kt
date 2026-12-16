@@ -7,12 +7,16 @@ import java.util.WeakHashMap
 internal class AgentMessageTargetPreferences(
     private val preferences: SharedPreferences,
 ) {
+    private val mutationLock = Any()
+
     fun targetPubkeyHex(
         accountRef: String?,
         groupIdHex: String,
     ): String? {
         val key = chatKey(accountRef, groupIdHex) ?: return null
-        return normalizedPubkeyHex(runCatching { preferences.getString(key, null) }.getOrNull())
+        return synchronized(mutationLock) {
+            normalizedPubkeyHex(runCatching { preferences.getString(key, null) }.getOrNull())
+        }
     }
 
     fun updateTarget(
@@ -22,13 +26,44 @@ internal class AgentMessageTargetPreferences(
     ) {
         val key = chatKey(accountRef, groupIdHex) ?: return
         val normalized = normalizedPubkeyHex(pubkeyHex)
-        preferences.edit().apply { if (normalized == null) remove(key) else putString(key, normalized) }.apply()
+        synchronized(mutationLock) {
+            preferences.edit().apply { if (normalized == null) remove(key) else putString(key, normalized) }.apply()
+        }
     }
 
     fun clearGroup(
         accountRef: String?,
         groupIdHex: String,
     ) = updateTarget(accountRef, groupIdHex, pubkeyHex = null)
+
+    fun moveGroup(
+        accountRef: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldKey = chatKey(accountRef, previousId)
+        val newKey = chatKey(accountRef, currentId)
+        val movable = oldKey != null && newKey != null && oldKey != newKey
+        if (!movable) return
+        synchronized(mutationLock) {
+            if (!preferences.contains(oldKey)) return
+            val oldTarget = normalizedPubkeyHex(runCatching { preferences.getString(oldKey, null) }.getOrNull())
+            val hasNew = preferences.contains(newKey)
+            val editor = preferences.edit().remove(oldKey)
+            if (!hasNew && oldTarget != null) editor.putString(newKey, oldTarget)
+            check(editor.commit()) { "agent message target move not saved" }
+        }
+    }
+
+    fun chatGroupIds(accountRef: String?): Set<String> {
+        val account = normalizedTrimmed(accountRef) ?: return emptySet()
+        val prefix = "$CHAT_KEY_PREFIX$account:"
+        return synchronized(mutationLock) {
+            preferences.all.keys
+                .filter { it.startsWith(prefix) }
+                .mapNotNullTo(mutableSetOf()) { normalizedLowerHex(it.removePrefix(prefix)) }
+        }
+    }
 
     companion object {
         internal const val CHAT_KEY_PREFIX = "agent_message_target_chat:"

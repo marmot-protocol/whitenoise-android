@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.scopedProfileFetcher
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -357,8 +358,7 @@ class WhiteNoiseAppState private constructor(
         createContactPictureStore().also {
             dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
                 .attach(it) { activeAccountRef }
-            dev.ipf.whitenoise.android.core.AvatarImageLoader
-                .attachActiveAccount { activeAccountRef }
+            AvatarImageLoader.attachActiveAccount { activeAccountRef }
         }
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal =
@@ -584,7 +584,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
         assertMainThread { "trimPresentationMemory" }
-        val plaintextRemoved = mediaPlaintextCache.trimToSize(trim.targetBytes(MEDIA_PLAINTEXT_CACHE_MAX_BYTES))
+        val plaintextRemoved = mediaPlaintextCache.trimToSize(targetBytes = 0L)
         val thumbnailsRemoved =
             mediaThumbnailCache.trimToSize(
                 targetBytes = mediaThumbnailTrimTargetBytes(trim),
@@ -1766,7 +1766,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val attachedChatList = AttachedChatList(draftStore)
     internal val chatsController: ChatsController? get() = attachedChatList.controller
-    private val conversationControllers = MountedConversationControllers()
+    internal val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }
@@ -2715,9 +2715,9 @@ class WhiteNoiseAppState private constructor(
                                 // and later listener retries can resolve Marmot.
                                 publishMarmotRuntime(runtime)
                                 diagnostics.bind(runtime.marmot)
-                                AvatarImageLoader.attachProfileImageFetcher { url, maxBytes ->
-                                    runtime.marmot.downloadProfileImage(url, maxBytes)
-                                }
+                                AvatarImageLoader.attachScopedFetcher(
+                                    scopedProfileFetcher(runtime.marmot::downloadProfileImage),
+                                )
                             }
                         }
                     }
@@ -4544,11 +4544,11 @@ class WhiteNoiseAppState private constructor(
         epoch: Long = profileCacheLifetime.capture(),
     ) = profiles.refreshProfile(accountIdHex, epoch)
 
-    fun mentionDisplayName(bech32: String): String? = profiles.mentionDisplayName(bech32)
+    fun mentionDisplayName(bech32: String): String? = mentionDisplayNameFor(activeAccountRef, bech32)
 
     val unknownMentionSpeech: String get() = profiles.unknownMentionSpeech
 
-    fun mentionSpeechName(bech32: String): String? = profiles.mentionSpeechName(bech32)
+    fun mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
 
     fun accountIdHexForMention(bech32: String): String? = profiles.accountIdHexForMention(bech32)
 

@@ -55,9 +55,62 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("ReceivedApkInstallConfirmation(apkInstallConfirmation," in bubble)
     }
 
+    /** Every non-APK external attachment open confirms with the verified MIME before dispatching `ACTION_VIEW`. */
+    @Test fun everyExternalAttachmentOpenConfirmsWithVerifiedType() {
+        val root = mainSourceFile()
+        val externalOpenCallers =
+            mainKotlinFiles()
+                .filter { file ->
+                    file.readText().lines().any { line ->
+                        "openAttachmentExternally(" in line && "fun openAttachmentExternally(" !in line
+                    }
+                }.map { it.relativeTo(root).invariantSeparatorsPath }
+                .toSortedSet()
+        assertEquals(sortedSetOf(LAUNCHERS), externalOpenCallers)
+        val launchers = appModuleSource("$MAIN/$LAUNCHERS")
+        assertTrue("rememberExternalAttachmentOpenConfirmation()" in launchers)
+        assertTrue("if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard))" in launchers)
+        val confirmation = appModuleSource("$MAIN/$EXTERNAL_CONFIRMATION")
+        assertTrue("source.documentVerification" in confirmation)
+        assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)
+        assertTrue("verification?.verifiedMime" in confirmation)
+        assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
+        val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
+        assertTrue("if (requireVerification && verification == null)" in externalOpen)
+        assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
+        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in externalOpen)
+        val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
+        assertTrue("requireVerification: Boolean = retained == null," in fileAccess)
+        assertTrue("requireVerification = requireVerification," in fileAccess)
+        val installerHandoff = appModuleSource("$MAIN/$INSTALLER_HANDOFF")
+        assertTrue("requireVerification = true," in installerHandoff)
+        val resolver = appModuleSource("$MAIN/$RESOLVER")
+        assertTrue("retainedAsset(request)?.verification" in resolver)
+        val messageSave = appModuleSource("$MAIN/$MESSAGE_SAVE")
+        assertTrue("requireVerification = false," in messageSave)
+        val textSave = appModuleSource("$MAIN/$TEXT_SAVE")
+        assertTrue("requireVerification = false," in textSave)
+        val globalOpeners = appModuleSource("$MAIN/$GLOBAL_OPENERS")
+        assertTrue("captureAttachmentRemovalFence(" in globalOpeners)
+        val sharedMediaOpen = appModuleSource("$MAIN/$SHARED_MEDIA_SAVE")
+        assertTrue("captureAttachmentRemovalFence(" in sharedMediaOpen)
+        assertTrue("AttachmentCachePublication.addMessageFenceListener" in confirmation)
+        assertTrue("dispatchGuard?.allowsDispatch() == false" in externalOpen)
+    }
+
     private companion object {
         const val MAIN = "src/main/java/dev/ipf/whitenoise/android"
         const val HANDOFF_CALL = "requestAttachmentInstallerHandoff("
+        const val LAUNCHERS = "ui/conversation/media/AttachmentPlatformLaunchers.kt"
+        const val EXTERNAL_CONFIRMATION = "ui/conversation/media/ExternalAttachmentOpenConfirmation.kt"
+        const val EXTERNAL_OPEN = "ui/conversation/media/AttachmentExternalOpen.kt"
+        const val FILE_ACCESS = "ui/conversation/media/MediaFileAccess.kt"
+        const val INSTALLER_HANDOFF = "ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
+        const val RESOLVER = "state/AttachmentPlaintextResolver.kt"
+        const val MESSAGE_SAVE = "ui/conversation/media/MessageAttachmentSave.kt"
+        const val TEXT_SAVE = "ui/conversation/media/TextAttachmentNativeActions.kt"
+        const val GLOBAL_OPENERS = "ui/chats/GlobalAttachmentOpeners.kt"
+        const val SHARED_MEDIA_SAVE = "ui/medialibrary/MediaLibraryFileSave.kt"
         const val WARNING = "ui/conversation/media/ReceivedApkInstallConfirmation.kt"
         const val BUBBLE = "ui/conversation/media/MediaFileBubble.kt"
         const val RAW_OPENER = "rememberAttachmentOpener()"
@@ -65,9 +118,9 @@ class ReceivedApkInstallWarningCoverageTest {
         /** Screens outside a chat use `rememberInstallWarningAttachmentOpener` instead. */
         val RAW_OPENER_HOLDERS =
             mapOf(
-                "ui/conversation/media/AttachmentPlatformLaunchers.kt" to "defines the raw opener",
+                LAUNCHERS to "defines the raw opener",
                 WARNING to "wraps it behind the install warning",
-                "ui/conversation/media/AttachmentInstallerHandoffEffect.kt" to "runs only after the warning's handoff",
+                INSTALLER_HANDOFF to "runs only after the warning's handoff",
                 BUBBLE to "routes received APKs to the warning first; only the reader's own APKs open directly",
             )
     }

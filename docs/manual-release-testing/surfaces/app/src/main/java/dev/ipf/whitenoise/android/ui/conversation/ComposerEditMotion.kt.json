@@ -26,6 +26,22 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Edit flight separates the live keyboard from the menu hold",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "fun rememberFlightImeState(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "Continuous bubble motion while the keyboard wakes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "imeState.editWakeSource(active.source, metrics)",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

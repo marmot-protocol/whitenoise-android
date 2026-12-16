@@ -147,6 +147,7 @@ private fun rememberTimelineActions(
         agentName = agentName,
         enabled = !context.readOnly && !senderBlocked && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
         status = requests.status,
+        noResponse = requests.noResponse,
         onSend = requests::send,
         sessionControls = context.sessionControls,
         approvalHolders =
@@ -156,7 +157,7 @@ private fun rememberTimelineActions(
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         viewerPubkeyHex = controller.conversationAccountIdHex,
-    ).withDraftContext(controller)
+    ).withDraftContext(controller, agentItem.agentPubkeyHex)
 }
 
 @Composable

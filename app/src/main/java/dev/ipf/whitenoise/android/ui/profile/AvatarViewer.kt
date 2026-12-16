@@ -66,6 +66,7 @@ import dev.ipf.whitenoise.android.core.MAX_ANIMATED_PROFILE_AVATAR_EDGE
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.profileAvatarAnimationSource
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarLayer
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -90,26 +91,6 @@ import kotlinx.coroutines.withContext
 
 private const val AVATAR_VIEWER_MAX_BYTES = 8 * 1024 * 1024
 
-/**
- * Whether [pictureUrl] has a viewable image, loading it on a cache miss. That decode runs in [domain]'s worker:
- * the public profiles for a person's published picture, single-use for a group's URL picture.
- */
-@Composable
-internal fun rememberAvatarImageAvailable(
-    pictureUrl: String?,
-    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-): Boolean {
-    val available by produceState(
-        initialValue = pictureUrl?.let { AvatarImageLoader.peek(it) != null } == true,
-        key1 = pictureUrl,
-        key2 = domain,
-    ) {
-        value =
-            pictureUrl?.let { url -> AvatarImageLoader.load(url, domain) != null } == true
-    }
-    return available
-}
-
 /** Displays warm pixels immediately, then decodes original bytes at viewer resolution with guarded Save. */
 @Composable
 // Viewer chrome and optional export remain one lifecycle-owned surface.
@@ -124,11 +105,14 @@ internal fun AvatarFullScreenViewer(
     onEditPicture: (() -> Unit)? = null,
     securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
+    publicUrl: Boolean = false,
+    profileOwner: String? = seed,
+    domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ) {
     val privateSource =
         dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
             .isPrivate(pictureUrl)
-    val privateState by key(pictureUrl, AvatarImageLoader.currentCacheLifetime()) {
+    val privateState by key(pictureUrl, profileOwner, AvatarImageLoader.currentCacheLifetime()) {
         produceState<AvatarViewerImageState>(
             initialValue =
                 pictureUrl
@@ -139,14 +123,14 @@ internal fun AvatarFullScreenViewer(
             if (privateSource) {
                 // A private contact handle decodes in its account's local domain inside the private loader.
                 value = AvatarImageLoader
-                    .load(checkNotNull(pictureUrl), dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+                    .load(checkNotNull(pictureUrl), MediaTrustDomain.Unique, profileOwner)
                     ?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Failed
             }
         }
     }
-    val displayPicture = if (privateSource) null else picture
+    val pixels = if (privateSource) null else picture
     val safePictureUrl = remember(pictureUrl) { ProfileSanitizer.protocolImageUrl(pictureUrl) }
-    if (safePictureUrl == null && displayPicture == null && !privateSource) {
+    if (safePictureUrl == null && pixels == null && !privateSource) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
@@ -171,7 +155,7 @@ internal fun AvatarFullScreenViewer(
                 AvatarViewerImageState.Failed
             }
         } else {
-            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes.takeUnless { privateSource })
+            rememberAvatarViewerImageState(safePictureUrl, pixels, readLocalBytes, profileOwner, publicUrl, domain)
         }
 
     val ready = imageState as? AvatarViewerImageState.Ready
@@ -251,8 +235,11 @@ internal fun rememberAvatarViewerImageState(
     safePictureUrl: String?,
     picture: ImageBitmap?,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
+    owner: String? = null,
+    publicUrl: Boolean = false,
+    domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ): AvatarViewerImageState =
-    key(safePictureUrl, picture, readLocalBytes) {
+    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl, domain) {
         val state =
             produceState<AvatarViewerImageState>(
                 initialValue = picture?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
@@ -273,6 +260,9 @@ internal fun rememberAvatarViewerImageState(
                                     AvatarImageLoader.fetchBytes(
                                         checkNotNull(safePictureUrl),
                                         AVATAR_VIEWER_MAX_BYTES,
+                                        viewer = (domain as? MediaTrustDomain.PublicProfiles)?.account,
+                                        owner = owner,
+                                        publicUrl = publicUrl,
                                     )
                                 (result as? AvatarByteFetchResult.Success)?.bytes
                             }
@@ -352,10 +342,7 @@ private fun BoxScope.AvatarViewerImageContent(
     }
 }
 
-/**
- * Full-screen avatar chrome over [body]: drag-down dismissal, the close and actions row, and the viewer's own
- * snackbars directly below that row (#3312).
- */
+/** Hosts drag-down dismissal and the viewer’s actions and snackbars over [body] (#3312). */
 @Composable
 internal fun AvatarViewerFrame(
     scale: Float,
@@ -602,10 +589,7 @@ internal suspend fun decodeAvatarViewerBitmap(
         discard = { it.recycle() },
     )
 
-/**
- * Samples a still avatar source to the shared viewer preview edge; its caller owns cancellation and pixel
- * disposal.
- */
+/** Samples a still source to the viewer preview edge. The caller owns cancellation and disposal. */
 private fun decodeAvatarViewerStill(bytes: ByteArray): Bitmap? =
     MediaPipeline.decodeSampledBitmap(
         bytes,

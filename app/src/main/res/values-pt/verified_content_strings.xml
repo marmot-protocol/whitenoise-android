@@ -8,4 +8,9 @@
     <string name="link_reason_credentials">O URL inclui um nome de usuário ou uma senha.</string>
     <string name="link_reason_port">O link usa uma porta fora do padrão.</string>
     <string name="verified_attachment_save_only">Abrir este arquivo pode ser perigoso. Você pode salvá-lo.</string>
+    <string name="media_external_open_confirm_title">Abrir em outro app?</string>
+    <string name="media_external_open_confirm_message">O White Noise não pode verificar o que outro app faz com este arquivo. Abra apenas arquivos em que você confia.</string>
+    <string name="media_external_open_confirm_type">Tipo de arquivo: %1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">Tipo de arquivo: %1$s (%2$s)</string>
+    <string name="media_external_open_confirm_action">Abrir</string>
 </resources>

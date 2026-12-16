@@ -96,7 +96,10 @@ class NotificationIdentityImageCoverageTest {
         val stored = appState.functionBody("lateRowIdentity")
         assertTrue("never acquiring a missing copy", "acquireMissing = false" in stored)
         assertDirectShareUsesTheRowsPeer()
-        assertTrue("URL pictures through the lock-checked loader", "urlLoader = ::latePictureLoader" in prepare)
+        assertTrue(
+            "URL pictures through the lock-checked loader with their sender",
+            "latePictureLoader(url, domain, update.sender.accountIdHex, group)" in prepare,
+        )
         assertTrue("a refresh needs a missing picture or a peer", "pictures.mayRefresh" in prepare)
         val urlLoader = appState.declaration("private fun WhiteNoiseAppState.latePictureLoader(")
         assertTrue(

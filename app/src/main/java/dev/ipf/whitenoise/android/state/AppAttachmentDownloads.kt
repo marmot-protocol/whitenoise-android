@@ -268,12 +268,25 @@ internal class AppAttachmentDownloads(
                 return
             } catch (blocked: NativeAttachmentTerminalException) {
                 val approvalUnchanged = host.nativeAttachmentPermissions.appliedRevision(request.accountRef) == revision
-                if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED || approvalUnchanged) throw blocked
+                if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED || approvalUnchanged) {
+                    throw classifyAutomaticPolicyBlock(request, senderAccountIdHex, type, blocked)
+                }
             } catch (_: NativeAttachmentPausedException) {
                 Log.i(INCOMING_ATTACHMENT_TAG, "attachment_work_paused type=${type?.preferenceKey ?: "unknown"}")
             }
         }
         throw AttachmentPermissionPendingException()
+    }
+
+    private suspend fun classifyAutomaticPolicyBlock(
+        request: AttachmentTransferRequest,
+        senderAccountIdHex: String?,
+        type: MediaAutoDownloadType?,
+        blocked: NativeAttachmentTerminalException,
+    ): Throwable {
+        if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED) return blocked
+        val hold = host.automaticAttachmentSourceHold(request.accountRef, request.groupIdHex, senderAccountIdHex)
+        return hold?.toDurableException(type) ?: blocked
     }
 
     /**

@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
@@ -82,7 +81,7 @@ internal object BackgroundReceiptFixtureSupport {
         observe: (List<JSONObject>) -> Unit = {},
         done: (List<JSONObject>) -> Boolean,
     ): List<JSONObject> =
-        withTimeout(LEDGER_TIMEOUT_MILLIS) {
+        awaitWithin(BackgroundReceiptWait.Ledger, LEDGER_TIMEOUT_MILLIS) {
             var events = HeldAttachmentCancellationProbe.ledger(blobPort)
             observe(events)
             while (!done(events)) {
@@ -111,7 +110,7 @@ internal object BackgroundReceiptFixtureSupport {
         enabled: Boolean,
         deadline: Long,
     ) {
-        withTimeout(deadline - SystemClock.elapsedRealtime()) {
+        awaitWithin(BackgroundReceiptWait.WifiSnapshot, deadline - SystemClock.elapsedRealtime()) {
             if (enabled) {
                 traceBackgroundReceiptWifiAssociation(deadline) { associateWifi(deadline) }
             }
@@ -216,7 +215,7 @@ internal object BackgroundReceiptFixtureSupport {
         val intents = attachmentIntentStore(context)
         requests.forEach { request ->
             val name = attachmentDownloadWorkName(request)
-            withTimeout(OWNER_TIMEOUT_MILLIS) {
+            awaitWithin(BackgroundReceiptWait.DurableOwner, OWNER_TIMEOUT_MILLIS) {
                 while (manager.getWorkInfosForUniqueWork(name).get().none { it.state == WorkInfo.State.SUCCEEDED }) {
                     delay(50L)
                 }

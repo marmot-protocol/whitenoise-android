@@ -122,9 +122,11 @@ class TopNoticePlacementCoverageTest {
         assertTrue("a bar-less startup surface relies on the root slot", "topNoticeSlot = false" in startup)
         val sharePicker = mainSource("ui/share/ShareChatPickerFullScreen.kt").functionBody("ShareChatPickerScaffold")
         assertTrue("topNoticeSlot = false" in sharePicker)
-        val shareBar = sharePicker.indexOf("WhiteNoiseTopBar(")
-        val shareSlot = sharePicker.indexOf("TopNoticeSlot()")
-        val shareSnackbars = sharePicker.indexOf("WhiteNoiseSnackbarHost(")
+        assertTrue("ShareChatPickerTopBar(" in sharePicker)
+        val shareTopBar = mainSource("ui/share/ShareChatPickerChrome.kt").functionBody("ShareChatPickerTopBar")
+        val shareBar = shareTopBar.indexOf("WhiteNoiseTopBar(")
+        val shareSlot = shareTopBar.indexOf("TopNoticeSlot()")
+        val shareSnackbars = shareTopBar.indexOf("WhiteNoiseSnackbarHost(")
         assertTrue("the share picker's slot sits under its bar, above its snackbars", shareBar in 0 until shareSlot)
         assertTrue("the share picker's snackbars follow its slot", shareSlot < shareSnackbars)
         val optOuts = mainSources().count { (_, source) -> "topNoticeSlot = false" in source }
@@ -199,15 +201,10 @@ class TopNoticePlacementCoverageTest {
             "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
             "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
         )
-        val overlayPredicate =
-            bubbleSource
-                .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
-                .substringBefore("\n\n")
         assertTrue(
-            "Information notices opt into the overlay only when overlayInformation is enabled and text is compact",
-            "!overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false" in
-                overlayPredicate &&
-                "COMPACT_INFORMATION_OVERLAY_MAX_CHARS" in overlayPredicate,
+            "screen and media hosts must share the same compact notice rule",
+            "kind.canShowBubble(overlayInformation," in bubbleSource &&
+                "kind.canShowBubble(overlayInformation = true," in mainSource("ui/common/Snackbar.kt"),
         )
         val noticeSource = mainSource("ui/common/TopNotice.kt")
         val region = noticeSource.functionBody("TopNoticeRegion")

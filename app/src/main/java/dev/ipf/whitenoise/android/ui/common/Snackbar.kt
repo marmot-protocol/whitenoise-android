@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.NoticeTier
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 
 /**
@@ -66,6 +67,7 @@ internal data class ToastSnackbarVisuals(
     val copyText: String? = null,
     val details: String? = null,
     override val actionLabel: String? = null,
+    val kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean = tier == NoticeTier.ActionableError
     override val duration: SnackbarDuration =
@@ -75,6 +77,12 @@ internal data class ToastSnackbarVisuals(
             SnackbarDuration.Short
         }
 }
+
+/** Only confirmations and short, single-line information notices without actions can use the bubble. */
+private fun ToastSnackbarVisuals.canShowBubble(): Boolean =
+    tier == NoticeTier.Confirmation &&
+        actionLabel == null &&
+        kind.canShowBubble(overlayInformation = true, hasDetail = details != null) { message }
 
 /**
  * Whether a snackbar should render the Copy affordance (#543, #796). Only
@@ -117,8 +125,9 @@ fun SwipeDismissibleSnackbar(
     overlayConfirmation: Boolean = false,
 ) {
     val visuals = data.visuals as? ToastSnackbarVisuals
-    if (overlayConfirmation && visuals?.tier == NoticeTier.Confirmation && visuals.actionLabel == null) {
-        ConfirmationBubble(visuals.message, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+    if (overlayConfirmation && visuals != null && visuals.canShowBubble()) {
+        val margin = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ConfirmationBubble(title = visuals.message, modifier = margin, kind = visuals.kind)
         return
     }
     val dismissState =

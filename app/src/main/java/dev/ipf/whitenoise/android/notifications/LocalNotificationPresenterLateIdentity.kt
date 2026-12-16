@@ -17,12 +17,14 @@ import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismi
  * fetched while previews are hidden, and a picture the card already showed is never fetched again. A stored
  * conversation picture with the same pixels as the one the card shows changes nothing.
  */
-@Suppress("MaxLineLength")
-internal suspend fun LocalNotificationPresenter.arrivedPictures(sources: NotificationIdentityPictureSources): Pair<Bitmap?, Bitmap?>? =
+internal suspend fun LocalNotificationPresenter.arrivedPictures(
+    sources: NotificationIdentityPictureSources,
+    update: NotificationUpdateFfi,
+): Pair<Bitmap?, Bitmap?>? =
     if (!sources.mayUpdatePictures || !NotificationPreviewPreferences.capture(context).allowed) {
         null
     } else {
-        resolveAvatars(sources).takeIf { (conversation, sender) ->
+        resolveAvatars(sources, update).takeIf { (conversation, sender) ->
             val shown = sources.conversationBitmap
             (conversation !== shown && conversation?.sameAs(shown) != true) || sender !== sources.senderBitmap
         }

@@ -24,15 +24,18 @@ private const val AGENT_LAB_MARK_FRACTION = 0.6f
 
 /**
  * The agent's avatar in the composer: the mark of the lab behind its model on a neutral circle, or the agent's own
- * contact avatar when its model is not one this app recognises. The marks are decorative; callers name the agent.
+ * contact avatar when its model is not one this app recognises, or when [labMark] is off because another agent shares
+ * the lab. The marks are decorative; callers name the agent.
  */
 @Composable
 internal fun AgentLabAvatar(
     entry: AgentSelectorEntry,
     size: Dp,
     modifier: Modifier = Modifier,
+    labMark: Boolean = true,
+    fallbackMark: AgentFallbackMark? = null,
 ) {
-    val lab = entry.lab
+    val lab = entry.lab?.takeIf { labMark }
     if (lab == null) {
         Box(modifier) {
             Avatar(
@@ -42,6 +45,8 @@ internal fun AgentLabAvatar(
                 pictureUrl = entry.pictureUrl,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = entry.allowRemoteAvatarFetch,
+                monogramOverride = fallbackMark?.monogram,
+                paletteIndexOverride = fallbackMark?.paletteIndex,
             )
         }
         return

@@ -6,18 +6,14 @@ import android.os.Debug
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -78,16 +74,7 @@ internal object ControlledAttachmentProbe {
         val root = RestartAttachmentRetentionProbe.createRoot(context, restartRole, session)
         var preserveRestartFixture = false
         val relays = listOf("ws://127.0.0.1:$relayPort")
-        var marmot =
-            Marmot.newWithConfiguration(
-                root.absolutePath,
-                relays,
-                MarmotOptions(
-                    deployment = marmotDeploymentWhiteNoise(),
-                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                    attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                ),
-            )
+        var marmot = FixtureSession.openMarmot(root, relays, blobPort)
         val accounts = mutableListOf<String>()
         var fixtureState: WhiteNoiseAppState? = null
         withFixtureCleanup(
@@ -230,16 +217,7 @@ internal object ControlledAttachmentProbe {
                 }
                 state.mutationsScope.cancel()
                 marmot.shutdownAndClose()
-                marmot =
-                    Marmot.newWithConfiguration(
-                        root.absolutePath,
-                        relays,
-                        MarmotOptions(
-                            deployment = marmotDeploymentWhiteNoise(),
-                            relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                            attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                        ),
-                    )
+                marmot = FixtureSession.openMarmot(root, relays, blobPort)
                 marmot.start()
                 val reopenedState =
                     withContext(Dispatchers.Main.immediate) {

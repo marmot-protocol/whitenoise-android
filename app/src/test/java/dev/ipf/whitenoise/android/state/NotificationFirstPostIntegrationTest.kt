@@ -114,6 +114,7 @@ class NotificationFirstPostIntegrationTest {
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
+                    awaitWrites(writes, 1)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
@@ -202,6 +203,7 @@ class NotificationFirstPostIntegrationTest {
                             events.any { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                         },
                     )
+                    awaitWrites(writes, 1)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     assertEquals(
                         "resolved_before_deadline",
@@ -238,6 +240,7 @@ class NotificationFirstPostIntegrationTest {
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
+                    awaitWrites(writes, 1)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     val contentEvent = events.single { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     assertEquals("resolved_before_deadline", contentEvent.outcome)
@@ -392,6 +395,7 @@ class NotificationFirstPostIntegrationTest {
                     AvatarImageLoader.putCached(AVATAR_URL, avatar.asImageBitmap())
                     fixture.releaseNotificationDispatch()
                     fixture.awaitNotificationPosted()
+                    awaitWrites(writes, 1)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     val icon =
                         requireNotNull(
@@ -503,6 +507,7 @@ class NotificationFirstPostIntegrationTest {
                     )
                     releaseFirstRead.countDown()
                     fixture.awaitNotificationBody("resolved text")
+                    awaitWrites(writes, 2)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     assertEquals(2, writes.get())
                 }
@@ -548,6 +553,7 @@ class NotificationFirstPostIntegrationTest {
                     assertEquals(raw, fixture.activeNotification().contentText())
                     releaseLateRead.complete(Unit)
                     fixture.awaitNotificationBody("hello @Alice")
+                    awaitWrites(writes, 2)
                     delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                     assertTrue(fixture.activeNotification().flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
                     assertEquals(2, writes.get())
@@ -617,6 +623,7 @@ class NotificationFirstPostIntegrationTest {
                         events.any { it.stage == NotificationFirstPostTimingStage.ContentComplete }
                     },
                 )
+                awaitWrites(writes, 1)
                 delay(NO_ADDITIONAL_WRITE_WINDOW_MS)
                 assertEquals(
                     "resolved_before_deadline",
@@ -827,7 +834,7 @@ class NotificationFirstPostIntegrationTest {
         context.getSystemService(NotificationManager::class.java).cancel(key.tag, key.id)
     }
 
-    /** Pumps Robolectric main until the expected serialized-write count arrives. */
+    /** Waits for the serialized-write hook, which runs after the platform card becomes visible. */
     private suspend fun awaitWrites(
         writes: AtomicInteger,
         expected: Int,

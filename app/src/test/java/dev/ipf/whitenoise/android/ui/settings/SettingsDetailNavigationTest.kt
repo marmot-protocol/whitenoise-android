@@ -49,9 +49,12 @@ class SettingsDetailNavigationTest {
     /** Manage storage returns to Data Usage, which returns home, and its search entries open it in place. */
     @Test fun manageStorageReturnsToDataUsage() {
         assertEquals(SettingsDetail.Data, settingsDetailParent(SettingsDetail.ManageStorage))
+        assertEquals(SettingsDetail.Data, settingsDetailParent(SettingsDetail.TrustedPeople))
         assertNull(settingsDetailParent(SettingsDetail.Data))
         val catalog = settingsSearchCatalog().associateBy { it.id }
         assertEquals(SettingsDetail.Data, catalog.getValue("Data.manage_storage").destination)
+        assertEquals(SettingsDetail.Data, catalog.getValue("Data.trusted_audience").destination)
+        assertEquals(SettingsDetail.Data, catalog.getValue("Data.manage_trusted_people").destination)
         assertEquals(SettingsDetail.ManageStorage, catalog.getValue("ManageStorage.largest").destination)
         assertEquals(SettingsDetail.ManageStorage, catalog.getValue("ManageStorage.keep_media").destination)
     }

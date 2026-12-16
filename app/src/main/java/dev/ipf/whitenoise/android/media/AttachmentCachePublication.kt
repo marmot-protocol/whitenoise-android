@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -27,6 +28,7 @@ internal object AttachmentCachePublication {
 
     private val wipeLifetime = StalenessGuard()
     private val messageFence = MessagePublicationFence()
+    private val messageFenceListeners = CopyOnWriteArraySet<() -> Unit>()
 
     @Volatile
     private var wipesInProgress = 0
@@ -278,6 +280,12 @@ internal object AttachmentCachePublication {
         return messageRemoved || ciphertextRemoved
     }
 
+    /** Registers a callback invoked whenever [fenceMessagePublications] fences a removed or expired message. */
+    fun addMessageFenceListener(listener: () -> Unit): () -> Unit {
+        messageFenceListeners.add(listener)
+        return { messageFenceListeners.remove(listener) }
+    }
+
     /**
      * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
      * was captured before this call, file or not.
@@ -285,7 +293,10 @@ internal object AttachmentCachePublication {
     fun fenceMessagePublications(
         messageIdsHex: Collection<String>,
         ciphertextSha256: Collection<String> = emptyList(),
-    ) = messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
+    ) {
+        messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
+        messageFenceListeners.forEach { it() }
+    }
 
     /** Creates the temp-file parent only while both captured publication lifetimes remain current. */
     private fun prepareParentForTempWrite(

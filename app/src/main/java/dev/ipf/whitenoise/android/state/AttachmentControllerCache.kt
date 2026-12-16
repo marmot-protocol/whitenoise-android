@@ -63,6 +63,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
     reference: MediaAttachmentReferenceFfi,
     priority: AttachmentDownloadPriority,
     senderPubkeyHex: String? = null,
+    requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val account = boundAccountRef ?: error("no active account")
     return appState.downloadAttachmentPlaintextSource(
@@ -70,6 +71,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
         reference = reference,
         priority = priority,
         automaticNetworkHold = { automaticAttachmentHoldForMessage(messageIdHex, senderPubkeyHex) },
+        requireVerification = requireVerification,
     )
 }
 
@@ -99,6 +101,17 @@ internal suspend fun ConversationController.retainedAttachmentVerification(
     val account = checkNotNull(boundAccountRef)
     val request = attachmentSourceRequest(account, messageIdHex, attachmentIndex)
     return appState.retainedAsset(request)?.verification
+}
+
+/** Checks only Android's memory and hydrated disk upload caches without consulting MDK retention. */
+internal suspend fun ConversationController.hasHostCachedAttachmentAfterHydration(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): Boolean {
+    val account = boundAccountRef ?: return false
+    return appState.hasHostCachedAttachmentAfterHydration(
+        attachmentSourceRequest(account, messageIdHex, attachmentIndex),
+    )
 }
 
 /** The durable identity of one attachment slot, keyed by its native source message when the projection has one. */

@@ -1,0 +1,213 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "TrustedPeopleScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "fun TrustedPeopleScreen(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "TrustedPeopleLoadingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "fun TrustedPeopleLoadingRow(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "TrustedPeopleErrorCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "fun TrustedPeopleErrorCard(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "TrustedPeopleListSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "fun TrustedPeopleListSection(",
+        "test_ids": [
+          "PRO-014",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "TrustedSuggestionsGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "fun TrustedSuggestionsGroup(",
+        "test_ids": [
+          "PRO-014",
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.no_results",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.no_results",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.chat_rows_no_results_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.chat_rows_no_results_detail",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_account_scope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_account_scope",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_add_action",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_cd",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_add_cd",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_clear_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_clear_all",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_confirm_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_confirm_action",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_empty",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_empty_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_empty_detail",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_list_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_list_section",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_load_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_load_failed",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_loading",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_remove_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_remove_action",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_remove_cd",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_remove_cd",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_restricted_empty_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_restricted_empty_notice",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_search_placeholder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_search_placeholder",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_suggestions_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_suggestions_help",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_suggestions_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_suggestions_section",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+        "anchor": "R.string.trusted_people_title",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

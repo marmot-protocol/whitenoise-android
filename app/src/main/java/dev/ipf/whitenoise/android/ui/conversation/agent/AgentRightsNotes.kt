@@ -33,14 +33,14 @@ internal fun approvalHolderKeys(
     viewerPubkeyHex: String?,
 ): List<String>? = rights?.approve.limitedExcluding(viewerPubkeyHex)
 
-/** Names of the members who alone may prompt, when the agent lists some and the viewer is not among them. */
+/**
+ * Names of the members who alone may prompt, when the agent lists members and the viewer is not among them.
+ * Empty when the agent lists nobody; null when anyone or the viewer may prompt, or rights are absent.
+ */
 internal fun AgentSessionRights?.promptHolderNames(
     viewerPubkeyHex: String?,
     nameOf: (String) -> String,
-): List<String> {
-    val keys = this?.prompt.limitedExcluding(viewerPubkeyHex).orEmpty()
-    return keys.map(nameOf)
-}
+): List<String>? = this?.prompt.limitedExcluding(viewerPubkeyHex)?.map(nameOf)
 
 /** The newest loaded session row of [agent] and its version, which change when the agent restates its rights. */
 internal fun List<TimelineMessage>.latestSessionVersion(agent: String): Pair<String, Long>? =
@@ -50,8 +50,9 @@ internal fun List<TimelineMessage>.latestSessionVersion(agent: String): Pair<Str
 
 /**
  * The keys a waiting [item] approval waits for, read from the agent's latest session; null for any other item, for an
- * approval the viewer may answer, and until that read lands. The read runs only for a waiting approval and again when
- * the newest loaded session row changes. Callers resolve the keys to names while composing, so names follow profiles.
+ * approval the viewer may answer, and until that read succeeds. The read runs only for a waiting approval and again
+ * when the newest loaded session row changes. Callers resolve the keys to names while composing, so names follow
+ * profiles.
  */
 @Composable
 internal fun rememberApprovalHolderKeys(
@@ -68,8 +69,9 @@ internal fun rememberApprovalHolderKeys(
     val session = controller.timeline.latestSessionVersion(agent)
     val requestKey = listOf(account, group, agent, viewer, item.rowId, item.version, session)
     val result by produceState<Pair<List<Any?>, List<String>?>?>(null, requestKey) {
-        val read = appState.readAgentSelectorSession(account, group, agent)
-        value = requestKey to approvalHolderKeys((read?.session?.body as? AgentItemBody.Session)?.rights, viewer)
+        // A failed read is retried, so a limited right shows once a read succeeds.
+        val read = readUntilSuccess { appState.readAgentSelectorSession(account, group, agent) }
+        value = requestKey to approvalHolderKeys((read.session?.body as? AgentItemBody.Session)?.rights, viewer)
     }
     return result?.takeIf { (key, _) -> key == requestKey }?.second
 }

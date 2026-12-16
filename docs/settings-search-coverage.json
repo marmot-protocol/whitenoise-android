@@ -458,6 +458,30 @@
         }
       ]
     },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt": {
+      "controls": [
+        {
+          "declaration": "\"trusted_audience\"",
+          "represented_by": "Data.trusted_audience"
+        },
+        {
+          "declaration": "\"manage_trusted_people\"",
+          "represented_by": "Data.manage_trusted_people"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt": {
+      "controls": [
+        {
+          "declaration": "\"add_person\"",
+          "represented_by": "Data.manage_trusted_people"
+        },
+        {
+          "declaration": "\"clear_all\"",
+          "represented_by": "Data.manage_trusted_people"
+        }
+      ]
+    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageSections.kt": {
       "controls": [
         {
@@ -964,6 +988,9 @@
     },
     "ManageStorage": {
       "catalog_id": "Data.manage_storage"
+    },
+    "TrustedPeople": {
+      "catalog_id": "Data.manage_trusted_people"
     },
     "Profile": {
       "catalog_id": "home.Profile"

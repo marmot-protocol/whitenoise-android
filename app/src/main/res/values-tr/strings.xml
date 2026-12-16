@@ -329,7 +329,7 @@
     <string name="profile_name_from_profile">Ad (profilden): %1$s</string>
     <string name="profile_nickname_and_notes">Takma ad ve notlar</string>
     <string name="profile_add_nickname_and_notes">Takma ad ve not ekle</string>
-    <string name="profile_contact_name_hint">Ad</string>
+    <string name="profile_contact_name_hint">Takma ad</string>
     <string name="profile_contact_notes_hint">Notlar</string>
     <string name="profile_contact_editor_private_hint">Takma adlar bu cihazda bu profil için kaydedilir. Android bildirimleri eşleştirilmiş cihazlara yansıtıldığında da takma adlar görünebilir. Notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
     <string name="dismiss">Kapat</string>
@@ -484,7 +484,7 @@
     <string name="forward_blocked_failed">İletmeden önce eki yeniden yüklemeyi deneyin</string>
     <string name="forward_blocked_malformed">Bu ek iletilemiyor</string>
     <string name="forward_blocked_expired">Bu ekin süresi doldu</string>
-    <string name="forward_blocked_unavailable">İletmeden önce bu eki indirin</string>
+    <string name="forward_blocked_unavailable">Önce indirin</string>
     <string name="forward_blocked_restricted">Bu ekin iletilmesine izin verilmiyor</string>
     <string name="forward_blocked_unsupported">Bu mesaj iletilemiyor</string>
     <string name="forward_blocked_too_long">Bu mesaj iletmek için çok uzun</string>
@@ -1139,6 +1139,7 @@
     <string name="media_tap_to_retry">Yeniden denemek için dokunun</string>
     <string name="media_too_large_to_preview">Önizleme için çok büyük</string>
     <string name="media_too_large_to_preview_hint">Başka bir uygulamada görüntülemek için bu görseli kaydedin veya paylaşın</string>
+    <string name="media_animation_preview_limit_hint">Otomatik önizleme sınırını aşıyor. Burada bir kez oynatın veya başka bir uygulamada görüntülemek için kaydedin.</string>
     <string name="media_tap_to_download">İndirmek için dokunun</string>
     <string name="media_preparing_download">İndirme hazırlanıyor</string>
     <string name="media_preparing_attachment">Ek hazırlanıyor</string>
@@ -1884,6 +1885,7 @@
     <string name="tts_rate_apply">Uygula</string>
     <string name="connectivity_offline">Çevrimdışı</string>
     <string name="connectivity_connecting">Bağlanıyor…</string>
+    <string name="connectivity_catching_up">Mesajlar güncelleniyor…</string>
     <string name="connectivity_connected">Bağlandı</string>
     <string name="amber_signin_waiting_request">İmzalayıcıda kimlik isteğini onaylayın (adım 1/2)…</string>
     <string name="amber_signin_waiting_proof">İmzalayıcıda kimlik kanıtını imzalayın (adım 2/2)…</string>
@@ -2997,7 +2999,58 @@
         <item quantity="other">%1$d grup</item>
     </plurals>
     <string name="profile_contact_settings_title">Kişi ayarları</string>
+    <string name="profile_contact_settings_subtitle">Bildirimler, takma ad ve notlar</string>
     <string name="document_save_cancelled">Kaydetme iptal edildi</string>
     <string name="document_save_folder_unavailable">Kaydedilen klasör artık kullanılamıyor. Başka bir hedef seçin.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Bir kez indir</string>
+    <string name="media_download_untrusted_sender">Gönderen güvenilen kişilerde değil. Bir kez indir.</string>
+    <string name="download_sender_audience">Otomatik indirme kaynağı</string>
+    <string name="download_sender_audience_all">Tüm gönderenler</string>
+    <string name="download_sender_audience_all_subtitle">Engellenmeyen herkes için ağ ve medya kurallarını uygula</string>
+    <string name="download_sender_audience_trusted">Yalnızca güvenilen kişiler</string>
+    <string name="download_sender_audience_trusted_subtitle">Yalnızca güvenilen listenizdeki kişilerin ekleri otomatik indirilir. Boş liste tüm uzak gönderenleri engeller.</string>
+    <string name="download_sender_audience_help">%1$s için otomatik medya indirmelerine (fotoğraflar, videolar, ses, dosyalar ve güvenilir kaynaklı profil avatarları) uygulanır. Birine güvenmek ağ kurallarınıza göre otomatik medya işlenmesine izin verir — kimliği doğrulamaz veya medya açıklarını önlemez. Satır içi bağlantı önizlemeleri, uzak GIF’ler ve Nostr kartları ayrı ayarlar kullanır.</string>
+    <string name="download_manage_trusted_people">Güvenilen kişileri yönet</string>
+    <string name="download_trusted_people_empty_restricted">Henüz güvenilen kimse yok — otomatik indirmeler herkes için engellendi</string>
+    <string name="download_trusted_people_subtitle">%1$s için özel liste, yalnızca bu cihazda saklanır</string>
+    <string name="download_trusted_people_loading">Yükleniyor…</string>
+    <string name="download_trusted_people_unavailable">Kullanılamıyor — yeniden denemek için dokun</string>
+    <string name="download_trusted_people_save_failed">Güvenilen kişiler ayarı kaydedilemedi</string>
+    <string name="explanation_privacy_data_sender_audience">Otomatik ek indirmelerinin engellenmeyen tüm gönderenler için mi yoksa yalnızca bu hesap için güvendiğiniz kişiler için mi çalışacağını seçin.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Bu hesapta otomatik ek indirmelerini tetikleyebilecek gönderenleri seçin. Yalnızca bu cihazda gizli olarak saklanır ve Nostr’da yayınlanmaz.</string>
+    <string name="trusted_people_title">Güvenilen kişiler</string>
+    <string name="trusted_people_account_scope">%1$s için geçerlidir. Yalnızca bu cihazda gizli saklanır ve Nostr’da yayınlanmaz. Birine güvenmek ağ kurallarınıza göre otomatik medya işlenmesine (fotoğraflar, videolar, ses, dosyalar ve güvenilir kaynaklı profil avatarları) izin verir — kimlik doğrulama veya açık koruması değildir. Satır içi bağlantı önizlemeleri, uzak GIF’ler ve Nostr kartları ayrı kontroller kullanır.</string>
+    <string name="trusted_people_restricted_empty_notice">Yalnızca güvenilen kişiler açık ve bu liste boş. Tüm uzak gönderenlerin otomatik ek indirmeleri şu anda engelli.</string>
+    <string name="trusted_people_loading">Güvenilen kişiler yükleniyor…</string>
+    <string name="trusted_people_load_failed">Bu hesap için güvenilen kişiler yüklenemedi.</string>
+    <string name="trusted_people_empty">Henüz güvenilen kişi yok</string>
+    <string name="trusted_people_empty_detail">Otomatik ek indirmelerine izin vermek için açık anahtarla birini ekleyin veya aşağıdaki bir öneriyi onaylayın.</string>
+    <string name="trusted_people_search_placeholder">Ad veya açık anahtar ara</string>
+    <string name="trusted_people_add_action">Kişi ekle</string>
+    <string name="trusted_people_add_title">Güvenilen kişi ekle</string>
+    <string name="trusted_people_add_key_label">Açık anahtar (npub veya hex)</string>
+    <string name="trusted_people_add_invalid_key">Geçerli bir npub veya 64 karakterli hex açık anahtar girin</string>
+    <string name="trusted_people_add_self_error">Kendi mesajlarınızı eklemeniz gerekmez</string>
+    <string name="trusted_people_add_already_trusted">Zaten güvenilen kişilerde</string>
+    <string name="trusted_people_confirm_title">Otomatik indirmeler için güvenilsin mi?</string>
+    <string name="trusted_people_confirm_body">%3$s için ağ kurallarınıza göre %1$s (%2$s) kişisinden otomatik ek ve güvenilir kaynaklı profil avatarı indirmelerine izin verilsin mi? Bu otomatik medya işlemeye izin verir, kimlik doğrulama veya açık koruması sağlamaz.</string>
+    <string name="trusted_people_confirm_action">Kişiye güven</string>
+    <string name="trusted_people_remove_action">Kaldır</string>
+    <string name="trusted_people_remove_cd">%1$s (%2$s) kişisini güvenilen kişilerden kaldır</string>
+    <string name="trusted_people_add_cd">%1$s (%2$s) kişisini güvenilen kişilere ekle</string>
+    <string name="trusted_people_suggestions_section">Sohbetlerden ve takip edilenlerden öneriler</string>
+    <string name="trusted_people_suggestions_help">Sohbetler ve takip edilenler asla otomatik güvenilmez. Eklemek için kişiyi onaylayın.</string>
+    <string name="trusted_people_clear_all">Tüm güvenilen kişileri temizle</string>
+    <string name="trusted_people_clear_all_confirm">%1$s için tüm güvenilen kişiler kaldırılsın mı? Yalnızca güvenilen kişiler seçiliyken bekleyen otomatik indirmeler durur; zaten indirilmiş dosyalar cihazınızda kalır.</string>
+    <string name="trusted_people_save_failed">Güvenilen kişiler güncellenemedi</string>
+    <string name="trusted_people_list_section">Güvenilen gönderenler</string>
+    <string name="profile_trusted_auto_download_title">Ekleri otomatik indir</string>
+    <string name="profile_trusted_auto_download_subtitle">Yalnızca güvenilen kişiler modu açıkken bu kişinin ek ve güvenilir kaynaklı profil avatarı indirmelerine izin ver</string>
+    <string name="profile_trusted_auto_download_unavailable">Güvenilen kişiler ayarı okunamadı</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d kişi</item>
+        <item quantity="other">%d kişi</item>
+    </plurals>
 </resources>
 

@@ -587,6 +587,8 @@ class LocalizationResourceTest {
                 "agent_cut_name_questions",
                 "agent_cut_name_description",
                 "agent_cut_name_input",
+                // An opened agent error with no title reads "Error", the same word in ES.
+                "agent_error_title",
                 "reply_media_photo",
                 "reply_media_video",
                 // The in-app camera's mode names: "Video" in DE/IT/TR and "Photo" in FR.
@@ -663,8 +665,6 @@ class LocalizationResourceTest {
                         "about_version",
                         // "Details" is also the standard German label for additional information.
                         "setup_details",
-                        // "Name" is the German word for "name".
-                        "profile_contact_name_hint",
                         // "Album" is the German word for "album", and the
                         // counted-preview format is punctuation-only here.
                         "media_album",

@@ -14,4 +14,6 @@
         <item quantity="many">L’envoi d’instructions à %2$s est réservé à %1$s</item>
         <item quantity="other">L’envoi d’instructions à %2$s est réservé à %1$s</item>
     </plurals>
+    <!-- Shown for an agent when it lists no member who may prompt it. %1$s is the agent. -->
+    <string name="agent_prompt_nobody">Personne ici ne peut envoyer d’instructions à %1$s</string>
 </resources>

@@ -57,12 +57,13 @@ internal fun inAppMarkdownLink(dest: String): String? {
 }
 
 /**
- * After applying the MDK verdict, enforce [MarkdownLinkDestinationKindFfi] alongside Android’s scheme
- * allowlist. A destination becomes actionable only
- * when both agree. External opens need the exact family, `Web` for http(s) and `Contact` for mailto. The app's
- * own chat and profile links need `App`, or `Unknown` for a flavor scheme MDK does not know (such as
- * `whitenoise-dev`): those are routed in-app and never handed to the OS opener. `Dangerous`, `Sensitive`,
- * `Relative` and `Nostr` destinations stay inert.
+ * Enforces [MarkdownLinkDestinationKindFfi] alongside Android’s scheme allowlist so a destination becomes
+ * actionable only when both agree. External opens need the exact family (`Web` for http(s), `Contact` for
+ * mailto). The app's own chat and profile links accept `App`, or `Unknown` for a flavor scheme MDK does not
+ * know (such as `whitenoise-dev`); for `Link` and `Autolink` nodes MDK's `Inert` verdict still governs those
+ * before this check runs, while `MarkdownInlineFfi.Image` does not carry a verdict yet. `Dangerous`,
+ * `Sensitive`, `Relative`, and `Nostr` destinations stay inert here (`Nostr` `InApp` profile verdicts are
+ * routed separately in `MarkdownLinkVerdict.kt`).
  */
 internal fun markdownDestinationClassificationAllows(
     classification: MarkdownLinkDestinationKindFfi,

@@ -1,0 +1,12 @@
+3b1c399511c01c84c36fae5c0524df44096288efdc8236e182b5c97d7ad2244c  bin/model.enes.intgemm.alphas.bin
+7d51237c0a07027dcd61643cfbbb0f8c48597d19907ef53d2cae9d6bec2cf25c  bin/lex.50.50.enes.s2t.bin
+5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad  bin/vocab.enes.spm
+8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f  bin/model.ende.intgemm.alphas.bin
+7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393  bin/lex.50.50.ende.s2t.bin
+69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c  bin/vocab.ende.spm
+4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033  bin/model.esen.intgemm.alphas.bin
+e2610211d3b9577d012638fe7e7e74ed7b4b708ce96b9e792e67c282a6492daa  bin/lex.50.50.esen.s2t.bin
+5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad  bin/vocab.esen.spm
+3e6f7c2c2425d10824797270b382bee718ff34af2cab9308841c82ca46dc6f20  bin/model.deen.intgemm.alphas.bin
+113b98460468360cca68c042e1cddf49c4e1931cbb975ed04349c9a3bd607010  bin/lex.50.50.deen.s2t.bin
+69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c  bin/vocab.deen.spm

@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
+import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
@@ -115,7 +116,11 @@ internal class GlobalAttachmentOpener(
     var onMissingFile: ((GlobalAttachmentItem) -> Unit)? = null
 
     private val controllers = mutableMapOf<String, ConversationController>()
+    private var loadingKeys by mutableStateOf(emptySet<String>())
     private var closed = false
+
+    /** True while [item] is actively downloading or materializing after a tap. */
+    fun isLoading(item: GlobalAttachmentItem): Boolean = globalAttachmentLoadingKey(item) in loadingKeys
 
     /** Routes one tap by presentation; an item whose chat or reference is gone opens its message instead. */
     fun open(item: GlobalAttachmentItem) {
@@ -127,8 +132,24 @@ internal class GlobalAttachmentOpener(
         }
         when (globalAttachmentPresentation(item.mediaType)) {
             GlobalAttachmentPresentation.VISUAL -> showViewer(item, controller)
-            GlobalAttachmentPresentation.FILE -> scope.launch { openDocument(item, controller) }
-            GlobalAttachmentPresentation.AUDIO -> scope.launch { playAudio(item, controller) }
+            GlobalAttachmentPresentation.FILE -> launchItemAction(item) { openDocument(item, controller) }
+            GlobalAttachmentPresentation.AUDIO -> launchItemAction(item) { playAudio(item, controller) }
+        }
+    }
+
+    private fun launchItemAction(
+        item: GlobalAttachmentItem,
+        action: suspend () -> Unit,
+    ) {
+        val key = globalAttachmentLoadingKey(item)
+        if (key in loadingKeys) return
+        loadingKeys = loadingKeys + key
+        scope.launch {
+            try {
+                action()
+            } finally {
+                loadingKeys = loadingKeys - key
+            }
         }
     }
 
@@ -145,7 +166,7 @@ internal class GlobalAttachmentOpener(
         item: GlobalAttachmentItem,
         controller: ConversationController,
     ) {
-        val gallery = libraryViewerGallery(items, item, ::knowsChat) { it.viewerPage() }
+        val gallery = libraryViewerGallery(items, item, ::knowsChat) { it.toViewerPage(appState) }
         if (gallery != null) viewer = GlobalAttachmentViewerRequest(controller, gallery.pages, gallery.startIndex)
     }
 
@@ -168,29 +189,52 @@ internal class GlobalAttachmentOpener(
         val reference = item.reference ?: return
         val message = item.messageIdHex
         val index = item.attachmentIndex
-        val fetch = suspend { materializeDocumentFile(context, controller, message, index, reference, retained = null) }
+        val removalFence = captureAttachmentRemovalFence(message, reference.ciphertextSha256)
         if (!controller.hasCachedAttachmentAfterHydration(item.messageIdHex, item.attachmentIndex)) {
             val missing = onMissingFile
-            if (missing != null) missing(item) else downloadLibraryFile(appState) { fetch() }
+            if (missing != null) {
+                missing(item)
+            } else {
+                downloadLibraryFile(appState) {
+                    materializeDocumentFile(
+                        context,
+                        controller,
+                        message,
+                        index,
+                        reference,
+                        retained = null,
+                        requireVerification = false,
+                    )
+                }
+            }
             return
         }
         val file =
-            runCatchingCancellable { fetch() }
-                .getOrElse { error ->
-                    appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
-                    return
-                }
-        // A closed opener belongs to an account or runtime that is gone, so its file never reaches another app.
-        if (closed) return
-        // Rechecked at dispatch: an install warning can stay open while this opener closes.
-        val guard = AttachmentDispatchGuard({ !closed })
+            runCatchingCancellable {
+                materializeDocumentFile(
+                    context,
+                    controller,
+                    message,
+                    index,
+                    reference,
+                    retained = null,
+                    requireVerification = true,
+                )
+            }.getOrElse { error ->
+                appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
+                return
+            }
+        // A closed opener or expired disappearing message must never reach another app.
+        if (closed || !removalFence.isCurrent()) return
+        // Rechecked at dispatch: confirmation or an install warning can stay open while the source expires.
+        val guard = AttachmentDispatchGuard(canDispatch = { !closed }, removalFence = removalFence)
         val outcome =
             runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
                 .getOrElse { error ->
                     appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
                     return
                 }
-        if (!closed) appState.presentLibraryFileOpenOutcome(outcome)
+        if (!closed && removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
     }
 
     /** Downloads the clip if needed, then plays it through the app's one voice player. */
@@ -202,7 +246,7 @@ internal class GlobalAttachmentOpener(
         val reference = item.reference ?: return
         val file =
             runCatchingCancellable {
-                val mine = item.mine()
+                val mine = item.isOwnedBy(appState)
                 val index = item.attachmentIndex
                 materializeVoiceAttachment(context, controller, item.messageIdHex, index, reference, mine)
             }.getOrElse { error ->
@@ -224,24 +268,6 @@ internal class GlobalAttachmentOpener(
             ?.also { controllers[groupIdHex] = it }
     }
 
-    /** True for the active account's own attachment. */
-    private fun GlobalAttachmentItem.mine(): Boolean {
-        val own = appState.activeAccount?.accountIdHex
-        return sender.equals(own, ignoreCase = true)
-    }
-
-    /** The viewer's page for a listed visual item. */
-    private fun GlobalAttachmentItem.viewerPage(): MediaViewerPage =
-        MediaViewerPage(
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = checkNotNull(reference),
-            mine = mine(),
-            sender = sender,
-            recordedAt = timelineAt,
-            groupIdHex = groupIdHex,
-        )
-
     /** Releases every per-chat controller; a closed opener ignores later taps and late results. */
     override fun close() {
         closed = true
@@ -250,6 +276,33 @@ internal class GlobalAttachmentOpener(
         controllers.clear()
     }
 }
+
+private fun globalAttachmentLoadingKey(item: GlobalAttachmentItem): String =
+    buildString {
+        append(item.groupIdHex)
+        append('|')
+        append(item.messageIdHex)
+        append('|')
+        append(item.attachmentIndex)
+    }
+
+/** True for the active account's own attachment. */
+private fun GlobalAttachmentItem.isOwnedBy(appState: WhiteNoiseAppState): Boolean {
+    val own = appState.activeAccount?.accountIdHex
+    return sender.equals(own, ignoreCase = true)
+}
+
+/** The viewer's page for a listed visual item. */
+private fun GlobalAttachmentItem.toViewerPage(appState: WhiteNoiseAppState): MediaViewerPage =
+    MediaViewerPage(
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        reference = checkNotNull(reference),
+        mine = isOwnedBy(appState),
+        sender = sender,
+        recordedAt = timelineAt,
+        groupIdHex = groupIdHex,
+    )
 
 /** One opener per account and runtime, closed when the library leaves composition. */
 @Composable

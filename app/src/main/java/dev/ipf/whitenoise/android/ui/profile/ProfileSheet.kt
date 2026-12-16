@@ -78,39 +78,11 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
-import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction
-import dev.ipf.whitenoise.android.ui.group.groupMemberMenuActions
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
-
-/**
- * The group-admin actions to show in the in-conversation profile sheet
- * (issue #635) when an admin taps another member's avatar next to a message
- * bubble. Reuses [groupMemberMenuActions] verbatim so the scope rules stay in
- * lockstep with the Group Info members list (issue #444): actions appear only
- * when the viewer is an admin member of this group and the viewed user is a
- * member who is not the active account.
- *
- * The sheet surface never targets self (the avatar tap that opens it with admin
- * context is on someone else's bubble, and self is excluded by the issue), so
- * [GroupMemberMenuAction.StepDownAsAdmin] can never legitimately apply here; it
- * is filtered out defensively. [targetIsMember] is false when the viewed user
- * has no member record in this group, which fails scope and yields an empty
- * list regardless of the other inputs.
- */
-internal fun profileSheetContactPrivateDetailsRowValue(
-    contactNickname: String?,
-    contactNotes: String?,
-    addNicknameAndNotesLabel: String,
-    notesLabel: String,
-): String {
-    contactNickname?.takeIf { it.isNotBlank() }?.let { return it }
-    if (!contactNotes.isNullOrBlank()) return notesLabel
-    return addNicknameAndNotesLabel
-}
 
 /**
  * Null means the follow status is unknown — an initial read failure must not be
@@ -278,7 +250,7 @@ internal fun ProfileSheet(
     val inviteName = contactNickname ?: personName
     val pictureUrl = hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl
     val bannerUrl = profile.bannerUrl
-    val avatarImageAvailable = rememberAvatarImageAvailable(pictureUrl, AvatarImageLoader.publicProfiles())
+    val avatarImageAvailable = rememberAvatarImageAvailable(pictureUrl, AvatarImageLoader.publicProfiles(), hex)
     val about = profile.about
     val nip05 = profile.nip05
     var nip05ResolvedHex by remember(nip05) { mutableStateOf<String?>(null) }
@@ -665,16 +637,7 @@ internal fun ProfileSheet(
         // otherwise the dialog consumes Back before this nested route sees it.
         BackHandler {
             if (!creatingChat && !addingToGroups && !promotingAdmin) {
-                when (page) {
-                    ProfileSheetPage.GROUPS_IN_COMMON -> returnFromGroups()
-                    ProfileSheetPage.PROFILE -> dismiss()
-                    ProfileSheetPage.ADD_TO_GROUPS -> page = pickerParent
-                    ProfileSheetPage.MAKE_ADMIN -> page = ProfileSheetPage.GROUPS_HUB
-                    ProfileSheetPage.NOTIFICATIONS -> page = ProfileSheetPage.CONTACT_SETTINGS
-                    ProfileSheetPage.CONTACT_SETTINGS,
-                    ProfileSheetPage.GROUPS_HUB,
-                    -> page = ProfileSheetPage.PROFILE
-                }
+                profileSheetBackPage(page, pickerParent, openGroupsInCommon)?.let { page = it } ?: dismiss()
             }
         }
         val motionPage = if (hex == null) ProfileSheetPage.PROFILE else page
@@ -705,15 +668,16 @@ internal fun ProfileSheet(
                         }
                     }
                     ProfileSheetPage.CONTACT_SETTINGS ->
-                        PersonProfileContactSettingsScreen(
-                            notificationSummary =
-                                if (accountAtOpen != null && hex != null && !targetIsSelf) {
-                                    profileNotificationSummary(profileNotificationSelection)
-                                } else {
-                                    null
-                                },
+                        ProfileContactSettingsRoute(
+                            appState,
+                            accountAtOpen,
+                            runtimeAtOpen,
+                            hex,
+                            targetIsSelf,
+                            profileNotificationSelection,
+                            contactNickname = contactNickname,
                             hasPrivateNotes = !contactNotes.isNullOrBlank(),
-                            busy = creatingChat,
+                            creatingChat,
                             onNotifications = {
                                 if (owner.canAct()) {
                                     notificationEntry = Any()

@@ -1594,7 +1594,9 @@ writes placeholder row-frame counts to `app/build/avatar-eval/`.
 
 `WhiteNoiseApplication.onTrimMemory` handles Android's supported visibility
 signals without initializing an unused app state. UI_HIDDEN (20 and intermediate
-levels below 40) trims each image-cache tier to half its configured capacity.
+levels below 40) trims each image-cache tier to half its configured capacity,
+decoded attachment thumbnails to half their floor, and drops in-memory attachment
+bytes, which the encrypted disk cache or MarmotKit's retained copy still holds.
 BACKGROUND (40+) releases its expendable references. On API 33 and earlier,
 running pressure at 5–14 uses the half-budget target and 15–19 uses zero.
 On API 34+, those retired running-pressure signals are ignored. This follows

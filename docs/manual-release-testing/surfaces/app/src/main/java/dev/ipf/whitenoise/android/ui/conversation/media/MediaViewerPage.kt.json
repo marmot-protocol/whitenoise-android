@@ -10,8 +10,19 @@
         "test_ids": [
           "MED-001",
           "MED-015",
+          "MED-026",
           "MED-033",
           "RDR-004"
+        ]
+      },
+      {
+        "surface": "androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerPage.kt",
+        "anchor": "fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationContent(",
+        "test_ids": [
+          "MED-001",
+          "MED-015",
+          "MED-026"
         ]
       }
     ]

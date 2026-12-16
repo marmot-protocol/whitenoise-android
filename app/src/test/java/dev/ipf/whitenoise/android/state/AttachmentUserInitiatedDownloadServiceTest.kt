@@ -78,6 +78,19 @@ class AttachmentUserInitiatedDownloadServiceTest {
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
     }
 
+    /** Known native byte progress renders a determinate 0..100 bar while keeping zero identity metadata. */
+    @Test
+    fun transferNotificationSupportsDeterminateProgressWithoutLeakingIdentity() {
+        val notification = attachmentDownloadNotification(context, progressPercent = 42)
+        assertFalse(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertEquals(100, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
+        assertEquals(42, notification.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertEquals("Downloading", notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Media attachment", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        val clamped = attachmentDownloadNotification(context, progressPercent = 150)
+        assertEquals(100, clamped.extras.getInt(Notification.EXTRA_PROGRESS))
+    }
+
     /** The transfer channel stays low importance, silent, vibration-free and badge-free. */
     @Test
     fun transferChannelIsSilentAndLowImportance() {

@@ -30,6 +30,12 @@ It checks diff whitespace, source and function size, and the manual release guid
 If `python3` on your path is older, `uv run --no-project --python 3.12 just precommit`
 selects a supported version.
 
+Before pushing a change to a call listed in
+`config/detekt/detekt-type-resolved-baseline.xml`, run
+`./gradlew :app:detektDevZapstoreDebug`. The baseline matches the call text,
+including its arguments. If a call changes, verify that its owner still closes
+the resource before replacing the old ID. Keep one entry per finding.
+
 For behavior changes, run the affected tests. Pass named JVM tests to the recipe
 or run the focused command for the affected tooling or test suite. The Gradle
 recipe uses Zapstore by default and supports Play explicitly. Scoped JVM runs
@@ -109,8 +115,14 @@ See `INT-010` in the combined manual checklist.
 
 Ordinary PRs into `develop` run repository contracts, ktlint, source-only
 detekt, and Kotlin and Java compilation for both distributions' app, unit-test,
-and instrumented-test sources. Unit tests and Android lint run in the full
-matrix after merge. Shipping R8 builds run on full PRs and master merge groups.
+and instrumented-test sources. The existing per-flavor compile jobs also run
+added or edited JVM test classes and require a passing result for each selected
+class. Common tests run on both distributions, and flavor-specific tests run on
+their own distribution. Shared test fixtures, deleted test sources and test files
+whose classes cannot be identified select the full matrix. This includes shared
+declarations removed by the PR and test classes referenced by other source files.
+The full unit suite and Android lint also run after merge. Shipping R8 builds
+run on full PRs and master merge groups.
 Docs-only changes run the tooling and documentation
 checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
 full matrix before merging every `develop` PR. Clear it or set it to
@@ -129,6 +141,25 @@ commit. The separate **Supersede Android Develop CI** workflow checks the live
 rechecks the tip just before each cancellation. A stale event, missing evidence
 or retry of an older workflow leaves the newest run alone. Nightly and manual
 runs provide full verification independently.
+
+Use the first attempt of scheduled runs to track the JVM suite's stability.
+The read-only report lists failures, cancellations, later attempts and wall
+time for the ten most recent scheduled runs. Set `--since` to the UTC merge
+time of the fix being measured.
+
+```sh
+python3 -m scripts.report_android_ci_stability --baseline-run 47512895911
+```
+
+The historical 45.8-minute run was cancelled. The report computes deltas
+between successful full first attempts. Record three consecutive full
+first-attempt passes for issue #4910.
+
+PRs that change the translation adapter, Binder definitions or the protected-span
+device test also run **Android Offline Translation**. That workflow installs the
+digest-pinned publisher build and language models on a dedicated emulator. Its
+JUnit result must show that real translation ran and preserved the protected
+spans. Dispatch it manually to qualify another revision.
 
 Failed `develop` pushes and nightly runs share one open GitHub incident. The
 repository variable `ANDROID_DEVELOP_CI_OWNER` defaults to `mubarakcoded`. That
@@ -190,8 +221,8 @@ source sets. In full and legacy runs it compiles main and unit-test sources only
 It passes the new build-cache entries to that flavor's unit shards, which then
 reuse them instead of recompiling; prechecks pass only Zapstore's. Legacy PR lanes retain Zapstore and Play
 Android-test Kotlin compilation; full suite runners compile Android-test Kotlin
-for their own flavor. PR prechecks, including drafts, run the four Zapstore unit
-shards with only the golden-owning tests from
+for their own flavor. In addition to targeted tests in the `develop` compile
+jobs, PR prechecks, including drafts, run the four Zapstore unit shards with the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
 `InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
 `-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The

@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "MLS chat upgrade moves remaining local per-chat preferences across successor group IDs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "MLS chat upgrade discovers candidate group IDs from remaining local per-chat preference stores",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt",
+        "anchor": "internal fun WhiteNoiseAppState.remainingChatPreferenceIds(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

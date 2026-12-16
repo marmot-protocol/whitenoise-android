@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_hint_mention_agent">@: pregunta a %1$s</string>
+    <string name="composer_hint_mention_agents">Pide @: agentes</string>
+    <string name="agent_selector_description_also_working">%1$s. También trabajando: %2$s</string>
+    <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s esperándote</string>
+    <string name="agent_selector_description_other_waiting">%1$s. %2$s esperando una respuesta</string>
+</resources>

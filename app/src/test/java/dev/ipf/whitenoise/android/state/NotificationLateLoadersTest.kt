@@ -32,7 +32,8 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { LateRowIdentity(null, null) },
                     encryptedGroupLoader = { error("a group picture with a URL decrypts nothing") },
-                    urlLoader = { url, domain ->
+                    urlLoader = { url, domain, group ->
+                        assertEquals(url == GROUP_URL, group)
                         requested += url to domain
                         suspend { picture }
                     },
@@ -55,7 +56,7 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { null },
                     encryptedGroupLoader = { encrypted },
-                    urlLoader = { _, _ -> error("no URL to load") },
+                    urlLoader = { _, _, _ -> error("no URL to load") },
                 )
             assertSame(encrypted, sources.conversationLoader)
         }
@@ -71,7 +72,7 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { null },
                     encryptedGroupLoader = { error("a direct chat has no group picture") },
-                    urlLoader = { _, _ -> error("no URL to load") },
+                    urlLoader = { _, _, _ -> error("no URL to load") },
                 )
             assertNull(sources.conversationLoader)
         }
@@ -87,7 +88,7 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { null },
                     encryptedGroupLoader = { error("a shown picture decrypts nothing") },
-                    urlLoader = { _, _ -> error("a shown picture is never fetched") },
+                    urlLoader = { _, _, _ -> error("a shown picture is never fetched") },
                 )
             assertNull(sources.conversationLoader)
         }
@@ -104,7 +105,7 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { LateRowIdentity(stored, PEER) },
                     encryptedGroupLoader = { null },
-                    urlLoader = { _, _ -> error("no URL to load") },
+                    urlLoader = { _, _, _ -> error("no URL to load") },
                 )
             val peerOnly =
                 sources().withLateLoaders(
@@ -113,7 +114,7 @@ class NotificationLateLoadersTest {
                     storedShown = false,
                     row = { LateRowIdentity(null, PEER) },
                     encryptedGroupLoader = { null },
-                    urlLoader = { _, _ -> error("no URL to load") },
+                    urlLoader = { _, _, _ -> error("no URL to load") },
                 )
             assertSame(stored, withStored.storedConversationLoader)
             assertEquals(PEER, withStored.identityContact)
@@ -133,7 +134,7 @@ class NotificationLateLoadersTest {
                         storedShown = storedShown,
                         row = { error("a settled conversation picture reads no row") },
                         encryptedGroupLoader = { error("a settled conversation picture decrypts nothing") },
-                        urlLoader = { _, _ -> suspend { picture } },
+                        urlLoader = { _, _, _ -> suspend { picture } },
                     )
                 assertNull(sources.storedConversationLoader)
                 assertNull(sources.identityContact)

@@ -11,7 +11,9 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -22,8 +24,14 @@ import kotlinx.coroutines.runBlocking
 internal class AgentTranscriptHarness {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    /** An app state signed in as the viewer, with display names warmed for the agent and another member. */
-    fun appState(agentName: String): WhiteNoiseAppState {
+    /**
+     * An app state signed in as the viewer, with display names warmed for the agent and another member, reading native
+     * data from [marmot] when given.
+     */
+    fun appState(
+        agentName: String,
+        marmot: MarmotInterface? = null,
+    ): WhiteNoiseAppState {
         val names = mapOf(AgentRecordingFixtures.AGENT_ID to agentName, OTHER_ID to "Jeff")
         val state =
             WhiteNoiseAppState(
@@ -44,6 +52,7 @@ internal class AgentTranscriptHarness {
                     ),
                 activeAccountRef = ACCOUNT_REF,
                 profileDisplayNameReader = { id -> names[id] },
+                initialMarmotRuntime = marmot?.let { AppMarmotRuntime("test", it) },
             )
         state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
         runBlocking { state.warmProfilePresentationsBlocking(names.keys.toList()) }

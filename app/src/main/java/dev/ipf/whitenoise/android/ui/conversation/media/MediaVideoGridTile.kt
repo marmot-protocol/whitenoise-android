@@ -65,7 +65,7 @@ internal fun MediaVideoGridTile(
     var localFile by cacheAvailability.file
     val openingLabel = stringResource(R.string.media_opening)
     val tapScope = rememberCoroutineScope()
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender.ifBlank { null })
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender.ifBlank { null })
     val load =
         rememberVideoTileLoadState(
             VideoTileBinding(
@@ -163,7 +163,7 @@ internal fun MediaVideoGridTile(
             gridTile = true,
         )
         if (load.transferShown) {
-            TileTransferControl(load.transfer, { downloadOrOpen(retry = true) }, Modifier.align(Alignment.Center))
+            TileTransferControl(load.transfer, ::downloadOrOpen, Modifier.align(Alignment.Center))
         }
         if (!load.transferShown) {
             Surface(

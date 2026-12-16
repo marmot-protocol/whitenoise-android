@@ -49,9 +49,9 @@ import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
-import dev.ipf.whitenoise.android.ui.chats.newchat.CandidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.candidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
@@ -482,10 +482,10 @@ class PublicKeyCopyPresentationCoverageTest {
      */
     @Test fun pickerKeyTitleIsCopyableWhateverTheSubtitle() {
         val keyTitle = IdentityFormatter.short(FIRST_KEY, prefix = 10, suffix = 8)
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, false))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, false, true), candidateKeyPlacement("Alice", FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(null, false, false), candidateKeyPlacement("Alice", FIRST_KEY, false))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, null, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, false, keyTitle), personKeyPlacement("Alice", keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(null, false, null), personKeyPlacement("Alice", null, FIRST_KEY))
     }
 
     /**
@@ -674,9 +674,9 @@ class PublicKeyCopyPresentationCoverageTest {
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
-                "ui/chats/newchat/SelectedMembersComponents.kt" to """publicKey = memberNpub,""",
+                "ui/chats/newchat/SelectedMembersComponents.kt" to """groupPickerPerson\(appState, member\)""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
-                    """candidateKeyPlacement\(candidate\.displayName, candidateNpub, subtitleIsKey\)""",
+                    """npub = appState\.npubForDisplay\(candidate\.accountIdHex\)""",
             )
     }
 }

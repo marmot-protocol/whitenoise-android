@@ -2417,6 +2417,13 @@
       "second_device": ["MED-018"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+      "symbol": "ExternalAttachmentOpenDialog",
+      "bindings": [],
+      "remaining": "External attachment opening requires an attachment received from another installation and an installed external viewer app. MED-089 covers the verified-type confirmation dialog, Cancel, and Open externally from a chat, Shared Media, and the attachment library.",
+      "second_device": ["MED-089"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
       "symbol": "UnsupportedEventDetailsSheet",
       "bindings": [],
@@ -4164,6 +4171,136 @@
           },
           "opened_by": {
             "text": "Data & storage"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+      "symbol": "DataUsageDialogs",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "download.network.options"
+          },
+          "scope": "Automatic download network options dialog opened from Photos in Data & storage and dismissed with Done.",
+          "entry_assertion": {
+            "id": "download.network.options"
+          },
+          "opened_by": {
+            "text": "Photos"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+      "symbol": "DataUsageStopConfirmationDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "download.stop.confirm"
+          },
+          "scope": "Stop automatic downloads confirmation dialog opened from Data & storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "id": "download.stop.confirm"
+          },
+          "opened_by": {
+            "id": "data_usage.queue.action"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+      "symbol": "SenderAudienceChoiceDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "text": "Trusted people only"
+          },
+          "scope": "Sender audience choice dialog opened from Data & storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Trusted people only"
+          },
+          "opened_by": {
+            "id": "data_usage.trusted_audience"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+      "symbol": "TrustedPeopleScreen",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.search"
+          },
+          "scope": "Trusted people screen opened from Data & storage, exercised with add/confirm/clear-all, and returned with Back.",
+          "opened_by": {
+            "id": "data_usage.manage_trusted_people"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "AddTrustedKeyDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.add_key_input"
+          },
+          "scope": "Add trusted person by key dialog opened from Trusted people.",
+          "entry_assertion": {
+            "id": "trusted_people.add_key_input"
+          },
+          "opened_by": {
+            "id": "trusted_people.add"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "ConfirmTrustPersonDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.confirm_trust"
+          },
+          "scope": "Explicit confirmation dialog shown before persisting a newly added trusted public key.",
+          "entry_assertion": {
+            "id": "trusted_people.confirm_trust"
+          },
+          "opened_by": {
+            "id": "trusted_people.add_key_confirm"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "ConfirmClearAllTrustedDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.clear_all_confirm"
+          },
+          "scope": "Clear all trusted people confirmation dialog opened after adding a trusted key and confirmed to restore an empty allowlist.",
+          "entry_assertion": {
+            "id": "trusted_people.clear_all_confirm"
+          },
+          "opened_by": {
+            "id": "trusted_people.clear_all"
           }
         }
       ]

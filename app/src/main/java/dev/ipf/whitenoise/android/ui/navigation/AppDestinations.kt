@@ -22,6 +22,7 @@ internal enum class SettingsDetail {
     EmojiSets,
     Data,
     ManageStorage,
+    TrustedPeople,
     Profile,
     AccountKeys,
     HistoryBackups,

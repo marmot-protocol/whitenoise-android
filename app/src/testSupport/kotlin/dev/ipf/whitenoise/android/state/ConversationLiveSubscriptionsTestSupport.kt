@@ -295,7 +295,8 @@ internal fun timelineRecord(
 /**
  * Builds an isolated live-subscription state with explicit conversation-account ownership. A test that answers native
  * calls passes its [marmotRuntime], and may give them a private [marmotIoDispatcher] so work other tests left blocked
- * on the shared IO pool cannot starve them.
+ * on the shared IO pool cannot starve them. Share routing tests without native draft persistence can set
+ * [inMemoryShareDrafts] to merge each inbound text into this state’s own draft store.
  */
 internal fun conversationTimelineTestAppState(
     liveSubscriptions: ConversationLiveSubscriptions,
@@ -304,10 +305,13 @@ internal fun conversationTimelineTestAppState(
     additionalAccounts: List<AccountSummaryFfi> = emptyList(),
     marmotRuntime: AppMarmotRuntime? = null,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
-): WhiteNoiseAppState =
-    WhiteNoiseAppState(
+    inMemoryShareDrafts: Boolean = false,
+): WhiteNoiseAppState {
+    val drafts = DraftStore(ConversationTimelineTestDraftPersistence())
+    return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+        draftStore = drafts,
+        inboundShareTextStager = if (inMemoryShareDrafts) drafts::mergeText else null,
         accountIdHexResolver = { ref ->
             additionalAccounts.firstOrNull { it.label == ref }?.accountIdHex ?: ConversationTimelineTestIds.ACCOUNT_ID
         },
@@ -330,6 +334,7 @@ internal fun conversationTimelineTestAppState(
     ).also { state ->
         state.liveSubscriptionOverrides.conversation = liveSubscriptions
     }
+}
 
 /** Builds a stable consented conversation matching the disposable fixture account and group. */
 internal fun conversationTimelineTestGroup(): AppGroupRecordFfi =

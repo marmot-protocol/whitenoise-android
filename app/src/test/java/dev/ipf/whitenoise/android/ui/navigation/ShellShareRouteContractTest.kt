@@ -3,11 +3,17 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
@@ -20,10 +26,8 @@ import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
-import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.share.shareResolveMime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -31,6 +35,10 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -267,10 +275,7 @@ class ShellShareRouteContractTest {
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
             shell.settle()
             composeRule.runOnIdle {
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod("setActiveAccountRef", String::class.java)
-                    .apply { isAccessible = true }
-                    .invoke(fixture.appState, OTHER_ACCOUNT_REF)
+                fixture.appState.selectAccountForTest(OTHER_ACCOUNT_REF)
             }
             shell.awaitCondition { holder.pendingShareRequest.value == null }
             shell.settle()
@@ -279,96 +284,328 @@ class ShellShareRouteContractTest {
         }
     }
 
-    /** An off-window chat chosen in the mounted shell's picker stages through MainShell's real stageShareToChats. */
-    @Test fun explicitPickerStagesOffWindowConversationThroughRealShellWiring() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val presentedReads = AtomicInteger(0)
-        withShareRoutedShell(
-            configureFixture = { fixture ->
-                val base = requireNotNull(fixture.appState.liveSubscriptionOverrides.chatList)
-                val offWindowRow =
-                    fixture.target.copy(
-                        groupIdHex = OFF_WINDOW_GROUP_ID,
-                        title = OFF_WINDOW_TITLE,
-                        groupName = OFF_WINDOW_TITLE,
-                        activitySortAt = OFF_WINDOW_SORT_AT,
-                    )
-                fixture.appState.liveSubscriptionOverrides.chatList =
-                    ChatListLiveSubscriptions(
-                        openChatListWindow = base.openChatListWindow,
-                        openChats = base.openChats,
-                        presentedChatList = { _, _ ->
-                            presentedReads.incrementAndGet()
-                            MarmotWindowTestFakes
-                                .windowSnapshot(ChatListViewFfi.CHATS, fixture.rows + offWindowRow)
-                                .rows
-                        },
-                    )
-            },
-        ) { fixture, holder ->
-            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
-            composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
-            awaitOffWindowPickerRow(holder, presentedReads)
-            composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
-            composeRule
-                .onNodeWithText(context.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1))
-                .performClick()
+    /** Closing after Review must leave the destination untouched even after pending picker work settles. */
+    @Test fun closingAfterReviewDoesNotStageOrOpenTheChat() {
+        withOffWindowPicker { fixture, holder ->
+            reviewHiddenSelection()
+            val close = ApplicationProvider.getApplicationContext<Context>().getString(R.string.close)
+            composeRule.onNodeWithContentDescription(close).performClick()
             shell.awaitCondition { holder.pendingShareRequest.value == null }
             shell.settle()
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(holder.selectedChat.value)
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+        }
+    }
+
+    /** Filters out the selected chat and reveals it again through Review. */
+    private fun reviewHiddenSelection() {
+        val picker = hasAnyAncestor(hasTestTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG))
+        composeRule.onNode(hasSetTextAction() and picker).performTextInput("no matching chat")
+        composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertDoesNotExist()
+        val review = ApplicationProvider.getApplicationContext<Context>().getString(R.string.review_selection)
+        composeRule.onNodeWithText(review).performClick()
+        shell.settle()
+        composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertExists()
+    }
+
+    /** Reviewing a hidden destination must leave the request pending until the user confirms it. */
+    @Test fun reviewingAnOlderChatWaitsForConfirmationBeforeStaging() {
+        withOffWindowPicker { fixture, holder ->
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            reviewHiddenSelection()
+            assertEquals(REQUEST_ID, holder.pendingShareRequest.value?.requestId)
+            assertNull(holder.selectedChat.value)
+            assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+            confirmSelection(1)
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertNull(holder.pendingShareRequest.value)
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
+    /** Choose an off-window chat first and a retained chat second. Each receives the text once. */
+    @Test fun explicitPickerStagesOffWindowConversationThroughRealShellWiring() {
+        withOffWindowPicker { fixture, holder ->
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            val second = fixture.rows.first()
+            val destination = hasAnyAncestor(hasTestTag("share.destinations"))
+            composeRule.onNode(hasText(second.title) and destination).performClick()
+            confirmSelection(2)
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertNull(holder.pendingShareRequest.value)
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(fixture.appState.toast)
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, second.groupIdHex))
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
+    /** Exercise the account-switch handoff against the destination's newly bound controller. */
+    @Test fun stagedShareOpensOffWindowChatOnlyAfterItsAccountBecomesActive() {
+        val other = UiOtherFixtures.account(OTHER_ACCOUNT_REF, "a1".repeat(32))
+        val fixture = ReturnFixture(additionalAccounts = listOf(other), inMemoryShareDrafts = true)
+        fixture.installOffWindowRow(
+            lookup = { account, row ->
+                assertEquals(OTHER_ACCOUNT_REF, account)
+                row
+            },
+        )
+        withShareRoutedShell(fixture = fixture) { _, holder ->
+            val app = fixture.appState
+            val request = shareRequest(null)
+            val staged =
+                runBlocking {
+                    app.stageInboundShareForFirstFrame(other.label, listOf(OFF_WINDOW_GROUP_ID), request.payload)
+                }
+            assertTrue(staged)
+            composeRule.runOnIdle {
+                holder.pendingStagedShareOpen =
+                    PendingStagedShareOpen(
+                        requestId = request.requestId,
+                        accountRef = other.label,
+                        groupIdHex = OFF_WINDOW_GROUP_ID,
+                        otherChatCount = 0,
+                        accountIdHex = other.accountIdHex,
+                        runtimeGeneration = app.runtimeGeneration,
+                    )
+            }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+            composeRule.runOnIdle {
+                app.selectAccountForTest(other.label)
+            }
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(app.toast)
+            assertEquals(SHARED_TEXT, app.draftStore.get(other.label, OFF_WINDOW_GROUP_ID))
+            assertNull(app.draftStore.get(ConversationTimelineTestIds.ACCOUNT_REF, OFF_WINDOW_GROUP_ID))
+        }
+    }
+
+    /** A lookup that never answers must leave one draft and show feedback within the navigation deadline. */
+    @Test fun stalledDestinationDoesNotHoldTheShareOpen() {
+        val reading = CompletableDeferred<Unit>()
+        withOffWindowPicker(
+            lookup = { _, _ ->
+                reading.complete(Unit)
+                awaitCancellation()
+            },
+        ) { fixture, holder ->
+            confirmSelection(1)
+            shell.awaitCondition { reading.isCompleted }
+            composeRule.mainClock.advanceTimeBy(6_000)
+            awaitUnavailable(fixture)
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(holder.selectedChat.value)
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(account, OFF_WINDOW_GROUP_ID))
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
+    /** Settings owns navigation as soon as the user opens it, even during a delayed lookup. */
+    @Test fun settingsRetiresThePendingOpen() {
+        withDelayedOpen { _, holder, release ->
+            composeRule.runOnIdle {
+                holder.dispatchShellNav(ShellNavEvent.OpenSettings(null))
+                assertNull(holder.pendingStagedShareOpen)
+                release.complete(Unit)
+            }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** Leaving a still-loading account must not replay its destination on a later return. */
+    @Test fun switchingAwayWhileLoadingRetiresThePendingOpen() {
+        val other = UiOtherFixtures.account(OTHER_ACCOUNT_REF, "a1".repeat(32))
+        val destination = ReturnFixture(additionalAccounts = listOf(other), inMemoryShareDrafts = true)
+        withShareRoutedShell(fixture = destination) { fixture, holder ->
+            val app = fixture.appState
+            val account = requireNotNull(app.activeAccountRef)
+            val group = fixture.target.groupIdHex
+            composeRule.runOnIdle {
+                requireNotNull(holder.retainedChatsController(account, app.runtimeGeneration)).isLoading = true
+                holder.openAfterStagedShare(app, REQUEST_ID, account, listOf(group))
+            }
+            shell.settle()
+            assertEquals(group, holder.pendingStagedShareOpen?.groupIdHex)
+            composeRule.runOnIdle { app.selectAccountForTest(other.label) }
+            shell.awaitCondition { holder.pendingStagedShareOpen == null }
+            composeRule.runOnIdle { app.selectAccountForTest(account) }
+            shell.awaitCondition { holder.retainedChatsController(account, app.runtimeGeneration) != null }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** A runtime replacement invalidates the destination even if its account label has not changed. */
+    @Test fun runtimeReplacementDuringLookupDropsTheOldResult() {
+        withDelayedOpen { fixture, holder, release ->
+            composeRule.runOnIdle {
+                val app = fixture.appState
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType!!)
+                    .apply { isAccessible = true }
+                    .invoke(app, app.runtimeGeneration + 1)
+            }
+            shell.awaitCondition { holder.pendingStagedShareOpen == null }
+            release.complete(Unit)
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** Publishes an active account change to the mounted shell independently of the real switch tests. */
+    private fun WhiteNoiseAppState.selectAccountForTest(account: String) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setActiveAccountRef", String::class.java)
+            .apply { isAccessible = true }
+            .invoke(this, account)
+    }
+
+    /** A changed window invalidates the first read, even when the selected chat is still eligible. */
+    @Test fun unrelatedWindowChangeRetriesOnlyThePendingOpen() {
+        withDelayedOpen { fixture, holder, release ->
+            composeRule.runOnIdle {
+                val app = fixture.appState
+                val chats = requireNotNull(holder.retainedChatsController(app.activeAccountRef, app.runtimeGeneration))
+                chats.applyChatListRow(fixture.target.copy(groupIdHex = "fd".repeat(16)))
+                release.complete(Unit)
+            }
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
+    /** A later intent owns navigation even if the previous share already wrote its draft. */
+    @Test fun replacementDuringOffWindowLookupRetiresOnlyTheOldOpen() {
+        withDelayedOpen { _, holder, release ->
+            composeRule.runOnIdle {
+                holder.acceptInboundShareRequest(shareRequest(null, "newer"))
+                release.complete(Unit)
+            }
+            shell.awaitCondition { holder.pendingShareRequest.value?.requestId == "newer" }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** A deliberate chat tap takes precedence over delayed share navigation. */
+    @Test fun newerChatTapWinsWhileTheStagedDestinationIsLoading() {
+        withDelayedOpen { fixture, holder, release ->
+            shell.openTarget(fixture, holder)
+            assertNull(holder.pendingStagedShareOpen)
+            release.complete(Unit)
+            shell.settle()
+            assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
+        }
+    }
+
+    /** Holds the keyed read after staging and checks that navigation never repeats the draft. */
+    private fun withDelayedOpen(exercise: (ReturnFixture, MainShellStateHolder, CompletableDeferred<Unit>) -> Unit) {
+        val release = CompletableDeferred<Unit>()
+        val reading = CompletableDeferred<Unit>()
+        withOffWindowPicker(
+            lookup = { _, row ->
+                reading.complete(Unit)
+                release.await()
+                row
+            },
+        ) { fixture, holder ->
+            confirmSelection(1)
+            shell.awaitCondition { reading.isCompleted }
+            shell.settle()
+            exercise(fixture, holder, release)
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(fixture.appState.toast)
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
         }
     }
 
-    /**
-     * When an explicit picker selection turns ineligible before commit while the account remains valid,
-     * MainShell reports conversation unavailability and leaves the picker open without writing a draft.
-     */
-    @Test fun ineligibleExplicitPickerSelectionShowsConversationUnavailableAndKeepsPickerOpen() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val presentedReads = AtomicInteger(0)
-        var offWindowRemoved = false
-        withShareRoutedShell(
-            configureFixture = { fixture ->
-                val base = requireNotNull(fixture.appState.liveSubscriptionOverrides.chatList)
-                fixture.appState.liveSubscriptionOverrides.chatList =
-                    ChatListLiveSubscriptions(
-                        openChatListWindow = base.openChatListWindow,
-                        openChats = base.openChats,
-                        presentedChatList = { _, _ ->
-                            presentedReads.incrementAndGet()
-                            val offWindowRow =
-                                fixture.target.copy(
-                                    groupIdHex = OFF_WINDOW_GROUP_ID,
-                                    title = OFF_WINDOW_TITLE,
-                                    groupName = OFF_WINDOW_TITLE,
-                                    activitySortAt = OFF_WINDOW_SORT_AT,
-                                    selfMembership =
-                                        if (offWindowRemoved) SelfMembershipFfi.REMOVED else SelfMembershipFfi.MEMBER,
-                                )
-                            MarmotWindowTestFakes
-                                .windowSnapshot(ChatListViewFfi.CHATS, fixture.rows + offWindowRow)
-                                .rows
-                        },
-                    )
-            },
-        ) { fixture, holder ->
-            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
-            composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
-            awaitOffWindowPickerRow(holder, presentedReads)
-            composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
-            offWindowRemoved = true
-            composeRule
-                .onNodeWithText(context.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1))
-                .performClick()
-            shell.awaitCondition {
-                fixture.appState.toast?.title == AppText.Resource(R.string.toast_notification_conversation_unavailable)
+    /** A removal queued between lookup completion and navigation must win over the earlier projection. */
+    @Test fun membershipRemovalAfterLookupPreventsOpeningTheChat() {
+        withShareRoutedShell { fixture, holder ->
+            val app = fixture.appState
+            val chats = holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, app.runtimeGeneration)
+            val id = fixture.target.groupIdHex
+            composeRule.runOnIdle {
+                val target = requireNotNull(runBlocking { chats.stagedShareTarget(id) { true } })
+                assertEquals(id, target.eligibleRow()?.group?.groupIdHex)
+                chats.applyChatListRow(fixture.target.copy(selfMembership = SelfMembershipFfi.REMOVED))
+                app.finishStagedShareOpen(target.eligibleRow(), 0) { error("Opened a removed group") }
+                assertEquals(AppText.Resource(R.string.toast_notification_conversation_unavailable), app.toast?.title)
             }
-            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** A stale picker snapshot cannot authorize opening a now removed group or trigger staging again. */
+    @Test fun removedDuringOffWindowOpenLeavesOneDraftAndNoConversation() {
+        withOffWindowPicker(
+            lookup = { _, row -> row.copy(selfMembership = SelfMembershipFfi.REMOVED) },
+        ) { fixture, holder ->
+            confirmSelection(1)
+            awaitUnavailable(fixture)
+            assertNull(holder.pendingShareRequest.value)
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(holder.selectedChat.value)
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+        }
+    }
+
+    /** A selection that turns ineligible before commit keeps the picker open without writing a draft. */
+    @Test fun ineligibleExplicitPickerSelectionShowsConversationUnavailableAndKeepsPickerOpen() {
+        var removed = false
+        withOffWindowPicker(removed = { removed }) { fixture, holder ->
+            removed = true
+            confirmSelection(1)
+            awaitUnavailable(fixture)
             assertEquals(REQUEST_ID, holder.pendingShareRequest.value?.requestId)
-            assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
-            assertNull(
-                fixture.appState.shareStaging.consume(ConversationTimelineTestIds.ACCOUNT_ID, OFF_WINDOW_GROUP_ID),
-            )
+            assertNull(fixture.appState.draftStore.get(ConversationTimelineTestIds.ACCOUNT_REF, OFF_WINDOW_GROUP_ID))
+            val accountId = ConversationTimelineTestIds.ACCOUNT_ID
+            assertNull(fixture.appState.shareStaging.consume(accountId, OFF_WINDOW_GROUP_ID))
+        }
+    }
+
+    /** Waits for the unavailable conversation message before checking the saved state. */
+    private fun awaitUnavailable(fixture: ReturnFixture) {
+        shell.awaitCondition {
+            fixture.appState.toast?.title == AppText.Resource(R.string.toast_notification_conversation_unavailable)
+        }
+        shell.settle()
+    }
+
+    /** Confirms the requested number of destinations through the visible picker button. */
+    private fun confirmSelection(count: Int) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val button = context.resources.getQuantityString(R.plurals.share_to_chats_count, count, count)
+        composeRule.onNodeWithText(button).performClick()
+    }
+
+    /** Selects a chat that only the account-wide picker can see. */
+    private fun withOffWindowPicker(
+        removed: () -> Boolean = { false },
+        lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi = { _, row -> row },
+        exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
+    ) {
+        val fixture = ReturnFixture(inMemoryShareDrafts = true)
+        val reads = fixture.installOffWindowRow(removed, lookup)
+        withShareRoutedShell(fixture = fixture) { _, holder ->
+            composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
+            awaitOffWindowPickerRow(holder, reads)
+            composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
+            exercise(fixture, holder)
         }
     }
 
@@ -382,18 +619,10 @@ class ShellShareRouteContractTest {
         shell.awaitCondition {
             composeRule.onAllNodesWithTag("share.destinations").fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(
-            "expected mounted share picker to trigger account-wide presentedChatList read",
-            runCatching { shell.awaitCondition { presentedReads.get() > 0 } }.isSuccess,
-        )
-        assertTrue(
-            "expected off-window row '$OFF_WINDOW_TITLE' to be composed after ${presentedReads.get()} reads",
-            runCatching {
-                shell.awaitCondition {
-                    composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
-                }
-            }.isSuccess,
-        )
+        shell.awaitCondition { presentedReads.get() > 0 }
+        shell.awaitCondition {
+            composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /**
@@ -402,25 +631,13 @@ class ShellShareRouteContractTest {
      */
     private fun withShareRoutedShell(
         customizeTarget: (ChatListRowFfi) -> ChatListRowFfi = { it },
-        configureFixture: (ReturnFixture) -> Unit = {},
+        fixture: ReturnFixture =
+            ReturnFixture(
+                inMemoryShareDrafts = true,
+                customizeRow = { index, row -> if (index == 5) customizeTarget(row) else row },
+            ),
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
-        val fixture =
-            ReturnFixture(
-                customizeRow = { index, row -> if (index == 5) customizeTarget(row) else row },
-            )
-        configureFixture(fixture)
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("shareInboundStager")
-            .apply { isAccessible = true }
-            .set(
-                fixture.appState,
-                ShareInboundStager(
-                    draftStore = fixture.appState.draftStore,
-                    shareStaging = fixture.appState.shareStaging,
-                    resolveMime = { context, uri -> shareResolveMime(context, uri) },
-                ),
-            )
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
@@ -485,8 +702,46 @@ class ShellShareRouteContractTest {
         const val REQUEST_ID = "share-1"
         const val SHARED_TEXT = "shared straight to one chat"
         val HIDDEN_ROW_GROUP_ID = "ef".repeat(16)
-        val OFF_WINDOW_GROUP_ID = "de".repeat(16)
-        const val OFF_WINDOW_TITLE = "Beyond the window"
-        const val OFF_WINDOW_SORT_AT = 100uL
     }
+}
+
+private val OFF_WINDOW_GROUP_ID = "de".repeat(16)
+private const val OFF_WINDOW_TITLE = "Beyond the window"
+private const val OFF_WINDOW_SORT_AT = 100uL
+
+/** Keeps the selected row out of the loaded window and scripts the later keyed read. */
+private fun ReturnFixture.installOffWindowRow(
+    removed: () -> Boolean = { false },
+    lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi,
+): AtomicInteger {
+    val reads = AtomicInteger()
+    val base = requireNotNull(appState.liveSubscriptionOverrides.chatList)
+    val offWindow =
+        target.copy(
+            groupIdHex = OFF_WINDOW_GROUP_ID,
+            title = OFF_WINDOW_TITLE,
+            groupName = OFF_WINDOW_TITLE,
+            activitySortAt = OFF_WINDOW_SORT_AT,
+        )
+    appState.liveSubscriptionOverrides.chatList =
+        ChatListLiveSubscriptions(
+            openChatListWindow = { _, view ->
+                ReturnWindow(view, if (view == ChatListViewFfi.CHATS) rows else emptyList())
+            },
+            openChats = base.openChats,
+            presentedRowByGroup = { account, id ->
+                if (id == OFF_WINDOW_GROUP_ID) {
+                    val row = lookup(account, offWindow)
+                    MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+                } else {
+                    null
+                }
+            },
+            presentedChatList = { _, _ ->
+                reads.incrementAndGet()
+                val row = if (removed()) offWindow.copy(selfMembership = SelfMembershipFfi.REMOVED) else offWindow
+                MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, rows + row).rows
+            },
+        )
+    return reads
 }

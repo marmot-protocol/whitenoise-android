@@ -42,13 +42,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCancellationState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkState
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
-import dev.ipf.whitenoise.android.state.attachmentNativeProgress
 import dev.ipf.whitenoise.android.state.attachmentRetryPending
 import dev.ipf.whitenoise.android.state.attachmentTransferRequest
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.hasAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
+import dev.ipf.whitenoise.android.state.isUntrustedRemoteSender
 import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
@@ -140,9 +140,6 @@ internal fun MediaFileBubble(
     val retryPending by remember(controller, pillKey) {
         controller.attachmentRetryPending(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle(initialValue = false)
-    val nativeProgress by remember(controller, pillKey, reference.ciphertextSha256, reference.sourceEpoch) {
-        controller.attachmentNativeProgress(messageIdHex, attachmentIndex)
-    }.collectAsStateWithLifecycle(initialValue = null)
     val cancellationState by remember(controller, pillKey) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
@@ -179,7 +176,9 @@ internal fun MediaFileBubble(
         }
     // Own-file metadata remains visible while its verified local source is being resolved.
     // A stale native failure must not flash Retry during the outgoing cache handoff.
-    val presentationProgress = if (mine && !firstFrameCacheResolved) null else nativeProgress
+    val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
+    val presentationProgress =
+        rememberFileCardNativeProgress(controller, messageIdHex, attachmentIndex, reference, observeNative)
     val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState
@@ -198,7 +197,7 @@ internal fun MediaFileBubble(
     // Recomposition re-reads the matrix, so flipping a toggle re-gates an
     // un-fetched file. A tap bypasses this gate entirely, so manual fetch/open
     // stays available regardless of the policy.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderKey.ifBlank { null })
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(senderKey.ifBlank { null })
     // A cancel is persisted per attachment, so recreating this card after
     // navigation or process death cannot let the policy restart what the user
     // stopped. Only an accepted deliberate retry clears it.
@@ -253,6 +252,7 @@ internal fun MediaFileBubble(
         AttachmentOpenTrace.phase(request, AttachmentOpenPhase.MaterializationStarted)
         openRequested = true
         try {
+            val removalFence = captureAttachmentRemovalFence(messageIdHex, reference.ciphertextSha256)
             val file =
                 materializePersistedAttachmentOpen(
                     materialize = {
@@ -330,30 +330,7 @@ internal fun MediaFileBubble(
                                     finish = { appState.attachmentOpens.finishInstallPermission(request) },
                                     abandon = { appState.attachmentOpens.abandonInstallPermission(request) },
                                 ),
-                                AttachmentDispatchGuard(
-                                    canDispatch = {
-                                        canDispatch().also { visible ->
-                                            AttachmentOpenTrace.phase(
-                                                request,
-                                                AttachmentOpenPhase.VisibilityEligibility,
-                                                outcome = if (visible) "eligible" else "stale",
-                                            )
-                                        }
-                                    },
-                                    onPlatformDispatchStarted = {
-                                        AttachmentOpenTrace.phase(
-                                            request,
-                                            AttachmentOpenPhase.PlatformDispatchStarted,
-                                        )
-                                    },
-                                    onPlatformDispatchResult = { result ->
-                                        AttachmentOpenTrace.phase(
-                                            request,
-                                            AttachmentOpenPhase.PlatformDispatchResult,
-                                            outcome = result.name.lowercase(java.util.Locale.ROOT),
-                                        )
-                                    },
-                                ),
+                                tracedMediaFileDispatchGuard(request, canDispatch, removalFence),
                             )
                     },
                     onFailure = {
@@ -449,6 +426,7 @@ internal fun MediaFileBubble(
                     },
                 ),
     ) {
+        val cancel = { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
         Box(Modifier.pressFeedbackInsideClip(cardPress), propagateMinConstraints = true) {
             MediaFileBubbleContent(
                 reference = reference,
@@ -461,11 +439,8 @@ internal fun MediaFileBubble(
                 openPending = opening,
                 nativeProgress = presentationProgress.takeUnless { heldUntilDelivered },
                 cancellationState = cancellationState,
-                // A held own card has no native transfer to cancel.
-                onCancelTransfer =
-                    {
-                        controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex)
-                    }.takeUnless { heldUntilDelivered },
+                untrustedSenderBlocked = controller.isUntrustedRemoteSender(mine, senderKey),
+                onCancelTransfer = cancel.takeUnless { heldUntilDelivered },
             )
         }
     }
