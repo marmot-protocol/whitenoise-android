@@ -7,6 +7,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.AccountWipeCleanup
+import dev.ipf.whitenoise.android.state.ChatUpgradeOwner
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FailingScopedCommits
 import dev.ipf.whitenoise.android.state.ResolvedSetting
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.accountWipeCleanupJournal
 import dev.ipf.whitenoise.android.state.clearWipedDrafts
 import dev.ipf.whitenoise.android.state.migrate
 import dev.ipf.whitenoise.android.state.migrateScopedSettings
+import dev.ipf.whitenoise.android.state.moveChatSettings
 import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.removeChatSettings
 import dev.ipf.whitenoise.android.state.removeScopedSettings
@@ -363,6 +365,26 @@ class TranslationScopedSettingsTest {
             assertTrue(legacy.all.keys.none { it.startsWith(chatKey("account-a")) })
             assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.chat(ownerA).enabled)
             assertEquals(ResolvedSetting(true, SettingSource.Chat, true), state.chat(ownerB).enabled)
+        }
+
+    /** A chat upgrade keeps the successor's pending Off and carries the predecessor's pending language. */
+    @Test
+    fun chatUpgradeImportsPendingChoicesBeforeTheMove() =
+        runBlocking {
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putString(chatKey("account-a", OTHER_GROUP), "OFF")
+                .putString(chatKey("account-a") + ":target", "fr")
+                .commit()
+            val state = appState()
+            state.save(SettingScope.Chat(ownerA, GROUP), enabled = true)
+
+            state.moveChatSettings(ChatUpgradeOwner("account-a", "aa", 0), GROUP, OTHER_GROUP) { true }.getOrThrow()
+
+            val successor = state.translationSettings(SettingScope.Chat(ownerA, OTHER_GROUP))
+            assertEquals(ResolvedSetting(false, SettingSource.Chat, false), successor.enabled)
+            assertEquals(ResolvedSetting("fr", SettingSource.Chat, "fr"), successor.target)
         }
 
     /** A save for an account that has left the account list writes nothing for it. */

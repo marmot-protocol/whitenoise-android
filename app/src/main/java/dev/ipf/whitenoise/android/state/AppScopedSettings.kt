@@ -58,15 +58,16 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 }
 
 /**
- * Imports pending legacy settings for the device and [owners]. Each commit uses one published list for the
- * decoder and the live-owner filter, and abandons the edit if that list changes during decoding.
+ * Imports pending legacy settings of [migrations] for the device and [owners]. Each commit uses one published list
+ * for the decoder and the live-owner filter, and abandons the edit if that list changes during decoding.
  */
 internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
     owners: List<SettingOwner> = scopedSettingOwners(),
     accountListToken: Long? = null,
+    migrations: Collection<ScopedSettingsMigration> = SCOPED_SETTINGS_MIGRATIONS.values.distinct(),
 ): Result<Unit> {
     val imported =
-        SCOPED_SETTINGS_MIGRATIONS.values.distinct().map { migration ->
+        migrations.map { migration ->
             scopedSettings.migrate(
                 migration,
                 owners,
