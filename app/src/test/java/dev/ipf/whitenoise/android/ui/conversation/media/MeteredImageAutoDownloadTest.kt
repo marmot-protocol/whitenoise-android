@@ -15,8 +15,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -51,7 +53,10 @@ class MeteredImageAutoDownloadTest {
 
     @Before
     fun setUp() {
-        fixture = MediaDownloadIntegrationFixture()
+        fixture =
+            MediaDownloadIntegrationFixture(
+                accounts = listOf(StateRecords.accountSummary(label = ACCOUNT, accountIdHex = "synthetic-account-id")),
+            )
         controller = fixture.groupController()
         activeNetworks(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
     }
@@ -181,7 +186,11 @@ class MeteredImageAutoDownloadTest {
     }
 
     private fun activeNetworks(networks: Set<MediaAutoDownloadNetwork>) {
-        fixture.state.network.activeNetworkTypesSnapshot = networks
+        val network = fixture.state.network
+        network.hasActiveNetworkSnapshot = true
+        network.activeNetworkTypesSnapshot = networks
+        network.validatedInternetNetworks.update(1L, available = true)
+        network.noteUsableValidatedInternetSnapshot()
     }
 
     /** Download is offered once the host and MDK probes have answered that nothing is retained locally. */

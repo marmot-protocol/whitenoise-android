@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,10 +26,13 @@ internal class NativeAttachmentPermissions {
     private val inFlight = AtomicLong()
 
     /** The permission the native runtime holds for each account under one host revision. */
-    private data class AppliedPermissions(
+    internal data class AppliedPermissions(
         val revision: Long,
         val accounts: Map<String, AttachmentAutomaticPermissionFfi>,
     )
+
+    internal val appliedSnapshot: StateFlow<AppliedPermissions>
+        get() = applied
 
     /** Network callback equivalence is scoped to one runtime, revision and signed-in account set. */
     private data class NetworkRefresh(
@@ -205,6 +211,27 @@ internal class NativeAttachmentPermissions {
         }
     }
 }
+
+/** Snapshot of the applied native automatic permission for one account under one host revision. */
+internal data class AppliedAccountPermission(
+    val revision: Long,
+    val permission: AttachmentAutomaticPermissionFfi?,
+) {
+    /** True when the native runtime currently holds an applied permission allowing [type]. */
+    fun allows(type: MediaAutoDownloadType): Boolean = permission?.allows(type) == true
+}
+
+/** Current applied permission snapshot for [account], with null permission while revoked or not yet applied. */
+internal fun NativeAttachmentPermissions.appliedState(account: String): AppliedAccountPermission {
+    val current = appliedSnapshot.value
+    return AppliedAccountPermission(current.revision, current.accounts[account])
+}
+
+/** Reactive stream of applied permission revisions and values for [account]. */
+internal fun NativeAttachmentPermissions.appliedStateFlow(account: String): Flow<AppliedAccountPermission> =
+    appliedSnapshot
+        .map { AppliedAccountPermission(it.revision, it.accounts[account]) }
+        .distinctUntilChanged()
 
 /** Serializes direct durable fetch-policy writes against network-class category refreshes. */
 internal suspend fun <T> NativeAttachmentPermissions.lockPolicy(run: suspend () -> T): T = updates.withLock { run() }
