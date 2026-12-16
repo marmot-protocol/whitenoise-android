@@ -196,6 +196,32 @@ class ComposerEditKeyboardStartTest {
         }
     }
 
+    /** A second keyboard height mid-adjustment turns the landing around from where it is, not from the old target. */
+    @Test
+    fun secondRetargetStartsFromTheLandingOnScreen() {
+        val rising = EditImeMetrics(120, 220, 0, null)
+        metrics.value = rising
+        val state = EditFlightImeState(imeCoupled = true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            LaunchedEffect(Unit) { runUnifiedEditFlight(progress, state) { metrics.value } }
+        }
+        rule.mainClock.advanceTimeBy(240)
+        assertEquals(100f, state.effectiveLiftPx(metrics.value, 600f), 0f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = 180) }
+        rule.mainClock.advanceTimeBy(48)
+        var previous = state.effectiveLiftPx(metrics.value, 600f)
+        assertTrue("The first adjustment is under way, got $previous", previous in 61f..99f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = 200) }
+        repeat(8) {
+            rule.mainClock.advanceTimeByFrame()
+            val lift = state.effectiveLiftPx(metrics.value, 600f)
+            assertTrue("The landing eased toward the superseded dock: $previous -> $lift", lift >= previous)
+            previous = lift
+        }
+        assertEquals(80f, previous, 0f)
+    }
+
     /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
     @Test
     fun unavailableKeyboardNeverProjectsThroughTheSource() {

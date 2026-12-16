@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
@@ -192,8 +194,12 @@ internal class EditFlightImeState(
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
     suspend fun measureDock(metrics: EditImeMetrics) {
-        // A retarget starts from the dock already shown, so the landing never jumps.
-        val shown = dockTargetPx
+        // A retarget starts from the dock on screen, even mid-adjustment, so the landing never jumps or doubles back.
+        // That is the pinned target, or the point reached while adjusting toward it.
+        val shown =
+            dockTargetPx?.let { target ->
+                initialDockPx?.let { (it + (target - it) * toMeasuredDock.value).roundToInt() } ?: target
+            }
         if (shown != null) {
             initialDockPx = shown
             toMeasuredDock.snapTo(0f)
@@ -349,7 +355,7 @@ internal suspend fun runUnifiedEditFlight(
                         .transformWhile { metrics ->
                             emit(metrics)
                             metrics.heldImeBottomPx == null
-                        }.collect(imeState::measureDock)
+                        }.collectLatest(imeState::measureDock)
                 }
             }
         try {
