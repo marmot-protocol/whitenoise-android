@@ -1192,7 +1192,9 @@ jobs:
     name: Android lint (${{ matrix.flavor }})
     runs-on: ubuntu-latest
     # A full lint analysis without a cache hit runs 20 to 25 minutes, so 30 left no room for a slow runner.
-    timeout-minutes: 45
+    # Nightly and manual runs also lint test sources. Their analysis took 30 to 40 minutes on the last
+    # passing nights (2026-11-23 and 12-05), and both flavors hit 45 minutes every night from 12-06 to 12-16.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 90 || 45 }}
     strategy:
       # Lint each distribution while build-contracts runs the shared style checks.
       # PRs lint Zapstore only; secondary-variant compiles Play.
@@ -1200,6 +1202,15 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
+      # Stop lint 3 minutes before the job timeout so a slow or stuck analysis fails with Gradle
+      # thread dumps in the uploaded reports instead of being cancelled with nothing to read.
+      - name: Reserve lint diagnostics and upload time
+        shell: bash
+        env:
+          LINT_BUDGET_MINUTES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 87 || 42 }}
+        run: |
+          python3 -c 'import os, time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60))' >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1249,7 +1260,8 @@ jobs:
           if [[ "$LINT_TEST_SOURCES" != true ]]; then
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
-          ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
+          python3 scripts/run_unit_tests_with_diagnostics.py -- \
+            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
 
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
