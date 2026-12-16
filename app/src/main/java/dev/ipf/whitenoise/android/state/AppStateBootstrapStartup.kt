@@ -181,4 +181,7 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
 }
 
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
-    phase == AppPhase.Ready || phase == AppPhase.Onboarding || accountSetup.controller != null
+    when (phase) {
+        AppPhase.Ready, AppPhase.Onboarding -> true
+        else -> accountSetup.controller != null
+    }

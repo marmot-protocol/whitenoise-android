@@ -147,6 +147,7 @@ class ScopedSettingsRecoveryTest {
                 }
             fixture(hooked).use { fixture ->
                 val state = fixture.appState
+                state.migrateScopedSettings(emptyList()).getOrThrow()
                 state.publishRefreshedAccountList(Result.success(listOf(blocked)))
                 state.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, scope, true).getOrThrow()
                 duringDecode = {
