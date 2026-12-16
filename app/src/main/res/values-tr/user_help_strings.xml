@@ -11,6 +11,7 @@
     <string name="learn_open_setting">Ayarlarda aç</string>
     <string name="learn_topic_seen">Görüldü</string>
     <string name="learn_topic_current">Geçerli konu</string>
+    <string name="learn_open_link_failed">Bağlantı açılamadı.</string>
     <string name="learn_open_link">Bağlantıyı aç</string>
     <string name="learn_try_it">Deneyin</string>
     <string name="learn_screen_position">%1$d / %2$d</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">Birinin mesajı mutlaka görmesi için @ yazıp &lt;b&gt;ondan bahsedin&lt;/b&gt;.</string>
     <string name="learn_screen_groups_poll">&lt;b&gt;Gruba soru sormak&lt;/b&gt; için + simgesine dokunup “Anket oluştur” seçeneğini seçin.</string>
     <string name="learn_screen_reply_title">Yanıtlayın, tepki verin ve dahası</string>
-    <string name="learn_screen_reply_swipe">%1$s hareketiyle bir mesajı &lt;b&gt;yanıtlayın&lt;/b&gt;.</string>
+    <string name="learn_screen_reply_swipe">Varsayılan olarak bir mesajı &lt;b&gt;yanıtlamak&lt;/b&gt; için %1$s veya hareketi %2$s bölümünden değiştirin.</string>
     <string name="learn_screen_reply_react">Bir mesaja &lt;b&gt;tepki vermek&lt;/b&gt; ve onunla başka neler yapabileceğinizi görmek için mesaja basılı tutun.</string>
     <string name="learn_screen_reply_more">Oradan kendi mesajlarınızı &lt;b&gt;düzenleyin veya silin&lt;/b&gt;, mesajları &lt;b&gt;iletin&lt;/b&gt; ya da aynı anda &lt;b&gt;birden fazla mesaj seçin&lt;/b&gt;.</string>
     <string name="learn_screen_send_title">Metinden fazlasını gönderin</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">Kilit ekranınızda &lt;b&gt;bildirimlerin ne göstereceğini seçin&lt;/b&gt;.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Birini profilinden engelleyin&lt;/b&gt; veya bir mesajın menüsünden &lt;b&gt;o mesajı bildirin&lt;/b&gt;.</string>
     <string name="learn_screen_account_title">Hesabınız</string>
-    <string name="learn_screen_account_key">Anahtarınız hesabınızdır ve kimse onu kurtaramaz, bu yüzden &lt;b&gt;şifreli bir kopyasını kaydedin&lt;/b&gt; ve asla paylaşmayın.</string>
+    <string name="learn_screen_account_key">Anahtarınızı White Noise saklıyorsa &lt;b&gt;şifreli bir kopyasını kaydedin&lt;/b&gt; ve anahtarı kimseyle paylaşmayın.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Sohbet geçmişinizi yedekleyin&lt;/b&gt; ve daha sonra 12 kurtarma kelimesiyle geri yükleyin.</string>
     <string name="learn_screen_account_device">&lt;b&gt;Başka bir telefon kullanmak&lt;/b&gt; için o telefonda giriş yapın, “Bu cihazı bağla” seçeneğini seçin ve emojilerin iki telefonda da aynı olduğunu kontrol edin.</string>
     <string name="learn_screen_account_profiles">İş ve özel sohbetlerinizi ayrı tutmak için &lt;b&gt;başka bir profil ekleyin&lt;/b&gt;; her profilin kendi adı ve fotoğrafı olur.</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Çalışmasını adım adım izleyin&lt;/b&gt;, sorularını yanıtlayın ve onu istediğiniz zaman durdurun.</string>
     <string name="learn_screen_marmot_title">Marmot üzerine kurulu</string>
     <string name="learn_screen_marmot_protocol">White Noise, herkesin üzerine uygulama geliştirebileceği, özel grup sohbetleri için açık bir protokol olan &lt;b&gt;Marmot&lt;/b&gt; üzerinde çalışır.</string>
-    <string name="learn_screen_marmot_apps">Arkadaşlarınız yalnızca White Noise’dan değil, &lt;b&gt;herhangi bir Marmot uygulamasından sizinle sohbet edebilir&lt;/b&gt;.</string>
+    <string name="learn_screen_marmot_apps">Arkadaşlarınızın sizinle sohbet etmek için kullanabileceği &lt;b&gt;uyumlu Marmot uygulamalarını&lt;/b&gt; bulun.</string>
     <string name="learn_screen_marmot_relays">Mesajlarınız, herkesin çalıştırabileceği sunucular olan &lt;b&gt;röleler&lt;/b&gt; üzerinden iletilir, böylece hiçbir şirket onları tek başına kontrol edemez.</string>
     <string name="learn_screen_marmot_build">Geliştiriciler Awesome Marmot’taki araçlar ve örneklerle &lt;b&gt;kendi Marmot uygulamalarını geliştirebilir&lt;/b&gt;.</string>
     <string name="learn_screen_explore_title">Keşfetmeye devam edin</string>
-    <string name="learn_screen_explore_hold">Ne işe yaradığını görmek için &lt;b&gt;herhangi bir düğmeye basılı tutun&lt;/b&gt;.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Yardım alın&lt;/b&gt;, hata bildirin veya ekiple sohbet edin.</string>
+    <string name="learn_screen_explore_hold">Bazı ayarların ne işe yaradığını görmek için adlarına &lt;b&gt;basılı tutun&lt;/b&gt;.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Hata bildirin&lt;/b&gt; veya Yardım bölümünde uygulama ayrıntılarını bulun.</string>
 </resources>

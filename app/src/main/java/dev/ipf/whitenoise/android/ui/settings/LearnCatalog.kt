@@ -196,7 +196,7 @@ internal enum class LearnScreen(
         R.drawable.ic_white_noise_mark,
         listOf(
             LearnRow(R.drawable.ic_help, R.string.learn_screen_explore_hold),
-            LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_explore_help, SettingsDetail.HelpSupport),
+            LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_explore_help, SettingsDetail.Help),
         ),
         mark = true,
     ),

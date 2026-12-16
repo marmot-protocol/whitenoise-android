@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "LearnTopicRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "fun LearnTopicRow(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnTopicsSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "fun LearnTopicsSheet(",

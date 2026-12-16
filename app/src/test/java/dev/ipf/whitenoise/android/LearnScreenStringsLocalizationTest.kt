@@ -20,6 +20,7 @@ class LearnScreenStringsLocalizationTest {
             .associate { it.name to strings(it) }
     }
 
+    /** Every lesson sentence has both emphasis and surrounding plain text. */
     @Test
     fun everySentenceHasBoldAndPlainWordsInEveryLocale() {
         directories.forEach { (name, strings) ->
@@ -33,6 +34,7 @@ class LearnScreenStringsLocalizationTest {
         }
     }
 
+    /** The English lesson uses the same gesture name on every screen. */
     @Test
     fun englishTourSaysTouchAndHoldForEveryLongPress() {
         directories
@@ -47,6 +49,7 @@ class LearnScreenStringsLocalizationTest {
             }
     }
 
+    /** Tour translations retain the format arguments and emphasis from English. */
     @Test
     fun everyLocaleKeepsTheTourMarkupAndPlaceholders() {
         val base = directories.getValue("values").filterKeys { it.startsWith("learn_screen_") }
@@ -63,6 +66,19 @@ class LearnScreenStringsLocalizationTest {
         }
     }
 
+    /** Every translated reply lesson includes the gesture and the Settings path assembled from localized labels. */
+    @Test
+    fun everyReplyLessonKeepsTheLocalizedSwipeSettingsPath() {
+        directories.filterValues { "learn_screen_reply_title" in it }.forEach { (locale, strings) ->
+            val lesson = strings.getValue("learn_screen_reply_swipe")
+            assertEquals(locale, listOf("%1\$s", "%2\$s"), placeholders(lesson))
+            listOf("settings", "chats", "gestures_title").forEach { label ->
+                assertTrue("$locale $label", strings[label]?.isNotBlank() == true)
+            }
+        }
+    }
+
+    /** Lists format arguments independent of the order a translation needs. */
     private fun placeholders(text: String): List<String> {
         val found = PLACEHOLDER.findAll(text).map { it.value }
         return found.sorted().toList()

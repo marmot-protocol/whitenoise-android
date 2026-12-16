@@ -7,10 +7,11 @@
     <string name="learn_demo_sender">示範聯絡人</string>
     <string name="learn_close_tour">關閉導覽</string>
     <string name="learn_all_topics">所有主題</string>
-    <string name="learn_next_chapter">下一章：%1$s</string>
+    <string name="learn_next_chapter">下一步：%1$s</string>
     <string name="learn_open_setting">在設定中開啟</string>
     <string name="learn_topic_seen">已看過</string>
     <string name="learn_topic_current">目前主題</string>
+    <string name="learn_open_link_failed">無法開啟連結。</string>
     <string name="learn_open_link">開啟連結</string>
     <string name="learn_try_it">試試看</string>
     <string name="learn_screen_position">第 %1$d 頁，共 %2$d 頁</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">輸入 @ 即可&lt;b&gt;提及某人&lt;/b&gt;，確保對方看到。</string>
     <string name="learn_screen_groups_poll">點按 + 並選擇「建立投票」，即可&lt;b&gt;向群組提問&lt;/b&gt;。</string>
     <string name="learn_screen_reply_title">回覆、回應及其他功能</string>
-    <string name="learn_screen_reply_swipe">%1$s訊息即可&lt;b&gt;回覆&lt;/b&gt;。</string>
+    <string name="learn_screen_reply_swipe">預設%1$s訊息即可&lt;b&gt;回覆&lt;/b&gt;，你也可以在%2$s變更手勢。</string>
     <string name="learn_screen_reply_react">長按訊息即可&lt;b&gt;加上回應&lt;/b&gt;，並查看還能對它進行哪些操作。</string>
     <string name="learn_screen_reply_more">在那裡，你可以&lt;b&gt;編輯或刪除&lt;/b&gt;自己的訊息、&lt;b&gt;轉發&lt;/b&gt;訊息，或一次&lt;b&gt;選取多則&lt;/b&gt;。</string>
     <string name="learn_screen_send_title">傳送的不只是文字</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">&lt;b&gt;選擇通知顯示的內容&lt;/b&gt;，控制鎖定畫面上能看到什麼。</string>
     <string name="learn_screen_privacy_block">在對方的個人檔案中&lt;b&gt;封鎖對方&lt;/b&gt;，或從訊息選單中&lt;b&gt;檢舉訊息&lt;/b&gt;。</string>
     <string name="learn_screen_account_title">你的帳戶</string>
-    <string name="learn_screen_account_key">你的金鑰就是你的帳戶，沒有人能幫你找回，所以請&lt;b&gt;儲存一份加密副本&lt;/b&gt;，而且絕對不要分享給他人。</string>
+    <string name="learn_screen_account_key">如果你的金鑰由 White Noise 保管，請&lt;b&gt;儲存一份加密副本&lt;/b&gt;，而且絕對不要分享金鑰。</string>
     <string name="learn_screen_account_history">&lt;b&gt;備份你的聊天記錄&lt;/b&gt;，之後可用 12 個復原詞還原。</string>
     <string name="learn_screen_account_device">要&lt;b&gt;使用另一支手機&lt;/b&gt;，請在該手機上登入，選擇「連結此裝置」，然後檢查兩支手機上的表情符號是否相同。</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;新增另一個個人資料&lt;/b&gt;，將工作聊天與私人聊天分開，每個資料都有自己的名稱和頭像。</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;逐步追蹤它的工作&lt;/b&gt;，回答它的問題，並可隨時讓它停止。</string>
     <string name="learn_screen_marmot_title">以 Marmot 打造</string>
     <string name="learn_screen_marmot_protocol">White Noise 建構於 &lt;b&gt;Marmot&lt;/b&gt; 之上，這是一個開放的私密群組聊天協定，任何人都能以它為基礎開發。</string>
-    <string name="learn_screen_marmot_apps">朋友可以&lt;b&gt;透過任何 Marmot 應用程式和你聊天&lt;/b&gt;，不限於 White Noise。</string>
+    <string name="learn_screen_marmot_apps">尋找&lt;b&gt;相容的 Marmot 應用程式&lt;/b&gt;，朋友可以用這些程式和你聊天。</string>
     <string name="learn_screen_marmot_relays">你的訊息透過&lt;b&gt;中繼站&lt;/b&gt;傳遞，這些伺服器任何人都能架設，因此沒有任何一家公司能掌控它們。</string>
     <string name="learn_screen_marmot_build">開發者可以借助 Awesome Marmot 中的工具和範例&lt;b&gt;打造自己的 Marmot 應用程式&lt;/b&gt;。</string>
     <string name="learn_screen_explore_title">繼續探索</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;長按任一按鈕&lt;/b&gt;即可了解它的功能。</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;取得協助&lt;/b&gt;、回報錯誤或與團隊聊天。</string>
+    <string name="learn_screen_explore_hold">&lt;b&gt;長按&lt;/b&gt;部分設定的名稱，就能瞭解這些設定的用途。</string>
+    <string name="learn_screen_explore_help">在說明中&lt;b&gt;回報錯誤&lt;/b&gt;或查看應用程式詳細資料。</string>
 </resources>

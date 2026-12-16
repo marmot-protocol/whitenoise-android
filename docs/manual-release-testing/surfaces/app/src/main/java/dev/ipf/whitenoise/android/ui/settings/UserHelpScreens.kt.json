@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "LearnTourPages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "fun LearnTourPages(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnWhiteNoiseRoute",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnWhiteNoiseRoute(",

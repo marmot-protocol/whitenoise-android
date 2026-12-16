@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 internal const val LEARN_TOPICS_SHEET_TAG = "learn.topicsSheet"
 internal const val LEARN_TOPICS_LIST_TAG = "learn.topicsList"
 
+/** Identifies the given lesson in the All topics list. */
 internal fun learnTopicRowTag(screen: LearnScreen) = "learn.topic.${screen.name}"
 
 /**
@@ -39,7 +40,7 @@ internal fun learnTopicRowTag(screen: LearnScreen) = "learn.topic.${screen.name}
  * Choosing a screen jumps there, and the tour continues in order from it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun LearnTopicsSheet(
     current: LearnScreen,
@@ -48,56 +49,65 @@ internal fun LearnTopicsSheet(
     onSelect: (LearnScreen) -> Unit,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = current.ordinal)
-    val seenLabel = stringResource(R.string.learn_topic_seen)
-    val currentLabel = stringResource(R.string.learn_topic_current)
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(LEARN_TOPICS_SHEET_TAG)) {
         WhiteNoiseSheetHeader(title = stringResource(R.string.learn_all_topics), onClose = onDismiss)
         WhiteNoiseLazyColumn(state = list, modifier = Modifier.fillMaxWidth().testTag(LEARN_TOPICS_LIST_TAG)) {
             items(LearnScreen.entries, key = { it.name }) { screen ->
-                val isCurrent = screen == current
-                val isSeen = screen in seen
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable { onSelect(screen) }
-                        .semantics {
-                            selected = isCurrent
-                            if (isCurrent) {
-                                stateDescription = currentLabel
-                            } else if (isSeen) {
-                                stateDescription = seenLabel
-                            }
-                        }.testTag(learnTopicRowTag(screen))
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    val colors = MaterialTheme.colorScheme
-                    val tint = if (isCurrent) colors.primary else colors.onSurfaceVariant
-                    Icon(
-                        painterResource(screen.icon),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = tint,
-                    )
-                    Text(
-                        stringResource(screen.title),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else null,
-                        color = if (isCurrent) colors.primary else colors.onSurface,
-                    )
-                    if (isSeen && !isCurrent) {
-                        Icon(
-                            painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = colors.onSurfaceVariant,
-                        )
-                    }
-                }
+                LearnTopicRow(screen, isCurrent = screen == current, isSeen = screen in seen) { onSelect(screen) }
             }
+        }
+    }
+}
+
+/** Announces the current or seen state and jumps to the lesson when selected. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LearnTopicRow(
+    screen: LearnScreen,
+    isCurrent: Boolean,
+    isSeen: Boolean,
+    onClick: () -> Unit,
+) {
+    val state =
+        when {
+            isCurrent -> stringResource(R.string.learn_topic_current)
+            isSeen -> stringResource(R.string.learn_topic_seen)
+            else -> null
+        }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .semantics {
+                selected = isCurrent
+                if (state != null) stateDescription = state
+            }.testTag(learnTopicRowTag(screen))
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            painterResource(screen.icon),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = if (isCurrent) colors.primary else colors.onSurfaceVariant,
+        )
+        Text(
+            stringResource(screen.title),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+            color = if (isCurrent) colors.primary else colors.onSurface,
+        )
+        if (isSeen && !isCurrent) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = colors.onSurfaceVariant,
+            )
         }
     }
 }

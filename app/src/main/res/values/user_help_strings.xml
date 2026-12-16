@@ -11,6 +11,7 @@
     <string name="learn_next_chapter">Next: %1$s</string>
     <string name="learn_open_setting">Open in Settings</string>
     <!-- Accessibility action on a tour row that opens a web page. -->
+    <string name="learn_open_link_failed">Couldn’t open the link.</string>
     <string name="learn_open_link">Open link</string>
     <!-- Accessibility action on a tour row that opens the practice chat. -->
     <string name="learn_try_it">Try it</string>
@@ -34,7 +35,8 @@
     <string name="learn_screen_groups_poll">Tap + and choose Create poll to &lt;b&gt;ask the group&lt;/b&gt; a question.</string>
     <string name="learn_screen_reply_title">Reply, react and more</string>
     <!-- %1$s is the localized Swipe right or Swipe left instruction, matching the layout direction. -->
-    <string name="learn_screen_reply_swipe">%1$s on a message to &lt;b&gt;reply&lt;/b&gt; to it.</string>
+    <!-- %2$s is the path through Settings, Chats and Swipe actions, using the labels already shown in the app. -->
+    <string name="learn_screen_reply_swipe">%1$s on a message to &lt;b&gt;reply&lt;/b&gt; by default, or change the gesture in %2$s.</string>
     <string name="learn_screen_reply_react">Touch and hold a message to &lt;b&gt;react&lt;/b&gt; and see what else you can do with it.</string>
     <string name="learn_screen_reply_more">From there, &lt;b&gt;edit or delete&lt;/b&gt; your own messages, &lt;b&gt;forward&lt;/b&gt; them or &lt;b&gt;select several&lt;/b&gt; at once.</string>
     <string name="learn_screen_send_title">Send more than text</string>
@@ -61,7 +63,7 @@
     <string name="learn_screen_privacy_notifications">&lt;b&gt;Choose what notifications show&lt;/b&gt; on your lock screen.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Block someone&lt;/b&gt; from their profile, or &lt;b&gt;report a message&lt;/b&gt; from its menu.</string>
     <string name="learn_screen_account_title">Your account</string>
-    <string name="learn_screen_account_key">Your key is your account and nobody can recover it, so &lt;b&gt;save an encrypted copy&lt;/b&gt; and never share it.</string>
+    <string name="learn_screen_account_key">If White Noise holds your key, &lt;b&gt;save an encrypted copy&lt;/b&gt; and never share it.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Back up your chat history&lt;/b&gt; and restore it later with 12 recovery words.</string>
     <string name="learn_screen_account_device">To &lt;b&gt;use another phone&lt;/b&gt;, sign in on it, choose Link this device and check that the emojis match on both phones.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Add another profile&lt;/b&gt; to keep work and personal chats apart, each with its own name and photo.</string>
@@ -77,10 +79,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Follow its work&lt;/b&gt; step by step, answer its questions and stop it at any time.</string>
     <string name="learn_screen_marmot_title">Built on Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise runs on &lt;b&gt;Marmot&lt;/b&gt;, an open protocol for private group chat that anyone can build on.</string>
-    <string name="learn_screen_marmot_apps">Friends can &lt;b&gt;chat with you from any Marmot app&lt;/b&gt;, not just White Noise.</string>
+    <string name="learn_screen_marmot_apps">Find &lt;b&gt;compatible Marmot apps&lt;/b&gt; that friends can use to chat with you.</string>
     <string name="learn_screen_marmot_relays">Your messages travel through &lt;b&gt;relays&lt;/b&gt;, servers anyone can run, so no single company controls them.</string>
     <string name="learn_screen_marmot_build">Developers can &lt;b&gt;build their own Marmot app&lt;/b&gt; with the tools and examples in Awesome Marmot.</string>
     <string name="learn_screen_explore_title">Keep exploring</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;Touch and hold any button&lt;/b&gt; to see what it does.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Get help&lt;/b&gt;, report a bug or chat with the team.</string>
+    <string name="learn_screen_explore_hold">Some settings explain what they do when you &lt;b&gt;touch and hold&lt;/b&gt; their name.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Report a bug&lt;/b&gt; or find app details under Help.</string>
 </resources>

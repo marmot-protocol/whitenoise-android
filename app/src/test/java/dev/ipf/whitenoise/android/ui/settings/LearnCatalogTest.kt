@@ -7,6 +7,7 @@ import org.junit.Test
 
 /** The tour's order is its table of contents: fourteen screens from the welcome to Keep exploring. */
 class LearnCatalogTest {
+    /** Next follows the accepted tour order, including separate language and agent lessons. */
     @Test
     fun theTourHasFourteenScreensInReadingOrder() {
         assertEquals(
@@ -30,6 +31,7 @@ class LearnCatalogTest {
         )
     }
 
+    /** The welcome has introductory copy, and the rest of the tour teaches through feature rows. */
     @Test
     fun onlyTheWelcomeHasALeadAndEveryOtherScreenHasRows() {
         assertEquals(R.string.learn_screen_welcome_lead, LearnScreen.Welcome.lead)
@@ -40,6 +42,7 @@ class LearnCatalogTest {
         }
     }
 
+    /** The two gesture lessons open one local practice chat. */
     @Test
     fun onlyTheReplyScreenOpensThePracticeChatFromItsSwipeAndHoldRows() {
         val practiceRows = LearnScreen.entries.flatMap { screen -> screen.rows.filter { it.practice } }
@@ -53,6 +56,7 @@ class LearnCatalogTest {
         assertTrue(swipeRows.all { it.practice })
     }
 
+    /** Each row has a single action. */
     @Test
     fun everyRowOpensAtMostOneDestination() {
         LearnScreen.entries.flatMap { it.rows }.forEach { row ->
@@ -60,6 +64,7 @@ class LearnCatalogTest {
         }
     }
 
+    /** The topic list has distinct icons, with the app mark reserved for the opening and closing artwork. */
     @Test
     fun everyScreenHasItsOwnListIconAndOnlyTheEndsUseTheMark() {
         val icons = LearnScreen.entries.map { it.icon }
@@ -70,6 +75,7 @@ class LearnCatalogTest {
         )
     }
 
+    /** Every destination has a separate title in the topic list. */
     @Test
     fun screenTitlesAreDistinct() {
         val titles = LearnScreen.entries.map { it.title }

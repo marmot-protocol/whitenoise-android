@@ -11,6 +11,7 @@
     <string name="learn_open_setting">Ouvrir dans Paramètres</string>
     <string name="learn_topic_seen">Vu</string>
     <string name="learn_topic_current">Sujet actuel</string>
+    <string name="learn_open_link_failed">Impossible d’ouvrir le lien.</string>
     <string name="learn_open_link">Ouvrir le lien</string>
     <string name="learn_try_it">Essayer</string>
     <string name="learn_screen_position">%1$d sur %2$d</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">Tapez @ pour &lt;b&gt;mentionner quelqu’un&lt;/b&gt; et vous assurer qu’il le voie.</string>
     <string name="learn_screen_groups_poll">Appuyez sur + et choisissez « Créer un sondage » pour &lt;b&gt;poser une question au groupe&lt;/b&gt;.</string>
     <string name="learn_screen_reply_title">Répondre, réagir et plus encore</string>
-    <string name="learn_screen_reply_swipe">%1$s sur un message pour &lt;b&gt;y répondre&lt;/b&gt;.</string>
+    <string name="learn_screen_reply_swipe">%1$s sur un message pour &lt;b&gt;y répondre&lt;/b&gt; par défaut ou changez le geste dans %2$s.</string>
     <string name="learn_screen_reply_react">Appuyez longuement sur un message pour &lt;b&gt;réagir&lt;/b&gt; et découvrir tout ce que vous pouvez en faire.</string>
     <string name="learn_screen_reply_more">De là, &lt;b&gt;modifiez ou supprimez&lt;/b&gt; vos propres messages, &lt;b&gt;transférez-les&lt;/b&gt; ou &lt;b&gt;sélectionnez-en plusieurs&lt;/b&gt; à la fois.</string>
     <string name="learn_screen_send_title">Envoyez plus que du texte</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">&lt;b&gt;Choisissez ce qu’affichent les notifications&lt;/b&gt; sur votre écran de verrouillage.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Bloquez quelqu’un&lt;/b&gt; depuis son profil, ou &lt;b&gt;signalez un message&lt;/b&gt; depuis son menu.</string>
     <string name="learn_screen_account_title">Votre compte</string>
-    <string name="learn_screen_account_key">Votre clé est votre compte et personne ne peut la récupérer, alors &lt;b&gt;enregistrez-en une copie chiffrée&lt;/b&gt; et ne la partagez jamais.</string>
+    <string name="learn_screen_account_key">Si White Noise conserve votre clé, &lt;b&gt;enregistrez-en une copie chiffrée&lt;/b&gt; et ne la partagez jamais.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Sauvegardez l’historique de vos discussions&lt;/b&gt; et restaurez-le plus tard avec 12 mots de récupération.</string>
     <string name="learn_screen_account_device">Pour &lt;b&gt;utiliser un autre téléphone&lt;/b&gt;, connectez-vous dessus, choisissez « Associer cet appareil » et vérifiez que les emojis sont identiques sur les deux téléphones.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Ajoutez un autre profil&lt;/b&gt; pour séparer discussions professionnelles et personnelles, chacun avec son propre nom et sa propre photo.</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Suivez son travail&lt;/b&gt; étape par étape, répondez à ses questions et arrêtez-le à tout moment.</string>
     <string name="learn_screen_marmot_title">Basé sur Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise fonctionne avec &lt;b&gt;Marmot&lt;/b&gt;, un protocole ouvert de discussion de groupe privée sur lequel tout le monde peut construire.</string>
-    <string name="learn_screen_marmot_apps">Vos amis peuvent &lt;b&gt;discuter avec vous depuis n’importe quelle app Marmot&lt;/b&gt;, pas seulement White Noise.</string>
+    <string name="learn_screen_marmot_apps">Trouvez des &lt;b&gt;applications Marmot compatibles&lt;/b&gt; que vos amis peuvent utiliser pour discuter avec vous.</string>
     <string name="learn_screen_marmot_relays">Vos messages transitent par des &lt;b&gt;relais&lt;/b&gt;, des serveurs que chacun peut faire tourner, si bien qu’aucune entreprise ne les contrôle à elle seule.</string>
     <string name="learn_screen_marmot_build">Les développeurs peuvent &lt;b&gt;créer leur propre app Marmot&lt;/b&gt; avec les outils et les exemples d’Awesome Marmot.</string>
     <string name="learn_screen_explore_title">Continuez à explorer</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;Appuyez longuement sur n’importe quel bouton&lt;/b&gt; pour voir à quoi il sert.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Obtenez de l’aide&lt;/b&gt;, signalez un bug ou discutez avec l’équipe.</string>
+    <string name="learn_screen_explore_hold">Pour savoir à quoi servent certains réglages, &lt;b&gt;appuyez longuement&lt;/b&gt; sur leur nom.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Signalez un bug&lt;/b&gt; ou consultez les détails de l’application dans Aide.</string>
 </resources>

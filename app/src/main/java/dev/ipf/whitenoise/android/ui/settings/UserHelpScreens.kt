@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,21 +54,20 @@ internal fun LearnWhiteNoiseRoute(
  * jumps to any screen, and Close or Android Back leaves from any page. [openSetting] returns the action that opens
  * a row's Settings page, or null where that page is unavailable, such as in the first-run tour.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun LearnWhiteNoiseScreen(
     onBack: () -> Unit,
     openSetting: (SettingsDetail) -> (() -> Unit)? = { null },
 ) {
-    val screens = LearnScreen.entries
     // The practice sheet leaves composition when it closes. Keep its changes for this tour.
     val practiceState = rememberSaveableStateHolder()
-    val pager = rememberPagerState { screens.size }
+    val pager = rememberPagerState { LearnScreen.entries.size }
     val scope = rememberCoroutineScope()
     var seen by rememberSaveable(stateSaver = SeenScreensSaver) { mutableStateOf(emptySet<LearnScreen>()) }
     var showScreens by rememberSaveable { mutableStateOf(false) }
     var showPractice by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(pager.settledPage) { seen = seen + screens[pager.settledPage] }
+    LaunchedEffect(pager.settledPage) { seen = seen + LearnScreen.entries[pager.settledPage] }
     val goBack: () -> Unit = {
         if (pager.currentPage == 0) onBack() else scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
     }
@@ -84,41 +84,62 @@ internal fun LearnWhiteNoiseScreen(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) { index ->
-                LearnScreenPage(screens[index], openSetting, onPractice = { showPractice = true })
-            }
-            val index = pager.currentPage
-            LearnScreenFooter(
-                index = index,
-                count = screens.size,
-                nextTitle = screens.getOrNull(index + 1)?.let { stringResource(it.title) },
-                onShowScreens = { showScreens = true },
-                onContinue = {
-                    if (index == screens.lastIndex) {
-                        onBack()
-                    } else {
-                        scope.launch { pager.animateScrollToPage(index + 1) }
-                    }
-                },
-            )
-        }
+        LearnTourPages(
+            pager = pager,
+            openSetting = openSetting,
+            onPractice = { showPractice = true },
+            onShowScreens = { showScreens = true },
+            onDone = onBack,
+        )
     }
     if (showPractice) {
         LearnPracticeSheet(practiceState, onDismiss = { showPractice = false })
     }
     if (showScreens) {
         LearnTopicsSheet(
-            current = screens[pager.currentPage],
+            current = LearnScreen.entries[pager.currentPage],
             seen = seen,
             onDismiss = { showScreens = false },
             onSelect = { screen ->
                 showScreens = false
                 scope.launch { pager.scrollToPage(screen.ordinal) }
+            },
+        )
+    }
+}
+
+/** Pairs the swipeable pages with the navigation shared by every lesson. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LearnTourPages(
+    pager: PagerState,
+    openSetting: (SettingsDetail) -> (() -> Unit)?,
+    onPractice: () -> Unit,
+    onShowScreens: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val screens = LearnScreen.entries
+    Column(Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) { index ->
+            LearnScreenPage(screens[index], openSetting, onPractice)
+        }
+        val index = pager.currentPage
+        LearnScreenFooter(
+            index = index,
+            count = screens.size,
+            nextTitle = screens.getOrNull(index + 1)?.let { stringResource(it.title) },
+            onShowScreens = onShowScreens,
+            onContinue = {
+                if (index == screens.lastIndex) {
+                    onDone()
+                } else {
+                    scope.launch { pager.animateScrollToPage(index + 1) }
+                }
             },
         )
     }

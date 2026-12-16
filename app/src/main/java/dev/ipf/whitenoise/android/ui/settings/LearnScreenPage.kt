@@ -51,14 +51,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.text.BidiFormatter
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 internal const val LEARN_PRACTICE_REPLY_TAG = "learn.practice.reply"
 internal const val LEARN_PRACTICE_REACT_TAG = "learn.practice.react"
+internal const val LEARN_PROGRESS_TAG = "learn.progress"
 
+/** Identifies the contents of the given tour page in UI tests. */
 internal fun learnPageTag(screen: LearnScreen) = "learn.page.${screen.name}"
 
 private val PageVerticalPadding = 16.dp
@@ -127,6 +132,7 @@ private fun LearnHeroLayout(
     }
 }
 
+/** Shows the lesson's heading and its lead or action rows. */
 @Suppress("FunctionNaming")
 @Composable
 private fun LearnScreenBody(
@@ -203,7 +209,7 @@ private fun markedText(raw: String): AnnotatedString {
  * A row's action is, in order of preference, its practice chat, its Settings page or its web page. The leading icon
  * sits centered on the first line of text at any font scale, and the trailing icon names the kind of action.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 private fun LearnRowLine(
     row: LearnRow,
@@ -212,14 +218,17 @@ private fun LearnRowLine(
 ) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
-    val openLink: (() -> Unit)? = row.url?.let { url -> { runCatching { uriHandler.openUri(url) } } }
+    val showLinkFailure = rememberTransientNoticeOf(R.string.learn_open_link_failed, TransientNoticeKind.Information)
+    val openLink: (() -> Unit)? =
+        row.url?.let { url ->
+            { runCatching { uriHandler.openUri(url) }.onFailure { showLinkFailure() } }
+        }
     val open = onPractice ?: openSetting ?: openLink
     val text = learnRowText(row)
     val (clickLabelRes, trailingIcon) = rowActionStyle(practice = onPractice != null, setting = openSetting != null)
     val clickLabel = stringResource(clickLabelRes)
     val tag = if (onPractice == null) null else practiceRowTag(row)
     val bodyStyle = MaterialTheme.typography.bodyLarge
-    val firstLine = with(LocalDensity.current) { bodyStyle.lineHeight.toDp() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -230,14 +239,7 @@ private fun LearnRowLine(
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(row.icon),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = colors.primary,
-            )
-        }
+        LearnRowIcon(row.icon)
         Text(text, modifier = Modifier.weight(1f), style = bodyStyle, color = colors.onSurfaceVariant)
         if (open != null) {
             Icon(
@@ -250,13 +252,41 @@ private fun LearnRowLine(
     }
 }
 
-/** A row's text, with the swipe direction that replies in this layout where the sentence names it. */
+/** Centers the leading icon on the first text line, including when a larger font wraps the row. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LearnRowIcon(
+    @DrawableRes icon: Int,
+) {
+    val firstLine =
+        with(LocalDensity.current) {
+            MaterialTheme.typography.bodyLarge.lineHeight
+                .toDp()
+        }
+    Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** Formats the reply lesson with the default swipe direction and the localized Settings path. */
 @Composable
 private fun learnRowText(row: LearnRow): AnnotatedString {
     if (!row.swipeToReply) return markedText(stringResource(row.text))
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipe = stringResource(if (rtl) R.string.gestures_left else R.string.gestures_right)
-    return markedText(stringResource(row.text, swipe))
+    val settingsPath =
+        listOf(
+            stringResource(R.string.settings),
+            stringResource(R.string.chats),
+            stringResource(R.string.gestures_title),
+        ).joinToString(" › ")
+    val localizedPath = BidiFormatter.getInstance(rtl).unicodeWrap(settingsPath)
+    return markedText(stringResource(row.text, swipe, localizedPath))
 }
 
 /** The click label and trailing icon for a row's action: practice, a Settings page or a web page. */
@@ -270,13 +300,18 @@ private fun rowActionStyle(
         else -> R.string.learn_open_link to R.drawable.ic_open_in_new
     }
 
+// A quiet track: the filled part reads as position without competing with the next step button.
+private const val PROGRESS_TRACK_ALPHA = 0.12f
+private const val PROGRESS_FILL_ALPHA = 0.6f
+
+/** Distinguishes the two supported ways to enter the same practice chat. */
 private fun practiceRowTag(row: LearnRow) = if (row.swipeToReply) LEARN_PRACTICE_REPLY_TAG else LEARN_PRACTICE_REACT_TAG
 
 /**
  * Where the reader is: a thin track filled to the reader's position, the position as text, the screen list and the
  * next step, which names the screen that follows or reads Done on the last one.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun LearnScreenFooter(
     index: Int,
@@ -286,27 +321,11 @@ internal fun LearnScreenFooter(
     onContinue: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val progress by animateFloatAsState((index + 1f) / count.coerceAtLeast(1), label = "learnProgress")
     Column(
         Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .clip(CircleShape)
-                .background(colors.outlineVariant)
-                .clearAndSetSemantics { },
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(colors.primary),
-            )
-        }
+        LearnScreenProgress((index + 1f) / count.coerceAtLeast(1))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.learn_screen_position, index + 1, count),
@@ -334,5 +353,30 @@ internal fun LearnScreenFooter(
                 )
             }
         }
+    }
+}
+
+/** Draws the position quietly, with the adjacent text carrying the accessible progress value. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LearnScreenProgress(target: Float) {
+    val progress by animateFloatAsState(target, label = "learnProgress")
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .clip(CircleShape)
+            .background(onSurface.copy(alpha = PROGRESS_TRACK_ALPHA))
+            .testTag(LEARN_PROGRESS_TAG)
+            .clearAndSetSemantics { },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(onSurface.copy(alpha = PROGRESS_FILL_ALPHA)),
+        )
     }
 }

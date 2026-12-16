@@ -11,6 +11,7 @@
     <string name="learn_open_setting">Apri nelle Impostazioni</string>
     <string name="learn_topic_seen">Visto</string>
     <string name="learn_topic_current">Argomento attuale</string>
+    <string name="learn_open_link_failed">Impossibile aprire il link.</string>
     <string name="learn_open_link">Apri link</string>
     <string name="learn_try_it">Prova</string>
     <string name="learn_screen_position">%1$d di %2$d</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">Digita @ per &lt;b&gt;menzionare qualcuno&lt;/b&gt; e assicurarti che lo veda.</string>
     <string name="learn_screen_groups_poll">Tocca + e scegli Crea sondaggio per &lt;b&gt;fare una domanda al gruppo&lt;/b&gt;.</string>
     <string name="learn_screen_reply_title">Rispondi, reagisci e altro</string>
-    <string name="learn_screen_reply_swipe">%1$s su un messaggio per &lt;b&gt;rispondere&lt;/b&gt;.</string>
+    <string name="learn_screen_reply_swipe">%1$s su un messaggio per &lt;b&gt;rispondere&lt;/b&gt; per impostazione predefinita oppure cambia il gesto in %2$s.</string>
     <string name="learn_screen_reply_react">Tieni premuto un messaggio per &lt;b&gt;reagire&lt;/b&gt; e vedere cos’altro puoi farci.</string>
     <string name="learn_screen_reply_more">Da lì puoi &lt;b&gt;modificare o eliminare&lt;/b&gt; i tuoi messaggi, &lt;b&gt;inoltrarli&lt;/b&gt; o &lt;b&gt;selezionarne diversi&lt;/b&gt; insieme.</string>
     <string name="learn_screen_send_title">Invia molto più del testo</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">&lt;b&gt;Scegli cosa mostrano le notifiche&lt;/b&gt; nella schermata di blocco.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Blocca qualcuno&lt;/b&gt; dal suo profilo, oppure &lt;b&gt;segnala un messaggio&lt;/b&gt; dal suo menu.</string>
     <string name="learn_screen_account_title">Il tuo account</string>
-    <string name="learn_screen_account_key">La tua chiave è il tuo account e nessuno può recuperarla, quindi &lt;b&gt;salvane una copia crittografata&lt;/b&gt; e non condividerla mai.</string>
+    <string name="learn_screen_account_key">Se White Noise custodisce la tua chiave, &lt;b&gt;salvane una copia crittografata&lt;/b&gt; e non condividerla mai.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Fai il backup della cronologia delle chat&lt;/b&gt; e ripristinala in seguito con 12 parole di recupero.</string>
     <string name="learn_screen_account_device">Per &lt;b&gt;usare un altro telefono&lt;/b&gt;, accedi da lì, scegli Collega questo dispositivo e controlla che le emoji coincidano su entrambi i telefoni.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Aggiungi un altro profilo&lt;/b&gt; per tenere separate le chat di lavoro da quelle personali, ognuno con il proprio nome e la propria foto.</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Segui il suo lavoro&lt;/b&gt; passo dopo passo, rispondi alle sue domande e fermalo in qualsiasi momento.</string>
     <string name="learn_screen_marmot_title">Basato su Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise funziona su &lt;b&gt;Marmot&lt;/b&gt;, un protocollo aperto per chat di gruppo private su cui chiunque può creare app.</string>
-    <string name="learn_screen_marmot_apps">Gli amici possono &lt;b&gt;chattare con te da qualsiasi app Marmot&lt;/b&gt;, non solo da White Noise.</string>
+    <string name="learn_screen_marmot_apps">Trova &lt;b&gt;app Marmot compatibili&lt;/b&gt; che i tuoi amici possono usare per chattare con te.</string>
     <string name="learn_screen_marmot_relays">I tuoi messaggi viaggiano attraverso i &lt;b&gt;relay&lt;/b&gt;, server che chiunque può gestire, così nessuna singola azienda li controlla.</string>
     <string name="learn_screen_marmot_build">Gli sviluppatori possono &lt;b&gt;creare la propria app Marmot&lt;/b&gt; con gli strumenti e gli esempi di Awesome Marmot.</string>
     <string name="learn_screen_explore_title">Continua a esplorare</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;Tieni premuto qualsiasi pulsante&lt;/b&gt; per vedere cosa fa.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Ottieni aiuto&lt;/b&gt;, segnala un bug o chatta con il team.</string>
+    <string name="learn_screen_explore_hold">Per scoprire a cosa servono alcune impostazioni, &lt;b&gt;tieni premuto&lt;/b&gt; il loro nome.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Segnala un bug&lt;/b&gt; o consulta i dettagli dell’app in Aiuto.</string>
 </resources>

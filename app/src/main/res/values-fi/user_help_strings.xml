@@ -11,6 +11,7 @@
     <string name="learn_open_setting">Avaa asetuksissa</string>
     <string name="learn_topic_seen">Katsottu</string>
     <string name="learn_topic_current">Nykyinen aihe</string>
+    <string name="learn_open_link_failed">Linkkiä ei voitu avata.</string>
     <string name="learn_open_link">Avaa linkki</string>
     <string name="learn_try_it">Kokeile</string>
     <string name="learn_screen_position">%1$d/%2$d</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">Kirjoita @, niin voit &lt;b&gt;mainita jonkun&lt;/b&gt; ja varmistaa, että hän näkee viestin.</string>
     <string name="learn_screen_groups_poll">Napauta + ja valitse Luo kysely, niin voit &lt;b&gt;esittää ryhmälle kysymyksen&lt;/b&gt;.</string>
     <string name="learn_screen_reply_title">Vastaa, reagoi ja paljon muuta</string>
-    <string name="learn_screen_reply_swipe">%1$s viestin kohdalla, niin voit &lt;b&gt;vastata&lt;/b&gt; siihen.</string>
+    <string name="learn_screen_reply_swipe">%1$s viestin kohdalla, niin voit oletuksena &lt;b&gt;vastata&lt;/b&gt; siihen, tai muuta elettä kohdassa %2$s.</string>
     <string name="learn_screen_reply_react">Paina viestiä pitkään, niin voit &lt;b&gt;reagoida&lt;/b&gt; ja nähdä, mitä muuta sillä voi tehdä.</string>
     <string name="learn_screen_reply_more">Sieltä voit &lt;b&gt;muokata tai poistaa&lt;/b&gt; omia viestejäsi, &lt;b&gt;välittää&lt;/b&gt; niitä tai &lt;b&gt;valita useita&lt;/b&gt; kerralla.</string>
     <string name="learn_screen_send_title">Lähetä muutakin kuin tekstiä</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">&lt;b&gt;Valitse, mitä ilmoitukset näyttävät&lt;/b&gt; lukitusnäytöllä.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Estä joku&lt;/b&gt; hänen profiilistaan tai &lt;b&gt;ilmianna viesti&lt;/b&gt; sen valikosta.</string>
     <string name="learn_screen_account_title">Tilisi</string>
-    <string name="learn_screen_account_key">Avaimesi on tilisi, eikä kukaan voi palauttaa sitä, joten &lt;b&gt;tallenna siitä salattu kopio&lt;/b&gt; äläkä koskaan jaa sitä.</string>
+    <string name="learn_screen_account_key">Jos White Noise säilyttää avaintasi, &lt;b&gt;tallenna salattu kopio&lt;/b&gt; äläkä koskaan jaa avainta.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Varmuuskopioi keskusteluhistoriasi&lt;/b&gt; ja palauta se myöhemmin 12 palautussanalla.</string>
     <string name="learn_screen_account_device">Jos haluat &lt;b&gt;käyttää toista puhelinta&lt;/b&gt;, kirjaudu sillä sisään, valitse Linkitä tämä laite ja tarkista, että emojit täsmäävät molemmissa puhelimissa.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Lisää toinen profiili&lt;/b&gt;, jotta työ- ja henkilökohtaiset keskustelut pysyvät erillään, kullakin oma nimi ja kuva.</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Seuraa sen työtä&lt;/b&gt; vaihe vaiheelta, vastaa sen kysymyksiin ja pysäytä se milloin tahansa.</string>
     <string name="learn_screen_marmot_title">Rakennettu Marmot-protokollan varaan</string>
     <string name="learn_screen_marmot_protocol">White Noise perustuu &lt;b&gt;Marmotiin&lt;/b&gt;, avoimeen yksityisten ryhmäkeskustelujen protokollaan, jonka varaan kuka tahansa voi rakentaa.</string>
-    <string name="learn_screen_marmot_apps">Ystäväsi voivat &lt;b&gt;keskustella kanssasi millä tahansa Marmot-sovelluksella&lt;/b&gt;, ei vain White Noisella.</string>
+    <string name="learn_screen_marmot_apps">Löydä &lt;b&gt;yhteensopivat Marmot-sovellukset&lt;/b&gt;, joilla ystäväsi voivat jutella kanssasi.</string>
     <string name="learn_screen_marmot_relays">Viestisi kulkevat &lt;b&gt;releiden&lt;/b&gt; kautta, eli palvelimien, joita kuka tahansa voi ylläpitää, joten mikään yksittäinen yritys ei hallitse niitä.</string>
     <string name="learn_screen_marmot_build">Kehittäjät voivat &lt;b&gt;rakentaa oman Marmot-sovelluksensa&lt;/b&gt; Awesome Marmot -kokoelman työkalujen ja esimerkkien avulla.</string>
     <string name="learn_screen_explore_title">Jatka tutkimista</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;Paina mitä tahansa painiketta pitkään&lt;/b&gt;, niin näet, mitä se tekee.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Hanki apua&lt;/b&gt;, ilmoita virheestä tai juttele tiimin kanssa.</string>
+    <string name="learn_screen_explore_hold">Joidenkin asetusten ohje näkyy, kun &lt;b&gt;painat asetuksen nimeä pitkään&lt;/b&gt;.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Ilmoita virheestä&lt;/b&gt; tai katso sovelluksen tiedot ohjeista.</string>
 </resources>

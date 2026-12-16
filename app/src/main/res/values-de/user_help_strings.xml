@@ -11,6 +11,7 @@
     <string name="learn_open_setting">In Einstellungen öffnen</string>
     <string name="learn_topic_seen">Gesehen</string>
     <string name="learn_topic_current">Aktuelles Thema</string>
+    <string name="learn_open_link_failed">Der Link konnte nicht geöffnet werden.</string>
     <string name="learn_open_link">Link öffnen</string>
     <string name="learn_try_it">Ausprobieren</string>
     <string name="learn_screen_position">%1$d von %2$d</string>
@@ -26,7 +27,7 @@
     <string name="learn_screen_groups_mention">Tippe @, um &lt;b&gt;jemanden zu erwähnen&lt;/b&gt;, damit die Person es auf jeden Fall sieht.</string>
     <string name="learn_screen_groups_poll">Tippe auf + und wähle „Umfrage erstellen“, um &lt;b&gt;der Gruppe eine Frage zu stellen&lt;/b&gt;.</string>
     <string name="learn_screen_reply_title">Antworten, reagieren und mehr</string>
-    <string name="learn_screen_reply_swipe">%1$s, um auf eine Nachricht &lt;b&gt;zu antworten&lt;/b&gt;.</string>
+    <string name="learn_screen_reply_swipe">%1$s, um auf eine Nachricht standardmäßig &lt;b&gt;zu antworten&lt;/b&gt;, oder ändere die Geste unter %2$s.</string>
     <string name="learn_screen_reply_react">Halte eine Nachricht gedrückt, um &lt;b&gt;zu reagieren&lt;/b&gt; und zu sehen, was du sonst noch damit tun kannst.</string>
     <string name="learn_screen_reply_more">Von dort aus kannst du deine eigenen Nachrichten &lt;b&gt;bearbeiten oder löschen&lt;/b&gt;, &lt;b&gt;weiterleiten&lt;/b&gt; oder &lt;b&gt;mehrere auf einmal auswählen&lt;/b&gt;.</string>
     <string name="learn_screen_send_title">Mehr als nur Text senden</string>
@@ -53,7 +54,7 @@
     <string name="learn_screen_privacy_notifications">Lege fest, &lt;b&gt;was Benachrichtigungen auf deinem Sperrbildschirm zeigen&lt;/b&gt;.</string>
     <string name="learn_screen_privacy_block">&lt;b&gt;Blockiere jemanden&lt;/b&gt; über das Profil oder &lt;b&gt;melde eine Nachricht&lt;/b&gt; über ihr Menü.</string>
     <string name="learn_screen_account_title">Dein Konto</string>
-    <string name="learn_screen_account_key">Dein Schlüssel ist dein Konto und niemand kann ihn wiederherstellen, also &lt;b&gt;speichere eine verschlüsselte Kopie&lt;/b&gt; und gib ihn nie weiter.</string>
+    <string name="learn_screen_account_key">Wenn White Noise deinen Schlüssel verwaltet, &lt;b&gt;speichere eine verschlüsselte Kopie&lt;/b&gt; und gib ihn nie weiter.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Sichere deinen Chatverlauf&lt;/b&gt; und stelle ihn später mit 12 Wiederherstellungswörtern wieder her.</string>
     <string name="learn_screen_account_device">Um &lt;b&gt;ein weiteres Telefon zu nutzen&lt;/b&gt;, melde dich dort an, wähle „Dieses Gerät verknüpfen“ und prüfe, ob die Emojis auf beiden Telefonen übereinstimmen.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Füge ein weiteres Profil hinzu&lt;/b&gt;, um berufliche und private Chats zu trennen, jedes mit eigenem Namen und Foto.</string>
@@ -69,10 +70,10 @@
     <string name="learn_screen_agents_follow">&lt;b&gt;Verfolge seine Arbeit&lt;/b&gt; Schritt für Schritt, beantworte seine Fragen und stoppe ihn jederzeit.</string>
     <string name="learn_screen_marmot_title">Basiert auf Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise läuft auf &lt;b&gt;Marmot&lt;/b&gt;, einem offenen Protokoll für private Gruppenchats, auf dem jeder aufbauen kann.</string>
-    <string name="learn_screen_marmot_apps">Freunde können &lt;b&gt;aus jeder Marmot-App mit dir chatten&lt;/b&gt;, nicht nur aus White Noise.</string>
+    <string name="learn_screen_marmot_apps">Finde &lt;b&gt;kompatible Marmot-Apps&lt;/b&gt;, mit denen Freunde mit dir chatten können.</string>
     <string name="learn_screen_marmot_relays">Deine Nachrichten laufen über &lt;b&gt;Relays&lt;/b&gt;, Server, die jeder betreiben kann, sodass kein einzelnes Unternehmen sie kontrolliert.</string>
     <string name="learn_screen_marmot_build">Entwickler können mit den Tools und Beispielen in Awesome Marmot &lt;b&gt;ihre eigene Marmot-App bauen&lt;/b&gt;.</string>
     <string name="learn_screen_explore_title">Weiter entdecken</string>
-    <string name="learn_screen_explore_hold">&lt;b&gt;Halte eine beliebige Schaltfläche gedrückt&lt;/b&gt;, um zu sehen, was sie tut.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Hol dir Hilfe&lt;/b&gt;, melde einen Fehler oder chatte mit dem Team.</string>
+    <string name="learn_screen_explore_hold">Bei manchen Einstellungen &lt;b&gt;hältst du den Namen gedrückt&lt;/b&gt;, um ihre Funktion zu erfahren.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Melde einen Fehler&lt;/b&gt; oder sieh dir die App-Details unter Hilfe an.</string>
 </resources>

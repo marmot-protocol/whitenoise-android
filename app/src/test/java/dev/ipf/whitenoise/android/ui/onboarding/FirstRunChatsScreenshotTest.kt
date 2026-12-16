@@ -110,7 +110,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         nextScreen()
         composeRule.onNodeWithText("Tap the pencil, then New group", substring = true).assertIsDisplayed()
         nextScreen()
-        composeRule.onNodeWithText("Swipe right on a message", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Swipe right on a message to reply by default", substring = true).assertIsDisplayed()
         // The practice chat opens from its rows, which work before an account exists.
         composeRule.onNodeWithText("See you tomorrow!").assertDoesNotExist()
         composeRule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performClick()
@@ -183,7 +183,8 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             }
         }
         repeat(3) { nextScreen() }
-        composeRule.onNodeWithText("Swipe left on a message", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Swipe left on a message to reply by default", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Settings › Chats › Swipe actions", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performScrollTo().performTouchInput { swipeLeft() }

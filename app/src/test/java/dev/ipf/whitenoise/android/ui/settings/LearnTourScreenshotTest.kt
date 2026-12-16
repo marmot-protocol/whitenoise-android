@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsActions
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,11 +24,16 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
+import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -34,6 +43,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
     private var closed = 0
     private val opened = mutableListOf<SettingsDetail>()
     private val openedUris = mutableListOf<String>()
+    private val notices = mutableListOf<Pair<Int, TransientNoticeKind>>()
     private var refuseUri = false
 
     private fun showTour(
@@ -42,8 +52,10 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
+        val noticeHost = TopNoticeHost(SnackbarHostState(), notice = { null }, present = { res, kind -> notices += res to kind })
         composeRule.setContent {
             CompositionLocalProvider(
+                LocalTopNoticeHost provides noticeHost,
                 LocalUriHandler provides
                     object : UriHandler {
                         override fun openUri(uri: String) {
@@ -98,6 +110,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
             "Keep exploring",
         )
 
+    /** Walks every lesson and records its AMOLED layout. */
     @Test
     fun nextWalksEveryScreenInOrderAndDoneCloses() {
         assertEquals(LearnScreen.entries.size, titles.size)
@@ -118,6 +131,25 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         assertEquals(1, closed)
     }
 
+    /** The fill remains distinguishable from the track in light, dark and AMOLED themes. */
+    @Test
+    fun progressShowsASeparateTrackInEveryTheme() {
+        val theme = mutableStateOf(false to false)
+        composeRule.setContent {
+            val (dark, amoled) = theme.value
+            ShotsTheme(darkTheme = dark, amoled = amoled) { LearnWhiteNoiseScreen(onBack = {}) }
+        }
+        listOf(false to false, true to false, true to true).forEach { (dark, amoled) ->
+            composeRule.runOnIdle { theme.value = dark to amoled }
+            composeRule.mainClock.advanceTimeBy(600)
+            val pixels = composeRule.onNodeWithTag(LEARN_PROGRESS_TAG).captureToImage().toPixelMap()
+            val fill = pixels[pixels.width / 28, pixels.height / 2]
+            val track = pixels[pixels.width / 2, pixels.height / 2]
+            assertNotEquals("dark=$dark amoled=$amoled", fill, track)
+        }
+    }
+
+    /** The list opens at the current lesson and identifies lessons already visited before jumping. */
     @Test
     fun screenListMarksTheCurrentScreenAndJumps() {
         showTour()
@@ -125,9 +157,14 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         next()
         openScreenList()
         composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Groups)).assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.People)).assertIsNotSelected()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_screens_amoled.png")
-        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Send)).performClick()
+        val people = learnTopicRowTag(LearnScreen.People)
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(people))
+        val seen = composeRule.onNodeWithTag(people).assertIsNotSelected().fetchSemanticsNode()
+        assertEquals("Seen", seen.config[SemanticsProperties.StateDescription])
+        val send = learnTopicRowTag(LearnScreen.Send)
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(send))
+        composeRule.onNodeWithTag(send).performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
         composeRule.onNodeWithText("5 of 14").assertIsDisplayed()
@@ -160,16 +197,18 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         assertEquals(emptyList<SettingsDetail>(), opened)
     }
 
+    /** A browser refusal leaves the tour in place and shows a notice. */
     @Test
     fun linkRowsOpenTheirPageAndSurviveAMissingBrowser() {
         showTour()
         jumpTo(LearnScreen.BuiltOnMarmot)
-        val apps = composeRule.onNodeWithText("chat with you from any Marmot app", substring = true)
+        val apps = composeRule.onNodeWithText("compatible Marmot apps", substring = true)
         apps.performClick()
         assertEquals(listOf(WhiteNoiseUrls.MARMOT_APPS), openedUris)
         refuseUri = true
         apps.performClick()
         composeRule.onNodeWithText("Built on Marmot").assertIsDisplayed()
+        assertEquals(listOf(R.string.learn_open_link_failed to TransientNoticeKind.Information), notices)
     }
 
     /** The practice chat stays out of the page until a gesture row asks for it, even before setup. */
@@ -193,7 +232,10 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
             composeRule.mainClock.advanceTimeBy(600)
             composeRule.onNodeWithTag(LEARN_PRACTICE_SHEET_TAG).assertDoesNotExist()
         }
-        composeRule.onNodeWithText("Swipe right on a message", substring = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "Swipe right on a message to reply by default, or change the gesture in Settings › Chats › Swipe actions.",
+            ).assertIsDisplayed()
         assertEquals(emptyList<SettingsDetail>(), opened)
     }
 
@@ -225,6 +267,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
     fun noScreenScrollsOnASmallPhone() = assertNoScreenScrolls()
 
+    /** Every lesson fits the current viewport at the default font scale. */
     private fun assertNoScreenScrolls() {
         showTour()
         LearnScreen.entries.forEach { screen ->
