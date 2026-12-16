@@ -279,8 +279,10 @@ class SupportScreenTest {
         // Cache the bundled notices first, so the notice page resolves at once instead of after a read off Main.
         readOpenSourceNotices(context.resources)
         composeRule.runOnIdle { stack = stack + ShellRoute.Settings(SettingsDetail.LicenseNotice, "missing") }
-        // A notice this build does not bundle returns to the list, then Back leaves the list for About.
-        composeRule.waitUntil(5_000) { stack.last().detail == SettingsDetail.Licenses }
+        // A notice this build does not bundle returns to the list, then Back leaves the list for About. The redirect
+        // runs when the page composes, so idle the main looper rather than poll: when an earlier class in the same
+        // JVM already cached the notices, no notices load is left to drive the looper.
+        composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.Licenses), stack) }
         composeRule.onNodeWithContentDescription(back).performClick()
         composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.About), stack) }
     }
