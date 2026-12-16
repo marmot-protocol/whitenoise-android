@@ -348,6 +348,52 @@ class TrustedFetchPolicyTest {
             assertEquals(setOf(ALICE_HEX, BOB_HEX), finalSnap.trustedSenders)
         }
 
+    /** During A -> B -> A, a settled write after the returning read finishes must re-read MDK. */
+    @Test
+    fun lateWriteSettlingAfterReturningReadRefreshesAllowlistAndForegroundGate() =
+        runTest(dispatcher) {
+            policies[ACCOUNT_A] = defaultPolicy(AutoFetchSenderAudienceFfi.TRUSTED_ONLY)
+            trusted[ACCOUNT_A] = linkedSetOf(ALICE_HEX)
+            appState.syncTrustedFetchPolicy(ACCOUNT_A)
+            awaitMirror { appState.runtimeMirrors.trustedFetch.snapshot.status == TrustedFetchLoadStatus.Ready }
+
+            val writeStart = CompletableDeferred<Unit>()
+            val writeHold = CompletableDeferred<Unit>()
+            writeStarted = writeStart
+            writeGate = writeHold
+
+            val firstVisitWrite = launch { appState.setTrustedFetchSender(ACCOUNT_A, BOB_HEX, trusted = true) }
+            writeStart.await()
+
+            // Switch A -> B -> A and let A's returning read complete BEFORE visit 1's write commits.
+            appState.syncTrustedFetchPolicy(ACCOUNT_B)
+            awaitMirror {
+                val snap = appState.runtimeMirrors.trustedFetch.snapshot
+                snap.accountRef == ACCOUNT_B && snap.status == TrustedFetchLoadStatus.Ready
+            }
+            appState.syncTrustedFetchPolicy(ACCOUNT_A)
+            awaitMirror {
+                val snap = appState.runtimeMirrors.trustedFetch.snapshot
+                snap.accountRef == ACCOUNT_A && snap.status == TrustedFetchLoadStatus.Ready
+            }
+            assertEquals(setOf(ALICE_HEX), appState.runtimeMirrors.trustedFetch.snapshot.trustedSenders)
+            assertEquals(
+                AutomaticAttachmentHold.UntrustedSender,
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, BOB_HEX),
+            )
+
+            // Visit 1's write commits with an older binding token; same active account/runtime must re-read MDK.
+            writeHold.complete(Unit)
+            firstVisitWrite.join()
+            awaitMirror {
+                val snap = appState.runtimeMirrors.trustedFetch.snapshot
+                snap.accountRef == ACCOUNT_A &&
+                    snap.status == TrustedFetchLoadStatus.Ready &&
+                    snap.trustedSenders == setOf(ALICE_HEX, BOB_HEX)
+            }
+            assertNull(appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, BOB_HEX))
+        }
+
     /** If MDK persists a mutation and then throws, the mirror reconciles via an authoritative re-read. */
     @Test
     fun commitThenThrowWriteReconcilesMirrorFromMdk() =
