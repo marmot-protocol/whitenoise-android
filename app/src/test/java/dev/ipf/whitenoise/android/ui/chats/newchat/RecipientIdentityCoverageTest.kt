@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.repositorySource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +63,22 @@ class RecipientIdentityCoverageTest {
             ),
             generic.sorted(),
         )
+    }
+
+    /** Every surface that supplies or renders an official identity needs a release check for the badge. */
+    @Test fun badgeSurfacesMapToManualBadgeChecks() {
+        val root = mainSourceFile()
+        val badge = Regex("""\b(OfficialVerifiedBadge\s*\(|officialAccount\s*=|WhiteNoisePickerItem\.person\s*\()""")
+        val guide = "docs/manual-release-testing"
+        val scenario = repositorySource("$guide/cases/PRO-014.md")
+        assertTrue(scenario.contains("official badge", ignoreCase = true))
+        for (file in appMainKotlinFiles()) {
+            val source = file.readText()
+            if ("@Composable" !in source || !badge.containsMatchIn(source)) continue
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            val surface = repositorySource("$guide/surfaces/app/src/main/java/dev/ipf/whitenoise/android/$path.json")
+            assertTrue("Map $path to the official badge check", "\"PRO-014\"" in surface)
+        }
     }
 
     /** Exact matches, directory entries, selected contacts and the final review all show the recipient badge. */

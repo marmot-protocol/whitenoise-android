@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.emojiPlainText
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Public identity without repeating technical labels or exposing operational references. */
 @Composable
@@ -109,7 +110,7 @@ internal fun GroupReviewPersonText(
         val merged = !copyable && person.identifier.isNotBlank()
         FlowRow(
             modifier = if (merged) Modifier.clearAndSetSemantics {} else Modifier,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         ) {
             person.publicName?.let { EmojiLabel(it, style = MaterialTheme.typography.titleSmall) }
             OfficialVerifiedBadge(compact = true)

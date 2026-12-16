@@ -177,6 +177,7 @@ internal data class GlobalSearchEntitySelection(
     val senders: Boolean = false,
 )
 
+/** Rebuild missing selections as people when the filter tracks senders. */
 @Composable
 private fun GlobalSearchEntityPicker(
     title: String,
