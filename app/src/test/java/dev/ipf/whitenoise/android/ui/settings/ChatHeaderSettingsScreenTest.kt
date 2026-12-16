@@ -13,7 +13,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -168,6 +170,32 @@ class ChatHeaderSettingsScreenTest {
         rule.onNodeWithText(context.getString(R.string.done)).performClick()
 
         rule.runOnIdle { assertEquals(listOf(listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute)), edits) }
+    }
+
+    /** Toggles made before the Activity is recreated are still saved when the restored dialog closes. */
+    @Test fun editsSurviveActivityRecreation() {
+        val edits = mutableListOf<List<HeaderShortcut>?>()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            WhiteNoiseTheme {
+                HeaderShortcutsEditor.Editor(
+                    ScopedSettingEditRequest(
+                        explicit = listOf(HeaderShortcut.Search),
+                        parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                        onDismiss = {},
+                        onSelect = { edits += it },
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithTag("chatHeader.search").performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("chatHeader.search").assertIsOff()
+        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+
+        rule.runOnIdle { assertEquals(listOf(emptyList<HeaderShortcut>()), edits) }
     }
 
     /** Mounts the stateless screen under controlled theme, direction, text scale and chosen shortcuts. */

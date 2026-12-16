@@ -12,7 +12,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
 import dev.ipf.whitenoise.android.state.HeaderShortcut
+import dev.ipf.whitenoise.android.state.HeaderShortcutListCodec
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingEditor
 import dev.ipf.whitenoise.android.state.toggled
@@ -55,11 +57,18 @@ internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>
     }
 }
 
-/** Tracks the user's edits and saves a changed choice when the dialog closes. */
+/** Keeps an edited list, including an explicit empty one, across Activity recreation; Default needs no entry. */
+private val HeaderShortcutDraftSaver =
+    Saver<List<HeaderShortcut>?, String>(
+        save = { draft -> draft?.let(HeaderShortcutListCodec::encode) },
+        restore = HeaderShortcutListCodec::decode,
+    )
+
+/** Tracks the user's edits, kept across Activity recreation, and saves a changed choice when the dialog closes. */
 @Composable
 private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderShortcut>>) {
-    var draft by remember { mutableStateOf<List<HeaderShortcut>?>(null) }
-    var edited by remember { mutableStateOf(false) }
+    var draft by rememberSaveable(stateSaver = HeaderShortcutDraftSaver) { mutableStateOf<List<HeaderShortcut>?>(null) }
+    var edited by rememberSaveable { mutableStateOf(false) }
     val parent = request.parent
     val selected = if (edited) draft else request.explicit
     val shown = selected ?: parent.value
