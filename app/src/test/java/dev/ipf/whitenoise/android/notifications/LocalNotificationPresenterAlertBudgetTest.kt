@@ -114,6 +114,26 @@ class LocalNotificationPresenterAlertBudgetTest : LocalNotificationPresenterConv
             assertFalse(posted.single().isOnlyAlertOnce())
         }
 
+    /**
+     * Agent completions starts with no sound and no vibration, so its card is written silently and hands its ring
+     * back: a person's message a second later still rings.
+     */
+    @Test
+    fun aSilentAgentCompletionLeavesTheNextMessageAudible() =
+        runBlocking {
+            AgentCompletionRegistry.remember("account-a", "group-a", "done")
+            try {
+                assertTrue(showBudgetCard("done"))
+                now += 1_000
+                assertTrue(showBudgetCard("person"))
+            } finally {
+                AgentCompletionRegistry.clearForTest()
+            }
+
+            assertEquals(NotificationChannelSpec.AGENT_COMPLETIONS.id, posted.first().channelId)
+            assertEquals(listOf(true, false), posted.map { it.isOnlyAlertOnce() })
+        }
+
     /** Over speech a message card is written silently and a mention rings; once speech stops, cards ring. */
     @Test
     fun spokenAudioWritesMessagesSilentlyButMentionsRing() =
