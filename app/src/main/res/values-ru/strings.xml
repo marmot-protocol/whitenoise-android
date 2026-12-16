@@ -3137,5 +3137,57 @@
     <string name="profile_contact_settings_subtitle">Уведомления, псевдоним и заметки</string>
     <string name="document_save_cancelled">Сохранение отменено</string>
     <string name="document_save_folder_unavailable">Сохранённая папка больше недоступна. Выберите другое место сохранения.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Скачать один раз</string>
+    <string name="media_download_untrusted_sender">Отправитель не в списке доверенных. Скачать один раз.</string>
+    <string name="download_sender_audience">Автозагрузка от</string>
+    <string name="download_sender_audience_all">Всех отправителей</string>
+    <string name="download_sender_audience_all_subtitle">Применять правила сети и медиа для всех незаблокированных отправителей</string>
+    <string name="download_sender_audience_trusted">Только доверенные люди</string>
+    <string name="download_sender_audience_trusted_subtitle">Автоматически загружаются вложения только от людей из доверенного списка. Пустой список блокирует всех удалённых отправителей.</string>
+    <string name="download_sender_audience_help">Действует для автозагрузки медиа (фото, видео, аудио, файлов и аватаров из доверенных источников) для %1$s. Доверие разрешает автоматическую обработку медиа по правилам сети — оно не подтверждает личность и не защищает от уязвимостей медиа. Предпросмотр ссылок, удалённые GIF и карточки Nostr настраиваются отдельно.</string>
+    <string name="download_manage_trusted_people">Управление доверенными людьми</string>
+    <string name="download_trusted_people_empty_restricted">Доверенных пока нет — автозагрузка заблокирована для всех</string>
+    <string name="download_trusted_people_subtitle">Личный список для %1$s, хранится только на этом устройстве</string>
+    <string name="download_trusted_people_loading">Загрузка…</string>
+    <string name="download_trusted_people_unavailable">Недоступно — нажмите, чтобы повторить</string>
+    <string name="download_trusted_people_save_failed">Не удалось сохранить настройку доверенных людей</string>
+    <string name="explanation_privacy_data_sender_audience">Выберите, запускается ли автозагрузка вложений для всех незаблокированных отправителей или только для явно доверенных людей этого аккаунта.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Выберите отправителей, от которых разрешена автозагрузка вложений для этого аккаунта. Хранится локально на устройстве и никогда не публикуется в Nostr.</string>
+    <string name="trusted_people_title">Доверенные люди</string>
+    <string name="trusted_people_account_scope">Действует для %1$s. Хранится локально на устройстве и никогда не публикуется в Nostr. Доверие разрешает автоматическую обработку медиа (фото, видео, аудио, файлов и аватаров из доверенных источников) по правилам сети — не проверку личности и не защиту от эксплойтов. Предпросмотр ссылок, удалённые GIF и карточки Nostr управляются отдельно.</string>
+    <string name="trusted_people_restricted_empty_notice">Включён режим «Только доверенные люди», но список пуст. Автозагрузка вложений сейчас заблокирована для всех удалённых отправителей.</string>
+    <string name="trusted_people_loading">Загрузка доверенных людей…</string>
+    <string name="trusted_people_load_failed">Не удалось загрузить доверенных людей для этого аккаунта.</string>
+    <string name="trusted_people_empty">Доверенных людей пока нет</string>
+    <string name="trusted_people_empty_detail">Добавьте человека по публичному ключу или подтвердите предложение ниже, чтобы разрешить автозагрузку его вложений.</string>
+    <string name="trusted_people_search_placeholder">Поиск по имени или публичному ключу</string>
+    <string name="trusted_people_add_action">Добавить человека</string>
+    <string name="trusted_people_add_title">Добавить доверенного человека</string>
+    <string name="trusted_people_add_key_label">Публичный ключ (npub или hex)</string>
+    <string name="trusted_people_add_invalid_key">Введите корректный npub или 64-символьный hex-ключ</string>
+    <string name="trusted_people_add_self_error">Свои сообщения добавлять не нужно</string>
+    <string name="trusted_people_add_already_trusted">Уже в списке доверенных</string>
+    <string name="trusted_people_confirm_title">Доверять для автозагрузки?</string>
+    <string name="trusted_people_confirm_body">Разрешить автозагрузку вложений и аватаров из доверенных источников от %1$s (%2$s) для %3$s по вашим правилам сети. Это разрешает автоматическую обработку медиа, но не проверяет личность и не защищает от эксплойтов.</string>
+    <string name="trusted_people_confirm_action">Доверять</string>
+    <string name="trusted_people_remove_action">Удалить</string>
+    <string name="trusted_people_remove_cd">Удалить %1$s (%2$s) из доверенных людей</string>
+    <string name="trusted_people_add_cd">Добавить %1$s (%2$s) в доверенные люди</string>
+    <string name="trusted_people_suggestions_section">Предложения из чатов и подписок</string>
+    <string name="trusted_people_suggestions_help">Чаты и подписки никогда не добавляются автоматически. Подтвердите человека, чтобы добавить его.</string>
+    <string name="trusted_people_clear_all">Очистить всех доверенных людей</string>
+    <string name="trusted_people_clear_all_confirm">Удалить всех доверенных людей для %1$s? Ожидающие автозагрузки остановятся; уже скачанные файлы останутся на устройстве.</string>
+    <string name="trusted_people_save_failed">Не удалось обновить список доверенных людей</string>
+    <string name="trusted_people_list_section">Доверенные отправители</string>
+    <string name="profile_trusted_auto_download_title">Автозагрузка вложений</string>
+    <string name="profile_trusted_auto_download_subtitle">Разрешить автозагрузку вложений и аватаров из доверенных источников от этого человека в режиме «Только доверенные люди»</string>
+    <string name="profile_trusted_auto_download_unavailable">Не удалось прочитать настройку доверенных людей</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d человек</item>
+        <item quantity="few">%d человека</item>
+        <item quantity="many">%d человек</item>
+        <item quantity="other">%d человека</item>
+    </plurals>
 </resources>
 

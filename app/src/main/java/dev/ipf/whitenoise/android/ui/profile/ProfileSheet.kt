@@ -668,16 +668,16 @@ internal fun ProfileSheet(
                         }
                     }
                     ProfileSheetPage.CONTACT_SETTINGS ->
-                        PersonProfileContactSettingsScreen(
-                            notificationSummary =
-                                if (accountAtOpen != null && hex != null && !targetIsSelf) {
-                                    profileNotificationSummary(profileNotificationSelection)
-                                } else {
-                                    null
-                                },
+                        ProfileContactSettingsRoute(
+                            appState,
+                            accountAtOpen,
+                            runtimeAtOpen,
+                            hex,
+                            targetIsSelf,
+                            profileNotificationSelection,
                             contactNickname = contactNickname,
                             hasPrivateNotes = !contactNotes.isNullOrBlank(),
-                            busy = creatingChat,
+                            creatingChat,
                             onNotifications = {
                                 if (owner.canAct()) {
                                     notificationEntry = Any()

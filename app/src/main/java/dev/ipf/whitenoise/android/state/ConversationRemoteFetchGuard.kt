@@ -10,6 +10,17 @@ internal fun ConversationController.isSenderBlockedInMirror(userAccountIdHex: St
     appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, userAccountIdHex)
 
 /**
+ * Whether [senderPubkeyHex] is currently blocked from automatic attachment downloads for this conversation's bound
+ * account because the account restricts automatic downloads to trusted people and [senderPubkeyHex] is not trusted.
+ */
+internal fun ConversationController.isSenderUntrustedForAutoDownload(senderPubkeyHex: String?): Boolean =
+    appState.runtimeMirrors.trustedFetch.isSenderUntrustedForAutoDownload(
+        accountRef = boundAccountRef,
+        selfAccountIdHex = boundAccountIdHex,
+        senderPubkeyHex = senderPubkeyHex,
+    )
+
+/**
  * Whether this conversation is a direct message whose peer is currently blocked (or whose block list is
  * unavailable or unresolved in the bound mirror).
  */
@@ -63,11 +74,24 @@ internal fun ConversationController.timelineMessageSender(messageIdHex: String):
 internal fun ConversationController.automaticAttachmentHoldForMessage(
     messageIdHex: String,
     senderPubkeyHex: String? = null,
+    includeTrustedSenderPolicy: Boolean = true,
 ): AutomaticAttachmentHold? {
     if (automaticMediaBlockedByPendingInvite) return AutomaticAttachmentHold.PendingInvite
     val blocks = appState.runtimeMirrors.blocks
     val dmHold = dmPeerAccount?.let { blocks.automaticHoldFor(boundAccountRef, it) }
     val resolvedSender = senderPubkeyHex ?: timelineMessageSender(messageIdHex)
     val senderHold = resolvedSender?.let { blocks.automaticHoldFor(boundAccountRef, it) }
-    return dmHold ?: senderHold
+    val trustHold =
+        if (includeTrustedSenderPolicy && isSenderUntrustedForAutoDownload(resolvedSender)) {
+            AutomaticAttachmentHold.UntrustedSender
+        } else {
+            null
+        }
+    return dmHold ?: senderHold ?: trustHold
 }
+
+/** Concise helper for file-bubble callers: own sends are never untrusted; blank sender keys stay null. */
+internal fun ConversationController.isUntrustedRemoteSender(
+    mine: Boolean,
+    senderKey: String,
+): Boolean = !mine && isSenderUntrustedForAutoDownload(senderKey.ifBlank { null })

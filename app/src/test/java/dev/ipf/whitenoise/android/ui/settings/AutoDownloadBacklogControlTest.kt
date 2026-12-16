@@ -98,7 +98,7 @@ class AutoDownloadBacklogControlTest {
             accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
             activeAccountRef = ACCOUNT_REF,
             preferences = preferences,
-        )
+        ).also { it.runtimeMirrors.trustedFetch.installForTest(ACCOUNT_REF) }
 
     private companion object {
         const val ACCOUNT_REF = "account-a"

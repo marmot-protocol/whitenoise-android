@@ -296,9 +296,7 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.Data,
         SettingsDetail.AiAgents,
         -> null
-        SettingsDetail.HistoryBackups,
-        SettingsDetail.ManageStorage,
-        -> SettingsDetail.Data
+        SettingsDetail.HistoryBackups, SettingsDetail.ManageStorage, SettingsDetail.TrustedPeople -> SettingsDetail.Data
         SettingsDetail.Licenses -> SettingsDetail.About
         SettingsDetail.LicenseNotice -> SettingsDetail.Licenses
         SettingsDetail.LinkedDevices -> SettingsDetail.Account

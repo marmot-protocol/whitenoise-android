@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
@@ -31,16 +32,34 @@ private val UNAVAILABLE_PHASES =
         AttachmentTransferStateFfi.COMPLETED_UNRETAINED,
     )
 
+/** True when MDK blocked or paused automatic download because the sender is not in the trusted list. */
+internal fun NativeAttachmentProgress?.isUntrustedSenderBlocked(): Boolean =
+    this?.policyBlockReason == PolicyBlockReasonFfi.UNTRUSTED_SENDER &&
+        (phase == AttachmentTransferStateFfi.POLICY_BLOCKED || phase == AttachmentTransferStateFfi.PAUSED)
+
 /** Uses native phase names and real body bytes, without presenting ciphertext completion as a ready file. */
 @Composable
 internal fun nativeProgressDescription(
     progress: NativeAttachmentProgress?,
     host: AttachmentTransferState,
+    untrustedSenderBlocked: Boolean = false,
+): String? =
+    when (host) {
+        AttachmentTransferState.Available -> null
+        AttachmentTransferState.Cancelled -> stringResource(R.string.media_download_cancelled)
+        AttachmentTransferState.StorageBlocked -> stringResource(R.string.media_storage_blocked_short)
+        else -> nativePhaseOrActiveDescription(progress, host, untrustedSenderBlocked)
+    }
+
+@Composable
+private fun nativePhaseOrActiveDescription(
+    progress: NativeAttachmentProgress?,
+    host: AttachmentTransferState,
+    untrustedSenderBlocked: Boolean,
 ): String? =
     when {
-        host == AttachmentTransferState.Available -> null
-        host == AttachmentTransferState.Cancelled -> stringResource(R.string.media_download_cancelled)
-        host == AttachmentTransferState.StorageBlocked -> stringResource(R.string.media_storage_blocked_short)
+        progress.isUntrustedSenderBlocked() || (untrustedSenderBlocked && host == AttachmentTransferState.Remote) ->
+            stringResource(R.string.media_download_untrusted_sender)
         progress?.phase == AttachmentTransferStateFfi.POLICY_BLOCKED ->
             stringResource(R.string.media_download_policy_blocked)
         progress?.phase in LOCALLY_REMOVED_PHASES -> stringResource(R.string.media_removed_download_again)
@@ -62,9 +81,10 @@ internal fun compactFileTransferMetadata(
     cancellationState: AttachmentCancellationState,
     openPending: Boolean,
     fallbackTypeLabel: String,
+    untrustedSenderBlocked: Boolean = false,
 ): String =
     compactCancellationMetadata(cancellationState)
-        ?: compactHostFileMetadata(progress, host, openPending, fallbackTypeLabel)
+        ?: compactHostFileMetadata(progress, host, openPending, fallbackTypeLabel, untrustedSenderBlocked)
 
 @Composable
 private fun compactCancellationMetadata(cancellationState: AttachmentCancellationState): String? =
@@ -80,6 +100,7 @@ private fun compactHostFileMetadata(
     host: AttachmentTransferState,
     openPending: Boolean,
     fallbackTypeLabel: String,
+    untrustedSenderBlocked: Boolean = false,
 ): String =
     when (host) {
         AttachmentTransferState.Available ->
@@ -87,18 +108,24 @@ private fun compactHostFileMetadata(
         AttachmentTransferState.StorageBlocked -> stringResource(R.string.media_storage_blocked_short)
         AttachmentTransferState.Failed -> stringResource(R.string.media_tap_to_retry)
         AttachmentTransferState.Cancelled -> fallbackTypeLabel
-        AttachmentTransferState.NotRetained -> compactRetainedFileMetadata(progress) ?: fallbackTypeLabel
-        AttachmentTransferState.Remote -> compactRetainedFileMetadata(progress) ?: fallbackTypeLabel
+        AttachmentTransferState.NotRetained ->
+            compactRetainedFileMetadata(progress, untrustedSenderBlocked = false) ?: fallbackTypeLabel
+        AttachmentTransferState.Remote ->
+            compactRetainedFileMetadata(progress, untrustedSenderBlocked) ?: fallbackTypeLabel
         AttachmentTransferState.Resolving -> stringResource(R.string.media_preparing_attachment)
         AttachmentTransferState.Downloading ->
             progress?.let { compactActiveProgressLabel(it) } ?: stringResource(R.string.media_downloading)
     }
 
 @Composable
-private fun compactRetainedFileMetadata(progress: NativeAttachmentProgress?): String? =
-    when (progress?.phase) {
-        in LOCALLY_REMOVED_PHASES -> stringResource(R.string.media_removed_short)
-        in UNAVAILABLE_PHASES -> stringResource(R.string.media_unavailable_short)
+private fun compactRetainedFileMetadata(
+    progress: NativeAttachmentProgress?,
+    untrustedSenderBlocked: Boolean = false,
+): String? =
+    when {
+        progress.isUntrustedSenderBlocked() || untrustedSenderBlocked -> stringResource(R.string.media_download_once)
+        progress?.phase in LOCALLY_REMOVED_PHASES -> stringResource(R.string.media_removed_short)
+        progress?.phase in UNAVAILABLE_PHASES -> stringResource(R.string.media_unavailable_short)
         else -> null
     }
 
@@ -112,6 +139,7 @@ internal fun compactTileTransferCaption(transfer: TileTransfer): String? =
         transfer.cancellation == AttachmentCancellationState.Unconfirmed ->
             stringResource(R.string.media_cancel_failed_short)
         transfer.storageBlocked -> stringResource(R.string.media_storage_blocked_short)
+        transfer.untrustedSender -> stringResource(R.string.media_download_once)
         transfer.active && transfer.progress?.phase == AttachmentTransferStateFfi.DOWNLOADING ->
             formatDownloadingBytes(transfer.progress)
         else -> null

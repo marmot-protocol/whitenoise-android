@@ -1,0 +1,155 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "TrustedPeopleDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "fun TrustedPeopleDialogs(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "AddTrustedKeyDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "fun AddTrustedKeyDialog(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "ConfirmTrustPersonDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "fun ConfirmTrustPersonDialog(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "ConfirmClearAllTrustedDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "fun ConfirmClearAllTrustedDialog(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "ConfirmTrustedCandidateHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "fun ConfirmTrustedCandidateHost(",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.next",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.next",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_already_trusted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_add_already_trusted",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_invalid_key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_add_invalid_key",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_key_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_add_key_label",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_self_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_add_self_error",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_add_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_add_title",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_clear_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_clear_all",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_clear_all_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_clear_all_confirm",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_confirm_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_confirm_action",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_confirm_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_confirm_body",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_confirm_title",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+        "anchor": "R.string.trusted_people_save_failed",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

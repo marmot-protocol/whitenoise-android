@@ -3029,5 +3029,55 @@
     <string name="profile_contact_settings_subtitle">Benachrichtigungen, Spitzname &amp; Notizen</string>
     <string name="document_save_cancelled">Speichern abgebrochen</string>
     <string name="document_save_folder_unavailable">Der gespeicherte Ordner ist nicht mehr verfügbar. Wähle einen anderen Speicherort.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Einmal herunterladen</string>
+    <string name="media_download_untrusted_sender">Absender nicht in vertrauenswürdigen Personen. Einmal herunterladen.</string>
+    <string name="download_sender_audience">Automatische Downloads von</string>
+    <string name="download_sender_audience_all">Allen Absendern</string>
+    <string name="download_sender_audience_all_subtitle">Netzwerk- und Medienregeln für alle nicht blockierten Personen anwenden</string>
+    <string name="download_sender_audience_trusted">Nur vertrauenswürdige Personen</string>
+    <string name="download_sender_audience_trusted_subtitle">Nur Personen in deiner Vertrauensliste laden automatisch herunter. Eine leere Liste blockiert alle entfernten Absender.</string>
+    <string name="download_sender_audience_help">Gilt für automatische Mediendownloads (Fotos, Videos, Audio, Dateien und Profilavatare aus vertrauenswürdigen Quellen) für %1$s. Vertrauen erlaubt die automatische Medienverarbeitung gemäß deinen Netzwerkregeln – es bestätigt keine Identität und verhindert keine Medien-Exploits. Inline-Linkvorschauen, entfernte GIFs und Nostr-Karten nutzen eigene Einstellungen.</string>
+    <string name="download_manage_trusted_people">Vertrauenswürdige Personen verwalten</string>
+    <string name="download_trusted_people_empty_restricted">Noch niemand vertraut – automatische Downloads für alle blockiert</string>
+    <string name="download_trusted_people_subtitle">Private Liste für %1$s, nur auf diesem Gerät gespeichert</string>
+    <string name="download_trusted_people_loading">Wird geladen…</string>
+    <string name="download_trusted_people_unavailable">Nicht verfügbar – zum Wiederholen tippen</string>
+    <string name="download_trusted_people_save_failed">Einstellung für vertrauenswürdige Personen konnte nicht gespeichert werden</string>
+    <string name="explanation_privacy_data_sender_audience">Wähle, ob automatische Anhang-Downloads für alle nicht blockierten Absender oder nur für ausdrücklich vertraute Personen dieses Kontos laufen.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Wähle, welche Absender automatische Anhang-Downloads für dieses Konto auslösen dürfen. Privat auf diesem Gerät gespeichert und niemals auf Nostr veröffentlicht.</string>
+    <string name="trusted_people_title">Vertrauenswürdige Personen</string>
+    <string name="trusted_people_account_scope">Gilt für %1$s. Privat auf diesem Gerät gespeichert und niemals auf Nostr veröffentlicht. Vertrauen erlaubt automatische Medienverarbeitung (Fotos, Videos, Audio, Dateien und Profilavatare aus vertrauenswürdigen Quellen) gemäß deinen Netzwerkregeln – keine Identitätsprüfung oder Exploit-Immunität. Inline-Linkvorschauen, entfernte GIFs und Nostr-Karten nutzen separate Einstellungen.</string>
+    <string name="trusted_people_restricted_empty_notice">Nur vertrauenswürdige Personen ist aktiv und diese Liste ist leer. Alle entfernten Absender sind derzeit für automatische Anhang-Downloads blockiert.</string>
+    <string name="trusted_people_loading">Vertrauenswürdige Personen werden geladen…</string>
+    <string name="trusted_people_load_failed">Vertrauenswürdige Personen konnten für dieses Konto nicht geladen werden.</string>
+    <string name="trusted_people_empty">Noch keine vertrauenswürdigen Personen</string>
+    <string name="trusted_people_empty_detail">Füge jemanden per öffentlichem Schlüssel hinzu oder bestätige einen Vorschlag unten, um automatische Anhang-Downloads zu erlauben.</string>
+    <string name="trusted_people_search_placeholder">Name oder öffentlichen Schlüssel suchen</string>
+    <string name="trusted_people_add_action">Person hinzufügen</string>
+    <string name="trusted_people_add_title">Vertrauenswürdige Person hinzufügen</string>
+    <string name="trusted_people_add_key_label">Öffentlicher Schlüssel (npub oder Hex)</string>
+    <string name="trusted_people_add_invalid_key">Gib einen gültigen npub- oder 64-stelligen Hex-Schlüssel ein</string>
+    <string name="trusted_people_add_self_error">Eigene Nachrichten müssen nicht hinzugefügt werden</string>
+    <string name="trusted_people_add_already_trusted">Bereits in vertrauenswürdigen Personen</string>
+    <string name="trusted_people_confirm_title">Für automatische Downloads vertrauen?</string>
+    <string name="trusted_people_confirm_body">Automatische Downloads von Anhängen und Profilavataren aus vertrauenswürdigen Quellen von %1$s (%2$s) für %3$s gemäß deinen Netzwerkregeln erlauben. Dies erlaubt automatische Medienverarbeitung, keine Identitätsprüfung oder Exploit-Immunität.</string>
+    <string name="trusted_people_confirm_action">Person vertrauen</string>
+    <string name="trusted_people_remove_action">Entfernen</string>
+    <string name="trusted_people_remove_cd">%1$s (%2$s) aus vertrauenswürdigen Personen entfernen</string>
+    <string name="trusted_people_add_cd">%1$s (%2$s) zu vertrauenswürdigen Personen hinzufügen</string>
+    <string name="trusted_people_suggestions_section">Vorschläge aus Chats und Kontakten</string>
+    <string name="trusted_people_suggestions_help">Chats und gefolgte Konten werden nie automatisch vertraut. Bestätige eine Person, um sie hinzuzufügen.</string>
+    <string name="trusted_people_clear_all">Alle vertrauenswürdigen Personen löschen</string>
+    <string name="trusted_people_clear_all_confirm">Alle vertrauenswürdigen Personen für %1$s entfernen? Ausstehende automatische Downloads von ihnen werden gestoppt; bereits heruntergeladene Dateien bleiben auf deinem Gerät.</string>
+    <string name="trusted_people_save_failed">Vertrauenswürdige Personen konnten nicht aktualisiert werden</string>
+    <string name="trusted_people_list_section">Vertrauenswürdige Absender</string>
+    <string name="profile_trusted_auto_download_title">Anhänge automatisch laden</string>
+    <string name="profile_trusted_auto_download_subtitle">Automatische Downloads von Anhängen und Profilavataren dieser Person erlauben, wenn Nur vertrauenswürdige Personen aktiv ist</string>
+    <string name="profile_trusted_auto_download_unavailable">Einstellung für vertrauenswürdige Personen konnte nicht gelesen werden</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d Person</item>
+        <item quantity="other">%d Personen</item>
+    </plurals>
 </resources>
 

@@ -181,7 +181,9 @@ internal suspend fun <T> withMaterializedVideoFile(
         }
     return cached.withVerifiedVideoExport(
         lookup = { controller.retainedAttachmentVerification(messageIdHex, attachmentIndex) },
-        canAcquire = { controller.automaticAttachmentHoldForMessage(messageIdHex) == null },
+        canAcquire = {
+            controller.automaticAttachmentHoldForMessage(messageIdHex, includeTrustedSenderPolicy = false) == null
+        },
         acquire = { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) },
         use = use,
     )

@@ -3015,5 +3015,55 @@
     <string name="profile_contact_settings_subtitle">Notificaciones, apodo y notas</string>
     <string name="document_save_cancelled">Guardado cancelado</string>
     <string name="document_save_folder_unavailable">La carpeta guardada ya no está disponible. Elige otro destino.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Descargar una vez</string>
+    <string name="media_download_untrusted_sender">El remitente no está en personas de confianza. Descargar una vez.</string>
+    <string name="download_sender_audience">Descargas automáticas de</string>
+    <string name="download_sender_audience_all">Todos los remitentes</string>
+    <string name="download_sender_audience_all_subtitle">Aplicar tus reglas de red y medios para cualquier persona no bloqueada</string>
+    <string name="download_sender_audience_trusted">Solo personas de confianza</string>
+    <string name="download_sender_audience_trusted_subtitle">Solo las personas de tu lista de confianza se descargan automáticamente. Una lista vacía bloquea a todos los remitentes remotos.</string>
+    <string name="download_sender_audience_help">Se aplica a las descargas automáticas de medios (fotos, vídeos, audio, archivos y avatares de origen confiable) para %1$s. Confiar en alguien permite el procesamiento automático de medios según tus reglas de red; no verifica identidad ni previene vulnerabilidades de medios. Las vistas previas de enlaces, GIF remotos y tarjetas Nostr usan ajustes separados.</string>
+    <string name="download_manage_trusted_people">Gestionar personas de confianza</string>
+    <string name="download_trusted_people_empty_restricted">Nadie de confianza todavía — descargas automáticas bloqueadas para todos</string>
+    <string name="download_trusted_people_subtitle">Lista privada para %1$s, guardada solo en este dispositivo</string>
+    <string name="download_trusted_people_loading">Cargando…</string>
+    <string name="download_trusted_people_unavailable">No disponible — toca para reintentar</string>
+    <string name="download_trusted_people_save_failed">No se pudo guardar el ajuste de personas de confianza</string>
+    <string name="explanation_privacy_data_sender_audience">Elige si las descargas automáticas de adjuntos se ejecutan para todos los remitentes no bloqueados o solo para personas de confianza de esta cuenta.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Elige qué remitentes pueden activar descargas automáticas de adjuntos en esta cuenta. Se guarda de forma privada en este dispositivo y nunca se publica en Nostr.</string>
+    <string name="trusted_people_title">Personas de confianza</string>
+    <string name="trusted_people_account_scope">Se aplica a %1$s. Se guarda de forma privada en este dispositivo y nunca se publica en Nostr. Confiar en alguien permite el procesamiento automático de medios (fotos, vídeos, audio, archivos y avatares de origen confiable) según tus reglas de red, no verificación de identidad ni inmunidad ante vulnerabilidades. Las vistas previas de enlaces, GIF remotos y tarjetas Nostr tienen controles separados.</string>
+    <string name="trusted_people_restricted_empty_notice">Solo personas de confianza está activado y la lista está vacía. Todos los remitentes remotos tienen bloqueadas las descargas automáticas.</string>
+    <string name="trusted_people_loading">Cargando personas de confianza…</string>
+    <string name="trusted_people_load_failed">No se pudieron cargar las personas de confianza de esta cuenta.</string>
+    <string name="trusted_people_empty">Aún no hay personas de confianza</string>
+    <string name="trusted_people_empty_detail">Añade a alguien con su clave pública o confirma una sugerencia abajo para permitir descargas automáticas de sus adjuntos.</string>
+    <string name="trusted_people_search_placeholder">Buscar nombre o clave pública</string>
+    <string name="trusted_people_add_action">Añadir persona</string>
+    <string name="trusted_people_add_title">Añadir persona de confianza</string>
+    <string name="trusted_people_add_key_label">Clave pública (npub o hex)</string>
+    <string name="trusted_people_add_invalid_key">Introduce un npub válido o una clave hexadecimal de 64 caracteres</string>
+    <string name="trusted_people_add_self_error">No hace falta añadir tus propios mensajes</string>
+    <string name="trusted_people_add_already_trusted">Ya está en personas de confianza</string>
+    <string name="trusted_people_confirm_title">¿Confiar para descargas automáticas?</string>
+    <string name="trusted_people_confirm_body">Permitir descargas automáticas de adjuntos y avatares de origen confiable de %1$s (%2$s) para %3$s según tus reglas de red. Esto permite el procesamiento automático de medios, no verificación de identidad ni inmunidad ante vulnerabilidades.</string>
+    <string name="trusted_people_confirm_action">Confiar en esta persona</string>
+    <string name="trusted_people_remove_action">Quitar</string>
+    <string name="trusted_people_remove_cd">Quitar a %1$s (%2$s) de personas de confianza</string>
+    <string name="trusted_people_add_cd">Añadir a %1$s (%2$s) a personas de confianza</string>
+    <string name="trusted_people_suggestions_section">Sugerencias de chats y seguidos</string>
+    <string name="trusted_people_suggestions_help">Los chats y cuentas seguidas nunca son de confianza automáticamente. Confirma a una persona para añadirla.</string>
+    <string name="trusted_people_clear_all">Borrar todas las personas de confianza</string>
+    <string name="trusted_people_clear_all_confirm">¿Quitar todas las personas de confianza de %1$s? Las descargas automáticas pendientes se detendrán; los archivos ya descargados permanecerán en tu dispositivo.</string>
+    <string name="trusted_people_save_failed">No se pudieron actualizar las personas de confianza</string>
+    <string name="trusted_people_list_section">Remitentes de confianza</string>
+    <string name="profile_trusted_auto_download_title">Descargar adjuntos automáticamente</string>
+    <string name="profile_trusted_auto_download_subtitle">Permitir descargas automáticas de adjuntos y avatares de origen confiable de esta persona cuando esté activo el modo solo personas de confianza</string>
+    <string name="profile_trusted_auto_download_unavailable">No se pudo leer el ajuste de personas de confianza</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d persona</item>
+        <item quantity="other">%d personas</item>
+    </plurals>
 </resources>
 
