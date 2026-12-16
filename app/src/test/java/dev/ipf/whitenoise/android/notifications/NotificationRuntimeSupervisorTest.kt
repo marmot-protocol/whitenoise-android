@@ -162,6 +162,36 @@ class NotificationRuntimeSupervisorTest {
             )
         }
 
+    /** Returning false from startRuntime ends supervision as Deferred without retrying or logging failure. */
+    @Test
+    fun deferredAttemptEndsWithoutRetryAndHonorsRecoveryBoundaryChange() =
+        runTest {
+            val waits = mutableListOf<Long>()
+            var failures = 0
+            val deferred =
+                testSupervisor(waits).superviseAttempt(
+                    recoveryAllowed = { true },
+                    startRuntime = { false },
+                    onAttemptFailed = { _, _, _ -> failures += 1 },
+                )
+
+            assertEquals(NotificationRuntimeSupervisionOutcome.Deferred, deferred)
+            assertEquals(0, failures)
+            assertTrue(waits.isEmpty())
+
+            var allowed = true
+            val boundaryChanged =
+                testSupervisor(waits).superviseAttempt(
+                    recoveryAllowed = { allowed },
+                    startRuntime = {
+                        allowed = false
+                        false
+                    },
+                )
+
+            assertEquals(NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = 1), boundaryChanged)
+        }
+
     @Test(expected = OutOfMemoryError::class)
     fun fatalRuntimeErrorsAreNeverRetried() =
         runTest {

@@ -16,6 +16,7 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -40,6 +41,7 @@ internal class LoopbackNostrRelay(
     private val requests = mutableListOf<JSONObject>()
     private val clients = ConcurrentHashMap.newKeySet<Client>()
     private val clientHistory = mutableListOf<Client>()
+    private val closed = AtomicBoolean(false)
 
     /** Parks new HTTP/WebSocket handshakes until released so a participant stays offline without 503 backoff. */
     @Volatile var connectionHold: ConnectionHold? = null
@@ -185,11 +187,16 @@ internal class LoopbackNostrRelay(
     /** Bounded handshake barrier; closing the hold or fixture always unblocks parked connections. */
     class ConnectionHold : Closeable {
         private val released = CountDownLatch(1)
+        private val timedOut = AtomicBoolean(false)
 
-        /** Waits until relay access is restored or the fixture closes. */
-        fun awaitRelease() {
-            released.await(30, TimeUnit.SECONDS)
-        }
+        /** Whether any parked handshake timed out before this hold was explicitly released. */
+        val hadTimeout: Boolean get() = timedOut.get()
+
+        /** Waits until relay access is restored or the fixture closes; returns false on timeout. */
+        fun awaitRelease(): Boolean =
+            released.await(30, TimeUnit.SECONDS).also { releasedInTime ->
+                if (!releasedInTime) timedOut.set(true)
+            }
 
         /** Releases every parked handshake immediately. */
         override fun close() {
@@ -421,12 +428,16 @@ internal class LoopbackNostrRelay(
 
     /** Stops accepting and drops every open connection. */
     override fun close() {
+        val activeClients =
+            synchronized(lock) {
+                closed.set(true)
+                clients.toList().also { clients.clear() }
+            }
+        runCatching { server.close() }
         connectionHold?.close()
         packageReadHold?.close()
         groupDeliveryHold?.close()
-        runCatching { server.close() }
-        clients.forEach(Client::close)
-        clients.clear()
+        activeClients.forEach(Client::close)
     }
 
     /**
@@ -439,8 +450,8 @@ internal class LoopbackNostrRelay(
             val output = socket.getOutputStream()
             input.readHttpLine() ?: return
             val headers = generateSequence { input.readHttpLine()?.takeIf(String::isNotEmpty) }.toList()
-            connectionHold?.awaitRelease()
-            if (server.isClosed) return
+            val released = connectionHold?.awaitRelease() ?: true
+            if (!released || closed.get() || server.isClosed) return
             val key = headers.headerValue("sec-websocket-key")
             val limit = if (advertiseComparison) requestLimitClamp else advertisedMaxLimit
             val info = limit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
@@ -480,21 +491,42 @@ internal class LoopbackNostrRelay(
 
         /** Completes the handshake, then handles frames until the peer closes. */
         fun run(key: String) {
-            val accept = MessageDigest.getInstance("SHA-1").digest((key + WEBSOCKET_GUID).toByteArray())
-            output.write(
-                (
-                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                        "Sec-WebSocket-Accept: ${Base64.encodeToString(accept, Base64.NO_WRAP)}\r\n\r\n"
-                ).toByteArray(),
-            )
-            output.flush()
-            val now = SystemClock.elapsedRealtime()
-            connectedAtMillis = now
-            clients += this
-            synchronized(lock) { clientHistory += this }
-            lastConnectionAcceptedAtMillis.set(now)
-            acceptedConnections.incrementAndGet()
+            val registered =
+                synchronized(lock) {
+                    if (closed.get()) {
+                        false
+                    } else {
+                        clients += this
+                        true
+                    }
+                }
+            if (!registered) {
+                close()
+                return
+            }
             try {
+                val accept = MessageDigest.getInstance("SHA-1").digest((key + WEBSOCKET_GUID).toByteArray())
+                output.write(
+                    (
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                            "Sec-WebSocket-Accept: ${Base64.encodeToString(accept, Base64.NO_WRAP)}\r\n\r\n"
+                    ).toByteArray(),
+                )
+                output.flush()
+                val now = SystemClock.elapsedRealtime()
+                connectedAtMillis = now
+                val keepOpen =
+                    synchronized(lock) {
+                        if (closed.get()) {
+                            false
+                        } else {
+                            clientHistory += this
+                            true
+                        }
+                    }
+                if (!keepOpen) return
+                lastConnectionAcceptedAtMillis.set(now)
+                acceptedConnections.incrementAndGet()
                 readFrames()
             } catch (_: IOException) {
                 // A closed relay or client ends this connection.
@@ -649,16 +681,6 @@ internal class LoopbackNostrRelay(
             }
             synchronized(lock) {
                 subscriptions[id] = filters
-                filters.forEach { filter ->
-                    val kinds = filter.optJSONArray("kinds") ?: return@forEach
-                    val tags = filter.optJSONArray("#h") ?: return@forEach
-                    for (k in 0 until kinds.length()) {
-                        val kind = kinds.getInt(k)
-                        for (t in 0 until tags.length()) {
-                            answeredGroupQueries += kind to tags.optString(t)
-                        }
-                    }
-                }
                 val query = "$id#${queryCounter.incrementAndGet()}"
                 answeredFilters[query] = filters.map { JSONObject(it.toString()) }
                 val answered = deliveriesBySubscription.getOrPut(query) { ConcurrentHashMap.newKeySet() }
@@ -676,6 +698,16 @@ internal class LoopbackNostrRelay(
                 val end = JSONArray().put("EOSE").put(id)
                 if (partial) end.put(JSONArray().put("more"))
                 sendJson(end)
+                filters.forEach { filter ->
+                    val kinds = filter.optJSONArray("kinds") ?: return@forEach
+                    val tags = filter.optJSONArray("#h") ?: return@forEach
+                    for (k in 0 until kinds.length()) {
+                        val kind = kinds.getInt(k)
+                        for (t in 0 until tags.length()) {
+                            answeredGroupQueries += kind to tags.optString(t)
+                        }
+                    }
+                }
                 publishAfterHistoryRead(filters, answered.size)
             }
         }

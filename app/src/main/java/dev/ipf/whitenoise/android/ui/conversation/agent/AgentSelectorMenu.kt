@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
@@ -98,7 +99,7 @@ internal fun AgentSelectorPopup(
     }
     KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
-        BoxWithConstraints {
+        BoxWithConstraints(Modifier.exposePerformanceTestTags()) {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
             val scrollModifier = Modifier.heightIn(max = menuMaxHeight)
             AgentSelectorPopupBody(
@@ -304,9 +305,9 @@ private fun PopupSurfaceMotion.closingTarget(
 }
 
 /**
- * Root popup content: for a single agent, shows its compact header, optional group target toggle, every changeable
- * setting (no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
- * list that drills into any agent on tap, keeping multi-agent chats uncluttered.
+ * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
+ * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list that
+ * drills into any agent on tap, then Agent details for the general overview.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -444,7 +445,7 @@ private fun AgentSelectorSingleAgentBody(
                 )
             }
         }
-        AgentSelectorDetailsGroup(1, 2, onDetails)
+        AgentSelectorDetailsGroup(1, 2, onDetails, moreSettings = true)
     }
 }
 

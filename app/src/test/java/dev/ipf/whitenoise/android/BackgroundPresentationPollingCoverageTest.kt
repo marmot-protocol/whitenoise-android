@@ -38,20 +38,22 @@ class BackgroundPresentationPollingCoverageTest {
     @Test
     fun retainedSheetsAndMediaTimersAreInsideTheirStartedScope() {
         val agentSessions =
+            source("ui/conversation/agent/ConversationAgentSessions.kt").functionBody("rememberAgentSessionsOwner")
+        val activeSessions =
             source("ui/conversation/agent/AgentActivityHistory.kt").functionBody("activeAgentSessions")
         val giphy = source("ui/conversation/media/GiphySearchSheet.kt").functionBody("GiphyPreviewImage")
         val pollWatch = source("ui/conversation/PollVotesSheet.kt").functionBody("PollProjectionWatch")
         val videoSeek = source("ui/conversation/media/VideoViewerControls.kt").functionBody("VideoSeekSlider")
         val forwardClock =
             source("ui/conversation/ForwardEligibilityClock.kt").functionBody("rememberForwardEligibilityNowSeconds")
-        agentSessions.assertStartedWork("observeAgentSessionChanges(", occurrence = 0)
-        // The session refresh timer lives in agentSessionReads, which only the STARTED block calls.
-        agentSessions.assertStartedWork("agentSessionReads(", occurrence = 1)
-        val sessionReads = source("ui/conversation/agent/AgentSelectorLoader.kt").functionBody("agentSessionReads")
-        assertTrue("agentSessionReads must own the refresh timer", "delay(AGENT_SESSION_REFRESH_MS)" in sessionReads)
+        // The chat's agent reads, with their runtime stream and retry timers, run only in the holder's STARTED block.
+        agentSessions.assertStartedWork("holder.follow()")
+        val follow = source("ui/conversation/agent/ConversationAgentSessions.kt").functionBody("follow")
+        assertTrue("follow must own the session stream", "observeAgentSessionChanges(" in follow)
+        assertTrue("follow must own the read loop", "agentSelectorReadLoop(" in follow)
         assertFalse(
-            "activeAgentSessions must not run the refresh timer itself",
-            "delay(AGENT_SESSION_REFRESH_MS)" in agentSessions,
+            "activeAgentSessions must read through the chat's holder",
+            "observeAgentSessionChanges(" in activeSessions || "repeatOnLifecycle" in activeSessions,
         )
         giphy.assertStartedWork("delay(preview.frames[index].durationMs)")
         pollWatch.assertStartedWork("observePollProjection(")

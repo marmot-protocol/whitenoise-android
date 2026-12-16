@@ -1,0 +1,97 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentWorkingSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingSummary(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingSummaryRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingSummaryRow(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingLabel(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingPopup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingPopup(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingList(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_working_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.string.agent_working_description",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_working_show_stops",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.string.agent_working_show_stops",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_working_two",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.string.agent_working_two",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.plurals.agent_working_many",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.plurals.agent_working_many",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "CON-081"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -147,6 +147,14 @@
           "CON-064",
           "CON-072"
         ]
+      },
+      {
+        "surface": "R.string.agent_selector_more_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_selector_more_settings",
+        "test_ids": [
+          "CON-072"
+        ]
       }
     ]
   },
