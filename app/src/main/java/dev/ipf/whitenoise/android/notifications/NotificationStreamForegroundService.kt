@@ -223,11 +223,11 @@ class NotificationStreamForegroundService : Service() {
             val pushWakeGeneration = pendingPushWakeGeneration
             val pushWakePending = pushWakeGeneration > completedPushWakeGeneration
             val attemptTrigger =
-                when {
-                    pushWakePending -> ForegroundStartTrigger.PushWake
-                    pendingUserOwnedStart -> ForegroundStartTrigger.UserToggle
-                    else -> initialTrigger
-                }
+                attemptTriggerForBootstrapRound(
+                    pushWakePending = pushWakePending,
+                    pendingUserOwnedStart = pendingUserOwnedStart,
+                    initialTrigger = initialTrigger,
+                )
             val outcome = superviseRuntimeAttempt(appState, recoveryGeneration, attemptTrigger)
             action =
                 handleSupervisionOutcome(
@@ -263,17 +263,13 @@ class NotificationStreamForegroundService : Service() {
                         completedPushWakeGeneration = completedPushWakeGeneration,
                         pendingNativePushRegistrationSync = pendingNativePushRegistrationSync,
                         pendingUserOwnedStart = pendingUserOwnedStart,
+                        backgroundConnectionEnabled = appState.backgroundConnectionEnabled,
+                        pendingCapabilityFallback = capabilityFallbackRequests.hasPendingRequest,
                     ),
             )
-        if (attemptedPushWakeGeneration != null && outcome is NotificationRuntimeSupervisionOutcome.Exhausted) {
-            recordPendingPushWakeCatchUpAfterStop()
-            if (!appState.backgroundConnectionEnabled && !pendingUserOwnedStart) {
-                foreground.releaseConnection(latestStartId)
-            }
-            return NotificationRuntimeBootstrapAction.Finish
-        }
         completedPushWakeGeneration = decision.completedPushWakeGeneration
         pendingUserOwnedStart = decision.pendingUserOwnedStart
+        if (decision.recordPendingPushWakeCatchUp) recordPendingPushWakeCatchUpAfterStop()
         when (outcome) {
             is NotificationRuntimeSupervisionOutcome.Started -> {
                 application.notifyCapabilityFallbackStarted(capabilityFallbackRequests.onRuntimeStarted())
@@ -289,15 +285,15 @@ class NotificationStreamForegroundService : Service() {
                 )
             }
             is NotificationRuntimeSupervisionOutcome.Exhausted -> {
-                application.notifyCapabilityFallbackUnavailable(capabilityFallbackRequests.onRuntimeUnavailable())
-                foregroundServiceDiagnostic(
-                    NotificationServiceDiagnostic.RETRIES_EXHAUSTED,
-                    outcome.attempts,
-                )
-                if (decision.reconcileUserOwnedFailure) {
-                    appState.onBackgroundConnectionRuntimeExhausted()
-                }
-                if (decision.action == NotificationRuntimeBootstrapAction.StopAfterExhaustion) {
+                if (decision.action != NotificationRuntimeBootstrapAction.Continue) {
+                    application.notifyCapabilityFallbackUnavailable(capabilityFallbackRequests.onRuntimeUnavailable())
+                    foregroundServiceDiagnostic(
+                        NotificationServiceDiagnostic.RETRIES_EXHAUSTED,
+                        outcome.attempts,
+                    )
+                    if (decision.reconcileUserOwnedFailure) {
+                        appState.onBackgroundConnectionRuntimeExhausted()
+                    }
                     foreground.releaseConnection(attemptedStartId)
                 }
             }

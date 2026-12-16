@@ -177,6 +177,35 @@ class NotificationPushWakeDrainCoverageTest {
         )
     }
 
+    /** Exhausted push wakes cannot bypass queued non-push commands or skip terminal capability-fallback teardown. */
+    @Test
+    fun pushWakeExhaustionRoutesThroughBootstrapDecisionAndNotifiesUnavailableOnTerminalFailure() {
+        val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
+        assertTrue(
+            "runSupervisedBootstrap must select each round's trigger through attemptTriggerForBootstrapRound",
+            "attemptTriggerForBootstrapRound(" in bootstrap,
+        )
+        val outcome = serviceFunctionBody("handleSupervisionOutcome")
+        assertTrue(
+            "handleSupervisionOutcome must pass Keep Connected and capability-fallback state into bootstrap decisions",
+            "backgroundConnectionEnabled = appState.backgroundConnectionEnabled" in outcome &&
+                "pendingCapabilityFallback = capabilityFallbackRequests.hasPendingRequest" in outcome,
+        )
+        assertTrue(
+            "handleSupervisionOutcome must apply decision state and catch-up scheduling without an early return",
+            "completedPushWakeGeneration = decision.completedPushWakeGeneration" in outcome &&
+                "pendingUserOwnedStart = decision.pendingUserOwnedStart" in outcome &&
+                "if (decision.recordPendingPushWakeCatchUp) recordPendingPushWakeCatchUpAfterStop()" in outcome &&
+                "return NotificationRuntimeBootstrapAction.Finish" !in outcome,
+        )
+        assertTrue(
+            "terminal exhaustion must notify capability-fallback unavailability and release the connection",
+            "decision.action != NotificationRuntimeBootstrapAction.Continue" in outcome &&
+                "capabilityFallbackRequests.onRuntimeUnavailable()" in outcome &&
+                "foreground.releaseConnection(attemptedStartId)" in outcome,
+        )
+    }
+
     /** The independent drain defers to network recovery and its exhausted circuit, and runs single-flight. */
     @Test
     fun independentDrainDefersToNetworkRecovery() {

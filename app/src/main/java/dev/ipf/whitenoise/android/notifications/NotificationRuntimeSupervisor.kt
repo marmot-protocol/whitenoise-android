@@ -41,6 +41,7 @@ internal data class NotificationRuntimeBootstrapDecision(
     val completedPushWakeGeneration: Long,
     val pendingUserOwnedStart: Boolean,
     val reconcileUserOwnedFailure: Boolean = false,
+    val recordPendingPushWakeCatchUp: Boolean = false,
 )
 
 internal data class NotificationRuntimeBootstrapSnapshot(
@@ -51,7 +52,22 @@ internal data class NotificationRuntimeBootstrapSnapshot(
     val completedPushWakeGeneration: Long,
     val pendingNativePushRegistrationSync: Boolean,
     val pendingUserOwnedStart: Boolean,
+    val backgroundConnectionEnabled: Boolean = false,
+    val pendingCapabilityFallback: Boolean = false,
 )
+
+/** Selects the trigger for one bootstrap round so queued non-push work leaves the 1-attempt push lane. */
+internal fun attemptTriggerForBootstrapRound(
+    pushWakePending: Boolean,
+    pendingUserOwnedStart: Boolean,
+    initialTrigger: ForegroundStartTrigger,
+): ForegroundStartTrigger =
+    when {
+        pushWakePending -> ForegroundStartTrigger.PushWake
+        pendingUserOwnedStart -> ForegroundStartTrigger.UserToggle
+        initialTrigger == ForegroundStartTrigger.PushWake -> ForegroundStartTrigger.SystemWake
+        else -> initialTrigger
+    }
 
 /**
  * Pure transition for the service-owned bootstrap loop.
@@ -65,52 +81,84 @@ internal fun decideNotificationRuntimeBootstrap(
     outcome: NotificationRuntimeSupervisionOutcome,
     snapshot: NotificationRuntimeBootstrapSnapshot,
 ): NotificationRuntimeBootstrapDecision =
-    with(snapshot) {
-        when (outcome) {
-            is NotificationRuntimeSupervisionOutcome.Started -> {
-                val completedGeneration =
-                    attemptedPushWakeGeneration
-                        ?.takeIf { it <= pendingPushWakeGeneration }
-                        ?: completedPushWakeGeneration
-                val workQueuedDuringAttempt =
-                    latestStartId > attemptedStartId ||
-                        pendingPushWakeGeneration > completedGeneration ||
-                        pendingNativePushRegistrationSync
-                NotificationRuntimeBootstrapDecision(
-                    action =
-                        if (workQueuedDuringAttempt) {
-                            NotificationRuntimeBootstrapAction.Continue
-                        } else {
-                            NotificationRuntimeBootstrapAction.Finish
-                        },
-                    completedPushWakeGeneration = completedGeneration,
-                    pendingUserOwnedStart = false,
-                )
-            }
-            is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
-                NotificationRuntimeBootstrapDecision(
-                    action = NotificationRuntimeBootstrapAction.Finish,
-                    completedPushWakeGeneration = completedPushWakeGeneration,
-                    pendingUserOwnedStart = false,
-                )
-            is NotificationRuntimeSupervisionOutcome.Exhausted -> {
-                val capturedPushWakeGeneration = attemptedPushWakeGeneration ?: completedPushWakeGeneration
-                val workQueuedDuringAttempt =
-                    latestStartId > attemptedStartId || pendingPushWakeGeneration > capturedPushWakeGeneration
-                NotificationRuntimeBootstrapDecision(
-                    action =
-                        if (workQueuedDuringAttempt) {
-                            NotificationRuntimeBootstrapAction.Continue
-                        } else {
-                            NotificationRuntimeBootstrapAction.StopAfterExhaustion
-                        },
-                    completedPushWakeGeneration = completedPushWakeGeneration,
-                    pendingUserOwnedStart = pendingUserOwnedStart && workQueuedDuringAttempt,
-                    reconcileUserOwnedFailure = pendingUserOwnedStart && !workQueuedDuringAttempt,
-                )
-            }
-        }
+    when (outcome) {
+        is NotificationRuntimeSupervisionOutcome.Started -> snapshot.decideStarted()
+        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Finish,
+                completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
+                pendingUserOwnedStart = false,
+            )
+        is NotificationRuntimeSupervisionOutcome.Exhausted -> snapshot.decideExhausted()
     }
+
+private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRuntimeBootstrapDecision {
+    val completedGeneration = advanceCompletedPushWakeGeneration()
+    val workQueuedDuringAttempt =
+        latestStartId > attemptedStartId ||
+            pendingPushWakeGeneration > completedGeneration ||
+            pendingNativePushRegistrationSync
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            if (workQueuedDuringAttempt) {
+                NotificationRuntimeBootstrapAction.Continue
+            } else {
+                NotificationRuntimeBootstrapAction.Finish
+            },
+        completedPushWakeGeneration = completedGeneration,
+        pendingUserOwnedStart = false,
+    )
+}
+
+private fun NotificationRuntimeBootstrapSnapshot.decideExhausted(): NotificationRuntimeBootstrapDecision =
+    if (attemptedPushWakeGeneration != null) {
+        decidePushWakeExhaustion()
+    } else {
+        decideNonPushExhaustion()
+    }
+
+private fun NotificationRuntimeBootstrapSnapshot.decidePushWakeExhaustion(): NotificationRuntimeBootstrapDecision {
+    val completedGeneration = advanceCompletedPushWakeGeneration()
+    val queuedWork =
+        pendingUserOwnedStart ||
+            backgroundConnectionEnabled ||
+            latestStartId > attemptedStartId ||
+            pendingNativePushRegistrationSync ||
+            pendingPushWakeGeneration > completedGeneration ||
+            pendingCapabilityFallback
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            if (queuedWork) {
+                NotificationRuntimeBootstrapAction.Continue
+            } else {
+                NotificationRuntimeBootstrapAction.Finish
+            },
+        completedPushWakeGeneration = completedGeneration,
+        pendingUserOwnedStart = pendingUserOwnedStart && queuedWork,
+        recordPendingPushWakeCatchUp = true,
+    )
+}
+
+private fun NotificationRuntimeBootstrapSnapshot.decideNonPushExhaustion(): NotificationRuntimeBootstrapDecision {
+    val workQueuedDuringAttempt =
+        latestStartId > attemptedStartId || pendingPushWakeGeneration > completedPushWakeGeneration
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            if (workQueuedDuringAttempt) {
+                NotificationRuntimeBootstrapAction.Continue
+            } else {
+                NotificationRuntimeBootstrapAction.StopAfterExhaustion
+            },
+        completedPushWakeGeneration = completedPushWakeGeneration,
+        pendingUserOwnedStart = pendingUserOwnedStart && workQueuedDuringAttempt,
+        reconcileUserOwnedFailure = pendingUserOwnedStart && !workQueuedDuringAttempt,
+    )
+}
+
+private fun NotificationRuntimeBootstrapSnapshot.advanceCompletedPushWakeGeneration(): Long =
+    attemptedPushWakeGeneration
+        ?.takeIf { it <= pendingPushWakeGeneration }
+        ?: completedPushWakeGeneration
 
 /**
  * Owns the bounded retry contract for a foreground-service notification-runtime bootstrap.

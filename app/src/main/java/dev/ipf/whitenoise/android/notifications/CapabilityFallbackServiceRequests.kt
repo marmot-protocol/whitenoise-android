@@ -12,6 +12,10 @@ internal class CapabilityFallbackServiceRequests {
     private var acknowledged: Long? = null
     private var runtimeStarted = false
 
+    /** True while the latest registered fallback generation is still waiting on runtime start. */
+    val hasPendingRequest: Boolean
+        get() = registered != null && acknowledged != registered
+
     /** Registers a positive generation and returns it immediately when this instance is already ready. */
     fun register(generation: Long?): Set<Long> =
         if (generation == null || generation <= 0L) {
