@@ -14,6 +14,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,20 +30,25 @@ import dev.ipf.marmotkit.BackupRestorePhaseFfi
 import dev.ipf.marmotkit.BackupRestoreStatusFfi
 import dev.ipf.marmotkit.BackupSettingsFfi
 import dev.ipf.marmotkit.RecoveryWordsFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.HistoryBackupsAccess
 import dev.ipf.whitenoise.android.state.HistoryBackupsController
+import dev.ipf.whitenoise.android.state.RecoveryWordsSetup
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.ObscuredTouchGuard
 import dev.ipf.whitenoise.android.ui.onboarding.SignInContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +95,10 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         assertTrue("rememberHistoryBackupsActionAuth(" in screenBody)
         assertTrue("rememberHistoryBackupsActions(" in screenBody)
         assertTrue("ProtectDialogInput" in screenBody)
+        assertFalse(
+            "HistoryBackupsActions default reveal callback must fail closed",
+            "onRevealWords: (onRevealed: () -> Unit) -> Unit = { it() }" in appModuleSource(HISTORY_BACKUPS_SCREEN),
+        )
     }
 
     /** No production source outside `HistoryBackupsActionAuth` may call `beginSetup`, `turnOff`, or `beginWords`. */
@@ -134,8 +147,9 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
 
         val historyBackups = appModuleSource(HISTORY_BACKUPS_SCREEN)
         assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsScreen"))
-        assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsContent"))
-        assertTrue("protectInput = true" in historyBackups.functionBody("HistoryBackupsTurnOffDialog"))
+        val contentBody = historyBackups.functionBody("HistoryBackupsContent")
+        assertTrue("ProtectDialogInput" in contentBody)
+        assertTrue("protectInput = true" in contentBody)
 
         val signIn = appModuleSource(SIGN_IN)
         assertTrue("SecureSecretSurface()" in signIn.functionBody("SignInContent"))
@@ -145,7 +159,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         assertTrue("ProtectedDialogTitle" in recoveryDialog)
     }
 
-    /** Gate fails closed on unavailable, forged, cancelled, stopped, or retired auth without wedging retries. */
+    /** Gate fails closed on unavailable, forged, cancelled, or retired auth without wedging retries. */
     @Test
     fun actionGateFailsClosedAndCancelsCleanlyAcrossInterleavings() {
         var canAuthorize = true
@@ -159,25 +173,21 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         var setupRuns = 0
         var revealRuns = 0
 
-        // No screen lock enrolled -> fails closed and reports unavailable.
         harness.available = false
         harness.gate.authorize(HistoryBackupAuthAction.Setup) { setupRuns++ }
         assertEquals(1, unavailableCount)
         assertEquals(0, setupRuns)
 
-        // Forged cipher -> rejected and does not wedge subsequent retries.
         harness.available = true
         harness.gate.authorize(HistoryBackupAuthAction.Setup) { setupRuns++ }
         harness.deliverForgedSuccess(HistoryBackupAuthAction.Setup)
         assertEquals(0, setupRuns)
 
-        // Double-tap of the same action preserves active consent; verified cipher commits once.
         harness.gate.authorize(HistoryBackupAuthAction.Setup) { setupRuns++ }
         harness.gate.authorize(HistoryBackupAuthAction.Setup) { setupRuns++ }
         harness.deliverSuccess(HistoryBackupAuthAction.Setup)
         assertEquals(1, setupRuns)
 
-        // Switching to another action cancels prior pending challenge and retires its consent.
         harness.gate.authorize(HistoryBackupAuthAction.Setup) { setupRuns++ }
         harness.gate.authorize(HistoryBackupAuthAction.RevealWords) { revealRuns++ }
         assertEquals(1, harness.cancelCount(HistoryBackupAuthAction.Setup))
@@ -185,11 +195,70 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         assertEquals(1, setupRuns)
         assertEquals(1, revealRuns)
 
-        // Ownership loss drops a late verified callback.
         harness.gate.authorize(HistoryBackupAuthAction.RevealWords) { revealRuns++ }
         canAuthorize = false
         harness.deliverSuccess(HistoryBackupAuthAction.RevealWords)
         assertEquals(1, revealRuns)
+    }
+
+    /** Real coordinator cancels pending auth on stop, dispose, setup change, teardown, and owner/runtime mismatch. */
+    @Test
+    fun productionAuthCoordinatorCancelsOnStopDisposeTeardownAndOwnershipChange() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val appState =
+            WhiteNoiseAppState(
+                context = composeRule.activity,
+                draftStore = DraftStore.forContext(composeRule.activity),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "acct-a",
+            )
+        val harness = ScriptedChallengeHarness(composeRule.activity)
+        var mounted by mutableStateOf(true)
+        var ownerKey by mutableStateOf<Pair<String?, Int>>("acct-a" to appState.runtimeGeneration)
+        var setup by mutableStateOf<RecoveryWordsSetup?>(RecoveryWordsSetup(WORDS, listOf(2, 7)))
+        var auth: HistoryBackupsActionAuth? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                if (mounted) {
+                    auth = rememberHistoryBackupsActionAuth(appState, ownerKey, setup, harness.prompts)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        var committed = 0
+
+        fun verifyDropsAfter(
+            action: HistoryBackupAuthAction,
+            expectedCancels: Int,
+            invalidate: () -> Unit,
+        ) {
+            composeRule.runOnIdle { auth!!.authorize(action) { committed++ } }
+            invalidate()
+            composeRule.waitForIdle()
+            harness.deliverSuccess(action)
+            assertEquals(expectedCancels, harness.cancelCount(action))
+            assertEquals(0, committed)
+        }
+
+        verifyDropsAfter(HistoryBackupAuthAction.Setup, expectedCancels = 1) {
+            composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME) }
+        }
+        verifyDropsAfter(HistoryBackupAuthAction.RevealWords, expectedCancels = 1) { setup = null }
+        verifyDropsAfter(HistoryBackupAuthAction.TurnOff, expectedCancels = 1) {
+            composeRule.runOnIdle { appState.signOutInProgress = true }
+        }
+        composeRule.runOnIdle { appState.signOutInProgress = false }
+        verifyDropsAfter(HistoryBackupAuthAction.RotateWords, expectedCancels = 1) {
+            ownerKey = "acct-b" to (appState.runtimeGeneration + 1)
+        }
+        composeRule.runOnIdle { auth!!.authorize(HistoryBackupAuthAction.Setup) { committed++ } }
+        assertEquals(0, committed)
+        ownerKey = "acct-a" to appState.runtimeGeneration
+        composeRule.waitForIdle()
+        verifyDropsAfter(HistoryBackupAuthAction.Setup, expectedCancels = 2) { mounted = false }
     }
 
     /** Setup and phrase reveal (including after ON_STOP auto-hide) require verified CryptoObject authentication. */
@@ -204,12 +273,8 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             val harness = ScriptedChallengeHarness(composeRule.activity)
             mountHistoryBackupsContent(controller, harness, lifecycleOwner)
 
-            composeRule.runOnIdle {
-                assertTrue(composeRule.activity.window.hasHideOverlayWindowsFlag())
-                assertTrue(composeRule.activity.window.dispatchObscuredDown())
-            }
+            assertOverlayAndObscuredTouchBlocked(composeRule.activity.window)
 
-            // Setup: cancel leaves MDK untouched; verified auth starts setup with words hidden.
             composeRule.onNodeWithTag("history_backups.status").performClick()
             harness.deliverCancel(HistoryBackupAuthAction.Setup)
             advanceUntilIdle()
@@ -223,7 +288,6 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             composeRule.onNodeWithText("alpha").assertDoesNotExist()
             composeRule.onNodeWithTag("history_backups.copy_words").assertDoesNotExist()
 
-            // Phrase reveal: forged auth keeps words hidden; verified auth reveals words and copy action.
             composeRule.onNodeWithTag("history_backups.reveal_words").performClick()
             harness.deliverForgedSuccess(HistoryBackupAuthAction.RevealWords)
             composeRule.waitForIdle()
@@ -235,7 +299,6 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             composeRule.onNodeWithText("alpha").assertIsDisplayed()
             composeRule.onNodeWithTag("history_backups.copy_words").assertIsDisplayed()
 
-            // Backgrounding hides words again, and re-revealing requires a fresh challenge.
             composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
             composeRule.waitForIdle()
             composeRule.onNodeWithText("alpha").assertDoesNotExist()
@@ -245,6 +308,42 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             harness.deliverSuccess(HistoryBackupAuthAction.RevealWords)
             composeRule.waitForIdle()
             composeRule.onNodeWithText("alpha").assertIsDisplayed()
+        }
+
+    /** Cancelling setup immediately re-masks words, hides copy, and blocks reveal while forgetWords() is suspended. */
+    @Test
+    fun cancellingSetupMasksWordsAndBlocksRevealWhileForgetWordsIsSuspended() =
+        runTest {
+            val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+            val forgetGate = CompletableDeferred<Unit>()
+            val fake = FakeHistoryBackupsAccess().apply { this.forgetGate = forgetGate }
+            val controller = HistoryBackupsController(fake, scope = this).apply { refresh() }
+            advanceUntilIdle()
+            val harness = ScriptedChallengeHarness(composeRule.activity)
+            mountHistoryBackupsContent(controller, harness, lifecycleOwner)
+
+            composeRule.onNodeWithTag("history_backups.status").performClick()
+            harness.deliverSuccess(HistoryBackupAuthAction.Setup)
+            advanceUntilIdle()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("history_backups.reveal_words").performClick()
+            harness.deliverSuccess(HistoryBackupAuthAction.RevealWords)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("alpha").assertIsDisplayed()
+            composeRule.onNodeWithTag("history_backups.copy_words").assertIsDisplayed()
+
+            // Start cancellation while forgetWords() suspends: words immediately re-mask and reveal/copy stay blocked.
+            composeRule.onNodeWithText(composeRule.activity.getString(R.string.cancel)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("alpha").assertDoesNotExist()
+            composeRule.onNodeWithTag("history_backups.copy_words").assertDoesNotExist()
+            composeRule.onNodeWithTag("history_backups.reveal_words").assertIsNotEnabled()
+
+            forgetGate.complete(Unit)
+            advanceUntilIdle()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("history_backups.setup").assertDoesNotExist()
         }
 
     /** Rotation and turn-off require verified auth, and the turn-off dialog protects its window against overlays. */
@@ -262,7 +361,6 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             val harness = ScriptedChallengeHarness(composeRule.activity)
             mountHistoryBackupsContent(controller, harness, lifecycleOwner)
 
-            // Phrase rotation ("Get new recovery words") requires verified auth.
             composeRule.onNodeWithTag("history_backups.new_words").performClick()
             harness.deliverCancel(HistoryBackupAuthAction.RotateWords)
             advanceUntilIdle()
@@ -277,14 +375,9 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             advanceUntilIdle()
             composeRule.waitForIdle()
 
-            // Turn-off opens an overlay-protected ConfirmDialog, then requires verified auth.
             composeRule.onNodeWithTag("history_backups.status").performClick()
             composeRule.waitForIdle()
-            composeRule.runOnIdle {
-                val dialogWindow = checkNotNull(ShadowDialog.getLatestDialog()?.window)
-                assertTrue(dialogWindow.hasHideOverlayWindowsFlag())
-                assertTrue(dialogWindow.dispatchObscuredDown())
-            }
+            assertOverlayAndObscuredTouchBlocked(checkNotNull(ShadowDialog.getLatestDialog()?.window), inDialog = true)
             composeRule.onNodeWithTag("confirmation.confirm").performClick()
             composeRule.waitForIdle()
             harness.deliverCancel(HistoryBackupAuthAction.TurnOff)
@@ -300,49 +393,29 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             assertEquals(1, fake.turnedOff)
         }
 
-    private fun mountHistoryBackupsContent(
-        controller: HistoryBackupsController,
-        harness: ScriptedChallengeHarness,
-        lifecycleOwner: FakeLifecycleOwner,
-    ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    val state by controller.state.collectAsState()
-                    val actions = rememberHistoryBackupsActions(controller, harness.gate)
-                    HistoryBackupsContent(state = state, actions = actions, onBack = {})
-                }
-            }
-        }
-    }
-
     /** AccountKeysScreen enforces FLAG_SECURE, overlay hiding, and obscured-touch rejection, restoring on dispose. */
     @Test
     fun accountKeysScreenEnforcesOverlayAndSecureProtectionsAndRestoresOnDispose() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        val originalCallback = composeRule.activity.window.callback
         val appState = WhiteNoiseAppState(composeRule.activity)
         var mounted by mutableStateOf(true)
 
         composeRule.setContent {
             WhiteNoiseTheme {
-                if (mounted) {
-                    AccountKeysScreen(appState = appState, onBack = {})
-                }
+                if (mounted) AccountKeysScreen(appState = appState, onBack = {})
             }
         }
 
-        composeRule.runOnIdle {
-            val window = composeRule.activity.window
-            assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(window.hasHideOverlayWindowsFlag())
-            assertTrue(window.dispatchObscuredDown())
-        }
+        val window = composeRule.activity.window
+        composeRule.runOnIdle { assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0) }
+        assertOverlayAndObscuredTouchBlocked(window)
 
         mounted = false
         composeRule.waitForIdle()
         composeRule.runOnIdle {
-            val window = composeRule.activity.window
             assertFalse(window.hasHideOverlayWindowsFlag())
+            assertSame(originalCallback, window.callback)
             assertEquals(0, window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
@@ -366,45 +439,28 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             }
         }
 
-        // RawExportDialog: both FLAG_SECURE (SecureFlagPolicy.SecureOn) and HIDE_OVERLAY_WINDOWS.
-        composeRule.runOnIdle {
-            val window = checkNotNull(ShadowDialog.getLatestDialog()?.window)
-            assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(window.hasHideOverlayWindowsFlag())
-            assertTrue(window.dispatchObscuredDown())
-        }
+        assertSecureOverlayDialogWindow(checkNotNull(ShadowDialog.getLatestDialog()?.window))
 
-        // ExportPasswordDialog: both FLAG_SECURE and HIDE_OVERLAY_WINDOWS.
         composeRule.runOnIdle {
             ui.cancelExport()
             ui.openEncryptedExport()
         }
         composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            val window = checkNotNull(ShadowDialog.getLatestDialog()?.window)
-            assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(window.hasHideOverlayWindowsFlag())
-            assertTrue(window.dispatchObscuredDown())
-        }
+        assertSecureOverlayDialogWindow(checkNotNull(ShadowDialog.getLatestDialog()?.window))
 
-        // EncryptedBackupResultDialog: both FLAG_SECURE and HIDE_OVERLAY_WINDOWS.
         composeRule.runOnIdle {
             ui.cancelExport()
             ui.encryptedBackup = PendingKeyExport(encrypted = true, content = "ncryptsec1test", createdAtMillis = 0L)
         }
         composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            val window = checkNotNull(ShadowDialog.getLatestDialog()?.window)
-            assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(window.hasHideOverlayWindowsFlag())
-            assertTrue(window.dispatchObscuredDown())
-        }
+        assertSecureOverlayDialogWindow(checkNotNull(ShadowDialog.getLatestDialog()?.window))
     }
 
     /** SignInContent enforces FLAG_SECURE, overlay hiding, and obscured-touch rejection, restoring them on dispose. */
     @Test
     fun signInContentEnforcesOverlayAndSecureProtectionsAndRestoresOnDispose() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        val originalCallback = composeRule.activity.window.callback
         var mounted by mutableStateOf(true)
         var showConsent by mutableStateOf(false)
 
@@ -425,30 +481,59 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
             }
         }
 
-        composeRule.runOnIdle {
-            val window = composeRule.activity.window
-            assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(window.hasHideOverlayWindowsFlag())
-            assertTrue(window.dispatchObscuredDown())
-        }
+        val window = composeRule.activity.window
+        composeRule.runOnIdle { assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0) }
+        assertOverlayAndObscuredTouchBlocked(window)
 
         showConsent = true
         composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            val dialogWindow = checkNotNull(ShadowDialog.getLatestDialog()?.window)
-            assertNotNull(dialogWindow)
-            assertTrue((dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-            assertTrue(dialogWindow.hasHideOverlayWindowsFlag())
-            assertTrue(dialogWindow.dispatchObscuredDown())
-        }
+        assertSecureOverlayDialogWindow(checkNotNull(ShadowDialog.getLatestDialog()?.window))
 
         showConsent = false
         mounted = false
         composeRule.waitForIdle()
         composeRule.runOnIdle {
-            val window = composeRule.activity.window
             assertFalse(window.hasHideOverlayWindowsFlag())
+            assertSame(originalCallback, window.callback)
             assertEquals(0, window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    private fun mountHistoryBackupsContent(
+        controller: HistoryBackupsController,
+        harness: ScriptedChallengeHarness,
+        lifecycleOwner: FakeLifecycleOwner,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    val state by controller.state.collectAsState()
+                    val actions = rememberHistoryBackupsActions(controller, harness.gate)
+                    HistoryBackupsContent(state = state, actions = actions, onBack = {})
+                }
+            }
+        }
+    }
+
+    private fun assertSecureOverlayDialogWindow(window: Window) {
+        composeRule.runOnIdle { assertTrue((window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0) }
+        assertOverlayAndObscuredTouchBlocked(window, inDialog = true)
+    }
+
+    private fun assertOverlayAndObscuredTouchBlocked(
+        window: Window,
+        inDialog: Boolean = false,
+    ) {
+        val warning = composeRule.activity.getString(R.string.link_touch_blocked)
+        composeRule.runOnIdle {
+            assertTrue(window.hasHideOverlayWindowsFlag())
+            assertTrue(window.callback is ObscuredTouchGuard)
+            window.dispatchObscuredDown()
+        }
+        if (inDialog) {
+            composeRule.onNode(hasText(warning) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        } else {
+            composeRule.onNodeWithText(warning).assertIsDisplayed()
         }
     }
 
@@ -459,7 +544,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         return (privateFlags and flag) != 0
     }
 
-    private fun Window.dispatchObscuredDown(): Boolean {
+    private fun Window.dispatchObscuredDown() {
         val now = SystemClock.uptimeMillis()
         val pointer = MotionEvent.PointerProperties().apply { id = 0 }
         val coords =
@@ -484,7 +569,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
                 0,
                 MotionEvent.FLAG_WINDOW_IS_OBSCURED,
             )
-        return try {
+        try {
             callback.dispatchTouchEvent(event)
         } finally {
             event.recycle()
@@ -501,7 +586,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
         private val callbacks = mutableMapOf<HistoryBackupAuthAction, BiometricPrompt.AuthenticationCallback>()
         private val cancels = mutableMapOf<HistoryBackupAuthAction, Int>()
 
-        private val prompts =
+        val prompts: Map<HistoryBackupAuthAction, RawKeyExportAuthentication> =
             HistoryBackupAuthAction.entries.associateWith { action ->
                 RawKeyExportPrompt(
                     activity = activity,
@@ -545,6 +630,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
 
     private class FakeHistoryBackupsAccess : HistoryBackupsAccess {
         var settings = BackupSettingsFfi(enabled = false, thisDeviceWrites = false)
+        var forgetGate: CompletableDeferred<Unit>? = null
         var begun = 0
         var turnedOff = 0
 
@@ -559,7 +645,9 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
 
         override suspend fun confirmWords(answers: List<String>) = Unit
 
-        override suspend fun forgetWords() = Unit
+        override suspend fun forgetWords() {
+            forgetGate?.await()
+        }
 
         override suspend fun turnOff() {
             turnedOff++

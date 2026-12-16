@@ -52,7 +52,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal class HistoryBackupsActions(
     val onTurnOn: () -> Unit = {},
     val onRotateWords: () -> Unit = onTurnOn,
-    val onRevealWords: (onRevealed: () -> Unit) -> Unit = { it() },
+    val onRevealWords: (onRevealed: () -> Unit) -> Unit = {},
     val onWordsWritten: () -> Unit = {},
     val onConfirm: (List<String>) -> Unit = {},
     val onCancelSetup: () -> Unit = {},
@@ -88,7 +88,6 @@ internal fun rememberHistoryBackupsController(appState: WhiteNoiseAppState): His
 internal fun HistoryBackupsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
-    actionAuth: HistoryBackupsActionAuth? = null,
 ) {
     WindowSecureFlag()
     ProtectDialogInput {
@@ -97,7 +96,7 @@ internal fun HistoryBackupsScreen(
         key(controller) {
             val state by controller.state.collectAsState()
             val ownerKey = remember(controller) { appState.activeAccountRef to appState.runtimeGeneration }
-            val auth = rememberHistoryBackupsActionAuth(appState, ownerKey, state.setup, actionAuth)
+            val auth = rememberHistoryBackupsActionAuth(appState, ownerKey, state.setup)
             val actions = rememberHistoryBackupsActions(controller, auth)
             HistoryBackupsContent(state, actions, onBack)
         }
@@ -153,7 +152,12 @@ internal fun HistoryBackupsContent(
             }
         }
         if (confirmTurnOff) {
-            HistoryBackupsTurnOffDialog(
+            ConfirmDialog(
+                title = stringResource(R.string.history_backups_turn_off_title),
+                message = stringResource(R.string.history_backups_turn_off_message),
+                confirmLabel = stringResource(R.string.history_backups_turn_off),
+                destructive = true,
+                protectInput = true,
                 onConfirm = {
                     confirmTurnOff = false
                     actions.onTurnOff()
@@ -186,24 +190,6 @@ private fun HistoryBackupsRestoreSlot(
                     .testTag("history_backups.open_restore"),
         ) { Text(stringResource(R.string.history_backups_restore)) }
     }
-}
-
-/** Overlay-protected confirmation before triggering the credential challenge to turn off backups. */
-@Suppress("FunctionNaming")
-@Composable
-private fun HistoryBackupsTurnOffDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ConfirmDialog(
-        title = stringResource(R.string.history_backups_turn_off_title),
-        message = stringResource(R.string.history_backups_turn_off_message),
-        confirmLabel = stringResource(R.string.history_backups_turn_off),
-        destructive = true,
-        protectInput = true,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
 }
 
 /** Shows the backup status and actions available for the current account. */

@@ -78,7 +78,7 @@ internal fun rememberHistoryBackupsActionAuth(
     appState: WhiteNoiseAppState,
     ownerKey: Pair<String?, Int>,
     setup: RecoveryWordsSetup?,
-    override: HistoryBackupsActionAuth? = null,
+    challengesOverride: Map<HistoryBackupAuthAction, RawKeyExportAuthentication>? = null,
 ): HistoryBackupsActionAuth {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val onUnavailable = { appState.present(R.string.toast_app_lock_screen_lock_required) }
@@ -88,7 +88,7 @@ internal fun rememberHistoryBackupsActionAuth(
     val revealChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_reveal_auth_title, onUnavailable)
     val turnOffChallenge =
         rememberDeviceCredentialChallenge(R.string.history_backups_turn_off_auth_title, onUnavailable)
-    val challenges =
+    val defaultChallenges =
         remember(setupChallenge, rotateChallenge, revealChallenge, turnOffChallenge) {
             mapOf(
                 HistoryBackupAuthAction.Setup to setupChallenge,
@@ -97,22 +97,22 @@ internal fun rememberHistoryBackupsActionAuth(
                 HistoryBackupAuthAction.TurnOff to turnOffChallenge,
             )
         }
+    val challenges = challengesOverride ?: defaultChallenges
     val auth =
-        override
-            ?: remember(appState, ownerKey, lifecycle, challenges) {
-                HistoryBackupsActionGate(
-                    challengeFor = { action -> checkNotNull(challenges[action]) },
-                    allChallenges = { challenges.values },
-                    canAuthorize = {
-                        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                            appState.activeAccountRef == ownerKey.first &&
-                            appState.runtimeGeneration == ownerKey.second &&
-                            !appState.appLock.screenVisible &&
-                            !appState.signOutInProgress &&
-                            !appState.wipeInProgress
-                    },
-                )
-            }
+        remember(appState, ownerKey, lifecycle, challenges) {
+            HistoryBackupsActionGate(
+                challengeFor = { action -> checkNotNull(challenges[action]) },
+                allChallenges = { challenges.values },
+                canAuthorize = {
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                        appState.activeAccountRef == ownerKey.first &&
+                        appState.runtimeGeneration == ownerKey.second &&
+                        !appState.appLock.screenVisible &&
+                        !appState.signOutInProgress &&
+                        !appState.wipeInProgress
+                },
+            )
+        }
     DisposableEffect(auth) { onDispose(auth::cancel) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { auth.cancel() }
     LaunchedEffect(setup) { auth.cancel() }
@@ -147,11 +147,15 @@ internal fun rememberHistoryBackupsActions(
                 )
             },
             onRevealWords = { onRevealed ->
-                val setup = controller.state.value.setup
-                if (setup != null && !setup.confirming) {
+                val snapshot = controller.state.value
+                val setup = snapshot.setup
+                if (setup != null && !setup.confirming && snapshot.running == null) {
                     auth.authorize(
                         action = HistoryBackupAuthAction.RevealWords,
-                        canCommit = { controller.state.value.setup === setup && !setup.confirming },
+                        canCommit = {
+                            val live = controller.state.value
+                            live.setup === setup && !setup.confirming && live.running == null
+                        },
                         onAuthenticated = onRevealed,
                     )
                 }
