@@ -3,6 +3,7 @@
     <string name="translation_automatic">Mesajları otomatik çevir</string>
     <string name="translation_detect_language">Dili algıla</string>
     <string name="translation_target_language">Hedef dil</string>
+    <string name="settings_search_alias_translation_target">çevir|çeviri</string>
     <string name="translation_loading">Cihazda çevriliyor…</string>
     <string name="translation_open_engine">Offline Translator’ı aç</string>
     <string name="translation_missing_engine">Bu cihazda çeviri için Offline Translator yükleyin.</string>

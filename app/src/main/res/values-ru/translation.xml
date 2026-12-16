@@ -3,6 +3,7 @@
     <string name="translation_automatic">Автоматически переводить сообщения</string>
     <string name="translation_detect_language">Определить язык</string>
     <string name="translation_target_language">Язык перевода</string>
+    <string name="settings_search_alias_translation_target">перевести|перевод</string>
     <string name="translation_loading">Перевод на устройстве…</string>
     <string name="translation_open_engine">Открыть Offline Translator</string>
     <string name="translation_missing_engine">Установите Offline Translator для перевода на этом устройстве.</string>

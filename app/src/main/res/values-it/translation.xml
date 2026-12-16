@@ -3,6 +3,7 @@
     <string name="translation_automatic">Traduci automaticamente i messaggi</string>
     <string name="translation_detect_language">Rileva lingua</string>
     <string name="translation_target_language">Lingua di destinazione</string>
+    <string name="settings_search_alias_translation_target">traduci|traduzione</string>
     <string name="translation_loading">Traduzione sul dispositivo…</string>
     <string name="translation_open_engine">Apri Offline Translator</string>
     <string name="translation_missing_engine">Installa Offline Translator per tradurre su questo dispositivo.</string>

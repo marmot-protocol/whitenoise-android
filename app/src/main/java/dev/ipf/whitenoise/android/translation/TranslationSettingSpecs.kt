@@ -37,6 +37,7 @@ internal val TRANSLATION_TARGET =
         title = R.string.translation_target_language,
         icon = R.drawable.ic_language,
         editor = TranslationTargetEditor,
+        aliases = R.string.settings_search_alias_translation_target,
         migration = TranslationLegacyImport.migration,
     )
 

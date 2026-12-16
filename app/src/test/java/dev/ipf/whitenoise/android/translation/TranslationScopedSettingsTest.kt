@@ -25,6 +25,10 @@ import dev.ipf.whitenoise.android.state.removeChatSettings
 import dev.ipf.whitenoise.android.state.removeScopedSettings
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.SettingsSearchEligibility
+import dev.ipf.whitenoise.android.ui.settings.prepareSettingsSearch
+import dev.ipf.whitenoise.android.ui.settings.searchSettings
+import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +56,18 @@ class TranslationScopedSettingsTest {
     fun clearPreferences() {
         main.edit().clear().commit()
         legacy.edit().clear().commit()
+    }
+
+    /** Searching for "translate" finds the account's Target language row as well as the device controls. */
+    @Test
+    fun settingsSearchFindsTheAccountTargetLanguageRowByTranslate() {
+        val eligibility =
+            SettingsSearchEligibility(hasAccount = true, developer = false, amoled = false, pushAvailable = true)
+        val documents = prepareSettingsSearch(settingsSearchCatalog(), eligibility) { context.getString(it) }
+        listOf("translate", "translation").forEach { query ->
+            val ids = searchSettings(documents, query).map { it.entry.id }
+            assertTrue("$query: $ids", "ChatDefaults.${TRANSLATION_TARGET_SETTING.id}" in ids)
+        }
     }
 
     /** Chat, then account, then device decides each value on its own; another account never sees the choice. */

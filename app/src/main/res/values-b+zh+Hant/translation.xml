@@ -3,6 +3,7 @@
     <string name="translation_automatic">自動翻譯訊息</string>
     <string name="translation_detect_language">偵測語言</string>
     <string name="translation_target_language">目標語言</string>
+    <string name="settings_search_alias_translation_target">翻譯</string>
     <string name="translation_loading">正在裝置上翻譯…</string>
     <string name="translation_open_engine">開啟 Offline Translator</string>
     <string name="translation_missing_engine">請安裝 Offline Translator 以在此裝置上翻譯。</string>

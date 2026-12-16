@@ -3,6 +3,7 @@
     <string name="translation_automatic">Nachrichten automatisch übersetzen</string>
     <string name="translation_detect_language">Sprache erkennen</string>
     <string name="translation_target_language">Zielsprache</string>
+    <string name="settings_search_alias_translation_target">übersetzen|Übersetzung</string>
     <string name="translation_loading">Übersetzung auf dem Gerät…</string>
     <string name="translation_open_engine">Offline Translator öffnen</string>
     <string name="translation_missing_engine">Installiere Offline Translator für lokale Übersetzungen.</string>

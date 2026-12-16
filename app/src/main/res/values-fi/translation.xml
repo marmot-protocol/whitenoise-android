@@ -4,6 +4,7 @@
     <string name="translation_automatic">Käännä viestit automaattisesti</string>
     <string name="translation_detect_language">Tunnista kieli</string>
     <string name="translation_target_language">Kohdekieli</string>
+    <string name="settings_search_alias_translation_target">käännä|käännös</string>
     <string name="translation_loading">Käännetään laitteella…</string>
     <string name="translation_open_engine">Avaa Offline Translator</string>
     <string name="translation_missing_engine">Asenna Offline Translator, jotta voit kääntää tällä laitteella.</string>

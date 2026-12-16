@@ -3,6 +3,7 @@
     <string name="translation_automatic">自动翻译消息</string>
     <string name="translation_detect_language">检测语言</string>
     <string name="translation_target_language">目标语言</string>
+    <string name="settings_search_alias_translation_target">翻译</string>
     <string name="translation_loading">正在设备上翻译…</string>
     <string name="translation_open_engine">打开 Offline Translator</string>
     <string name="translation_missing_engine">请安装 Offline Translator 以在此设备上翻译。</string>
