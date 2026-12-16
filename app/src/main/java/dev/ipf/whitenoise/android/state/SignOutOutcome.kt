@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -35,17 +36,41 @@ internal fun signOutOutcome(
     return SignOutOutcome(next, if (next == null) AppPhase.Onboarding else AppPhase.Ready)
 }
 
-/**
- * The profile in view after [wipedRef] was wiped. Removing a profile that was not in view leaves the one that was
- * ([inView]) where it is, as long as it is still signed in. Wiping the profile in view follows [signOutOutcome].
- */
-internal fun nextActiveAfterWipe(
+/** Settles earlier wipe receipts before choosing which remaining profile can open. */
+internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
     accounts: List<AccountSummaryFfi>,
     wipedRef: String,
     inView: String?,
-): String? =
-    accounts.firstOrNull { it.label == inView && it.label != wipedRef && it.isSignedInSigningAccount() }?.label
-        ?: signOutOutcome(accounts, wipedRef).nextActiveRef
+): String? {
+    val selected =
+        selectSuccessorAfterWipe(accounts, wipedRef, inView) { candidate ->
+            clearWipedDrafts(candidate, reportFailure = false)
+        }
+    if (selected == null && accounts.any { it.label != wipedRef && it.isSignedInSigningAccount() }) {
+        presentAccountWipeCleanupFailure()
+    }
+    return selected
+}
+
+internal fun WhiteNoiseAppState.presentAccountWipeCleanupFailure() =
+    presentFailure(
+        R.string.toast_couldnt_sign_in_account,
+        "ACCOUNT_WIPE_CLEANUP",
+        AccountWipeCleanupPending(),
+        detail = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+    )
+
+/** The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open. */
+internal suspend fun selectSuccessorAfterWipe(
+    accounts: List<AccountSummaryFfi>,
+    wipedRef: String,
+    inView: String?,
+    canActivate: suspend (String) -> Boolean,
+): String? {
+    val candidates = accounts.filter { it.label != wipedRef && it.isSignedInSigningAccount() }
+    return candidates.firstOrNull { it.label == inView && canActivate(it.label) }?.label
+        ?: candidates.firstOrNull { it.label != inView && canActivate(it.label) }?.label
+}
 
 /**
  * Persisted account entries that can sign through either local key material or

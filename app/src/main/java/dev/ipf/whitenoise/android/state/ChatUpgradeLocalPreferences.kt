@@ -1,12 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import androidx.compose.runtime.mutableStateOf
 import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Moves the remaining device-local per-chat preferences across an MLS group upgrade (#5402) without clobbering newer
@@ -20,9 +20,6 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
     var firstFailure: Throwable? = null
     val steps: List<suspend () -> Unit> =
         listOf(
-            { moveChatBubbleColors(account, previousId, target) },
-            { longMessageCollapseState.moveGroup(account, previousId, target) },
-            { wideGroupMessagesState.moveGroup(account, previousId, target) },
             { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
             { moveWaveHiDismissals(appContext, account, previousId, target) },
             { moveTranslationChoices(appContext, account, previousId, target) },
@@ -48,45 +45,13 @@ internal fun WhiteNoiseAppState.remainingChatPreferenceIds(
                 ?.let(hiddenMessagesStore::groupIdsForAccount)
                 .orEmpty()
         }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
-    return BubbleColorPreferences.chatGroupIds(preferences, owner) +
+    return LegacyBubbleColors.chatGroupIds(preferences.all, owner) +
         LongMessageCollapsePreferences.chatGroupIds(preferences, owner) +
         WideGroupMessagesPreferences.chatGroupIds(preferences, owner) +
         agentMessageTargetPreferences.chatGroupIds(owner) +
         waveHiDismissalGroupIds(appContext, owner) +
         translationChoiceGroupIds(appContext, owner) +
         hiddenIds
-}
-
-private fun WhiteNoiseAppState.moveChatBubbleColors(
-    account: String,
-    previousId: String,
-    target: String,
-) {
-    BubbleSide.entries.forEach { side -> moveChatBubbleColorSide(account, previousId, target, side) }
-}
-
-private fun WhiteNoiseAppState.moveChatBubbleColorSide(
-    account: String,
-    previousId: String,
-    target: String,
-    side: BubbleSide,
-) {
-    val oldKey = BubbleColorPreferences.chatKey(account, previousId, side)
-    val newKey = BubbleColorPreferences.chatKey(account, target, side)
-    val movable = oldKey != null && newKey != null && oldKey != newKey
-    if (!movable) return
-    synchronized(chatBubbleColorMutationLock) {
-        if (!preferences.contains(oldKey)) return
-        val oldColor = BubbleColorPreferences.readChatColor(preferences, account, previousId, side)
-        val hasNew = preferences.contains(newKey)
-        val editor = preferences.edit().remove(oldKey)
-        if (!hasNew && oldColor != null) editor.putLong(newKey, oldColor)
-        check(editor.commit()) { "bubble color move not saved" }
-        chatBubbleColors.remove(oldKey)
-        if (!hasNew && oldColor != null) {
-            chatBubbleColors.getOrPut(newKey) { mutableStateOf(oldColor) }.value = oldColor
-        }
-    }
 }
 
 /** Moves wave-hi dismissal markers across an MLS group upgrade without overwriting newer choices on [currentId]. */
@@ -205,4 +170,27 @@ private fun translationChatGroupAndSuffix(rest: String): Pair<String, String>? {
         }
     val group = rest.removeSuffix(suffix)
     return group.takeIf { it.isNotBlank() && ':' !in it }?.let { it to suffix }
+}
+
+/**
+ * Moves [owner]'s settings for chat [previousId] to its verified MLS successor [currentId], with any pending legacy
+ * choice for that chat, in one commit. Earlier saves finish first, so a queued save to the old chat is carried too.
+ * Settings whose legacy keys live in a separate file import first, because the move reads legacy keys only from the
+ * main file; a choice waiting there would otherwise be neither carried nor seen as the successor's own. A failed
+ * import leaves the upgrade pending. The caller holds the local delete lock, which always comes before
+ * [ScopedSettingsStore.saveOrder].
+ */
+internal suspend fun WhiteNoiseAppState.moveChatSettings(
+    owner: ChatUpgradeOwner,
+    previousId: String,
+    currentId: String,
+    current: () -> Boolean,
+): Result<Unit> {
+    val settingOwner = SettingOwner(owner.label, owner.accountId)
+    return scopedSettings.saveOrder.withLock {
+        val separate = SCOPED_SETTINGS_MIGRATIONS.values.distinct().filter { it.legacyFile != null }
+        val imported = migrateScopedSettings(migrations = separate)
+        if (imported.isFailure) return@withLock imported
+        scopedSettings.moveChat(settingOwner, previousId, currentId, SCOPED_SETTINGS_MIGRATIONS, current)
+    }
 }

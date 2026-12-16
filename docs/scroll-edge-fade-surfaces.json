@@ -1646,6 +1646,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-120"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -1913,6 +1928,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-110"
       ]
     },
     {
@@ -2623,20 +2653,6 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
       "calls": {
         "fadingVerticalScroll": 1
-      },
-      "family": "group",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-      "calls": {
-        "SettingsList": 1
       },
       "family": "group",
       "policy": "ordinary",

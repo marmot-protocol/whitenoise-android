@@ -37,14 +37,17 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE_SETTING
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
-import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
@@ -144,8 +147,10 @@ class AttachmentCollectionPdfConsentAndroidTest {
                     preferences =
                         context.getSharedPreferences(checkNotNull(storage.parentFile).name, Context.MODE_PRIVATE),
                     initialMarmotRuntime = AppMarmotRuntime(storage.path, native),
-                ).also { it.updateCollapseLongMessagesInGroup(group, enabled = false) }
+                )
             }
+        val chat = SettingScope.Chat(checkNotNull(state.settingOwner()), group)
+        state.saveSetting(LONG_MESSAGE_COLLAPSE_SETTING, chat, false).getOrThrow()
         try {
             val chat = state.loadNotificationChatListItem(account.label, group)
             val row = checkNotNull(chat.projection) { "the transcript fixture requires the native chat-list row" }

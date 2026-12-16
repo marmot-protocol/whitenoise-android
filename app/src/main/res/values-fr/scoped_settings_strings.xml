@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Valeurs par défaut des discussions</string>
+    <string name="scoped_setting_save_failed">Impossible d\'enregistrer le réglage. Réessayez.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Personnalisé dans %1$d discussion</item>
+        <item quantity="other">Personnalisé dans %1$d discussions</item>
+    </plurals>
+    <string name="setting_on">Activé</string>
+    <string name="setting_off">Désactivé</string>
+    <string name="setting_default_value">Par défaut · %1$s</string>
+    <string name="setting_from_device">De l\'appareil</string>
+    <string name="setting_from_account">Du compte</string>
+    <string name="setting_this_chat">Cette discussion</string>
+</resources>

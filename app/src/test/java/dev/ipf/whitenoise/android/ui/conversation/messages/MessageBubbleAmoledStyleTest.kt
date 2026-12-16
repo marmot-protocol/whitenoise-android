@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.OPAQUE_BLACK_ARGB
 import dev.ipf.whitenoise.android.state.readableTextArgb
-import dev.ipf.whitenoise.android.state.resolveBubbleColorArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.whiteNoiseBaseColorScheme
@@ -303,13 +302,13 @@ class MessageBubbleAmoledStyleTest {
                         messageBubblePresentation(
                             deleted = false,
                             mine = true,
-                            customArgb = resolveBubbleColorArgb(null, globalArgb, 0L),
+                            customArgb = globalArgb,
                         )
                     val chat =
                         messageBubblePresentation(
                             deleted = false,
                             mine = false,
-                            customArgb = resolveBubbleColorArgb(chatArgb, globalArgb, 0L),
+                            customArgb = chatArgb,
                         )
                     val action = MaterialTheme.colorScheme.primaryContainer
                     SideEffect {

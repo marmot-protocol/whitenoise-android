@@ -260,7 +260,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = TranslationPreferences(context)
         prefs.acceptProviderNotice()
-        prefs.close()
 
         val translation = appState.dictation.detachedDictationTranslation(target, choice)
         assertTrue(translation != null && translation.currentEpoch() != null)

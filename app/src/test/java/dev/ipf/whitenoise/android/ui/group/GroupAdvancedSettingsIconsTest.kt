@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -30,9 +29,12 @@ import dev.ipf.whitenoise.android.state.AppReadAloud
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,21 +78,27 @@ class GroupAdvancedSettingsIconsTest {
     @Test fun rowsKeepTheirControlRoles() {
         render()
         assertRoleCount(Role.Switch, 0)
-        assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
+        assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + chatScopedSettings(isDm = false).size)
     }
 
-    /** The glyphs are decorative. */
+    /** The glyphs are decorative, and each scoped row announces its inherited device source once. */
     @Test fun decorativeIconsAddNoDescription() {
         render()
-        val descriptions =
-            composeRule
-                .onAllNodes(inAdvancedGroup(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
-                .fetchSemanticsNodes()
-                .flatMap { it.config[SemanticsProperties.ContentDescription] }
-        assert(descriptions.isEmpty()) {
-            "Chat settings group icons should be decorative, found: $descriptions"
+        val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
+        val source = context.getString(settingSourceDescription(SettingSource.Factory))
+        val scopedRows = chatScopedSettings(isDm = false).map { hasTestTag(chatSettingRowTag(it)) }
+        scopedRows.forEach { row ->
+            assertEquals(listOf(source), descriptions(inAdvancedGroup(described and (row or hasAnyAncestor(row)))))
         }
+        assertEquals(scopedRows.size, descriptions(inAdvancedGroup(described)).size)
     }
+
+    /** Every content description that the merged nodes matching [matcher] expose. */
+    private fun descriptions(matcher: SemanticsMatcher): List<String> =
+        composeRule
+            .onAllNodes(matcher)
+            .fetchSemanticsNodes()
+            .flatMap { it.config[SemanticsProperties.ContentDescription] }
 
     /** Counts the merged rows of the Advanced group that report [role]. */
     private fun assertRoleCount(
@@ -211,10 +219,7 @@ class GroupAdvancedSettingsIconsTest {
         const val GROUP_HEX = "group-a"
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
 
-        /**
-         * Sounds & notifications, Chat bubble colors, Wide group messages, Reading & language, and
-         * Folders expose five distinct preference links inside Chat settings.
-         */
-        const val EXPECTED_BUTTON_ROWS = 5
+        /** The Sounds & notifications and Folders links. */
+        const val OTHER_BUTTON_ROWS = 2
     }
 }

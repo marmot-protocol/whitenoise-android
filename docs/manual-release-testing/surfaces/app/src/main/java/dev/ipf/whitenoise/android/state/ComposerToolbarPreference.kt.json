@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerToolbarPreference.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "string_resources": [
+      {
+        "surface": "R.string.composer_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerToolbarPreference.kt",
+        "anchor": "R.string.composer_settings",
+        "test_ids": [
+          "SET-111"
+        ]
+      },
+      {
+        "surface": "R.string.composer_settings_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ComposerToolbarPreference.kt",
+        "anchor": "R.string.composer_settings_detail",
+        "test_ids": [
+          "SET-111"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

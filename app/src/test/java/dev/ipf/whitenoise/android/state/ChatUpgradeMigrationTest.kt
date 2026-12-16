@@ -157,25 +157,25 @@ class ChatUpgradeMigrationTest {
             folders.excludeChat(ACCOUNT, smart, old)
             folders.setChatInFolder(ACCOUNT, newer, old, true)
             folders.excludeChat(ACCOUNT, newer, head)
-            val speech = app.ttsAutoReadPreferences
-            speech.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
-            speech.setConversationOverride(OTHER_ACCOUNT, old, TtsAutoReadOverride.OFF)
+            app.saveAutoRead(ACCOUNT, old, true)
+            app.saveAutoRead(OTHER_ACCOUNT, old, false)
             folders.moveChatFolders(ACCOUNT, old, head)
             val restarted = appState()
-            assertTrue(old in restarted.chatPreferenceIds(ACCOUNT, emptyList()))
             val owner = checkNotNull(restarted.chatUpgradeOwner(ACCOUNT))
+            val scoped = restarted.scopedSettings.chatIds(SettingOwner(owner.label, owner.accountId))
+            assertTrue(old in restarted.chatPreferenceIds(ACCOUNT, emptyList()) + scoped)
             restarted.moveChatPreferences(owner, old, head)
-            restarted.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, head, TtsAutoReadOverride.OFF)
+            restarted.saveAutoRead(ACCOUNT, head, false)
             restarted.moveChatPreferences(owner, old, head)
             val persisted = ChatFolderPreferences(app.appContext)
             assertEquals(setOf(head), persisted.membershipFor(ACCOUNT, manual))
             assertEquals(setOf(head), persisted.excludedChats(ACCOUNT, smart))
             assertEquals(setOf(head), persisted.excludedChats(ACCOUNT, newer))
             assertTrue(persisted.membershipFor(ACCOUNT, newer).isEmpty())
-            val overrides = TtsAutoReadPreferences(app.appContext)
-            assertNull(overrides.overrideFor(ACCOUNT, old))
-            assertEquals(TtsAutoReadOverride.OFF, overrides.overrideFor(ACCOUNT, head))
-            assertEquals(TtsAutoReadOverride.OFF, overrides.overrideFor(OTHER_ACCOUNT, old))
+            val reloaded = appState()
+            assertNull(reloaded.autoReadAt(ACCOUNT, old))
+            assertEquals(false, reloaded.autoReadAt(ACCOUNT, head))
+            assertEquals(false, reloaded.autoReadAt(OTHER_ACCOUNT, old))
         }
 
     /** Explicit inheritance must survive even if Android retains a dormant custom channel. */
@@ -313,12 +313,12 @@ class ChatUpgradeMigrationTest {
             val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
             val epoch = NotificationChannelWriteGuard.captureEpoch()
             val shortcut = checkNotNull(conversationShortcutId(ACCOUNT, head))
-            app.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
+            app.saveAutoRead(ACCOUNT, old, true)
             synchronized(UserEventNotificationGroup.mutationLock) {
                 NotificationChannelWriteGuard.recordConversationCleanup(setOf(shortcut))
             }
             app.moveChatPreferences(owner, old, head, epoch)
-            assertNull(app.ttsAutoReadPreferences.overrideFor(ACCOUNT, head))
+            assertNull(app.autoReadAt(ACCOUNT, head))
             assertTrue(ChatUpgradeResources(app.appContext).entries(ACCOUNT).isEmpty())
         }
 
@@ -330,12 +330,12 @@ class ChatUpgradeMigrationTest {
             val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
             val folder = checkNotNull(app.chatFolderPreferences.createFolder(ACCOUNT, "Late")).id
             app.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, old, true)
-            app.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
+            app.saveAutoRead(ACCOUNT, old, true)
             val latest = "cc33"
             app.moveChatPreferences(owner, head, latest)
             app.moveChatPreferences(owner, old, head)
             assertEquals(setOf(latest), ChatFolderPreferences(app.appContext).membershipFor(ACCOUNT, folder))
-            assertTrue(TtsAutoReadPreferences(app.appContext).isConversationAutoRead(ACCOUNT, latest))
+            assertTrue(appState().ttsAutoReadInGroup(latest, ACCOUNT))
             assertTrue(ChatUpgradeResources(app.appContext).pending(ACCOUNT).isEmpty())
         }
 
@@ -372,4 +372,22 @@ class ChatUpgradeMigrationTest {
             assertEquals(setOf(old, head), appState().chatPreferenceIds(ACCOUNT, emptyList()))
             assertTrue(app.chatPreferenceIds(OTHER_ACCOUNT, emptyList()).isEmpty())
         }
+
+    /** Saves [account]'s Read messages aloud choice for chat [group]. */
+    private suspend fun WhiteNoiseAppState.saveAutoRead(
+        account: String,
+        group: String,
+        on: Boolean,
+    ) = saveSetting(TTS_AUTO_READ_SETTING, chatOf(account, group), on).getOrThrow()
+
+    /** [account]'s own Read messages aloud choice for chat [group], or null when it inherits. */
+    private fun WhiteNoiseAppState.autoReadAt(
+        account: String,
+        group: String,
+    ) = scopedSettings.explicit(TTS_AUTO_READ_SETTING, chatOf(account, group))
+
+    private fun WhiteNoiseAppState.chatOf(
+        account: String,
+        group: String,
+    ) = SettingScope.Chat(checkNotNull(settingOwner(account)), group)
 }

@@ -9,10 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
+import dev.ipf.whitenoise.android.state.agentShortcutPinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,7 +86,7 @@ internal fun rememberAgentMessageTarget(
                 }
             }
         }
-    val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
+    val pinned = appState.agentShortcutPinned(controller.conversationAccountRef, controller.group.groupIdHex)
     val isDirect = controller.isDirectConversation
     val viewerHex = controller.conversationAccountIdHex
     val memberIds = remember(controller.members) { controller.members.map { it.memberIdHex } }

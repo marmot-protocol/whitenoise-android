@@ -17,12 +17,9 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
-import dev.ipf.whitenoise.android.state.TtsAutoReadPreferenceState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
-import dev.ipf.whitenoise.android.ui.common.PopupSourceActivation
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTiles
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
@@ -72,16 +69,9 @@ internal data class GroupDetailsOverviewInputs(
     val developer: GroupDetailsDeveloperInputs,
 )
 
-/** What the overview's read-aloud, translation, disappearing and folder pickers read and open. */
+/** What the overview's disappearing and folder pickers open. */
 @Stable
 internal data class GroupDetailsPickerInputs(
-    val ttsAutoReadPrefs: TtsAutoReadPreferenceState,
-    val autoReadOverride: TtsAutoReadOverride?,
-    val autoReadSettingLabel: String,
-    val autoReadPopupOwner: Any,
-    val autoReadPopupSourceState: MutableState<PopupSourceActivation?>,
-    val showAutoReadPickerState: MutableState<Boolean>,
-    val showTranslationPickerState: MutableState<Boolean>,
     val showDisappearingPickerState: MutableState<Boolean>,
     val showFolderPickerState: MutableState<Boolean>,
 )
@@ -106,7 +96,6 @@ internal data class GroupDetailsSheetInputs(
     val conversationTitle: String,
     val isDm: Boolean,
     val conversationVibrationPattern: ConversationVibrationPattern,
-    val showBubbleColors: Boolean,
     val showNotificationSettings: Boolean,
     val showGroupInfo: Boolean,
     val showVibrationPatternDialogState: MutableState<Boolean>,

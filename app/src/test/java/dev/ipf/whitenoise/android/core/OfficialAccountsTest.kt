@@ -10,6 +10,18 @@ import org.junit.Test
 class OfficialAccountsTest {
     private val randomHex = "a".repeat(64)
 
+    /** The main White Noise identity is distinct from Support, regardless of the profile name. */
+    @Test
+    fun mainWhiteNoiseAccountIsRecognizedInBothFormatsAndNamesAloneAreUntrusted() {
+        val npub = "npub1whtn0s68y3cs98zysa4nxrfzss5g5snhndv35tk5m2sudsr7ltms48r3ec"
+        val hex = "75d737c3472471029c44876b330d2284288a42779b591a2ed4daa1c6c07efaf7"
+        assertEquals(OfficialAccountRole.WhiteNoise, OfficialAccounts.officialAccountRole(npub))
+        assertEquals(OfficialAccountRole.WhiteNoise, OfficialAccounts.officialAccountRole(hex))
+        assertFalse(OfficialAccounts.isSuspectedBrandImpersonator(hex, "White Noise"))
+        assertTrue(OfficialAccounts.isSuspectedBrandImpersonator(randomHex, "White Noise"))
+        assertFalse(OfficialAccounts.isOfficialAccount(npub.dropLast(1) + "a"))
+    }
+
     @Test
     fun officialSupportKeyRecognizedByNpubAndHex() {
         val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
