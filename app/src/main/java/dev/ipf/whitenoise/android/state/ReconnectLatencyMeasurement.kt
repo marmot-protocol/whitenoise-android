@@ -6,10 +6,17 @@ import dev.ipf.marmotkit.AppPerformanceSnapshotFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 
+/** One closed banner transition ready to be stamped onto the monotonic clock. */
+internal data class ConnectivityBannerTransition(
+    val phase: PerformancePhase,
+    val connectedFlashCompleted: Boolean = false,
+)
+
 /** One privacy-safe monotonic banner transition recorded separately from message recovery phases. */
 internal data class ConnectivityBannerTimingSample(
     val phase: PerformancePhase,
     val recordedAtMillis: Long,
+    val connectedFlashCompleted: Boolean = false,
 )
 
 /**
@@ -24,11 +31,24 @@ internal class ConnectivityBannerTimingRecorder(
     private val recent = ArrayDeque<ConnectivityBannerTimingSample>()
 
     /** Records a closed banner transition on the monotonic clock, deduplicating steady repeats. */
-    fun record(phase: PerformancePhase) {
+    fun record(transition: ConnectivityBannerTransition) = record(transition.phase, transition.connectedFlashCompleted)
+
+    /** Records a closed banner transition on the monotonic clock, deduplicating steady repeats. */
+    fun record(
+        phase: PerformancePhase,
+        connectedFlashCompleted: Boolean = false,
+    ) {
         if (phase !in BANNER_PHASES) return
+        val flashCompleted = connectedFlashCompleted && phase == PerformancePhase.CONNECTION_BANNER_HIDDEN
         synchronized(lock) {
             if (recent.lastOrNull()?.phase == phase) return
-            recent.addLast(ConnectivityBannerTimingSample(phase = phase, recordedAtMillis = nowMillis()))
+            recent.addLast(
+                ConnectivityBannerTimingSample(
+                    phase = phase,
+                    recordedAtMillis = nowMillis(),
+                    connectedFlashCompleted = flashCompleted,
+                ),
+            )
             while (recent.size > limit) recent.removeFirst()
         }
     }
@@ -43,6 +63,7 @@ internal class ConnectivityBannerTimingRecorder(
                 PerformancePhase.CONNECTION_BANNER_HIDDEN,
                 PerformancePhase.CONNECTION_BANNER_OFFLINE,
                 PerformancePhase.CONNECTION_BANNER_CONNECTING,
+                PerformancePhase.CONNECTION_BANNER_CATCHING_UP,
                 PerformancePhase.CONNECTION_BANNER_CONNECTED,
             )
     }
@@ -87,12 +108,8 @@ internal fun evaluateBannerRecoveryTiming(
     val connectedIndex = relevant.indexOfFirst { it.phase == PerformancePhase.CONNECTION_BANNER_CONNECTED }
     val connected = relevant.getOrNull(connectedIndex)
     val nextAfterConnected = if (connectedIndex >= 0) relevant.getOrNull(connectedIndex + 1) else null
-    if (nextAfterConnected != null && nextAfterConnected.phase != PerformancePhase.CONNECTION_BANNER_HIDDEN) {
-        return BannerRecoveryTimingOutcome.Invalid(
-            "Invalid interval: banner connected was interrupted by ${nextAfterConnected.phase.wireName}",
-        )
-    }
-    val hidden = nextAfterConnected
+    val interruptionReason = bannerInterruptionReason(nextAfterConnected)
+    val hidden = nextAfterConnected.takeIf { interruptionReason == null }
     val connectedDelay = connected?.let { it.recordedAtMillis - settledRouteAtMillis }
     val displayDuration =
         if (connected != null && hidden != null) {
@@ -101,6 +118,7 @@ internal fun evaluateBannerRecoveryTiming(
             null
         }
     return when {
+        interruptionReason != null -> BannerRecoveryTimingOutcome.Invalid(interruptionReason)
         connectedDelay != null && connectedDelay < 0L ->
             BannerRecoveryTimingOutcome.Invalid("Invalid interval: banner connected preceded settled route")
         displayDuration != null && displayDuration < 0L ->
@@ -116,6 +134,16 @@ internal fun evaluateBannerRecoveryTiming(
             )
     }
 }
+
+private fun bannerInterruptionReason(nextAfterConnected: ConnectivityBannerTimingSample?): String? =
+    when {
+        nextAfterConnected == null -> null
+        nextAfterConnected.phase != PerformancePhase.CONNECTION_BANNER_HIDDEN ->
+            "Invalid interval: banner connected was interrupted by ${nextAfterConnected.phase.wireName}"
+        !nextAfterConnected.connectedFlashCompleted ->
+            "Invalid interval: banner connected was reset to hidden before flash completed"
+        else -> null
+    }
 
 /** Existing MDK performance counters relevant to reconnect and inbound delivery. */
 internal enum class NativeReconnectStage(
@@ -441,6 +469,8 @@ internal fun evaluateReconnectTarget(measurement: ReconnectTargetMeasurement): R
             durableLatency < 0L -> "Invalid interval: durable arrival preceded target origin"
             chatListLatency < 0L -> "Invalid interval: chat-list preview preceded target origin"
             conversationLatency < 0L -> "Invalid interval: open conversation preceded target origin"
+            durableLatency > measurement.ceilingMillis ->
+                "Durable store took $durableLatency ms, over ${measurement.ceilingMillis} ms"
             chatListLatency > measurement.ceilingMillis ->
                 "Chat-list preview took $chatListLatency ms, over ${measurement.ceilingMillis} ms"
             conversationLatency > measurement.ceilingMillis ->

@@ -175,7 +175,9 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
         scrollTo: String? = null,
         revealWords: Boolean = false,
     ) {
-        compose.setScaledContent(look) { HistoryBackupsContent(state, HistoryBackupsActions(), onBack = {}) }
+        compose.setScaledContent(look) {
+            HistoryBackupsContent(state, HistoryBackupsActions(onRevealWords = { it() }), onBack = {})
+        }
         if (revealWords) {
             val word = state.setup!!.words.first()
             compose.onNodeWithText(word).assertDoesNotExist()

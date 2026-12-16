@@ -309,7 +309,10 @@ internal fun AgentSelectorBackHeader(
     )
 }
 
-/** Footer card linking to the full Agent details & activity sheet. */
+/**
+ * Footer card opening the agents' overview sheet. One agent's page names it [moreSettings]: like the message menu's
+ * More actions, it leads to that agent's other settings, which the overview shows with their values.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorDetailsGroup(
@@ -317,15 +320,17 @@ internal fun AgentSelectorDetailsGroup(
     groupCount: Int,
     onDetails: () -> Unit,
     leadingSlotSize: Dp = AgentRowIconSize,
+    moreSettings: Boolean = false,
 ) {
+    val label = if (moreSettings) R.string.agent_selector_more_settings else R.string.agent_selector_details
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShape(groupIndex, groupCount),
         border = amoledOutlineBorder(),
         shadowElevation = MenuDefaults.ShadowElevation,
     ) {
         AgentSelectorRow(
-            icon = R.drawable.ic_info,
-            label = stringResource(R.string.agent_selector_details),
+            icon = if (moreSettings) R.drawable.ic_tune else R.drawable.ic_info,
+            label = stringResource(label),
             value = null,
             position = 0 to 1,
             enabled = true,

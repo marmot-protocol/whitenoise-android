@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
@@ -42,6 +44,7 @@ import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseStrength
 import dev.ipf.whitenoise.android.core.groupedEncryptedBackup
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.ProtectedDialogTitle
 import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
@@ -92,63 +95,15 @@ internal fun ProfileKeysDialogs(
         }
     }
     if (ui.rawExportDialog && canExport) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = ui::cancelExport,
+        RawExportDialog(
+            title = { exportTitle(R.string.keep_your_private_key_safe) },
+            busy = ui.exportBusy,
+            onShare = { onExport(false, KeyExportDestination.Share) },
+            onFile = { onExport(false, KeyExportDestination.File) },
+            onDismiss = ui::cancelExport,
             onDismissStart = {
                 ui.cancelExportPreparation()
                 cancelRawAuthentication()
-            },
-            title = { exportTitle(R.string.keep_your_private_key_safe) },
-            text = {
-                Text(
-                    stringResource(R.string.export_private_key_consequence),
-                    modifier = Modifier.fadingVerticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                FlowRow(horizontalArrangement = Arrangement.End) {
-                    val shareLabel = stringResource(R.string.share)
-                    val fileLabel = stringResource(R.string.export_nsec)
-                    TextButton(
-                        enabled = !ui.exportBusy,
-                        onClick = { if (acceptsInput) onExport(false, KeyExportDestination.Share) },
-                        modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    shareLabel,
-                                    stringResource(R.string.explanation_organize_keys_raw_share),
-                                ),
-                            ),
-                    ) {
-                        ProfileKeyActionLabel(
-                            shareLabel,
-                            R.drawable.ic_share,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    TextButton(
-                        enabled = !ui.exportBusy,
-                        onClick = { if (acceptsInput) onExport(false, KeyExportDestination.File) },
-                        modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    fileLabel,
-                                    stringResource(R.string.explanation_organize_keys_raw_file),
-                                ),
-                            ),
-                    ) {
-                        ProfileKeyActionLabel(
-                            fileLabel,
-                            R.drawable.ic_download,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) {
-                    ProfileKeyActionLabel(stringResource(R.string.cancel), R.drawable.ic_close)
-                }
             },
         )
     }
@@ -266,6 +221,58 @@ internal fun ProfileKeyFeedbackDialogs(
     }
 }
 
+/** Consequence dialog for raw key export, secured against screenshots and overlays (#5395). */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun RawExportDialog(
+    title: @Composable () -> Unit,
+    busy: Boolean,
+    onShare: () -> Unit,
+    onFile: () -> Unit,
+    onDismiss: () -> Unit,
+    onDismissStart: () -> Unit,
+) {
+    WhiteNoiseAlertDialog(
+        onDismissRequest = onDismiss,
+        onDismissStart = onDismissStart,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { ProtectedDialogTitle(title) },
+        text = {
+            Text(
+                stringResource(R.string.export_private_key_consequence),
+                modifier = Modifier.fadingVerticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                val shareLabel = stringResource(R.string.share)
+                val fileLabel = stringResource(R.string.export_nsec)
+                TextButton(
+                    enabled = !busy,
+                    onClick = { if (acceptsInput) onShare() },
+                    modifier =
+                        Modifier.explainOnLongPress(
+                            Explanation(shareLabel, stringResource(R.string.explanation_organize_keys_raw_share)),
+                        ),
+                ) { ProfileKeyActionLabel(shareLabel, R.drawable.ic_share, color = MaterialTheme.colorScheme.error) }
+                TextButton(
+                    enabled = !busy,
+                    onClick = { if (acceptsInput) onFile() },
+                    modifier =
+                        Modifier.explainOnLongPress(
+                            Explanation(fileLabel, stringResource(R.string.explanation_organize_keys_raw_file)),
+                        ),
+                ) { ProfileKeyActionLabel(fileLabel, R.drawable.ic_download, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss) {
+                ProfileKeyActionLabel(stringResource(R.string.cancel), R.drawable.ic_close)
+            }
+        },
+    )
+}
+
 /** Two secure fields, the mismatch/help line and strength meter; matching fields unlock both destinations. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
@@ -286,7 +293,7 @@ private fun ExportPasswordDialog(
         onDismissRequest = onDismiss,
         onDismissStart = onDismissStart,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = title,
+        title = { ProtectedDialogTitle(title) },
         text = {
             ExportPasswordFields(
                 password = password,
@@ -349,7 +356,7 @@ internal fun EncryptedBackupResultDialog(
     WhiteNoiseAlertDialog(
         onDismissRequest = onHide,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(stringResource(R.string.encrypted_backup_result_title)) },
+        title = { ProtectedDialogTitle { Text(stringResource(R.string.encrypted_backup_result_title)) } },
         text = { EncryptedBackupResultBody(backup) },
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.End) {

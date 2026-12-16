@@ -189,10 +189,10 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         capture(name)
     }
 
-    /** The running bar above the composer shows only the working state, never who started the turn or its tokens. */
+    /** The working agents' list shows only the working state, never who started a turn or its tokens. */
     @Test fun runningBarHidesTurnMeta() {
         val running = turn(started = "user", input = 12_345, output = 340).copy(state = AgentItemState.Running)
-        show(dark = false) { AgentRunningBarContent(null, listOf(AgentWorkingTurn(running, "Codex", actions()))) }
+        show(dark = false) { AgentWorkingList(listOf(AgentWorkingTurn(running, "Codex", actions()))) }
         composeRule.onNodeWithText("Working", substring = true).assertExists()
         composeRule.onNodeWithText("Started by", substring = true).assertDoesNotExist()
     }

@@ -301,7 +301,7 @@ internal class NotificationNetworkRecoveryDiagnostics(
     }
 
     /** Records a rendered connectivity banner phase separately from catch-up and message phases. */
-    fun bannerState(phase: PerformancePhase) = bannerTiming.record(phase)
+    fun bannerState(transition: ConnectivityBannerTransition) = bannerTiming.record(transition)
 
     /** Returns monotonic banner transitions recorded separately from recovery phases. */
     fun bannerSamples(): List<ConnectivityBannerTimingSample> = bannerTiming.samples()
@@ -507,7 +507,7 @@ internal class NotificationNetworkRecoveryCoordinator(
     fun recordFirstVisibleFrame(generation: Long): Boolean = diagnostics.firstVisibleFrame(generation)
 
     /** Records a rendered connectivity banner transition separately from message recovery phases. */
-    fun recordBannerState(phase: PerformancePhase) = diagnostics.bannerState(phase)
+    fun recordBannerState(transition: ConnectivityBannerTransition) = diagnostics.bannerState(transition)
 
     /** Returns numeric-only banner transition samples for instrumented recovery reports. */
     fun bannerTimingSamples(): List<ConnectivityBannerTimingSample> = diagnostics.bannerSamples()

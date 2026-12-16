@@ -139,6 +139,21 @@ internal data class ConversationComposerAttachments(
     var documentUris by documentUrisState
     var stagedDocument by stagedDocumentState
     var previewIndex by previewIndexState
+
+    val hasPending: Boolean get() = mediaSlots.isNotEmpty() || documentUris.isNotEmpty() || imageDropImporting
+
+    /** Checks shelf changes made before recomposition as well as native-backed replacement and edits. */
+    fun captureHeldSendOwner(): () -> Boolean {
+        val media = mediaSlots
+        val documents = documentUris
+        val settlement = draftState.captureSendSettlement()
+        return {
+            val samePicks = mediaSlots === media && documentUris === documents
+            val empty = media.isEmpty() && documents.isEmpty()
+            val settled = samePicks && (empty || settlement())
+            settled && !imageDropImport.isImporting
+        }
+    }
 }
 
 /** The pickers and screen-owned sheets the composer's attachment menu opens. */

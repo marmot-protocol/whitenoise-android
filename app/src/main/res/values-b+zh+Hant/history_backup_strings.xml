@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">單詞正確</string>
     <string name="history_backups_word_incorrect">單詞錯誤</string>
     <string name="history_backups_online_summary">在線上儲存加密的聊天記錄。</string>
+    <string name="history_backups_setup_auth_title">驗證身分以設定歷史記錄備份</string>
+    <string name="history_backups_new_words_auth_title">驗證身分以取得新的復原詞</string>
+    <string name="history_backups_reveal_auth_title">驗證身分以顯示復原詞</string>
+    <string name="history_backups_turn_off_auth_title">驗證身分以關閉歷史記錄備份</string>
 </resources>
