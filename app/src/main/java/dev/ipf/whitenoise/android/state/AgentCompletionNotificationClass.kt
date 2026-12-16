@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.notifications.AgentCompletionRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -51,12 +52,14 @@ internal fun senderRowsNewestFirst(
 /**
  * The turn an agent's chat message ends: its `turn` tag. A remark made while the agent works carries
  * `["phase", "commentary"]` and ends nothing, and neither does a deleted or invalidated message.
+ *
+ * Interim adapter: this reads the agent connector's raw tags on Android until MarmotKit reports which agent
+ * messages should alert (marmot-protocol/marmot-agents#428, tracked in #5448). Remove it on adoption.
  */
 internal fun TimelineMessageRecordFfi.finalAnswerTurn(): String? {
-    val values = tags.map { it.values }
-    val remark = values.any { it.getOrNull(0) == "phase" && it.getOrNull(1) == "commentary" }
-    val usable = agentItem == null && !deleted && invalidationStatus == null && !remark
-    return values
+    val usable = agentItem == null && !deleted && invalidationStatus == null && !AgentItemReader.isCommentary(tags)
+    return tags
+        .map { it.values }
         .singleOrNull { it.firstOrNull() == "turn" }
         ?.getOrNull(1)
         ?.takeIf { usable && it.isNotBlank() }
@@ -64,7 +67,8 @@ internal fun TimelineMessageRecordFfi.finalAnswerTurn(): String? {
 
 /**
  * The request that started the turn the agent's message [answer] ends: the `started_by` message on the agent's turn
- * row, or null when [answer] is not a final answer or either row is not among the agent's newest rows.
+ * row, or null when [answer] is not a final answer or either row is not among the agent's newest rows. A turn row
+ * that sorts before its answer, as one stored in the same second can, is kept while the answer is looked for.
  */
 internal fun answeredRequest(
     group: String,
@@ -72,20 +76,21 @@ internal fun answeredRequest(
     answer: String,
     read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
 ): String? {
-    // One pass: the answer comes first, newest first, and its turn's row further back.
+    // One pass, newest first: turn rows met before the answer are kept, later ones are read on demand.
     val rows = senderRowsNewestFirst(group, agent, read).iterator()
+    val turnsBeforeAnswer = HashMap<String, TimelineMessageRecordFfi>()
     val turn =
         rows
             .asSequence()
+            .onEach { row -> row.usableTurnId()?.let { turnsBeforeAnswer.putIfAbsent(it, row) } }
             .firstOrNull { it.messageIdHex.equals(answer, ignoreCase = true) }
             ?.finalAnswerTurn() ?: return null
-    return rows
-        .asSequence()
-        .firstOrNull { it.isUsableAgentItem("turn") && it.agentItem?.turn == turn }
-        ?.agentItem
-        ?.startedByMessageIdHex
-        ?.takeIf(String::isNotBlank)
+    val turnRow = turnsBeforeAnswer[turn] ?: rows.asSequence().firstOrNull { it.usableTurnId() == turn }
+    return turnRow?.agentItem?.startedByMessageIdHex?.takeIf(String::isNotBlank)
 }
+
+/** The turn ID of a usable turn row, or null for any other row. */
+private fun TimelineMessageRecordFfi.usableTurnId(): String? = agentItem?.turn?.takeIf { isUsableAgentItem("turn") }
 
 /** True when the agent's message [answer] ends a turn that a message [account] sent in [group] started. */
 internal fun isCompletionFor(

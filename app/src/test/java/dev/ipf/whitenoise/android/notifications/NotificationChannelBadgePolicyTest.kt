@@ -74,6 +74,7 @@ class NotificationChannelBadgePolicyTest {
         }
     }
 
+    /** Agent completions starts at default importance with no sound, vibration or badge; the user picks a sound. */
     @Test
     fun agentCompletionsAllowSoundWithoutEnablingItByDefault() {
         deleteOrdinaryChannels()

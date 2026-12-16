@@ -11,6 +11,7 @@ internal object AgentCompletionRegistry {
     private const val MAX_ENTRIES = 256
     private val completions = LinkedHashSet<String>()
 
+    /** The registry key for [message] in [group] for [account]; message IDs compare case-insensitively. */
     private fun key(
         account: String,
         group: String,
@@ -29,11 +30,13 @@ internal object AgentCompletionRegistry {
         }
     }
 
+    /** True when [update] is a message [remember] recorded for its account and chat. */
     fun isCompletion(update: NotificationUpdateFfi): Boolean {
         val message = update.messageIdHex?.takeIf(String::isNotBlank) ?: return false
         val key = key(update.accountRef, update.groupIdHex, message)
         return synchronized(this) { key in completions }
     }
 
+    /** Forgets every recorded completion. Tests only. */
     fun clearForTest() = synchronized(this) { completions.clear() }
 }

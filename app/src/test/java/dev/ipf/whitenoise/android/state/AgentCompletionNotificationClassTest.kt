@@ -18,16 +18,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * Which agent messages in a direct chat count as the final answer to the receiving account's own request, read
+ * through a fake of MarmotKit's sender-filtered timeline pages.
+ */
 class AgentCompletionNotificationClassTest {
     private val me = "aa".repeat(32)
     private val other = "bb".repeat(32)
     private val agent = "cc".repeat(32)
     private val rows = mutableListOf<TimelineMessageRecordFfi>()
-    private var reads = 0
+    private val queries = mutableListOf<TimelineMessageQueryFfi>()
+    private val reads get() = queries.size
 
+    /** Forgets the agents a test registered, so each test starts with no known agent. */
     @After
     fun forgetAgents() = AgentSenderRegistry.clearForTest()
 
+    /** Stores a row from [sender], after every row stored so far. */
     private fun add(
         id: String,
         sender: String,
@@ -41,24 +48,29 @@ class AgentCompletionNotificationClassTest {
                 .copy(tags = tags.map(::MessageTagFfi), agentItem = item)
     }
 
+    /** Stores a request [sender] sends to the agent. */
     private fun prompt(
         id: String = "prompt",
         sender: String = me,
     ) = add(id, sender)
 
+    /** Stores the agent's turn row for [turn], started by the message [startedBy]. */
     private fun turn(
         turn: String = "t1",
         startedBy: String? = "prompt",
     ) = add("turn-row-$turn", agent, item = item("turn", turn, startedBy))
 
+    /** Stores one of the agent's tool rows in turn `t1`. */
     private fun tool(index: Int) = add("tool-$index", agent, item = item("tool", "t1", null))
 
+    /** Stores an agent chat message with [tags], by default a final answer to turn `t1`. */
     private fun answer(
         id: String = "answer",
         tags: List<List<String>> = listOf(listOf("turn", "t1")),
         deleted: Boolean = false,
     ) = add(id, agent, tags, deleted = deleted)
 
+    /** An agent item of [type] in [turn], started by [startedBy]. */
     private fun item(
         type: String,
         turn: String,
@@ -81,15 +93,17 @@ class AgentCompletionNotificationClassTest {
 
     /** MDK's page shape: oldest first, at most the limit, the newest rows before the cursor. */
     private fun read(query: TimelineMessageQueryFfi): TimelinePageFfi {
-        reads++
+        queries += query
         val matching = rows.filter { it.sender == query.sender }
         val end = query.beforeMessageId?.let { id -> matching.indexOfFirst { it.messageIdHex == id } } ?: matching.size
         val start = (end - (query.limit?.toInt() ?: end)).coerceAtLeast(0)
         return TimelinePageFfi(matching.subList(start, end), hasMoreBefore = start > 0, hasMoreAfter = false)
     }
 
+    /** Whether the agent's message [answer] completes a request of mine. */
     private fun completes(answer: String = "answer") = isCompletionFor(GROUP, agent, me, answer, ::read)
 
+    /** A final answer to a turn my request started is a completion. */
     @Test
     fun aFinalAnswerToMyRequestIsACompletion() {
         prompt()
@@ -98,6 +112,7 @@ class AgentCompletionNotificationClassTest {
         assertTrue(completes())
     }
 
+    /** A remark tagged as commentary ends no turn, and one short read settles it. */
     @Test
     fun aRemarkDuringTheTurnIsNot() {
         prompt()
@@ -109,6 +124,7 @@ class AgentCompletionNotificationClassTest {
         assertTrue(completes())
     }
 
+    /** An answer to a turn another member's request started is not my completion. */
     @Test
     fun anAnswerToAnotherMembersRequestIsNot() {
         prompt(sender = other)
@@ -117,6 +133,7 @@ class AgentCompletionNotificationClassTest {
         assertFalse(completes())
     }
 
+    /** Without the request, the turn row or its `started_by`, the answer stays on ordinary routing. */
     @Test
     fun aMissingRequestOrTurnLeavesOrdinaryRouting() {
         turn(startedBy = "absent")
@@ -133,6 +150,7 @@ class AgentCompletionNotificationClassTest {
         assertFalse(completes())
     }
 
+    /** A message with no `turn` tag, or a deleted one, ends no turn. */
     @Test
     fun anUntaggedOrDeletedAnswerIsNot() {
         prompt()
@@ -143,6 +161,7 @@ class AgentCompletionNotificationClassTest {
         assertFalse(completes("deleted"))
     }
 
+    /** Each answer is matched to the turn its own tag names, not to the newest turn. */
     @Test
     fun theAnswerMatchesItsOwnTurnNotTheNewest() {
         prompt(id = "mine")
@@ -155,6 +174,10 @@ class AgentCompletionNotificationClassTest {
         assertFalse(completes("second"))
     }
 
+    /**
+     * A turn row behind 250 tool rows is found on the third page: one 20-row page, then 200-row pages, each read
+     * before the oldest row of the page before it.
+     */
     @Test
     fun aTurnRowBehindManyToolRowsIsFoundOnTheNextPage() {
         prompt()
@@ -163,8 +186,28 @@ class AgentCompletionNotificationClassTest {
         answer()
         assertTrue(completes())
         assertEquals("three pages of the agent's rows, one of mine", 4, reads)
+        val agentPages = queries.filter { it.sender == agent }
+        assertEquals(listOf(20u, 200u, 200u), agentPages.map { it.limit })
+        agentPages.zipWithNext { earlier, later ->
+            val oldest = read(earlier).messages.first()
+            assertEquals(oldest.messageIdHex, later.beforeMessageId)
+            assertEquals(oldest.timelineAt, later.before)
+        }
     }
 
+    /**
+     * MarmotKit lists rows stored in the same second by sequence number, so a turn row can come out newer than its
+     * answer. The answer still finds the turn row it passed on the way.
+     */
+    @Test
+    fun aTurnRowStoredInTheSameSecondAsItsAnswerIsFound() {
+        prompt()
+        answer()
+        turn()
+        assertTrue(completes())
+    }
+
+    /** Reading stops after three pages of the agent's rows, and the answer then stays on ordinary routing. */
     @Test
     fun readingStopsAfterThreePagesOfTheAgentsRows() {
         prompt()
@@ -175,6 +218,7 @@ class AgentCompletionNotificationClassTest {
         assertEquals(3, reads)
     }
 
+    /** Only a known agent's plain, non-mentioning message in a direct chat is read at all. */
     @Test
     fun onlyAKnownAgentsPlainMessageInADirectChatIsRead() {
         val plain = update()
@@ -188,6 +232,7 @@ class AgentCompletionNotificationClassTest {
         assertFalse(update(isFromSelf = true).isCompletionCandidate(directConversation = true))
     }
 
+    /** A notification for the agent's message `answer`, with the given overrides. */
     private fun update(
         isMention: Boolean = false,
         reactionEmoji: String? = null,

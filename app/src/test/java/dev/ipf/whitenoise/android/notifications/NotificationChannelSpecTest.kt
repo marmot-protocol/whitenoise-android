@@ -11,6 +11,7 @@ import org.junit.Test
 class NotificationChannelSpecTest {
     private val agentHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
+    /** Forgets registered agents and completions so each test starts clean. */
     @After
     fun forgetAgents() {
         AgentSenderRegistry.clearForTest()
@@ -155,6 +156,7 @@ class NotificationChannelSpecTest {
         )
     }
 
+    /** An agent's final answer to my request posts on Agent completions; one that mentions me stays a mention. */
     @Test
     fun anAgentsFinalAnswerToTheUsersRequestRoutesToAgentCompletionsButAMentionStaysAMention() {
         senderIsAgent()
@@ -167,6 +169,7 @@ class NotificationChannelSpecTest {
         assertEquals(ChannelImportance.DEFAULT, NotificationChannelSpec.AGENT_COMPLETIONS.importance)
     }
 
+    /** A message from the same agent that is not a recorded completion stays on Agent replies. */
     @Test
     fun anotherMessageFromTheSameAgentStaysOnAgentReplies() {
         senderIsAgent()
