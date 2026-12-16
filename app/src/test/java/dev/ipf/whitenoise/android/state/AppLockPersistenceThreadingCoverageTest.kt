@@ -50,16 +50,11 @@ class AppLockPersistenceThreadingCoverageTest {
             "maybeShowForForeground must defer when credentials are unavailable or probe is pending",
             "if (required && needsDeferredForegroundEvaluation)" in controller.functionBody("maybeShowForForeground"),
         )
-        val pendingPredicate =
-            controller
-                .substringAfter("private val hasPendingProbeEvaluation")
-                .substringBefore("\n\n")
-        assertTrue("pendingBackgroundBaseline != null" in pendingPredicate)
         val deferredPredicate =
             controller
                 .substringAfter("private val needsDeferredForegroundEvaluation")
                 .substringBefore("\n\n")
-        assertTrue("hasPendingProbeEvaluation" in deferredPredicate)
+        assertTrue("pendingBackgroundBaseline != null" in deferredPredicate)
         assertTrue("!credentialAvailable" in deferredPredicate)
         assertTrue(
             "if (!required || initialCredentialProbePending || evaluationPending) return" in
@@ -81,7 +76,7 @@ class AppLockPersistenceThreadingCoverageTest {
             Regex("probeAppLockCredentialAvailability\\(").findAll(controller).count(),
         )
         val firstDecision = controller.functionBody("deferForegroundDecision")
-        val cover = firstDecision.indexOf("showScreen()")
+        val cover = firstDecision.indexOf("showScreen(")
         val io = firstDecision.indexOf("withContext(persistenceDispatcher)")
         assertTrue(cover >= 0 && io > cover)
         assertTrue(
@@ -146,9 +141,9 @@ class AppLockPersistenceThreadingCoverageTest {
         assertTrue("persistTimestamp(AppLockBaseline.Expired)" in expire)
         assertTrue("clearLock()" in expire)
         assertTrue("resumeForegroundWork()" in expire)
-        val deferred = controller.functionBody("deferForegroundDecision")
-        assertTrue("shouldShowAt(lastUnlock, nowMillis, postIoElapsedRealtime)" in deferred)
-        assertTrue("shouldShowAt(lastUnlock, postIoNowMillis, postIoElapsedRealtime)" in deferred)
+        val foregroundDecision = controller.functionBody("finishForegroundDecision")
+        assertTrue("shouldShowAt(lastUnlock, nowMillis, nowElapsedRealtime)" in foregroundDecision)
+        assertTrue("shouldShowAt(lastUnlock, currentTimeMillis(), nowElapsedRealtime)" in foregroundDecision)
         val showDecision = settings.functionBody("shouldShowAppLock")
         assertTrue("lastUnlockedAtElapsedRealtime == null" in showDecision)
         val toBaseline = preferences.bracedBlockAfter("private fun Map<String, String>.toAppLockBaseline(")

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -11,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -130,20 +132,22 @@ class AppLockBackgroundGraceTest {
             assertTrue(lock.sessions.activeSessionId != null)
         }
 
-    /** Returning to foreground before background validation completes keeps the screen covered until validated. */
+    /** A quick return stays covered during validation and starts grace at the verified background time. */
     @Test
     fun foregroundReturnDuringPendingBackgroundValidationKeepsScreenCovered() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             var inForeground = true
+            val writes = mutableListOf<AppLockBaseline>()
             val lock =
                 appLockFailClosedTestController(
                     scope = TestScope(dispatcher),
                     persistenceDispatcher = dispatcher,
                     initialRequired = true,
                     inForeground = { inForeground },
-                    elapsedRealtime = { 2_000L },
-                    currentTimeMillis = { 102_000L },
+                    elapsedRealtime = { 601_000L },
+                    currentTimeMillis = { 701_000L },
+                    timestampWrite = { writes += it },
                     probe = { AppLockCredentialAvailability.Available },
                 )
             lock.markUnlockSucceeded(
@@ -154,11 +158,12 @@ class AppLockBackgroundGraceTest {
             testScheduler.runCurrent()
 
             inForeground = false
-            lock.onAppBackgrounded(nowMillis = 101_000L, nowElapsedRealtime = 1_500L)
+            // The session has been in the foreground for longer than its configured away-time delay.
+            lock.onAppBackgrounded(nowMillis = 700_000L, nowElapsedRealtime = 600_000L)
 
             // Foreground returns before the off-main background validation probe completes.
             inForeground = true
-            lock.onAppForegrounded(nowMillis = 102_000L)
+            lock.onAppForegrounded(nowMillis = 701_000L)
             assertTrue(lock.screenVisible)
             assertTrue(lock.evaluationPending)
             assertFalse(lock.foregroundWorkAllowed)
@@ -167,6 +172,60 @@ class AppLockBackgroundGraceTest {
             assertFalse(lock.evaluationPending)
             assertFalse(lock.screenVisible)
             assertTrue(lock.foregroundWorkAllowed)
+            assertEquals(AppLockBaseline(700_000L, 600_000L), writes.last())
+        }
+
+    /** Playback stops at the captured deadline when the app returns covered and validation is still pending. */
+    @Test
+    fun playbackDeadlineSurvivesQuickReturnWhileCredentialProbeIsPending() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val queuedIo = ArrayDeque<Runnable>()
+            val ioDispatcher =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        queuedIo.addLast(block)
+                    }
+                }
+            var inForeground = true
+            var nowElapsed = 1_000L
+            var stops = 0
+            val lock =
+                appLockFailClosedTestController(
+                    scope = TestScope(dispatcher),
+                    persistenceDispatcher = ioDispatcher,
+                    initialRequired = true,
+                    inForeground = { inForeground },
+                    elapsedRealtime = { nowElapsed },
+                    stopSpeaking = { stops += 1 },
+                    probe = { AppLockCredentialAvailability.Available },
+                )
+            lock.markUnlockSucceeded(nowMillis = 100_000L, nowElapsedRealtime = nowElapsed)
+            inForeground = false
+            lock.onAppBackgrounded(nowMillis = 100_000L, nowElapsedRealtime = nowElapsed)
+            lock.scheduleTtsStopAtLockBoundary()
+            testScheduler.runCurrent()
+
+            inForeground = true
+            lock.onAppForegrounded(nowMillis = 101_000L)
+            testScheduler.runCurrent()
+            assertTrue(lock.evaluationPending)
+            assertEquals(0, stops)
+
+            nowElapsed += AppLockDelay.FiveMinutes.delayMillis
+            testScheduler.advanceTimeBy(5_001L)
+            assertTrue(lock.evaluationPending)
+            assertEquals(1, stops)
+
+            while (queuedIo.isNotEmpty()) {
+                queuedIo.removeFirst().run()
+                testScheduler.runCurrent()
+            }
+            assertFalse(lock.evaluationPending)
+            assertTrue(lock.screenVisible)
         }
 
     /** Validated background grace uses the lifecycle-edge timestamp rather than a later post-probe clock reading. */

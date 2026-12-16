@@ -36,6 +36,14 @@
         "test_ids": [
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Read Aloud during App Lock background grace",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
+        "anchor": "fun enforceBackgroundAudioLockBoundary(",
+        "test_ids": [
+          "SEC-002"
+        ]
       }
     ]
   },

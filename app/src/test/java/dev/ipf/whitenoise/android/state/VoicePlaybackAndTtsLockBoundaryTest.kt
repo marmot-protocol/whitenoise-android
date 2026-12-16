@@ -140,8 +140,9 @@ class VoicePlaybackAndTtsLockBoundaryTest {
         assertNull(VoicePlaybackController.cachedDurationForTest(fileB))
     }
 
+    /** A pending background probe denies new audio work and preserves active playback up to the deadline. */
     @Test
-    fun appLockEnforcesMonotonicExpiryAcrossCpuSleepForTtsAndVoice() =
+    fun appLockPreservesPlaybackWhileValidatingGraceAndEnforcesMonotonicExpiry() =
         runTest {
             val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
             val lock = harness.lock
@@ -155,8 +156,12 @@ class VoicePlaybackAndTtsLockBoundaryTest {
 
             harness.inForeground = false
             lock.onAppBackgrounded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
-            testScheduler.runCurrent()
             lock.scheduleTtsStopAtLockBoundary(harness.nowElapsed)
+            assertFalse(lock.enforceBackgroundAudioLockBoundary(harness.nowElapsed))
+            assertEquals(stopsAfterShowScreen, harness.ttsStops)
+            assertEquals(stopsAfterShowScreen, harness.voiceStops)
+
+            testScheduler.runCurrent()
             assertTrue(lock.enforceBackgroundAudioLockBoundary(harness.nowElapsed))
             assertEquals(stopsAfterShowScreen, harness.ttsStops)
 
