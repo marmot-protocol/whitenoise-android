@@ -98,7 +98,8 @@ internal val WhiteNoiseAppState.agentMessageTargetPreferences: AgentMessageTarge
 
 /**
  * Saves or clears the toolbar at [at] and retires hidden Agent targets in the same commit, so a restart or failure
- * cannot keep a target after hiding its shortcut. Targets of accounts outside [currentOwners] follow the device.
+ * cannot keep a target after hiding its shortcut. Targets of accounts outside [currentOwners] follow the device. A
+ * save does not wait for the legacy import, so a device toolbar it has yet to import still counts as shown.
  */
 internal suspend fun ScopedSettingsStore.saveComposerToolbar(
     at: SettingScope,
@@ -114,8 +115,19 @@ internal suspend fun ScopedSettingsStore.saveComposerToolbar(
         val puts = if (encoded == null) emptyMap() else mapOf(key to encoded)
         val clears = if (encoded == null) setOf(key) else emptySet()
         val next = snapshot - clears + puts
-        ScopedSettingsEdit(puts, clears + hiddenAgentTargets(raw, next, owners))
+        ScopedSettingsEdit(puts, clears + hiddenAgentTargets(raw, pendingDeviceImport(snapshot, raw) + next, owners))
     }
+}
+
+/** The device toolbar the legacy import has yet to write, which the composer already shows until it commits. */
+private fun pendingDeviceImport(
+    snapshot: Map<String, String>,
+    raw: Map<String, *>,
+): Map<String, String> {
+    val migration = ComposerToolbarPreferences.migration
+    val marker = ScopedPreferenceKey.encode(SettingScope.Device, migration.markerId)
+    if (marker == null || marker in snapshot) return emptyMap()
+    return migration.device(raw).values.filterKeys { it !in snapshot }
 }
 
 /** Finds target keys whose chat cannot use the Agent shortcut after the toolbar edit. */

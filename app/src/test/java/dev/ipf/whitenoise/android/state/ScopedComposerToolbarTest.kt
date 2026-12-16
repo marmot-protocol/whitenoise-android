@@ -129,6 +129,23 @@ class ScopedComposerToolbarTest {
         assertNull(targets.targetPubkeyHex("account-b", GROUP_1))
     }
 
+    /** A save before the legacy import judges Agent targets by the imported device toolbar the composer already shows. */
+    @Test
+    fun saveBeforeTheImportUsesTheShownDeviceToolbar() {
+        preferences.edit().putString(LEGACY, noAgent.encode()).commit()
+        val state = appState()
+        val targets = state.agentMessageTargetPreferences
+        targets.updateTarget("account-a", GROUP_1, AGENT)
+        targets.updateTarget("account-a", GROUP_2, AGENT)
+        assertFalse(state.agentShortcutPinned("account-a", GROUP_2))
+
+        state.save(SettingScope.Chat(ownerA, GROUP_1), withAgent)
+
+        assertTrue(preferences.contains(LEGACY))
+        assertEquals(AGENT, targets.targetPubkeyHex("account-a", GROUP_1))
+        assertNull(targets.targetPubkeyHex("account-a", GROUP_2))
+    }
+
     /** A reopened store cannot see a committed unpin with an Agent target left behind by a separate commit. */
     @Test
     fun unpinAndTargetRemovalUseOneCommit() =

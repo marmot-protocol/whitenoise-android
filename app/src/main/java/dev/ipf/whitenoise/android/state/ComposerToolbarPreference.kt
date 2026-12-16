@@ -46,6 +46,7 @@ internal object ComposerToolbarPreferences {
             markerId = "migration.composer_toolbar",
             device = { raw -> importDevice(raw) },
             owner = { _, _, _ -> LegacyImport() },
+            legacyLevels = setOf(SettingLevel.Device),
         )
 
     /** A non-string legacy value read as the default toolbar before; it stays for recovery rather than a guess. */
