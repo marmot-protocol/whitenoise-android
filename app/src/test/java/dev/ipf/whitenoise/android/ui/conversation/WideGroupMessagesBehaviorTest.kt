@@ -11,8 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -25,7 +25,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Dp
@@ -319,14 +318,11 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         try {
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
-            pollState.updateWideGroupMessagesGlobalDefault(true)
+            pollState.saveWideDevice(true)
             assertNotNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = true))
             assertNull(wideBubbleSenderPhoto(dmController, pollState, incomingSender, mine = false))
-            pollState.updateWideGroupMessagesOverrideInGroup(
-                groupController.group.groupIdHex,
-                WideGroupMessagesOverride.OFF,
-            )
+            pollState.saveWideChat(groupController.group.groupIdHex, false)
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
         } finally {
             groupController.onCleared()
