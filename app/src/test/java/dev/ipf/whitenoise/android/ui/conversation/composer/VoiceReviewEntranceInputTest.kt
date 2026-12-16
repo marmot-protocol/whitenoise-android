@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -91,6 +94,56 @@ class VoiceReviewEntranceInputTest {
             assertNull(review.clip)
             assertEquals(0, sent)
         }
+
+    /**
+     * A strip hand-off mounts the review under an already opaque outer layer, so only the review's own fade hides it.
+     * A Send tap in its first frame sends nothing, and the same tap sends once the fade has finished.
+     */
+    @Test
+    fun sendWaitsForTheReviewsOwnFade() {
+        var shown by mutableStateOf(true)
+        var sends = 0
+        rule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    Surface(Modifier.width(360.dp).height(120.dp)) {
+                        if (shown) {
+                            VoiceReviewComposerContent(
+                                durationMs = 2_000L,
+                                positionMs = 0,
+                                playing = false,
+                                waveform = null,
+                                onPlay = {},
+                                onDiscard = {},
+                                onRecordAgain = {},
+                                onSend = { sends++ },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val send = center(R.string.send)
+        try {
+            rule.runOnIdle { shown = false }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.runOnIdle { shown = true }
+            rule.mainClock.advanceTimeByFrame()
+            rule.onAllNodes(hasTestTag("conversation.voice.review"), useUnmergedTree = true).assertCountEquals(1)
+            rule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
+            rule.onRoot().performTouchInput { click(send) }
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("a review still fading in must not send", 0, sends)
+            settle()
+            rule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+            rule.waitForIdle()
+            assertEquals(1, sends)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
 
     /** Measures the settled actions, returns to the visible editor and runs [body] with Send and Discard centers. */
     private fun withReview(body: (send: Offset, discard: Offset) -> Unit) {

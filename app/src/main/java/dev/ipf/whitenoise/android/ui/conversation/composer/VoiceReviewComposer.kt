@@ -150,6 +150,27 @@ internal fun VoiceReviewComposer(
     }
 }
 
+/** The review pane's title and state. While Send prepares there is no [discardLabel]: Discard would be a dead end. */
+private fun Modifier.voiceReviewSemantics(
+    reviewTitle: String,
+    stateLabel: String,
+    discardLabel: String?,
+    onDiscard: () -> Unit,
+): Modifier =
+    semantics {
+        paneTitle = reviewTitle
+        stateDescription = stateLabel
+        if (discardLabel != null) {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(discardLabel) {
+                        onDiscard()
+                        true
+                    },
+                )
+        }
+    }
+
 /** The prototype's 48dp playback row and 48dp review action row; all actions use the captured clip owner. */
 @Composable
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
@@ -182,20 +203,9 @@ internal fun VoiceReviewComposerContent(
         modifier
             .fillMaxSize()
             .voiceEnterLayer { enter }
-            .semantics {
-                paneTitle = reviewTitle
-                stateDescription = stateLabel
-                // While Send prepares there is nothing to discard: the custom action would be a dead end.
-                if (!sending) {
-                    customActions =
-                        listOf(
-                            CustomAccessibilityAction(discardLabel) {
-                                onDiscard()
-                                true
-                            },
-                        )
-                }
-            }.testTag("conversation.voice.review"),
+            .voiceReviewSemantics(reviewTitle, stateLabel, discardLabel.takeUnless { sending }, onDiscard)
+            .testTag("conversation.voice.review")
+            .voiceEnterInputGuard { enter },
     ) {
         if (voiceReviewUsesCompactLayout(maxHeight, settledAvailableHeight)) {
             Row(Modifier.align(Alignment.Center).fillMaxWidth().height(48.dp), Arrangement.SpaceBetween) {

@@ -167,3 +167,14 @@ internal fun Modifier.voiceEnterLayer(
         alpha = value
         translationY = (1f - value) * rise.toPx()
     }
+
+/**
+ * Pairs with the review's own [voiceEnterLayer]: its actions take no input until that fade is half visible. A strip
+ * hand-off leaves the outer layer opaque while this fade is still near zero.
+ */
+@Composable
+internal fun Modifier.voiceEnterInputGuard(progress: () -> Float): Modifier {
+    val latest = rememberUpdatedState(progress)
+    val visible = remember { derivedStateOf { latest.value() >= VOICE_REVIEW_INPUT_ALPHA } }
+    return pageInputGuard(visible.value)
+}
