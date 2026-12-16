@@ -24,17 +24,24 @@ class ReconnectLatencyMeasurementTest {
         recorder.record(PerformancePhase.CONNECTION_BANNER_OFFLINE)
         now += 300L
         recorder.record(PerformancePhase.CONNECTION_BANNER_CONNECTING)
-        now += 400L
+        now += 200L
+        recorder.record(PerformancePhase.CONNECTION_BANNER_CATCHING_UP)
+        now += 200L
         recorder.record(PerformancePhase.CONNECTION_BANNER_CONNECTED)
         now += 800L
-        recorder.record(PerformancePhase.CONNECTION_BANNER_HIDDEN)
+        recorder.record(PerformancePhase.CONNECTION_BANNER_HIDDEN, connectedFlashCompleted = true)
 
         assertEquals(
             listOf(
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_OFFLINE, 1_000L),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTING, 1_500L),
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CATCHING_UP, 1_700L),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_900L),
-                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 2_700L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    2_700L,
+                    connectedFlashCompleted = true,
+                ),
             ),
             recorder.samples(),
         )
@@ -45,10 +52,18 @@ class ReconnectLatencyMeasurementTest {
         val samples =
             listOf(
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 900L),
-                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 950L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    950L,
+                    connectedFlashCompleted = true,
+                ),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTING, 1_050L),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_400L),
-                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 2_200L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    2_200L,
+                    connectedFlashCompleted = true,
+                ),
             )
         val outcome = evaluateBannerRecoveryTiming(settledRouteAtMillis = 1_000L, samples = samples)
         assertTrue(outcome is BannerRecoveryTimingOutcome.Valid)
@@ -66,7 +81,11 @@ class ReconnectLatencyMeasurementTest {
         val samples =
             listOf(
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 2_000L),
-                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 1_900L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    1_900L,
+                    connectedFlashCompleted = true,
+                ),
             )
         val outcome = evaluateBannerRecoveryTiming(settledRouteAtMillis = 1_000L, samples = samples)
         assertTrue("Expected invalid interval, got $outcome", outcome is BannerRecoveryTimingOutcome.Invalid)
@@ -79,11 +98,47 @@ class ReconnectLatencyMeasurementTest {
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_400L),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_OFFLINE, 1_600L),
                 ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 2_000L),
-                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 2_800L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    2_800L,
+                    connectedFlashCompleted = true,
+                ),
             )
         val outcome = evaluateBannerRecoveryTiming(settledRouteAtMillis = 1_000L, samples = samples)
         assertTrue(
             "Interrupted Connected flash must fail, got $outcome",
+            outcome is BannerRecoveryTimingOutcome.Invalid,
+        )
+
+        val catchingUpInterruption =
+            evaluateBannerRecoveryTiming(
+                settledRouteAtMillis = 1_000L,
+                samples =
+                    listOf(
+                        ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_400L),
+                        ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CATCHING_UP, 1_550L),
+                    ),
+            )
+        assertTrue(
+            "CatchingUp interrupting Connected must fail, got $catchingUpInterruption",
+            catchingUpInterruption is BannerRecoveryTimingOutcome.Invalid,
+        )
+    }
+
+    @Test
+    fun evaluateBannerRecoveryTimingRejectsEarlyResetToHiddenBeforeFlashCompletes() {
+        val samples =
+            listOf(
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_400L),
+                ConnectivityBannerTimingSample(
+                    PerformancePhase.CONNECTION_BANNER_HIDDEN,
+                    1_550L,
+                    connectedFlashCompleted = false,
+                ),
+            )
+        val outcome = evaluateBannerRecoveryTiming(settledRouteAtMillis = 1_000L, samples = samples)
+        assertTrue(
+            "Reset to Hidden before flash timer completes must not count as acknowledgement, got $outcome",
             outcome is BannerRecoveryTimingOutcome.Invalid,
         )
     }
@@ -254,6 +309,31 @@ class ReconnectLatencyMeasurementTest {
                 ),
             )
         assertTrue(staleCycle is ReconnectTargetOutcome.Failed)
+    }
+
+    @Test
+    fun evaluateReconnectTargetRejectsDurableObservationOverCeiling() {
+        val origin =
+            ReconnectTargetOrigin.PostReconnectHealthy(
+                settledRouteAtMillis = 10_000L,
+                relayReconnectedAtMillis = 10_200L,
+                fixtureSentAtMillis = 10_300L,
+            )
+        val durableOverCeiling =
+            evaluateReconnectTarget(
+                ReconnectTargetMeasurement(
+                    origin = origin,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
+                    durableObservations = listOf(TargetObservation(15_500L, matchesTarget = true, count = 1)),
+                    chatListObservations = listOf(TargetObservation(10_450L, matchesTarget = true, count = 1)),
+                    conversationObservations = listOf(TargetObservation(10_500L, matchesTarget = true, count = 1)),
+                    ceilingMillis = 5_000L,
+                ),
+            )
+        assertTrue(
+            "Durable observation over ceiling must fail even when UI observations fit budget",
+            durableOverCeiling is ReconnectTargetOutcome.Failed,
+        )
     }
 
     @Test
