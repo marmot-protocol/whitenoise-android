@@ -114,6 +114,7 @@ class ChatFolderArrivalTest {
     /** Reversing mid-flight continues smoothly from 1 - progress without snapping back to 0. */
     @Test fun midFlightReversalContinuesFromComplementProgress() {
         val state = ChatFolderTransitionState(FOLDER_A, 0)
+        state.ownerDrawn = true
         state.hasRecordedActive = true
         state.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true)
         assertEquals(0f, state.currentProgress(), TOLERANCE)
@@ -176,6 +177,7 @@ class ChatFolderArrivalTest {
     /** Repeated retargeting can recycle only a page outside the viewport, including in RTL. */
     @Test fun repeatedRetargetPreservesPositionsInEitherDirectionAndRecyclesOffscreenSlot() {
         val state = ChatFolderTransitionState(FOLDER_A, 1)
+        state.ownerDrawn = true
         state.hasRecordedActive = true
         state.syncFolder(FOLDER_B, 2, animationsEnabled = true, allowed = true)
         state.hasRecordedActive = true
@@ -219,6 +221,7 @@ class ChatFolderArrivalTest {
     /** Disabling motion or revoking [allowed] clears the departing layer immediately without painting old data. */
     @Test fun lockOrDisabledMotionClearsDepartingSnapshotImmediately() {
         val state = ChatFolderTransitionState(FOLDER_A, 0)
+        state.ownerDrawn = true
         state.hasRecordedActive = true
         state.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true)
         assertEquals(0, state.departingSlot)
@@ -227,6 +230,20 @@ class ChatFolderArrivalTest {
         assertNull("app lock or wipe must immediately drop departing layer", state.departingSlot)
         assertNull(state.departingFolderKey)
         assertEquals(false, state.switching)
+    }
+
+    /** A new owner's first pass can carry the old account's folder. Its reset must not slide or close input. */
+    @Test fun folderChangeBeforeTheOwnersFirstDrawSettlesAtOnce() {
+        val state = ChatFolderTransitionState(FOLDER_A, 1)
+        state.syncFolder(null, 0, animationsEnabled = true, allowed = true)
+        assertEquals(false, state.switching)
+        assertNull(state.departingSlot)
+        assertNull(state.pendingStartProgress)
+        assertEquals(1f, state.currentProgress(), TOLERANCE)
+
+        state.ownerDrawn = true
+        state.syncFolder(FOLDER_A, 1, animationsEnabled = true, allowed = true)
+        assertEquals("a drawn owner still slides between folders", true, state.switching)
     }
 
     /** Explicit unfiltered home chip normalizes with null so switching null <-> home does not slide. */
@@ -290,6 +307,10 @@ class ChatFolderArrivalTest {
         assertEquals(Rect(50f, 8f, 150f, 40f), midRect)
     }
 
+    /**
+     * Mounts a 200dp frame whose content is one solid colour per [folder], under the production folder transition.
+     * Each page is tagged with its folder ID and reports taps to [onClick].
+     */
     private fun mount(
         layoutDirection: LayoutDirection,
         onClick: (String?) -> Unit = {},

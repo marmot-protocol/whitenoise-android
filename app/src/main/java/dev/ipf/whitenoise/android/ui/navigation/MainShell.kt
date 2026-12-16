@@ -273,10 +273,9 @@ internal fun MainShell(
     var chatListReturnHeadSnap by remember {
         mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
     }
-    // Keep the folder across conversation navigation (#1897). Reset it before the first
-    // destination composition because accounts share system folder IDs such as Archived.
-    var selectedChatListFolderId by
-        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
+    // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
+    // list's first pass for that account, because accounts share system folder IDs such as Archived.
+    var selectedChatListFolderId by rememberChatListFolderSelection(appState)
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(

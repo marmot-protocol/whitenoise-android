@@ -137,19 +137,25 @@ internal class ChatFolderTransitionState(
     internal var switching by mutableStateOf(false)
         private set
     internal var hasRecordedActive: Boolean = false
+
+    /** False until this owner's list first draws. Before that no folder is on screen to slide away from. */
+    internal var ownerDrawn: Boolean = false
     internal var logicalDirection: Int = 1
     internal var pendingStartProgress: Float? = null
     internal var transitionGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
 
-    /** Synchronously updates layer slots on folder change before Frame 0 draws, avoiding a 1-frame flash. */
+    /**
+     * Synchronously updates layer slots on folder change before Frame 0 draws, avoiding a 1-frame flash. A change
+     * before the owner's first draw, such as a new account's folder reset, settles at once and keeps input open.
+     */
     internal fun syncFolder(
         folderKey: String?,
         folderIndex: Int,
         animationsEnabled: Boolean,
         allowed: Boolean,
     ) {
-        if (!animationsEnabled || !allowed) {
+        if (!animationsEnabled || !allowed || !ownerDrawn) {
             clear(folderKey, folderIndex)
             return
         }
@@ -303,6 +309,7 @@ private fun Modifier.chatFolderTransitionDraw(
     pageGutterPx: Float,
 ): Modifier =
     clipToBounds().drawWithContent {
+        state.ownerDrawn = true
         if (!enabled) {
             drawContent()
             return@drawWithContent
