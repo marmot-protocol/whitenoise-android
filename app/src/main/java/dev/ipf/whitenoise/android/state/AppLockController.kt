@@ -52,9 +52,14 @@ internal class AppLockController(
         probeAppLockCredentialAvailability(context)
     },
 ) {
-    var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
+    var required by mutableStateOf(
+        runCatching { preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false) }.getOrDefault(true),
+    )
         private set
-    var lockDelay by mutableStateOf(AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)))
+    var lockDelay by mutableStateOf(
+        runCatching { AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)) }
+            .getOrDefault(AppLockDelay.Immediately),
+    )
         private set
     var credentialAvailable by mutableStateOf(required)
         private set
@@ -77,19 +82,23 @@ internal class AppLockController(
         get() = isNotificationActionsAllowedAt(elapsedRealtime())
 
     /** Re-evaluates App Lock admission against an explicit monotonic [nowElapsedRealtime] reading. */
-    internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean =
-        notificationActionsAllowed(
-            appLockScreenVisible = screenVisible,
-            requireUnlock = required,
-            credentialAvailable = credentialAvailable,
-            authenticatedSessionAvailable =
-                (foregroundEvaluated && appInForeground()) ||
-                    notificationBackgroundGraceAllows(
-                        notificationBackgroundedAt,
-                        nowElapsedRealtime,
-                        lockDelay,
-                    ),
-        )
+    internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
+        if (screenVisible || evaluationPending) return false
+        val allowed =
+            notificationActionsAllowed(
+                appLockScreenVisible = screenVisible,
+                requireUnlock = required,
+                credentialAvailable = credentialAvailable,
+                authenticatedSessionAvailable =
+                    (foregroundEvaluated && appInForeground()) ||
+                        notificationBackgroundGraceAllows(
+                            notificationBackgroundedAt,
+                            nowElapsedRealtime,
+                            lockDelay,
+                        ),
+            )
+        return allowed && !screenVisible && !evaluationPending
+    }
 
     @Volatile
     private var notificationBackgroundedAt: Long? = null

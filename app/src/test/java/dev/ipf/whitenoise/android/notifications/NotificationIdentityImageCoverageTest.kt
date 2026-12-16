@@ -84,7 +84,11 @@ class NotificationIdentityImageCoverageTest {
         val loader = appState.functionBody("encryptedGroupIdentityLoader")
         assertTrue("through the group avatar cache", "GroupAvatarImageLoader" in loader)
         assertTrue("and MDK's encrypted download", "downloadGroupBlossomImage(" in loader)
-        assertTrue("nothing decrypts behind the lock", loader.split("appLock.screenVisible").size - 1 >= 2)
+        assertTrue("nothing decrypts behind the lock screen", "appLock.screenVisible" in loader)
+        assertTrue(
+            "remote downloads obey device and app lock",
+            loader.split("notificationRemoteAvatarFetchAllowed()").size - 1 >= 2,
+        )
         val ready = appState.functionBody("readyNotificationAvatars")
         assertTrue("the first post reads the row", ".withChatRow(item, update.accountRef)" in ready)
         assertFalse("but never a private picture", "contactAvatarOverride" in ready)
@@ -103,8 +107,8 @@ class NotificationIdentityImageCoverageTest {
         assertTrue("a refresh needs a missing picture or a peer", "pictures.mayRefresh" in prepare)
         val urlLoader = appState.declaration("private fun WhiteNoiseAppState.latePictureLoader(")
         assertTrue(
-            "nothing starts behind the lock",
-            "lockCheckedPictureLoader(url, domain, { appLock.screenVisible })" in urlLoader,
+            "nothing starts behind device or app lock",
+            "lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() })" in urlLoader,
         )
         assertEquals(
             "both message posts pass the peer",

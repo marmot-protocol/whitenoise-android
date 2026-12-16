@@ -490,7 +490,7 @@ internal fun createNotificationContentResolutionServices(
  * its picture get it once, silently (#3311), and a card that already showed its pictures is never repainted.
  */
 internal class NotificationAvatarCoordinator(
-    private val appLocked: () -> Boolean,
+    private val remoteAvatarFetchLocked: () -> Boolean,
     private val shouldPost: (NotificationUpdateFfi, Boolean) -> Boolean,
     private val canPost: () -> Boolean,
     private val senderAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
@@ -507,33 +507,36 @@ internal class NotificationAvatarCoordinator(
                 shouldPost = shouldPost(update, engineMuted),
                 canPost = canPost(),
             )
-        if (!eligible) return PreWarmedNotificationAvatars(null, null)
-
-        val target = notificationAvatarPreWarmTarget(update, appLocked())
+        val target = if (eligible) notificationAvatarPreWarmTarget(update, remoteAvatarFetchLocked()) else null
+        if (target == null || !target.preWarmRemoteImages) return PreWarmedNotificationAvatars(null, null)
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
         preWarmIfUnlocked(target.senderAvatarUrl, published, target.senderAccountIdHex)
         val sender =
-            if (target.preWarmRemoteImages && target.senderAccountIdHex != null) {
+            if (target.senderAccountIdHex != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
         preWarmIfUnlocked(sender, published, target.senderAccountIdHex)
         val group =
-            if (target.resolveGroupAvatar) {
+            if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }
             } else {
                 null
             }
         // A group's URL picture has host-chosen bytes, so it decodes single-use, never in the conversation's worker.
         preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
-        return PreWarmedNotificationAvatars(sender, group)
+        return if (remoteAvatarFetchLocked()) {
+            PreWarmedNotificationAvatars(null, null)
+        } else {
+            PreWarmedNotificationAvatars(sender, group)
+        }
     }
 
     /**
-     * Prevents decrypted imagery from entering memory while the app lock is visible. The picture decodes in
+     * Prevents remote avatar fetches while device lock or App Lock blocks them. The picture decodes in
      * [domain]: the public profiles for a sender, single-use for a group's URL.
      */
     private fun preWarmIfUnlocked(
@@ -542,8 +545,15 @@ internal class NotificationAvatarCoordinator(
         owner: String? = null,
         publicUrl: Boolean = false,
     ) {
-        if (appLocked()) return
-        AvatarImageLoader.preWarm(url, domain, owner, publicUrl)
+        if (remoteAvatarFetchLocked()) return
+        AvatarImageLoader.preWarm(
+            url = url,
+            domain = domain,
+            owner = owner,
+            publicUrl = publicUrl,
+            allowPreWarm = { !remoteAvatarFetchLocked() },
+            allowRemoteFetch = { !remoteAvatarFetchLocked() },
+        )
     }
 
     /** Isolates optional avatar lookup failures without swallowing structured cancellation. */

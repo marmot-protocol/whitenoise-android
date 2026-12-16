@@ -81,7 +81,6 @@ import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
 import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
-import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -736,11 +735,7 @@ class WhiteNoiseAppState private constructor(
     internal val conversationVibrationPreferences = ConversationVibrationPreferences(appContext)
     internal val conversationNotificationRouting by lazy { ConversationNotificationRouting(appContext) }
     internal val notificationPreviewSettings by lazy { NotificationPreviewSettings.forContext(appContext) }
-    internal val localNotificationPresenter =
-        LocalNotificationPresenter(
-            appContext,
-            contactAvatarOverride = { scope, contact -> contactDetails.contactAvatarOverrideForScope(scope, contact) },
-        )
+    internal val localNotificationPresenter = newLocalNotificationPresenter()
     internal val notificationContentInvalidations =
         NotificationContentInvalidations(NOTIFICATION_CONTENT_INVALIDATION_CAPACITY)
     internal val notificationReconcileLocks = Array(64) { Mutex() }
@@ -1595,7 +1590,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val notificationAvatarCoordinator by lazy {
         NotificationAvatarCoordinator(
-            appLocked = { appLock.screenVisible },
+            remoteAvatarFetchLocked = { !notificationRemoteAvatarFetchAllowed() },
             shouldPost = { update, engineMuted -> shouldPostNotification(update, engineMuted) },
             canPost = localNotificationPresenter::canPostNotifications,
             senderAvatarUrl = { update -> notificationSenderAvatarUrl(update, ::loadUserProfile) },
