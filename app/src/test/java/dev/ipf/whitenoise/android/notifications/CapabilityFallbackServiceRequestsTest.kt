@@ -59,6 +59,21 @@ class CapabilityFallbackServiceRequestsTest {
         assertFalse(requests.hasPendingRequest)
     }
 
+    /** Clearing cached readiness blocks premature acknowledgement while keeping pending fallback work. */
+    @Test
+    fun clearRuntimeReadyPreventsStaleAcknowledgementAndPreservesPendingFallback() {
+        val requests = CapabilityFallbackServiceRequests()
+        requests.register(13L)
+        assertEquals(setOf(13L), requests.onRuntimeStarted())
+
+        requests.clearRuntimeReady()
+
+        assertTrue(requests.register(14L).isEmpty())
+        assertTrue(requests.hasPendingRequest)
+        assertEquals(setOf(14L), requests.onRuntimeStarted())
+        assertFalse(requests.hasPendingRequest)
+    }
+
     /** Missing and reserved-zero generations never acquire service ownership. */
     @Test
     fun invalidGenerationsNeverEnterServiceOwnership() {

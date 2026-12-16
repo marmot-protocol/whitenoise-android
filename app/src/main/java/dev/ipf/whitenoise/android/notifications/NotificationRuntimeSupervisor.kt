@@ -28,12 +28,22 @@ internal sealed interface NotificationRuntimeSupervisionOutcome {
     data class RecoveryBoundaryChanged(
         val attempts: Int,
     ) : NotificationRuntimeSupervisionOutcome
+
+    /** Push recovery was deferred or skipped (for example under retry backoff) without starting runtime. */
+    data object Deferred : NotificationRuntimeSupervisionOutcome
 }
 
 internal enum class NotificationRuntimeBootstrapAction {
     Continue,
     Finish,
     StopAfterExhaustion,
+}
+
+/** Lifecycle diagnostics emitted by [NotificationBootstrapCoordinator]. */
+internal enum class NotificationBootstrapDiagnostic {
+    RUNTIME_RECOVERED,
+    RETRY_BOUNDARY_CHANGED,
+    RETRIES_EXHAUSTED,
 }
 
 internal data class NotificationRuntimeBootstrapDecision(
@@ -55,6 +65,151 @@ internal data class NotificationRuntimeBootstrapSnapshot(
     val backgroundConnectionEnabled: Boolean = false,
     val pendingCapabilityFallback: Boolean = false,
 )
+
+/** Live service-owned state and callbacks driven by [NotificationBootstrapCoordinator]. */
+internal interface NotificationBootstrapHost {
+    val latestStartId: Int
+    val pendingPushWakeGeneration: Long
+    var completedPushWakeGeneration: Long
+    var pendingUserOwnedStart: Boolean
+    val pendingNativePushRegistrationSync: Boolean
+    val backgroundConnectionEnabled: Boolean
+    val capabilityFallbackRequests: CapabilityFallbackServiceRequests
+
+    suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome
+
+    fun onCapabilityFallbackStarted(generations: Set<Long>)
+
+    fun onCapabilityFallbackUnavailable(generations: Set<Long>)
+
+    fun onUserOwnedRuntimeExhausted()
+
+    fun recordPendingPushWakeCatchUp()
+
+    fun releaseConnection(startId: Int)
+
+    fun onDiagnostic(
+        event: NotificationBootstrapDiagnostic,
+        attempts: Int,
+    )
+}
+
+/**
+ * Runs the foreground-service bootstrap loop across push-wake and non-push rounds until a
+ * terminal decision settles, then releases one-shot connections when Keep Connected is off.
+ */
+internal class NotificationBootstrapCoordinator(
+    private val host: NotificationBootstrapHost,
+) {
+    /** Drives rounds from [initialTrigger] until completion, boundary change, or terminal failure. */
+    suspend fun run(
+        initialTrigger: ForegroundStartTrigger,
+        bootstrapStartId: Int,
+        stopWhenFinished: Boolean,
+    ): NotificationRuntimeBootstrapAction {
+        var action = NotificationRuntimeBootstrapAction.Continue
+        var terminalStartId = bootstrapStartId
+        while (action == NotificationRuntimeBootstrapAction.Continue) {
+            val attemptStartId = host.latestStartId
+            terminalStartId = attemptStartId
+            val pushWakeGeneration = host.pendingPushWakeGeneration
+            val pushWakePending = pushWakeGeneration > host.completedPushWakeGeneration
+            val attemptTrigger =
+                attemptTriggerForBootstrapRound(
+                    pushWakePending = pushWakePending,
+                    pendingUserOwnedStart = host.pendingUserOwnedStart,
+                    initialTrigger = initialTrigger,
+                )
+            val outcome = host.superviseAttempt(attemptTrigger)
+            action =
+                applyOutcome(
+                    outcome = outcome,
+                    attemptedStartId = attemptStartId,
+                    attemptedPushWakeGeneration = pushWakeGeneration.takeIf { pushWakePending },
+                )
+        }
+        host.recordPendingPushWakeCatchUp()
+        if (action == NotificationRuntimeBootstrapAction.Finish &&
+            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.backgroundConnectionEnabled)
+        ) {
+            host.releaseConnection(terminalStartId)
+        }
+        return action
+    }
+
+    /** Applies one supervision outcome against live service state and returns the next loop action. */
+    private fun applyOutcome(
+        outcome: NotificationRuntimeSupervisionOutcome,
+        attemptedStartId: Int,
+        attemptedPushWakeGeneration: Long?,
+    ): NotificationRuntimeBootstrapAction {
+        val decision =
+            decideNotificationRuntimeBootstrap(
+                outcome = outcome,
+                snapshot =
+                    NotificationRuntimeBootstrapSnapshot(
+                        attemptedStartId = attemptedStartId,
+                        latestStartId = host.latestStartId,
+                        attemptedPushWakeGeneration = attemptedPushWakeGeneration,
+                        pendingPushWakeGeneration = host.pendingPushWakeGeneration,
+                        completedPushWakeGeneration = host.completedPushWakeGeneration,
+                        pendingNativePushRegistrationSync = host.pendingNativePushRegistrationSync,
+                        pendingUserOwnedStart = host.pendingUserOwnedStart,
+                        backgroundConnectionEnabled = host.backgroundConnectionEnabled,
+                        pendingCapabilityFallback = host.capabilityFallbackRequests.hasPendingRequest,
+                    ),
+            )
+        host.completedPushWakeGeneration = decision.completedPushWakeGeneration
+        host.pendingUserOwnedStart = decision.pendingUserOwnedStart
+        if (decision.recordPendingPushWakeCatchUp) host.recordPendingPushWakeCatchUp()
+        dispatchOutcomeEffects(outcome, decision, attemptedStartId)
+        return decision.action
+    }
+
+    /** Dispatches capability-fallback, diagnostic, and connection-release side effects for [outcome]. */
+    private fun dispatchOutcomeEffects(
+        outcome: NotificationRuntimeSupervisionOutcome,
+        decision: NotificationRuntimeBootstrapDecision,
+        attemptedStartId: Int,
+    ) {
+        when (outcome) {
+            is NotificationRuntimeSupervisionOutcome.Started -> {
+                host.onCapabilityFallbackStarted(host.capabilityFallbackRequests.onRuntimeStarted())
+                if (outcome.attempts > 1) {
+                    host.onDiagnostic(NotificationBootstrapDiagnostic.RUNTIME_RECOVERED, outcome.attempts)
+                }
+            }
+            is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged -> {
+                host.onCapabilityFallbackUnavailable(host.capabilityFallbackRequests.onRuntimeUnavailable())
+                host.onDiagnostic(NotificationBootstrapDiagnostic.RETRY_BOUNDARY_CHANGED, outcome.attempts)
+            }
+            is NotificationRuntimeSupervisionOutcome.Deferred ->
+                handleIncompleteOutcome(decision, attemptedStartId, exhaustedAttempts = null)
+            is NotificationRuntimeSupervisionOutcome.Exhausted ->
+                handleIncompleteOutcome(decision, attemptedStartId, exhaustedAttempts = outcome.attempts)
+        }
+    }
+
+    /** Clears cached readiness on intermediate handoffs and tears down cleanly on terminal failures. */
+    private fun handleIncompleteOutcome(
+        decision: NotificationRuntimeBootstrapDecision,
+        attemptedStartId: Int,
+        exhaustedAttempts: Int?,
+    ) {
+        if (decision.action == NotificationRuntimeBootstrapAction.Continue) {
+            host.capabilityFallbackRequests.clearRuntimeReady()
+            return
+        }
+        host.onCapabilityFallbackUnavailable(host.capabilityFallbackRequests.onRuntimeUnavailable())
+        if (exhaustedAttempts != null) {
+            host.onDiagnostic(NotificationBootstrapDiagnostic.RETRIES_EXHAUSTED, exhaustedAttempts)
+        }
+        if (decision.reconcileUserOwnedFailure) {
+            host.onUserOwnedRuntimeExhausted()
+        }
+        host.releaseConnection(attemptedStartId)
+    }
+}
 
 /** Selects the trigger for one bootstrap round so queued non-push work leaves the 1-attempt push lane. */
 internal fun attemptTriggerForBootstrapRound(
@@ -89,9 +244,12 @@ internal fun decideNotificationRuntimeBootstrap(
                 completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
                 pendingUserOwnedStart = false,
             )
-        is NotificationRuntimeSupervisionOutcome.Exhausted -> snapshot.decideExhausted()
+        is NotificationRuntimeSupervisionOutcome.Deferred,
+        is NotificationRuntimeSupervisionOutcome.Exhausted,
+        -> snapshot.decideIncomplete()
     }
 
+/** Computes the next loop transition after a verified runtime start. */
 private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRuntimeBootstrapDecision {
     val completedGeneration = advanceCompletedPushWakeGeneration()
     val workQueuedDuringAttempt =
@@ -110,14 +268,16 @@ private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRu
     )
 }
 
-private fun NotificationRuntimeBootstrapSnapshot.decideExhausted(): NotificationRuntimeBootstrapDecision =
+/** Routes exhausted or deferred attempts to the push-wake or non-push recovery policy. */
+private fun NotificationRuntimeBootstrapSnapshot.decideIncomplete(): NotificationRuntimeBootstrapDecision =
     if (attemptedPushWakeGeneration != null) {
-        decidePushWakeExhaustion()
+        decidePushWakeIncomplete()
     } else {
         decideNonPushExhaustion()
     }
 
-private fun NotificationRuntimeBootstrapSnapshot.decidePushWakeExhaustion(): NotificationRuntimeBootstrapDecision {
+/** Advances past a failed or deferred push wake and continues only when other work is queued. */
+private fun NotificationRuntimeBootstrapSnapshot.decidePushWakeIncomplete(): NotificationRuntimeBootstrapDecision {
     val completedGeneration = advanceCompletedPushWakeGeneration()
     val queuedWork =
         pendingUserOwnedStart ||
@@ -139,6 +299,7 @@ private fun NotificationRuntimeBootstrapSnapshot.decidePushWakeExhaustion(): Not
     )
 }
 
+/** Stops a non-push round on exhaustion unless a newer start or push wake arrived in flight. */
 private fun NotificationRuntimeBootstrapSnapshot.decideNonPushExhaustion(): NotificationRuntimeBootstrapDecision {
     val workQueuedDuringAttempt =
         latestStartId > attemptedStartId || pendingPushWakeGeneration > completedPushWakeGeneration
@@ -155,6 +316,7 @@ private fun NotificationRuntimeBootstrapSnapshot.decideNonPushExhaustion(): Noti
     )
 }
 
+/** Advances the completed push-wake watermark while guarding against Long.MAX_VALUE wraparound. */
 private fun NotificationRuntimeBootstrapSnapshot.advanceCompletedPushWakeGeneration(): Long =
     attemptedPushWakeGeneration
         ?.takeIf { it <= pendingPushWakeGeneration }
@@ -171,9 +333,25 @@ internal class NotificationRuntimeSupervisor(
     private val policy: NotificationRuntimeRetryPolicy = NotificationRuntimeRetryPolicy(),
     private val waitBeforeRetry: suspend (Long) -> Unit = { delay(it) },
 ) {
+    /** Supervises a runtime startup block that always starts runtime unless it throws. */
     suspend fun supervise(
         recoveryAllowed: () -> Boolean,
         startRuntime: suspend () -> Unit,
+        onAttemptFailed: (attempt: Int, retryDelayMillis: Long?, failureClass: String) -> Unit = { _, _, _ -> },
+    ): NotificationRuntimeSupervisionOutcome =
+        superviseAttempt(
+            recoveryAllowed = recoveryAllowed,
+            startRuntime = {
+                startRuntime()
+                true
+            },
+            onAttemptFailed = onAttemptFailed,
+        )
+
+    /** Supervises a startup block returning false when push recovery was deferred without starting runtime. */
+    suspend fun superviseAttempt(
+        recoveryAllowed: () -> Boolean,
+        startRuntime: suspend () -> Boolean,
         onAttemptFailed: (attempt: Int, retryDelayMillis: Long?, failureClass: String) -> Unit = { _, _, _ -> },
     ): NotificationRuntimeSupervisionOutcome {
         var retryDelayMillis = policy.initialDelayMillis
@@ -184,14 +362,17 @@ internal class NotificationRuntimeSupervisor(
             if (!recoveryAllowed()) {
                 outcome = NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = attempt - 1)
             } else {
-                val failure = runCatching { startRuntime() }.exceptionOrNull()
+                val result = runCatching { startRuntime() }
+                val failure = result.exceptionOrNull()
                 rethrowFatalNotificationRuntimeFailure(failure)
                 if (failure == null) {
                     outcome =
-                        if (recoveryAllowed()) {
-                            NotificationRuntimeSupervisionOutcome.Started(attempts = attempt)
-                        } else {
-                            NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = attempt)
+                        when {
+                            !recoveryAllowed() ->
+                                NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = attempt)
+                            result.getOrDefault(false) ->
+                                NotificationRuntimeSupervisionOutcome.Started(attempts = attempt)
+                            else -> NotificationRuntimeSupervisionOutcome.Deferred
                         }
                 } else {
                     val failureClass = failure.javaClass.simpleName.ifBlank { "UnknownFailure" }

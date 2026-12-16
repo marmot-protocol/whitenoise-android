@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.Service
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,18 +24,23 @@ class NotificationPushWakeDrainCoverageTest {
     /** A push-wake start runs the drain-awaiting attempt while the bootstrap holds the wake lock. */
     @Test
     fun pushWakeStartHoldsTheWakeLockAcrossTheDrainAwaitingAttempt() {
-        val service = serviceFunctionBody("startNotificationRuntimeForTrigger")
+        val source = appModuleSource(SERVICE_PATH)
+        val service =
+            source.requiredSection(
+                "private suspend fun startNotificationRuntimeForTrigger(",
+                "internal enum class ForegroundStartTrigger",
+            )
         assertTrue(
             "push wake starts must await one notification drain before releasing their wakelock",
             "trigger == ForegroundStartTrigger.PushWake" in service &&
                 "appState.runPushWakeRecoveryAttempt()" in service &&
                 "appState.ensureNotificationRuntimeStarted()" in service,
         )
-        val source = appModuleSource(SERVICE_PATH)
-        val attemptStart = source.indexOf("private suspend fun superviseRuntimeAttempt(")
-        require(attemptStart >= 0) { "Missing superviseRuntimeAttempt" }
-        val attemptEnd = source.indexOf("private suspend fun drainPendingNativePushRegistrationSync(", attemptStart)
-        require(attemptEnd > attemptStart) { "Missing function after superviseRuntimeAttempt" }
+        val attempt =
+            source.requiredSection(
+                "private suspend fun superviseRuntimeAttempt(",
+                "private suspend fun drainPendingNativePushRegistrationSync(",
+            )
         assertTrue(
             "bootstrap branch must call the drain-aware runtime start before releasing the wake lock",
             Regex(
@@ -42,7 +48,7 @@ class NotificationPushWakeDrainCoverageTest {
                     """startNotificationRuntimeForTrigger\(appState,\s*trigger\).*""" +
                     """finally\s*\{\s*releaseWakeLock\(wakeLock\)""",
                 RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(source.substring(attemptStart, attemptEnd)),
+            ).containsMatchIn(attempt),
         )
     }
 
@@ -177,33 +183,101 @@ class NotificationPushWakeDrainCoverageTest {
         )
     }
 
-    /** Exhausted push wakes cannot bypass queued non-push commands or skip terminal capability-fallback teardown. */
+    /** Exhausted or deferred push wakes delegate to NotificationBootstrapCoordinator without stranding work. */
     @Test
-    fun pushWakeExhaustionRoutesThroughBootstrapDecisionAndNotifiesUnavailableOnTerminalFailure() {
-        val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
-        assertTrue(
-            "runSupervisedBootstrap must select each round's trigger through attemptTriggerForBootstrapRound",
-            "attemptTriggerForBootstrapRound(" in bootstrap,
-        )
-        val outcome = serviceFunctionBody("handleSupervisionOutcome")
-        assertTrue(
-            "handleSupervisionOutcome must pass Keep Connected and capability-fallback state into bootstrap decisions",
-            "backgroundConnectionEnabled = appState.backgroundConnectionEnabled" in outcome &&
-                "pendingCapabilityFallback = capabilityFallbackRequests.hasPendingRequest" in outcome,
-        )
-        assertTrue(
-            "handleSupervisionOutcome must apply decision state and catch-up scheduling without an early return",
-            "completedPushWakeGeneration = decision.completedPushWakeGeneration" in outcome &&
-                "pendingUserOwnedStart = decision.pendingUserOwnedStart" in outcome &&
-                "if (decision.recordPendingPushWakeCatchUp) recordPendingPushWakeCatchUpAfterStop()" in outcome &&
-                "return NotificationRuntimeBootstrapAction.Finish" !in outcome,
-        )
-        assertTrue(
-            "terminal exhaustion must notify capability-fallback unavailability and release the connection",
-            "decision.action != NotificationRuntimeBootstrapAction.Continue" in outcome &&
-                "capabilityFallbackRequests.onRuntimeUnavailable()" in outcome &&
-                "foreground.releaseConnection(attemptedStartId)" in outcome,
-        )
+    fun pushWakeExhaustionRoutesThroughBootstrapCoordinatorAndNotifiesUnavailableOnTerminalFailure() =
+        runTest {
+            val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
+            assertTrue(
+                "runSupervisedBootstrap must delegate the bootstrap loop directly to NotificationBootstrapCoordinator",
+                "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(" in bootstrap &&
+                    "while (" !in bootstrap,
+            )
+            val host = serviceFunctionBody("bootstrapHost")
+            listOf(
+                "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
+                "capabilityFallbackRequests",
+                "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
+                "application.notifyCapabilityFallbackStarted(generations)",
+                "application.notifyCapabilityFallbackUnavailable(generations)",
+                "appState.onBackgroundConnectionRuntimeExhausted()",
+                "recordPendingPushWakeCatchUpAfterStop()",
+                "foreground.releaseConnection(startId)",
+            ).forEach { expected ->
+                assertTrue("bootstrapHost must wire $expected", expected in host)
+            }
+            val attempt =
+                appModuleSource(SERVICE_PATH).requiredSection(
+                    "private suspend fun superviseRuntimeAttempt(",
+                    "private suspend fun drainPendingNativePushRegistrationSync(",
+                )
+            assertTrue(
+                "superviseRuntimeAttempt must preserve deferred push outcomes and gate sync on started runtime",
+                ".superviseAttempt(" in attempt &&
+                    "val runtimeStarted = startNotificationRuntimeForTrigger(appState, trigger)" in attempt &&
+                    "if (runtimeStarted) drainPendingNativePushRegistrationSync(appState)" in attempt,
+            )
+            assertTerminalExhaustionNotifiesFallbackAndReleasesConnection()
+        }
+
+    /** Exercises the real coordinator on terminal push-wake failure so mutations cannot bypass the gate. */
+    private suspend fun assertTerminalExhaustionNotifiesFallbackAndReleasesConnection() {
+        val unavailable = mutableListOf<Long>()
+        val releasedStartIds = mutableListOf<Int>()
+        val requests = CapabilityFallbackServiceRequests()
+        val supervisor = NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 1)) {}
+        val coordinator =
+            NotificationBootstrapCoordinator(
+                object : NotificationBootstrapHost {
+                    override val latestStartId = 4
+                    override val pendingPushWakeGeneration = 1L
+                    override var completedPushWakeGeneration = 0L
+                    override var pendingUserOwnedStart = false
+                    override val pendingNativePushRegistrationSync = false
+                    override val backgroundConnectionEnabled = false
+                    override val capabilityFallbackRequests = requests
+
+                    override suspend fun superviseAttempt(trigger: ForegroundStartTrigger) =
+                        supervisor.superviseAttempt(
+                            recoveryAllowed = { true },
+                            startRuntime = {
+                                requests.onRuntimeStarted()
+                                requests.register(55L)
+                                error("push failed")
+                            },
+                        )
+
+                    override fun onCapabilityFallbackStarted(generations: Set<Long>) = Unit
+
+                    override fun onCapabilityFallbackUnavailable(generations: Set<Long>) {
+                        unavailable += generations
+                    }
+
+                    override fun onUserOwnedRuntimeExhausted() = Unit
+
+                    override fun recordPendingPushWakeCatchUp() = Unit
+
+                    override fun releaseConnection(startId: Int) {
+                        releasedStartIds += startId
+                    }
+
+                    override fun onDiagnostic(
+                        event: NotificationBootstrapDiagnostic,
+                        attempts: Int,
+                    ) = Unit
+                },
+            )
+
+        val action =
+            coordinator.run(
+                initialTrigger = ForegroundStartTrigger.PushWake,
+                bootstrapStartId = 4,
+                stopWhenFinished = true,
+            )
+
+        assertEquals(NotificationRuntimeBootstrapAction.Finish, action)
+        assertEquals(listOf(55L), unavailable)
+        assertTrue(4 in releasedStartIds)
     }
 
     /** The independent drain defers to network recovery and its exhausted circuit, and runs single-flight. */

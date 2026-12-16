@@ -51,6 +51,11 @@ internal class CapabilityFallbackServiceRequests {
         return setOf(generation)
     }
 
+    /** Clears cached readiness after an intermediate failure while preserving pending requests for the next round. */
+    fun clearRuntimeReady() {
+        runtimeStarted = false
+    }
+
     /** Invalidates every generation owned by an unavailable or destroyed service instance. */
     fun onRuntimeUnavailable(): Set<Long> {
         runtimeStarted = false
