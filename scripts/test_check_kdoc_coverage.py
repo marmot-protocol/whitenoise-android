@@ -1,4 +1,5 @@
 """Exercise the touched-function KDoc gate on small git fixtures."""
+from collections import Counter
 import os
 from pathlib import Path
 import subprocess
@@ -6,14 +7,17 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts.check_kdoc_coverage import has_kdoc, kotlin_functions, main, python_functions, report
+from scripts.check_kdoc_coverage import kotlin_functions, main, python_functions, report
+from scripts.check_oversized_growth import functions
+
+RAW = '"' * 3
 
 
 class FunctionScannerTest(unittest.TestCase):
     """Find functions, their line spans and their documentation."""
 
     def test_kotlin_kdoc_above_annotations_counts(self):
-        """KDoc above an annotation still documents the function."""
+        """KDoc above an annotation still documents the function, whose span starts at the annotation."""
         source = (
             'class A {\n'
             '    /** Documented. */\n'
@@ -27,18 +31,97 @@ class FunctionScannerTest(unittest.TestCase):
             '        1\n'
             '}\n'
         )
-        self.assertEqual(kotlin_functions(source), [('documented', 4, 6, True), ('plain', 9, 10, False)])
+        self.assertEqual(kotlin_functions(source), [('documented', 3, 6, True), ('plain', 9, 10, False)])
 
     def test_kotlin_block_comment_is_not_kdoc(self):
         """A plain `/* */` block does not count."""
-        lines = ['/* Not KDoc. */', 'fun a() = Unit']
-        self.assertFalse(has_kdoc(lines, 1))
-        self.assertTrue(has_kdoc(['/**', ' * Yes.', ' */', 'fun a() = Unit'], 3))
+        self.assertEqual(kotlin_functions('/* Not KDoc. */\nfun a() = Unit\n'), [('a', 2, 2, False)])
+        self.assertEqual(kotlin_functions('/**\n * Yes.\n */\nfun a() = Unit\n'), [('a', 4, 4, True)])
 
     def test_kotlin_extension_generic_and_backticked_names(self):
         """Receivers, type parameters and backticked test names are recognised."""
         source = 'fun <T> List<T>.second(): T = this[1]\nfun `reads a name`() {}\n'
         self.assertEqual([name for name, *_ in kotlin_functions(source)], ['second', 'reads a name'])
+
+    def test_kotlin_nested_type_parameters_and_function_type_receivers(self):
+        """Nested generics, function-type receivers and generic receivers give the real name."""
+        source = (
+            'private fun <T : Enum<T>> FontChoiceRows(values: List<T>) {\n'
+            '    show(values)\n'
+            '}\n'
+            'fun (() -> Unit).unlessDictationOwnsDraft(owns: Boolean): () -> Unit =\n'
+            '    if (owns) ({}) else this\n'
+            'fun Result<List<LinkedDevice>>.declineNeedsConsent(): Boolean =\n'
+            '    isSuccess\n'
+            'val anonymous = fun(x: Int): Int { return twice(x) }\n'
+        )
+        self.assertEqual(kotlin_functions(source), [
+            ('FontChoiceRows', 1, 3, False),
+            ('unlessDictationOwnsDraft', 4, 5, False),
+            ('declineNeedsConsent', 6, 7, False),
+        ])
+
+    def test_kotlin_raw_string_fixtures_are_not_functions(self):
+        """`fun` inside a raw string is text, and column-0 raw text does not end the function."""
+        source = (
+            '/** Documented test. */\n'
+            '@Test\n'
+            'fun parsesFixture() {\n'
+            f'    val source = {RAW}\n'
+            '        fun nested() {}\n'
+            'fun trailing() = 1\n'
+            f'{RAW}.trimIndent()\n'
+            '    check(source)\n'
+            '}\n'
+        )
+        self.assertEqual(kotlin_functions(source), [('parsesFixture', 2, 9, True)])
+
+    def test_kotlin_kdoc_above_or_inside_a_multiline_annotation_block(self):
+        """KDoc above a multi-line annotation, or between annotations and `fun`, documents the function."""
+        source = (
+            'class E {\n'
+            '    /** f */\n'
+            '    @Deprecated(\n'
+            '        message = "old",\n'
+            '    )\n'
+            '    @get:JvmName("x") override fun f() = 1\n'
+            '\n'
+            '    @Composable\n'
+            '    /** g */\n'
+            '    internal fun g() = 2\n'
+            '\n'
+            '    @Suppress("x")\n'
+            '    fun h() = 3\n'
+            '}\n'
+        )
+        self.assertEqual(kotlin_functions(source), [('f', 3, 6, True), ('g', 8, 10, True), ('h', 12, 13, False)])
+
+    def test_kotlin_members_without_bodies_end_at_their_signature(self):
+        """Interface and abstract members count and do not run into the next member."""
+        source = (
+            'interface Repo {\n'
+            '    fun read(id: String): Int\n'
+            '    suspend fun write(\n'
+            '        id: String,\n'
+            '    ): List<Int>\n'
+            '    fun close() { }\n'
+            '}\n'
+        )
+        self.assertEqual(kotlin_functions(source), [
+            ('read', 2, 2, False), ('write', 3, 5, False), ('close', 6, 6, False),
+        ])
+
+    def test_kotlin_scanner_finds_every_function_the_size_check_finds(self):
+        """On a sample of tracked Kotlin files, the KDoc scanner misses no function check_oversized_growth finds."""
+        try:
+            tracked = subprocess.check_output(['git', 'ls-files', '*.kt'], text=True, stderr=subprocess.DEVNULL).split()
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest('not in a git checkout')
+        for path in tracked[::50]:
+            source = Path(path).read_text(encoding='utf-8')
+            sized = Counter(function.key.rsplit('.', 1)[-1].strip('`') for function in functions(source))
+            scanned = Counter(name for name, *_ in kotlin_functions(source))
+            self.assertEqual(sized - scanned, Counter(), path)
 
     def test_python_decorators_start_the_span_and_docstrings_count(self):
         """Decorator lines belong to the function; docstrings document it."""
@@ -108,6 +191,81 @@ class GitDiffTest(unittest.TestCase):
         self.write('app/A.kt', 'fun untouched() {\n    one()\n}\n\n/** Edited. */\nfun edited() {\n    three()\n}\n')
         self.commit()
         self.assertEqual(self.run_main(), 0)
+
+    def test_editing_a_raw_string_fixture_counts_only_the_test(self):
+        """An edit inside a raw-string fixture touches the documented test, not the fixture text."""
+        fixture = (
+            '/** Documented test. */\n'
+            'fun parsesFixture() {\n'
+            f'    val source = {RAW}\n'
+            '        fun trailing() = 1\n'
+            f'    {RAW}\n'
+            '}\n'
+        )
+        self.write('app/F.kt', fixture)
+        self.base = self.commit()
+        self.write('app/F.kt', fixture.replace('trailing() = 1', 'trailing() = 2'))
+        self.commit()
+        self.assertEqual(self.run_main(), 0)
+
+    def test_edit_below_column_zero_raw_text_counts_the_function(self):
+        """Raw-string text at column 0 does not end the function, so an edit below it still counts."""
+        before = f'fun undocumented() {{\n    val text = {RAW}\nraw\n{RAW}\n    one(text)\n}}\n'
+        self.write('app/R.kt', before)
+        self.base = self.commit()
+        self.write('app/R.kt', before.replace('one(text)', 'two(text)'))
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
+    def test_annotation_only_edit_counts_the_function(self):
+        """Changing only the annotation above an undocumented function counts that function."""
+        self.write('app/C.kt', '@Deprecated("x")\nfun c() = 1\n')
+        self.base = self.commit()
+        self.write('app/C.kt', '@Deprecated("y")\nfun c() = 1\n')
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
+    def test_kdoc_above_a_multiline_annotation_documents_the_function(self):
+        """A body edit of a function whose KDoc sits above a multi-line annotation passes."""
+        before = '/** f */\n@Deprecated(\n    message = "old",\n)\nfun f() {\n    one()\n}\n'
+        self.write('app/E.kt', before)
+        self.base = self.commit()
+        self.write('app/E.kt', before.replace('one()', 'two()'))
+        self.commit()
+        self.assertEqual(self.run_main(), 0)
+
+    def test_deleting_a_whole_function_counts_neither_neighbour(self):
+        """Deleting one of two adjacent one-line functions touches no function."""
+        self.write('app/D.kt', 'fun a() = 1\nfun b() = 2\nfun c() = 3\n')
+        self.base = self.commit()
+        self.write('app/D.kt', 'fun a() = 1\nfun c() = 3\n')
+        self.commit()
+        with mock.patch('sys.stdout') as out:
+            self.assertEqual(main(['--base', self.base]), 0)
+        self.assertIn('No touched functions', ''.join(call.args[0] for call in out.write.call_args_list))
+
+    def test_deleting_lines_inside_a_function_counts_it(self):
+        """A pure deletion inside a body touches that function."""
+        self.write('app/A.kt', 'fun untouched() {\n    one()\n}\n\nfun edited() {\n}\n')
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
+    def test_an_added_line_that_looks_like_a_file_header_keeps_the_file(self):
+        """An added `++ b/...` line shows as `+++ b/...` in the diff and must not move later hunks to that path."""
+        self.write('app/A.kt', f'val fixture = {RAW}\n++ b/fake.kt\n{RAW}\n\n'
+                   'fun untouched() {\n    one()\n}\n\nfun edited() {\n    three()\n}\n')
+        self.commit()
+        with mock.patch('sys.stdout') as out:
+            self.assertEqual(main(['--base', self.base]), 1)
+        self.assertIn('app/A.kt:9 edited', ''.join(call.args[0] for call in out.write.call_args_list))
+
+    def test_paths_with_spaces_are_checked(self):
+        """git ends a `+++` path that has a space with a tab; the path is still read."""
+        self.write('app/with space/S.kt', 'fun spaced() = 1\n')
+        self.commit()
+        with mock.patch('sys.stdout') as out:
+            self.assertEqual(main(['--base', self.base]), 1)
+        self.assertIn('app/with space/S.kt:1 spaced', ''.join(call.args[0] for call in out.write.call_args_list))
 
     def test_generated_build_and_other_files_are_ignored(self):
         """Generated sources, build outputs and non-source files are not counted."""

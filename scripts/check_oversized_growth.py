@@ -234,6 +234,32 @@ def _body(tokens: list[Token], after: int) -> tuple[int, int] | None:
     return None
 
 
+def function_header(tokens: list[Token], k: int) -> tuple[list[str], int]:
+    """Receiver and function names of the `fun` at `k`, and the index of its parameter `(`.
+
+    The names are empty for an anonymous function or a `fun interface`.
+    """
+    if k + 1 >= len(tokens) or tokens[k + 1].text == 'interface':
+        return [], k + 1
+    j = k + 1
+    if tokens[j].text == '<':
+        j = _matching(tokens, j, '<', '>') + 1
+    names: list[str] = []
+    if j < len(tokens) and tokens[j].text == '(':
+        # A function-type receiver such as `fun (() -> Unit).wrapped()`.
+        end = _matching(tokens, j, '(', ')')
+        names.append(''.join(token.text for token in tokens[j:end + 1]))
+        j = end + 1
+    angle = 0
+    while j < len(tokens) and tokens[j].text != '(':
+        text = tokens[j].text
+        angle += {'<': 1, '>': -1}.get(text, 0)
+        if not angle and (text[:1].isalnum() or text[:1] in '_`'):
+            names.append(text)
+        j += 1
+    return names, j
+
+
 @dataclass(frozen=True)
 class Function:
     key: str
@@ -295,23 +321,8 @@ def functions(source: str) -> list[Function]:
                 scopes.append((name, body[1]))
                 k = body[0] + 1
                 continue
-        elif text == 'fun' and k + 1 < len(tokens) and tokens[k + 1].text != 'interface':
-            j = k + 1
-            if tokens[j].text == '<':
-                j = _matching(tokens, j, '<', '>') + 1
-            names: list[str] = []
-            if j < len(tokens) and tokens[j].text == '(':
-                # A function-type receiver such as `fun (() -> Unit).wrapped()`.
-                end = _matching(tokens, j, '(', ')')
-                names.append(''.join(token.text for token in tokens[j:end + 1]))
-                j = end + 1
-            angle = 0
-            while j < len(tokens) and tokens[j].text != '(':
-                text = tokens[j].text
-                angle += {'<': 1, '>': -1}.get(text, 0)
-                if not angle and (text[:1].isalnum() or text[:1] in '_`'):
-                    names.append(text)
-                j += 1
+        elif text == 'fun':
+            names, j = function_header(tokens, k)
             name = names[-1] if names else None
             if name and j < len(tokens):
                 params_end = _matching(tokens, j, '(', ')')

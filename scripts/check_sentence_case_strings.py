@@ -21,6 +21,8 @@ import xml.etree.ElementTree as ET
 SENTENCE_TEST = 'app/src/test/java/dev/ipf/whitenoise/android/SentenceCaseStringsTest.kt'
 STRINGS_DIR = 'app/src/main/res/values/'
 LISTED = 30
+# A string literal (its text captured), a comment, or a parenthesis.
+LITERAL_OR_COMMENT = re.compile(r'"(?P<text>(?:[^"\\\n]|\\.)*)"|//[^\n]*|/\*.*?\*/|[()]', re.S)
 
 
 def git(*args):
@@ -32,11 +34,19 @@ def git(*args):
 def rules_from(source):
     """Read the allow-lists, label length and patterns from the Kotlin test source."""
     def string_set(name):
-        """Return the string literals in `val NAME = setOf(...)`."""
-        match = re.search(rf'val {name}\s*=\s*setOf\((.*?)\)', source, re.S)
+        """Return the string literals in `val NAME = setOf(...)`, skipping comments inside it."""
+        match = re.search(rf'val {name}\s*=\s*setOf\(', source)
         if not match:
             raise ValueError(f'{name} not found in {SENTENCE_TEST}')
-        return set(re.findall(r'"([^"]*)"', match.group(1)))
+        found, depth = set(), 1
+        for part in LITERAL_OR_COMMENT.finditer(source, match.end()):
+            if part['text'] is not None:
+                found.add(part['text'])
+            elif part[0] in '()':
+                depth += 1 if part[0] == '(' else -1
+                if not depth:
+                    return found
+        raise ValueError(f'{name} is not closed in {SENTENCE_TEST}')
 
     def pattern(name):
         """Compile the raw string in `val NAME = Regex(\"\"\"...\"\"\")` with Java's ASCII classes."""

@@ -1,12 +1,14 @@
 """Require KDoc or docstrings on most functions a change touches.
 
 A function counts as touched when the change adds or edits a line between its first
-line (annotations and decorators included) and its last line; a pure deletion
-touches the line after it. Kotlin functions need a `/** ... */` block above them,
-Python functions a docstring. The check passes when at least 80% of the touched
-functions in `.kt` and `.py` files are documented. Generated and build outputs are
-skipped. Files are read from the git objects of --head, so the working tree does
-not matter.
+line (annotations, decorators and modifiers included) and its last line, or deletes
+lines from inside it. Kotlin functions need a `/** ... */` block above them (or
+between their annotations and `fun`), Python functions a docstring. Kotlin
+declarations come from the tokenizer in check_oversized_growth.py, so text in
+string literals and comments is never read as a function. The check passes when at
+least 80% of the touched functions in `.kt` and `.py` files are documented.
+Generated and build outputs are skipped. Files are read from the git objects of
+--head, so the working tree does not matter.
 
 Exit codes: 0 pass (or nothing to check), 1 below the gate, 2 the check could not run.
 """
@@ -16,14 +18,18 @@ import re
 import subprocess
 import sys
 
+try:
+    from scripts.check_oversized_growth import CONTINUES, OPEN_ENDS, _body, _matching, function_header, tokenize
+except ImportError:
+    from check_oversized_growth import CONTINUES, OPEN_ENDS, _body, _matching, function_header, tokenize
+
 GATE = 0.8
 LISTED = 20
 
-KOTLIN_FUN = re.compile(
-    r'^(\s*)(?:@[\w.]+(?:\([^)]*\))?\s+)*'
-    r'(?:(?:public|private|internal|protected|override|open|abstract|final|suspend|inline|'
-    r'operator|infix|tailrec|external|actual|expect)\s+)*'
-    r'fun\s+(?!interface\b)(?:<[^>]*>\s*)?(?:[\w.]+(?:<[^>]*>)?\??\.)?(`[^`]+`|\w+)')
+MODIFIERS = {
+    'public', 'private', 'internal', 'protected', 'override', 'open', 'abstract', 'final', 'suspend',
+    'inline', 'operator', 'infix', 'tailrec', 'external', 'actual', 'expect',
+}
 HUNK = re.compile(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 
 
@@ -34,21 +40,37 @@ def git(*args):
 
 
 def touched_lines(base, head):
-    """Map each changed head path to its added or modified 1-based line numbers, following renames."""
+    """Map each changed head path to (edited lines, deletion points), following renames.
+
+    Lines are 1-based. A deletion point `n` means lines were removed between head lines
+    `n` and `n + 1`. File headers are read only between `diff --git` and the first hunk.
+    """
     diff = git('diff', '-U0', '-M', '--no-color', '--no-ext-diff', base, head)
-    lines, current = {}, None
+    changes, current, in_header = {}, None, False
     for row in diff.split('\n'):
-        if row.startswith('+++ '):
-            current = row[6:] if row.startswith('+++ b/') else None
+        if row.startswith('diff --git '):
+            current, in_header = None, True
+            continue
+        if in_header and row.startswith('+++ '):
+            # git ends the path with a tab when it contains a space.
+            path = row[4:].removesuffix('\t')
+            current = path[2:] if path.startswith('b/') else None
             if current:
-                lines.setdefault(current, set())
+                changes.setdefault(current, (set(), set()))
             continue
         match = HUNK.match(row)
-        if match and current:
+        if not match:
+            continue
+        in_header = False
+        if current:
             start = int(match.group(1))
             count = int(match.group(2) if match.group(2) is not None else 1)
-            lines[current].update(range(max(start, 1), start + max(count, 1)))
-    return lines
+            edited, deleted = changes[current]
+            if count:
+                edited.update(range(start, start + count))
+            else:
+                deleted.add(start)
+    return changes
 
 
 def checked_path(path):
@@ -56,43 +78,110 @@ def checked_path(path):
     return path.endswith(('.kt', '.py')) and '/generated/' not in path and '/build/' not in path
 
 
-def kotlin_functions(text):
-    """Return (name, first line, last line, documented) for each Kotlin `fun`, using 1-based lines."""
-    lines = text.split('\n')
-    found = []
-    for index, line in enumerate(lines):
-        match = KOTLIN_FUN.match(line)
-        if not match:
-            continue
-        indent = len(match.group(1))
-        end = index
-        for later in range(index + 1, len(lines)):
-            stripped = lines[later].strip()
-            if not stripped:
-                continue
-            depth = len(lines[later]) - len(lines[later].lstrip())
-            if depth > indent or (depth == indent and stripped[0] in ')]}'):
-                end = later
-                continue
+def _is_name(token):
+    """True for an identifier or backticked name token."""
+    return token.text[:1].isalnum() or token.text[:1] in '_`'
+
+
+def _matching_back(tokens, close_index, open_, close):
+    """Index of the bracket that opens the one at `close_index`, or -1."""
+    depth = 0
+    for k in range(close_index, -1, -1):
+        if tokens[k].text == close:
+            depth += 1
+        elif tokens[k].text == open_:
+            depth -= 1
+            if not depth:
+                return k
+    return -1
+
+
+def _annotation_start(tokens, last):
+    """Index of the `@` of an annotation that ends at token `last`, or None."""
+    k = last
+    if tokens[k].text in ')]':
+        k = _matching_back(tokens, k, '(' if tokens[k].text == ')' else '[', tokens[k].text)
+        if k > 0 and tokens[k].text == '[' and tokens[k - 1].text == '@':
+            return k - 1  # `@[First Second]`
+        k -= 1
+    if k < 0 or not _is_name(tokens[k]):
+        return None
+    while k >= 2 and tokens[k - 1].text == '.' and _is_name(tokens[k - 2]):
+        k -= 2
+    if k >= 1 and tokens[k - 1].text == '@':
+        return k - 1
+    if k >= 3 and tokens[k - 1].text == ':' and _is_name(tokens[k - 2]) and tokens[k - 3].text == '@':
+        return k - 3  # a use-site target such as `@get:JvmName("x")`
+    return None
+
+
+def _declaration_start(tokens, fun_index):
+    """Index of the first annotation or modifier attached to the `fun` at `fun_index`."""
+    start, k = fun_index, fun_index - 1
+    while k >= 0:
+        if tokens[k].text in MODIFIERS:
+            start = k
+        else:
+            annotation = _annotation_start(tokens, k)
+            if annotation is None:
+                break
+            start = annotation
+        k = start - 1
+    return start
+
+
+def _header_end(tokens, params_end):
+    """Index of the last token of a function declared without a body."""
+    depth, k = 0, params_end
+    while k + 1 < len(tokens):
+        current, following = tokens[k], tokens[k + 1]
+        if not depth and following.text in (')', ']', '}', ';'):
             break
-        found.append((match.group(2).strip('`'), index + 1, end + 1, has_kdoc(lines, index)))
-    return found
+        if (not depth and following.line > current.last_line
+                and current.text not in OPEN_ENDS and following.text not in CONTINUES):
+            break
+        depth += {'(': 1, '[': 1, ')': -1, ']': -1}.get(following.text, 0)
+        k += 1
+    return k
 
 
-def has_kdoc(lines, index):
-    """True when a `/** ... */` block sits above line `index`, skipping annotations and line comments."""
-    above = index - 1
-    while above >= 0:
-        stripped = lines[above].strip()
-        if stripped.startswith(('@', '//')) or (stripped and stripped[0] in ')"' and not stripped.endswith('*/')):
-            above -= 1
-            continue
-        if stripped.endswith('*/'):
-            while above >= 0 and '/*' not in lines[above]:
-                above -= 1
-            return above >= 0 and '/**' in lines[above]
-        return False
+def _documented(lines, code_lines, first, last):
+    """True when a `/** ... */` block sits on lines `first` to `last` outside code."""
+    for number in range(first, last + 1):
+        text = lines[number - 1]
+        if text.lstrip().startswith('/**') or (number not in code_lines and re.search(r'/\*\*(?!/)', text)):
+            return True
     return False
+
+
+def kotlin_functions(text):
+    """Return (name, first line, last line, documented) for each named Kotlin function, using 1-based lines.
+
+    The first line is the first attached annotation or modifier. KDoc counts when it
+    sits between the previous code and the `fun` keyword.
+    """
+    tokens = tokenize(text)
+    lines = text.split('\n')
+    code_lines = {line for token in tokens for line in range(token.line, token.last_line + 1)}
+    found = []
+    for k, token in enumerate(tokens):
+        if token.text != 'fun':
+            continue
+        if k + 1 < len(tokens) and tokens[k + 1].text == '(':
+            close = _matching(tokens, k + 1, '(', ')')
+            if close + 1 >= len(tokens) or tokens[close + 1].text != '.':
+                continue  # an anonymous function, not a function-type receiver
+        names, params = function_header(tokens, k)
+        if not names or params >= len(tokens):
+            continue
+        params_end = _matching(tokens, params, '(', ')')
+        body = _body(tokens, params_end + 1)
+        last = body[1] if body else _header_end(tokens, params_end)
+        start = _declaration_start(tokens, k)
+        previous_line = tokens[start - 1].last_line if start else 0
+        documented = _documented(lines, code_lines, previous_line + 1, token.line)
+        found.append((names[-1].strip('`'), tokens[start].line, tokens[last].last_line, documented))
+    return found
 
 
 def python_functions(text):
@@ -112,8 +201,8 @@ def python_functions(text):
 def coverage(base, head):
     """Return (touched function count, undocumented 'path:line name' entries, unparsable paths)."""
     total, missing, unparsed = 0, [], []
-    for path, touched in sorted(touched_lines(base, head).items()):
-        if not checked_path(path) or not touched:
+    for path, (edited, deleted) in sorted(touched_lines(base, head).items()):
+        if not checked_path(path) or not (edited or deleted):
             continue
         try:
             text = git('show', f'{head}:{path}')
@@ -124,7 +213,7 @@ def coverage(base, head):
             unparsed.append(path)
             continue
         for name, first, last, documented in functions:
-            if any(first <= line <= last for line in touched):
+            if any(first <= line <= last for line in edited) or any(first <= point < last for point in deleted):
                 total += 1
                 if not documented:
                     missing.append(f'{path}:{first} {name}')

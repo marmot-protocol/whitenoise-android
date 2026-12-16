@@ -42,6 +42,17 @@ class KotlinParityTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(title_case_words(text, self.rules), expected)
 
+    def test_comments_inside_an_allow_list_add_nothing(self):
+        """Quoted words in comments inside PROPER_NOUNS stay out of the allow-list, as in Kotlin."""
+        commented = self.source.replace(
+            'setOf(\n                "Amber",',
+            'setOf(\n                // "Camera" (stays lowercase)\n                /* "Photo" */\n                "Amber",', 1)
+        self.assertNotEqual(commented, self.source, 'PROPER_NOUNS no longer starts with "Amber"')
+        rules = rules_from(commented)
+        self.assertEqual(rules['nouns'], self.rules['nouns'])
+        self.assertNotIn('Camera', rules['nouns'])
+        self.assertEqual(title_case_words('Edit Camera', rules), ['Camera'])
+
     def test_missing_rules_are_an_error(self):
         """A renamed allow-list fails loudly instead of allowing everything."""
         with self.assertRaises(ValueError):
