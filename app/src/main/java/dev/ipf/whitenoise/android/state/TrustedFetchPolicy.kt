@@ -303,21 +303,24 @@ internal class TrustedFetchPolicyMirror {
 
     /**
      * Evaluates foreground automatic-download trust state for [senderPubkeyHex] on [accountRef], failing closed with
-     * [AutomaticAttachmentHold.TrustPolicyUnavailable] when bound and not Ready, or [AutomaticAttachmentHold.UntrustedSender]
-     * when restricted mode blocks [senderPubkeyHex]. Own messages are never held.
+     * [AutomaticAttachmentHold.TrustPolicyUnavailable] when the bound mirror belongs to another account or is not
+     * Ready, or [AutomaticAttachmentHold.UntrustedSender] when restricted mode blocks [senderPubkeyHex]. Own messages
+     * are never held.
      */
     fun automaticTrustHoldFor(
         accountRef: String?,
         selfAccountIdHex: String?,
         senderPubkeyHex: String?,
     ): AutomaticAttachmentHold? {
-        val state = snapshot
-        if (accountRef.isNullOrBlank() || state.accountRef != accountRef) return null
+        val state = composeSnapshot.let { atomicSnapshot }
+        if (accountRef.isNullOrBlank()) return null
         val sender = normalizeTrustedSenderHex(senderPubkeyHex)
         val self = normalizeTrustedSenderHex(selfAccountIdHex)
         val isSelf = sender != null && self != null && sender == self
         return when {
             isSelf -> null
+            state.accountRef == null -> null
+            state.accountRef != accountRef -> AutomaticAttachmentHold.TrustPolicyUnavailable
             state.status != TrustedFetchLoadStatus.Ready -> AutomaticAttachmentHold.TrustPolicyUnavailable
             !state.isRestricted -> null
             sender == null || sender !in state.trustedSenders -> AutomaticAttachmentHold.UntrustedSender

@@ -10,6 +10,18 @@ internal fun ConversationController.isSenderBlockedInMirror(userAccountIdHex: St
     appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, userAccountIdHex)
 
 /**
+ * Whether [senderPubkeyHex] currently has an active automatic-download trust hold for this conversation's bound
+ * account — either because restricted mode blocks [senderPubkeyHex] or because the bound trust mirror is loading,
+ * failed, or bound to another account.
+ */
+internal fun ConversationController.hasAutomaticTrustHoldFor(senderPubkeyHex: String?): Boolean =
+    appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(
+        accountRef = boundAccountRef,
+        selfAccountIdHex = boundAccountIdHex,
+        senderPubkeyHex = senderPubkeyHex,
+    ) != null
+
+/**
  * Whether [senderPubkeyHex] is currently blocked from automatic attachment downloads for this conversation's bound
  * account because the account restricts automatic downloads to trusted people and [senderPubkeyHex] is not trusted.
  */

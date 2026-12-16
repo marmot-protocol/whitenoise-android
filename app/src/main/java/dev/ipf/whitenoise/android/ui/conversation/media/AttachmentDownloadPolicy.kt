@@ -15,8 +15,8 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.AutomaticBacklogStoppedException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
 import dev.ipf.whitenoise.android.state.isAutomaticUntrustedSenderDeferral
-import dev.ipf.whitenoise.android.state.isSenderUntrustedForAutoDownload
 import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.timelineMessageSender
@@ -36,9 +36,10 @@ internal fun ConversationController.automaticAttachmentDownloadsPaused(
 
 /**
  * Whether automatic encrypted message attachment downloads are paused for this conversation and sender,
- * combining [automaticAttachmentDownloadsPaused] with the account's trusted-people-only sender restriction.
- * Remote GIFs, inline JPEG link previews, and custom emoji keep their own settings via
- * [automaticAttachmentDownloadsPaused].
+ * combining [automaticAttachmentDownloadsPaused] with the account's trusted-people-only sender restriction and
+ * temporary trust-policy holds (loading, unavailable, or mismatched mirror) so mounted bubbles re-evaluate and
+ * start automatically once the policy read permits it. Remote GIFs, inline JPEG link previews, and custom emoji
+ * keep their own settings via [automaticAttachmentDownloadsPaused].
  */
 internal fun ConversationController.automaticEncryptedAttachmentDownloadsPaused(
     senderPubkeyHex: String? = null,
@@ -46,7 +47,7 @@ internal fun ConversationController.automaticEncryptedAttachmentDownloadsPaused(
 ): Boolean {
     val resolvedSender = senderPubkeyHex ?: messageIdHex?.let(::timelineMessageSender)
     return automaticAttachmentDownloadsPaused(resolvedSender) ||
-        (resolvedSender != null && isSenderUntrustedForAutoDownload(resolvedSender))
+        (resolvedSender != null && hasAutomaticTrustHoldFor(resolvedSender))
 }
 
 /**

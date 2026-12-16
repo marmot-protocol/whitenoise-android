@@ -20,11 +20,20 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
+import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
+import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Covers untrusted-sender blocked placeholders across image, video, voice, and document paths (#3375):
@@ -42,6 +52,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w320dp-h640dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AttachmentUntrustedPlaceholderTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -284,9 +295,103 @@ class AttachmentUntrustedPlaceholderTest {
                     includeTrustedSenderPolicy = false,
                 ),
             )
+            assertAccountMismatchFailsClosed(appState, controller, selfHex, trustedHex)
         } finally {
             appState.runtimeMirrors.trustedFetch.stop()
             appState.mutationsScope.cancel()
+        }
+    }
+
+    private fun assertAccountMismatchFailsClosed(
+        appState: WhiteNoiseAppState,
+        controller: ConversationController,
+        selfHex: String,
+        peerHex: String,
+    ) {
+        appState.runtimeMirrors.trustedFetch.installForTest(
+            accountRef = "account-other",
+            senderAudience = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
+        )
+        assertTrue(controller.automaticEncryptedAttachmentDownloadsPaused(senderPubkeyHex = peerHex))
+        assertFalse(controller.automaticEncryptedAttachmentDownloadsPaused(senderPubkeyHex = selfHex))
+        assertEquals(
+            AutomaticAttachmentHold.TrustPolicyUnavailable,
+            controller.automaticAttachmentHoldForMessage("msg-1", senderPubkeyHex = peerHex),
+        )
+    }
+
+    /** An uncached image mounted while trust policy is Loading starts downloading once Ready permits All senders. */
+    @Test
+    fun mountedImageBubbleStartsAutomaticDownloadOnceLoadingTrustPolicyPermitsAllSenders() {
+        assertMountedImageResumesAfterTrustLoad(
+            audience = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
+            trustedSenders = emptySet(),
+        )
+    }
+
+    /** An uncached image mounted while trust policy is Loading starts downloading once Ready permits a trusted peer. */
+    @Test
+    fun mountedImageBubbleStartsAutomaticDownloadOnceLoadingTrustPolicyPermitsTrustedSender() {
+        val senderHex = "cc".repeat(32)
+        assertMountedImageResumesAfterTrustLoad(
+            audience = AutoFetchSenderAudienceFfi.TRUSTED_ONLY,
+            trustedSenders = setOf(senderHex),
+            senderHex = senderHex,
+        )
+    }
+
+    private fun assertMountedImageResumesAfterTrustLoad(
+        audience: AutoFetchSenderAudienceFfi,
+        trustedSenders: Set<String>,
+        senderHex: String = "cc".repeat(32),
+    ) {
+        val fixture = MediaDownloadIntegrationFixture()
+        try {
+            fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+            val controller = fixture.groupController()
+            val accountRef = requireNotNull(controller.boundAccountRef)
+            fixture.state.runtimeMirrors.trustedFetch.installForTest(
+                accountRef = accountRef,
+                status = TrustedFetchLoadStatus.Loading,
+            )
+            val message =
+                localTimelineMessage(
+                    timelineAppMessage(request(0).messageIdHex).copy(sender = senderHex),
+                )
+            controller.timeline = listOf(message)
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    MediaImageBubble(
+                        item = message,
+                        reference = reference(0).copy(),
+                        attachmentIndex = 0,
+                        controller = controller,
+                        appState = fixture.state,
+                        onOpenConversationMedia = {},
+                        mine = false,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, fixture.calls.size)
+
+            composeRule.runOnIdle {
+                fixture.state.runtimeMirrors.trustedFetch.installForTest(
+                    accountRef = accountRef,
+                    status = TrustedFetchLoadStatus.Ready,
+                    senderAudience = audience,
+                    trustedSenders = trustedSenders,
+                )
+            }
+            composeRule.waitUntil(5_000L) {
+                composeRule.waitForIdle()
+                fixture.calls.size == 1
+            }
+            assertEquals(1, fixture.calls.size)
+        } finally {
+            fixture.state.runtimeMirrors.trustedFetch
+                .stop()
+            fixture.close()
         }
     }
 }

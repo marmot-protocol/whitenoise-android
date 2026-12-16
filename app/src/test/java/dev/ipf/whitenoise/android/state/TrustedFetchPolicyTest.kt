@@ -431,8 +431,18 @@ class TrustedFetchPolicyTest {
                 AutomaticAttachmentHold.TrustPolicyUnavailable,
                 appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, ALICE_HEX),
             )
+            assertEquals(
+                AutomaticAttachmentHold.TrustPolicyUnavailable,
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_B, SELF_B_HEX, ALICE_HEX),
+            )
             assertNull(
                 appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_A, SELF_A_HEX, SELF_A_HEX),
+            )
+            assertNull(
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(ACCOUNT_B, SELF_B_HEX, SELF_B_HEX),
+            )
+            assertNull(
+                appState.runtimeMirrors.trustedFetch.automaticTrustHoldFor(null, SELF_A_HEX, ALICE_HEX),
             )
             assertEquals(TrustedFetchLoadStatus.Failed, appState.runtimeMirrors.trustedFetch.snapshot.status)
 
