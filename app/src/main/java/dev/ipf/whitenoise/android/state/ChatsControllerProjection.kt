@@ -343,7 +343,11 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
  * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
  * both immediately and on deferred profile-URL arrival.
  */
-internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
+internal fun ChatsController.preWarmNotificationAvatars(
+    item: ChatListItem,
+    lockChecked: Boolean = false,
+) {
+    if (!lockChecked && !appState.notificationRemoteAvatarFetchAllowed()) return
     val blocks = appState.runtimeMirrors.blocks
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
     if (eligibility.pendingInvite) return
@@ -353,7 +357,8 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
     val groupIdHex = item.group.groupIdHex
     val allowConversationPreWarm: () -> Boolean = {
         val current = currentChatListItemForPreWarm(groupIdHex) ?: item
-        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+        appState.appLock.notificationActionsAllowed &&
+            appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
     }
     if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =
@@ -363,7 +368,14 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
         // direct chat's peer picture is a published one.
         val groupUrl = GroupProjector.ownsGroupPicture(item)
         val domain = if (groupUrl) dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique else profiles
-        AvatarImageLoader.preWarm(conversationAvatar, domain, item.avatarAccount, groupUrl, allowConversationPreWarm)
+        AvatarImageLoader.preWarm(
+            conversationAvatar,
+            domain,
+            item.avatarAccount,
+            groupUrl,
+            allowConversationPreWarm,
+            appState::notificationRemoteAvatarFetchAllowed,
+        )
         item.avatarAccount
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }

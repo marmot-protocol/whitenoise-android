@@ -81,10 +81,10 @@ import dev.ipf.whitenoise.android.core.replyBodyWithTypedMediaFallback
 import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ComposerShortcut
-import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.composerToolbarShown
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
 import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
@@ -284,7 +284,7 @@ internal fun ComposerBar(
     val layoutDirection = LocalLayoutDirection.current
     val configuredToolbar = appState != null
     val actionTargetWidth = if (configuredToolbar) ComposerShortcutPitch else ComposerToolbarSlotWidth
-    val toolbarPreference = appState?.composerToolbarPreference
+    val settings = appState.composerToolbarShown(draftGroupIdHex, draftAccountRef)
     val platformTextToolbar = LocalTextToolbar.current
     var voiceSlotBounds by remember(draftKey, draftAccountRef, draftGroupIdHex) { mutableStateOf<Rect?>(null) }
     var heldVoiceBounds by remember(draftKey, draftAccountRef, draftGroupIdHex) { mutableStateOf<Rect?>(null) }
@@ -1207,7 +1207,6 @@ internal fun ComposerBar(
                         !dictationActiveInComposer &&
                         !dictationOriginHidden &&
                         !(showMicButton && dictationPendingElsewhere)
-                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val attachmentActions =
                     composerAttachmentActions(
                         onCaptureFromCamera,
@@ -1288,7 +1287,7 @@ internal fun ComposerBar(
                 val beginCustomization =
                     rememberComposerCustomizeCallback(
                         onCustomizeToolbar = onCustomizeToolbar,
-                        hasPreference = toolbarPreference != null,
+                        hasPreference = appState != null,
                         canActivate = guards.canActivate,
                         draftOverlays = draftOverlays,
                         attachmentSheetState = attachmentSheetState,

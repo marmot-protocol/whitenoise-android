@@ -64,10 +64,10 @@ name: preferences-chat-bubble-colors-reset
     enabled: false
 - scrollUntilVisible:
     element:
-      id: bubble_colors.reset
-    direction: DOWN
+      id: bubble_colors.default
+    direction: UP
 - tapOn:
-    id: bubble_colors.reset
+    id: bubble_colors.default
 - assertVisible:
     id: bubble_colors.save
     enabled: true

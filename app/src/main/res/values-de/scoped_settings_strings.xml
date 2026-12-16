@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Chat-Standards</string>
+    <string name="scoped_setting_save_failed">Einstellung konnte nicht gespeichert werden. Versuche es erneut.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">In %1$d Chat angepasst</item>
+        <item quantity="other">In %1$d Chats angepasst</item>
+    </plurals>
+    <string name="setting_on">Ein</string>
+    <string name="setting_off">Aus</string>
+    <string name="setting_default_value">Standard · %1$s</string>
+    <string name="setting_from_device">Vom Gerät</string>
+    <string name="setting_from_account">Vom Konto</string>
+    <string name="setting_this_chat">Dieser Chat</string>
+</resources>

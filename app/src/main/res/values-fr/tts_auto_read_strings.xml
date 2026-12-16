@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_alias_tts_auto_read">lecture automatique|lire à voix haute|messages parlés|synthèse vocale|TTS</string>
+</resources>

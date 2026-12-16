@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">选择 White Noise 是跟随设备的浅色或深色设置，还是始终使用浅色、深色或 AMOLED（纯黑）。该选择仅适用于此设备，并立即生效。</string>
     <string name="explanation_appearance_action_color">设置当前主题下按钮和强调元素的强调色。它适用于此设备上的当前个人资料，背景和表面保持中性。你可以将其重置为默认值。</string>
-    <string name="explanation_appearance_chat_bubble_colors">设置当前主题下你自己的消息气泡和其他人的消息气泡的默认颜色。它适用于此设备上的当前个人资料。每个聊天仍然可以有自己的颜色。</string>
+    <string name="explanation_appearance_chat_bubble_colors">设置当前主题下你自己的消息气泡和其他人的消息气泡的颜色。每个账户和聊天都可以选择自己的颜色。保存“默认”会移除此处在所有主题中选择的颜色。</string>
     <string name="explanation_appearance_app_font">打开一个字体列表，用于 White Noise 中的所有文字。该选择仅适用于此设备，并立即生效。“跟随系统”使用设备自带的字体，其他字体内置于应用中。</string>
     <string name="explanation_appearance_font_size">打开 White Noise 的文字大小选项。该大小会叠加在 Android 系统字体大小之上，因此两项设置都会影响文字显示的大小。仅适用于此设备，并立即生效。</string>
     <string name="explanation_appearance_date_time">打开时间和日期写法的选项，例如 12 小时制或 24 小时制，以及日、月、年的顺序。该选择仅适用于此设备，并立即生效。</string>
@@ -34,15 +34,11 @@
     <string name="explanation_appearance_tts_engine">选择设备上由哪个语音引擎朗读消息。标记为设备端的引擎会让语音留在你的手机上，其他引擎可能会使用网络。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_tts_voice">选择朗读消息所用的声音。“自动”由语音引擎决定声音。不可用的声音会连同原因一起显示。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_tts_rate">设置朗读消息的速度。“跟随系统”使用 Android 设置中的语速，你也可以选择预设值或输入自己的值。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read">打开聊天时开启未读消息的朗读。每个聊天都可以将此默认值覆盖为“开”或“关”。该设置仅适用于此设备。</string>
+    <string name="explanation_appearance_tts_auto_read">打开聊天时开启未读消息的朗读。每个账户都可以选择自己的默认值，每个聊天也可以为自己选择“开”或“关”。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_tts_media_mix">开启后，朗读会叠加在音乐或其他正在播放的媒体之上。关闭后，则正常朗读。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_tts_mix_volume">设置朗读叠加在其他媒体之上时的音量：低、中或高。仅在开启“叠加在媒体上朗读”时可用，且仅适用于此设备。</string>
     <string name="explanation_appearance_tts_refresh">重新检查你的设备上安装了哪些语音引擎和声音。安装或移除语音引擎后请使用它。你的任何设置都不会改变。</string>
     <string name="explanation_appearance_tts_android_settings">打开你的 Android 设备的文字转语音设置，你可以在那里安装声音并管理语音引擎。返回后，White Noise 会重新检查有哪些可用。</string>
-    <string name="explanation_appearance_tts_auto_read_group">设置此聊天在打开时是否朗读未读消息。你可以沿用你的默认值，也可以为此聊天强制设为“开”或“关”。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read_default">此聊天沿用你的全局朗读默认值，括号中会显示该值。如果你之后更改该默认值，此聊天也会随之改变。</string>
-    <string name="explanation_appearance_tts_auto_read_on">打开此聊天时始终朗读未读消息，无论你的默认值如何。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read_off">打开此聊天时从不自动朗读消息，无论你的默认值如何。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_provider">选择由哪个语音识别服务在消息框中将你的声音转换为文字。“自动”会为你选择一个。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_pause_other_audio">在你听写时暂停音乐和播客，之后再恢复。White Noise 自己的朗读和语音消息始终会暂停。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_finish">设置听写何时结束：当你选择“插入”或“发送”时，或在几秒静音后自动结束。该设置仅适用于此设备。</string>
@@ -57,7 +53,6 @@
     <string name="explanation_appearance_color_brightness">设置颜色的明暗程度。拖动下方的滑块来更改。在你点按“保存”之前不会保存任何内容。</string>
     <string name="explanation_appearance_action_color_save">为此设备上的当前个人资料和当前主题保存此操作颜色。当颜色有效且与已保存的颜色不同时可用。</string>
     <string name="explanation_appearance_action_color_reset">移除当前主题下你自定义的操作颜色并恢复为默认值。它适用于此设备上的当前个人资料。</string>
-    <string name="explanation_appearance_bubble_colors_save">保存所选的气泡颜色。它们适用于此设备上的当前个人资料；如果你是从某个聊天打开此屏幕的，则仅适用于该聊天。</string>
-    <string name="explanation_appearance_bubble_colors_reset">清除你在此处自定义的气泡颜色并恢复为默认颜色；在聊天中则恢复为你的全局颜色。保存前不会有任何更改。</string>
+    <string name="explanation_appearance_bubble_colors_save">保存当前主题所选的气泡颜色。保存“默认”会移除此处在所有主题中选择的颜色。</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text 在此设备上进行转写。使用消息旁的按钮可隐藏转写文本。</string>
 </resources>

@@ -38,6 +38,9 @@ internal interface AppProfilePresentationHost {
         accountIdHex: String,
     ): Boolean = false
 
+    /** Authoritative off-main check for device and App Lock remote avatar fetch admission. */
+    fun isRemoteAvatarFetchAllowed(): Boolean = true
+
     /** A changed presentation refreshes notification identities and private contact overrides. */
     fun onProfilePresentationChanged(
         accountIdHex: String,
@@ -68,7 +71,11 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
         override fun isProfileAvatarPreWarmBlocked(
             accountRef: String?,
             accountIdHex: String,
-        ): Boolean = runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, accountIdHex)
+        ): Boolean =
+            !state.appLock.notificationActionsAllowed ||
+                runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, accountIdHex)
+
+        override fun isRemoteAvatarFetchAllowed(): Boolean = state.notificationRemoteAvatarFetchAllowed()
 
         override fun onProfilePresentationChanged(
             accountIdHex: String,
@@ -96,3 +103,17 @@ internal fun WhiteNoiseAppState.preWarmProfileAvatar(
     domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
     isEligible: () -> Boolean = { true },
 ) = profiles.preWarmProfileAvatar(accountIdHex, domain, isEligible)
+
+/** Queues a profile-avatar pre-warm with both synchronous eligibility and off-main lock admission. */
+internal fun AppProfilePresentationHost.queueProfileAvatarPreWarm(
+    url: String?,
+    domain: MediaTrustDomain,
+    accountIdHex: String,
+    allowPreWarm: () -> Boolean,
+) = AvatarImageLoader.preWarm(
+    url = url,
+    domain = domain,
+    owner = accountIdHex,
+    allowPreWarm = allowPreWarm,
+    allowRemoteFetch = ::isRemoteAvatarFetchAllowed,
+)

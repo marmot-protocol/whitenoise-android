@@ -259,7 +259,8 @@ class AppReadAloudStallRecoveryTest {
                 readAloud.ttsController.resume()
                 assertTrue(refreshEntered.await(5, TimeUnit.SECONDS))
                 // Disabling auto-read while engine replacement is in flight must advance recovery guard and block it.
-                readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+                host.autoRead["$ACCOUNT_A|$GROUP_A"] = false
+                readAloud.onTtsAutoReadChanged()
                 releaseRefresh.countDown()
 
                 awaitCondition("auto-read disable aborts recovery cleanly") { !readAloud.stalledRecoveryInFlight }
@@ -304,7 +305,7 @@ class AppReadAloudStallRecoveryTest {
         host.pager = pager
         readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
         host.readAloud = readAloud
-        if (enableAutoRead) readAloud.setTtsAutoReadGlobalDefault(true)
+        host.autoReadDefault = enableAutoRead
         readAloud.refreshTtsAvailability()
         val initialHandle = requireNotNull(readAloud.attachedTtsHandle)
 
@@ -412,6 +413,15 @@ class AppReadAloudStallRecoveryTest {
         override val accountSwitchHandoff = AccountSwitchLocalSnapshotHandoff()
         override val mutationsScope = mainScope()
         override val appLockScreenVisible = false
+
+        /** Auto-read choices by `account|group`; a chat without one reads aloud when [autoReadDefault] is on. */
+        val autoRead = mutableMapOf<String, Boolean>()
+        var autoReadDefault = false
+
+        override fun conversationAutoReadFor(
+            accountRef: String,
+            groupIdHex: String,
+        ) = autoRead["$accountRef|$groupIdHex"] ?: autoReadDefault
 
         override fun createHistoryScope(): CoroutineScope = mainScope()
 

@@ -66,7 +66,7 @@ class AccountResidueCoverageTest {
                 Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
             "shared_plaintext_wipe" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "sign_in_alerts" to Decision.Registry("signInAlerts.removeAccounts("),
-            "translation_choices" to Decision.Registry("lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME"),
+            "translation_choices" to Decision.Registry("removeLegacyTranslationChoices(match, current)"),
             "tts_timing_preferences" to Decision.Device("speech timing setting"),
             "whitenoise" to Decision.ByKey,
             "whitenoise.app_lock.keystore" to Decision.Device("app lock setting"),
@@ -132,6 +132,8 @@ class AccountResidueCoverageTest {
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
+            "state/ScopedSettingsLegacyFiles.kt|file" to
+                "the legacy file a scoped-settings migration names by constant",
         )
 
     /**
@@ -183,6 +185,8 @@ class AccountResidueCoverageTest {
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
             "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            // Scoped settings: every account and chat key carries its owner, removed by owner.
+            "ss1:" to Decision.Registry("scopedSettings.removeOwners"),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
             "started_" to Decision.OwnFile("whitenoise.notification_replies"),
             "tap_" to Decision.OwnFile("notification_tap_tokens"),
@@ -364,8 +368,8 @@ class AccountResidueCoverageTest {
      * Wipe receipt steps no behavior test catches by assertion through the production call site: the cleanup record
      * is durable before native removal, a refused wipe disarms it, the media wipe finishes cleanup as a confirmed
      * removal, a recorded wipe forgets an unrecorded removal, cleanup reads its record first and checks its
-     * account-list fence under the lock, the retry confirms removal and passes that fence, activation runs the cleanup
-     * gate, and a foreign share URI counts as deleted.
+     * account-list fence under the lock, the retry confirms removal and passes that fence, activation and the wipe's
+     * successor both run the cleanup gate, and a foreign share URI counts as deleted.
      * `AccountWipePrivateCleanupTest` and `AccountWipeShareCleanupFaultTest` own the rest of the receipt by behavior.
      */
     @Test
@@ -388,8 +392,11 @@ class AccountResidueCoverageTest {
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
         assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
-        val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
-        assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val gate = activation.indexOf("if (!clearWipedDrafts(request.label,")
+        val refuse = activation.indexOf("return null", startIndex = gate)
+        assertTrue(gate >= 0 && refuse in gate until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val successor = wipe.indexOf("nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)")
+        assertTrue(successor in 0 until wipe.indexOf("activeAccountRef = next"))
         val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
         assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }

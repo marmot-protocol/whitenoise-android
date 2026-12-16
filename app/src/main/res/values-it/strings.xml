@@ -1659,7 +1659,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Personalizzata nelle impostazioni Android</string>
     <string name="vibration_pattern_android_override">%1$s · Impostazioni Android</string>
     <string name="chat_muted_badge">Silenziato</string>
-    <string name="collapse_long_messages_subtitle">Mostra un’anteprima dei messaggi lunghi in questa chat.</string>
+    <string name="collapse_long_messages_subtitle">Mostra un’anteprima dei messaggi lunghi.</string>
     <string name="search_members">Cerca membri</string>
     <string name="member_list_sort_and_filter">Ordina e filtra</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1732,6 +1732,8 @@
     <string name="notification_channel_account_security_global_description">Comportamento degli avvisi Android per accessi sconosciuti e avvisi di sicurezza</string>
 
     <string name="chat_bubble_colors">Colori dei fumetti</string>
+    <string name="bubble_colors_theme">Colori del tema</string>
+    <string name="bubble_colors_custom">Colori personalizzati</string>
     <string name="custom_emoji">Emoji personalizzate</string>
     <string name="emoji_sets_title">Set di emoji</string>
     <string name="emoji_sets_account_required">Scegli un profilo per sfogliare e installare set di emoji.</string>
@@ -1808,12 +1810,9 @@
     <string name="color_hex">Colore esadecimale</string>
     <string name="color_hex_error">Inserisci sei cifre esadecimali, ad esempio #1D4ED8.</string>
     <string name="action_color_detail">Accento delle azioni per il tema %1$s. Sfondi e superfici restano neutri.</string>
-    <string name="chat_bubble_colors_global_detail">Colori predefiniti dei messaggi per il tema %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Sostituisce questa chat in ogni tema. Reimposta per usare i valori predefiniti di %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Colori predefiniti dei contorni per AMOLED. L’interno dei fumetti resta nero puro.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Sostituisce questa chat in ogni tema: contorni in AMOLED, riempimenti in Chiaro e Scuro. Reimposta per usare i valori AMOLED dell’account.</string>
+    <string name="chat_bubble_colors_global_detail">Colori dei messaggi per il tema %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Colori dei contorni per AMOLED. L’interno dei fumetti resta nero puro.</string>
     <string name="more_options">Altre opzioni</string>
-    <string name="reset_to_global_colors">Ripristina i colori globali</string>
 
     <string name="tts_warning_title">Motore di sintesi vocale esterno</string>
     <string name="tts_warning_message">Il motore di sintesi vocale selezionato è un\'app separata che può inviare il testo decifrato del messaggio ai server del suo sviluppatore. Per la voce sul dispositivo, installa RHVoice o eSpeak NG da F-Droid o Zapstore e sceglilo nelle impostazioni.</string>
@@ -1887,11 +1886,7 @@
     <string name="tts_bar_history_error">Impossibile caricare altri messaggi. Tocca di nuovo per riprovare.</string>
     <string name="tts_auto_read_title">Leggi i messaggi ad alta voce</string>
     <string name="tts_auto_read_default_global_title">Leggi i messaggi ad alta voce per impostazione predefinita</string>
-    <string name="tts_auto_read_default_global_subtitle">Legge i messaggi non letti all’apertura di una chat, salvo diversa impostazione della chat</string>
-    <string name="tts_auto_read_use_default_off">Usa predefinito (Disattivato)</string>
-    <string name="tts_auto_read_use_default_on">Usa predefinito (Attivato)</string>
-    <string name="tts_auto_read_override_on">Attivato</string>
-    <string name="tts_auto_read_override_off">Disattivato</string>
+    <string name="tts_auto_read_default_global_subtitle">Legge i messaggi non letti all’apertura di una chat.</string>
     <string name="tts_settings_rate_system">Sistema (segui l\'impostazione del dispositivo)</string>
     <string name="speech_discovering">Controllo dei motori vocali…</string>
     <string name="speech_no_engine">Nessun motore vocale utilizzabile è disponibile.</string>
@@ -2988,11 +2983,6 @@
     <string name="explanation_privacy_data_low_data_mode">Riduce il consumo di dati mettendo in pausa i download automatici, limitando a Bassa la qualità di foto, messaggi vocali e video della fotocamera inviati, disattivando il precaricamento degli avatar in background e rimandando i controlli automatici degli aggiornamenti. Le impostazioni salvate tornano attive alla disattivazione.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Impostazioni chat</string>
-    <string name="chat_reading_and_language">Lettura e lingua</string>
-    <string name="chat_reading_default">Predefinito</string>
-    <string name="chat_reading_collapse_on">Messaggi lunghi compressi</string>
-    <string name="chat_reading_translate_on">Traduzione automatica: Attiva</string>
-    <string name="chat_reading_translate_off">Traduzione automatica: Disattivata</string>
     <string name="group_management_title">Gestione del gruppo</string>
     <string name="group_policy_section">Regole del gruppo</string>
     <string name="group_policy_admin_only_hint">Solo gli amministratori possono modificare le regole del gruppo.</string>

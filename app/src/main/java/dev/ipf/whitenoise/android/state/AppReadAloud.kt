@@ -48,6 +48,12 @@ internal interface AppReadAloudHost {
         accountRef: String?,
         groupIdHex: String,
     ): TtsHistoryPager?
+
+    /** Whether chat [groupIdHex] of [accountRef] reads unread messages aloud on open. */
+    fun conversationAutoReadFor(
+        accountRef: String,
+        groupIdHex: String,
+    ): Boolean
 }
 
 /**
@@ -292,7 +298,11 @@ internal class AppReadAloud(
         )
     }
 
+    /** The legacy auto-read file, read until its choices are imported into scoped settings. */
     internal val ttsAutoReadPreferences = TtsAutoReadPreferences(appContext)
+
+    /** Advanced by every committed auto-read change, revoking auto-read captured before it. */
+    internal val ttsAutoReadPolicyGuard = StalenessGuard()
 
     fun isConversationAutoRead(groupIdHex: String): Boolean {
         val accountRef = host.activeAccountRef ?: return false
@@ -302,25 +312,12 @@ internal class AppReadAloud(
     internal fun conversationAutoReadFor(
         accountRef: String,
         groupIdHex: String,
-    ): Boolean = ttsAutoReadPreferences.isConversationAutoRead(accountRef, groupIdHex)
+    ): Boolean = host.conversationAutoReadFor(accountRef, groupIdHex)
 
-    fun setTtsAutoReadGlobalDefault(enabled: Boolean) {
-        ttsAutoReadPreferences.setGlobalDefaultEnabled(enabled)
-        if (!enabled) stalledRecoveryGuard.advance()
-        reconcileOwnedTtsAutoReadSession()
-    }
-
-    fun setConversationAutoReadOverride(
-        groupIdHex: String,
-        override: TtsAutoReadOverride?,
-    ) {
-        val accountRef = host.activeAccountRef ?: return
-        if (override == null) {
-            ttsAutoReadPreferences.clearConversationOverride(accountRef, groupIdHex)
-        } else {
-            ttsAutoReadPreferences.setConversationOverride(accountRef, groupIdHex, override)
-        }
-        if (!conversationAutoReadFor(accountRef, groupIdHex)) stalledRecoveryGuard.advance()
+    /** Revokes pending auto-read and stall recovery, then stops owned speech in a chat that no longer reads aloud. */
+    internal fun onTtsAutoReadChanged() {
+        ttsAutoReadPolicyGuard.advance()
+        stalledRecoveryGuard.advance()
         reconcileOwnedTtsAutoReadSession()
     }
 

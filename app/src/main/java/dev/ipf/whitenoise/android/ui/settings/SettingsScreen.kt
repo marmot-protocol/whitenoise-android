@@ -372,7 +372,7 @@ private fun SettingsDetailRoute(
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
         SettingsDetail.VoiceNotes -> VoiceNoteSettingsScreen(appState, onBack)
         SettingsDetail.TextToSpeech -> TextToSpeechScreen(appState, onBack = onBack)
-        SettingsDetail.Translation -> TranslationSettingsScreen(onBack = onBack)
+        SettingsDetail.Translation -> TranslationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Dictation -> DictationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Gestures -> GestureSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatFolders -> ChatFoldersScreen(appState, onBack = onBack)
@@ -382,11 +382,7 @@ private fun SettingsDetailRoute(
                 onShareProfile = if (signedIn) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
             )
         SettingsDetail.Help ->
-            HelpScreen(
-                onBack = onBack,
-                onOpenBugReport = { onDetailChange(SettingsDetail.BugReport) },
-                onOpenAbout = { onDetailChange(SettingsDetail.About) },
-            )
+            HelpScreen(onBack, { onDetailChange(SettingsDetail.BugReport) }) { onDetailChange(SettingsDetail.About) }
         SettingsDetail.BugReport -> BugReportScreen(onBack = onBack)
         SettingsDetail.About ->
             AboutScreen(
@@ -402,6 +398,7 @@ private fun SettingsDetailRoute(
             OpenSourceLicensesScreen(onBack = onBack, onSelect = { onOpenItem(SettingsDetail.LicenseNotice, it.id) })
         SettingsDetail.LicenseNotice -> OpenSourceLicensesScreen(onBack = onBack, selectedId = arg)
         SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack, onOpenChat = onOpenSupportChat)
+        SettingsDetail.ChatDefaults -> ChatDefaultsScreen(appState, onBack = onBack)
         SettingsDetail.Developer ->
             DeveloperScreen(
                 appState = appState,

@@ -11,4 +11,9 @@
     <string name="explanation_header_shortcut_add_members">Näyttää jäsenten lisäyspainikkeen ryhmäkeskusteluissa, joihin voit lisätä henkilöitä. Koskee vain tätä laitetta.</string>
     <string name="header_shortcut_agent">Agentit</string>
     <string name="explanation_header_shortcut_agent">Näyttää agenttipainikkeen keskustelun yläpalkissa, kun keskustelussa on tekoälyagentti. Se avaa saman agenttiyleiskatsauksen ja toiminnan kuin keskustelun tiedot. Koskee vain tätä laitetta.</string>
+    <string name="header_shortcuts_none">Ei mitään</string>
+    <plurals name="header_shortcuts_count">
+        <item quantity="one">%1$d pikatoiminto</item>
+        <item quantity="other">%1$d pikatoimintoa</item>
+    </plurals>
 </resources>

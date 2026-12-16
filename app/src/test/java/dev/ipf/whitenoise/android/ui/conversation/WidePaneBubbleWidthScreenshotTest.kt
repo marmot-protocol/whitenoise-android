@@ -7,7 +7,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleMaxWidth
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
@@ -32,10 +31,10 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
 
     @get:Rule val clock = ShotsClockRule()
 
-    /** Restores the global Wide default and releases the poll fixture's controller. */
+    /** Clears the device Wide default and releases the poll fixture's controller. */
     @After
     fun releaseController() {
-        pollState.updateWideGroupMessagesGlobalDefault(false)
+        pollState.saveWideDevice(null)
         pollController.onCleared()
     }
 
@@ -61,7 +60,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
 
     /** Asserts both long bubbles, incoming and outgoing, are exactly [MessageBubbleMaxWidth] wide. */
     private fun assertCappedBubbles(wide: Boolean) {
-        pollState.updateWideGroupMessagesGlobalDefault(wide)
+        pollState.saveWideDevice(wide)
         nameIncomingSender()
         val controller = threeMemberController()
         val rows = rows()
@@ -85,7 +84,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
         rtl: Boolean = false,
         wide: Boolean = false,
     ) {
-        pollState.updateWideGroupMessagesGlobalDefault(wide)
+        pollState.saveWideDevice(wide)
         nameIncomingSender()
         val controller = threeMemberController()
         composeRule.setContent {

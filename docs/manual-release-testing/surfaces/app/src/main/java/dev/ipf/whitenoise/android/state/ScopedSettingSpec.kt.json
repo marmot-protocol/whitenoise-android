@@ -1,0 +1,40 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ScopedSettingSpec.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "string_resources": [
+      {
+        "surface": "R.string.setting_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ScopedSettingSpec.kt",
+        "anchor": "R.string.setting_on",
+        "test_ids": [
+          "SET-100",
+          "SET-120",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.setting_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ScopedSettingSpec.kt",
+        "anchor": "R.string.setting_off",
+        "test_ids": [
+          "SET-100",
+          "SET-120",
+          "SET-103"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Editor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ScopedSettingSpec.kt",
+        "anchor": "fun Editor(",
+        "test_ids": [
+          "SET-120",
+          "SET-103"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

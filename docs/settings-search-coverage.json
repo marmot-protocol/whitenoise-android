@@ -695,6 +695,10 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt": {
       "controls": [
         {
+          "declaration": "\"default\"",
+          "represented_by": "Appearance.chat_bubble_colors"
+        },
+        {
           "declaration": "\"mine\"",
           "represented_by": "Appearance.chat_bubble_colors"
         },
@@ -827,6 +831,26 @@
         }
       ]
     },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt": {
+      "controls": [
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.wide_group_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.collapse_long_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.tts_auto_read"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.bubble_colors"
+        }
+      ]
+    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt": {
       "controls": [
         {
@@ -848,6 +872,10 @@
         {
           "declaration": "\"linked_devices\"",
           "represented_by": "Account.linked_devices"
+        },
+        {
+          "declaration": "\"chat_defaults\"",
+          "represented_by": "Account.chat_defaults"
         },
         {
           "declaration": "\"chat_folders\"",
@@ -876,6 +904,10 @@
         {
           "declaration": "\"wide_group_messages\"",
           "represented_by": "Chats.wide_group_messages"
+        },
+        {
+          "declaration": "\"collapse_long_messages\"",
+          "represented_by": "Chats.collapse_long_messages"
         },
         {
           "declaration": "\"quick_account_switching\"",
@@ -1115,6 +1147,9 @@
     "AgentKeyReview": {
       "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
       "catalog_id": "AiAgents.review_agent_key"
+    },
+    "ChatDefaults": {
+      "catalog_id": "Account.chat_defaults"
     }
   },
   "exclusions": {

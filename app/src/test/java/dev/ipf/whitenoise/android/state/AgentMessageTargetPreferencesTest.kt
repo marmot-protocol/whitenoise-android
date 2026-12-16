@@ -67,17 +67,14 @@ class AgentMessageTargetPreferencesTest {
         assertFalse(mainPreferenceAccountKey(stayingKey, match))
     }
 
+    /** Every saved target key of an account starts with its prefix, which a blank account does not have. */
     @Test
-    fun clearAllRemovesEveryStoredAgentTargetAndKeepsUnrelatedKeys() {
-        prefs.edit().putString("unrelated_setting", "keep").commit()
-        store.updateTarget(ACCOUNT_A, GROUP_1, AGENT_1)
-        store.updateTarget(ACCOUNT_B, GROUP_2, AGENT_2)
+    fun accountPrefixStartsEveryTargetKeyOfThatAccount() {
+        val prefix = requireNotNull(AgentMessageTargetPreferences.accountPrefix(" $ACCOUNT_A "))
 
-        AgentMessageTargetPreferences.clearAll(prefs)
-
-        assertNull(store.targetPubkeyHex(ACCOUNT_A, GROUP_1))
-        assertNull(store.targetPubkeyHex(ACCOUNT_B, GROUP_2))
-        assertEquals("keep", prefs.getString("unrelated_setting", null))
+        assertTrue(requireNotNull(AgentMessageTargetPreferences.chatKey(ACCOUNT_A, GROUP_1)).startsWith(prefix))
+        assertFalse(requireNotNull(AgentMessageTargetPreferences.chatKey(ACCOUNT_B, GROUP_1)).startsWith(prefix))
+        assertNull(AgentMessageTargetPreferences.accountPrefix(" "))
     }
 
     private companion object {

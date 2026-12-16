@@ -11,4 +11,10 @@
     <string name="explanation_header_shortcut_add_members">Mostra um botão para adicionar membros nas conversas em grupo em que você pode adicionar pessoas. Aplica-se apenas a este dispositivo.</string>
     <string name="header_shortcut_agent">Agentes</string>
     <string name="explanation_header_shortcut_agent">Mostra um botão de agentes no cabeçalho quando a conversa tem um agente de IA. Abre a mesma visão geral e atividade do agente dos detalhes da conversa. Aplica-se apenas a este dispositivo.</string>
+    <string name="header_shortcuts_none">Nenhum</string>
+    <plurals name="header_shortcuts_count">
+        <item quantity="one">%1$d atalho</item>
+        <item quantity="many">%1$d atalhos</item>
+        <item quantity="other">%1$d atalhos</item>
+    </plurals>
 </resources>

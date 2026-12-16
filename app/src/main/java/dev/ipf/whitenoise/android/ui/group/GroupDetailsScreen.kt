@@ -203,7 +203,6 @@ internal fun GroupDetailsScreen(
         var showDmAddToGroups by showDmAddToGroupsState
         val mediaLibraryCategoryState = remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
         var mediaLibraryCategory by mediaLibraryCategoryState
-        val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showFolderCreate by showFolderCreateState
         val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
@@ -367,7 +366,6 @@ internal fun GroupDetailsScreen(
             when {
                 showDmAddToGroups && dmPeerAccountIdHex != null -> "add-to-groups"
                 mediaLibraryCategory != null -> "shared-content"
-                showBubbleColors -> "bubble-colors"
                 showNotificationSettings -> "notifications"
                 showEditGroup -> "edit"
                 showFolderCreate -> "create-folder"
@@ -377,7 +375,6 @@ internal fun GroupDetailsScreen(
                 showGroupInfo -> "group-info"
                 subScreens.current == ChatDetailsDestination.ChatSettings -> "chat-settings"
                 subScreens.current == ChatDetailsDestination.DmGroups && isDm -> "dm-groups"
-                subScreens.current == ChatDetailsDestination.ReadingAndLanguage -> "reading-language"
                 subScreens.current == ChatDetailsDestination.GroupManagement && !isDm -> "group-management"
                 else -> "details"
             }
@@ -406,7 +403,7 @@ internal fun GroupDetailsScreen(
         val detailsDepth =
             when (detailsDestination) {
                 "details" -> 0
-                "edit", "notifications", "bubble-colors", "reading-language", "create-folder", "add-to-groups" -> 2
+                "edit", "notifications", "create-folder", "add-to-groups" -> 2
                 "add-members" -> if (membersExpanded) 2 else 1
                 "relays" -> if (isDm) 1 else 2
                 else -> 1
@@ -583,27 +580,6 @@ internal fun GroupDetailsScreen(
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
-        val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
-        val autoReadOverride =
-            remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
-                appState.activeAccountRef?.let { accountRef ->
-                    appState.ttsAutoReadPreferences.overrideFor(accountRef, controller.group.groupIdHex)
-                }
-            }
-        val autoReadSettingLabel =
-            stringResource(
-                ttsAutoReadSettingLabelRes(
-                    override = autoReadOverride,
-                    globalDefaultEnabled = ttsAutoReadPrefs.globalDefaultEnabled,
-                ),
-            )
-        val autoReadPopupOwner = remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { Any() }
-        val autoReadPopupSourceState =
-            remember(autoReadPopupOwner) {
-                mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
-            }
-        val showAutoReadPickerState = remember(autoReadPopupOwner) { mutableStateOf(false) }
-        val showTranslationPickerState = remember(controller) { mutableStateOf(false) }
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
@@ -633,7 +609,6 @@ internal fun GroupDetailsScreen(
                 conversationTitle = conversationTitle,
                 isDm = isDm,
                 conversationVibrationPattern = conversationVibrationPattern,
-                showBubbleColors = showBubbleColors,
                 showNotificationSettings = showNotificationSettings,
                 showGroupInfo = showGroupInfo,
                 showVibrationPatternDialogState = showVibrationPatternDialogState,
@@ -789,13 +764,6 @@ internal fun GroupDetailsScreen(
                 onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 pickers =
                     GroupDetailsPickerInputs(
-                        ttsAutoReadPrefs = ttsAutoReadPrefs,
-                        autoReadOverride = autoReadOverride,
-                        autoReadSettingLabel = autoReadSettingLabel,
-                        autoReadPopupOwner = autoReadPopupOwner,
-                        autoReadPopupSourceState = autoReadPopupSourceState,
-                        showAutoReadPickerState = showAutoReadPickerState,
-                        showTranslationPickerState = showTranslationPickerState,
                         showDisappearingPickerState = showDisappearingPickerState,
                         showFolderPickerState = showFolderPickerState,
                     ),

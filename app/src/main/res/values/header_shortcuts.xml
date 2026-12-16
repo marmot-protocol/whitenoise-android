@@ -11,4 +11,9 @@
     <string name="explanation_header_shortcut_add_members">Shows an add-members button in group chats where you can add people. Applies on this device only.</string>
     <string name="header_shortcut_agent">Agents</string>
     <string name="explanation_header_shortcut_agent">Shows an agents button in chat headers when the chat has an AI agent. It opens the same agent overview and activity as chat details. Applies on this device only.</string>
+    <string name="header_shortcuts_none">None</string>
+    <plurals name="header_shortcuts_count">
+        <item quantity="one">%1$d shortcut</item>
+        <item quantity="other">%1$d shortcuts</item>
+    </plurals>
 </resources>

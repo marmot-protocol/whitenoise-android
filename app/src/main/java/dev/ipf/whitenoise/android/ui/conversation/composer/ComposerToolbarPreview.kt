@@ -51,15 +51,7 @@ internal fun ComposerToolbarPreview(
                     .toDp()
             }
     val displayedSettings = editState?.previewSettings ?: settings
-    val attachments = previewAttachmentShortcuts(gifSearchAvailable)
-    val visibleShortcuts =
-        displayedSettings.displayedShortcuts.filter {
-            (gifSearchAvailable || it != ComposerShortcut.Gif) &&
-                (
-                    it != ComposerShortcut.More ||
-                        (attachments + composerMenuTextShortcuts - displayedSettings.shortcuts.toSet()).isNotEmpty()
-                )
-        }
+    val visibleShortcuts = composerToolbarPreviewShortcuts(displayedSettings, gifSearchAvailable)
     var editingProgress by remember { mutableStateOf<State<Float>?>(null) }
     val primaryAlignment = remember { ComposerActionRowAlignment(Alignment.End) { editingProgress?.value ?: 0f } }
     BoxWithConstraints(
@@ -129,6 +121,18 @@ internal fun ComposerToolbarPreview(
                 )
             }
         }
+    }
+}
+
+/** The preview omits unavailable GIF search and More when there are no actions left in the menu. */
+internal fun composerToolbarPreviewShortcuts(
+    settings: ComposerToolbarSettings,
+    gifSearchAvailable: Boolean,
+): List<ComposerShortcut> {
+    val menuActions = previewAttachmentShortcuts(gifSearchAvailable) + composerMenuTextShortcuts
+    val hasMoreActions = menuActions.any { it !in settings.shortcuts }
+    return settings.displayedShortcuts.filter {
+        (gifSearchAvailable || it != ComposerShortcut.Gif) && (hasMoreActions || it != ComposerShortcut.More)
     }
 }
 

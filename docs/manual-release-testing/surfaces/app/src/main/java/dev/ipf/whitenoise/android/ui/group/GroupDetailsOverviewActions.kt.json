@@ -85,23 +85,6 @@
         ]
       },
       {
-        "surface": "string:chat_bubble_colors",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_bubble_colors",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:chat_reading_and_language",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_reading_and_language",
-        "test_ids": [
-          "GRP-001",
-          "SET-033"
-        ]
-      },
-      {
         "surface": "string:chat_folders_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
         "anchor": "R.string.chat_folders_title",
@@ -144,39 +127,6 @@
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.chat_bubble_colors",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_bubble_colors",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_appearance_chat_bubble_colors",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.explanation_appearance_chat_bubble_colors",
-        "test_ids": [
-          "GRP-042"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_chat_info_reading_language",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.explanation_chat_info_reading_language",
-        "test_ids": [
-          "GRP-042"
-        ]
-      },
-      {
-        "surface": "R.string.chat_reading_default",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_reading_default",
-        "test_ids": [
-          "GRP-001",
-          "SET-033"
-        ]
-      },
       {
         "surface": "R.string.copy_chat_link",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",

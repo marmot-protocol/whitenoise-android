@@ -86,7 +86,7 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             val cleanup = AccountWipeCleanup(wipedAccountRef, wipedShareAccount, removed = true)
             if (!runCatching { finishAccountWipeCleanup(cleanup, shareFiles()) }.getOrDefault(false)) {
                 failed = true
-                appStateDebug { "account draft cleanup failed" }
+                appStateDebug { "account wipe cleanup failed" }
             }
         }
         val reasons =

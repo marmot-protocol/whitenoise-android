@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
-import android.content.Context
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
@@ -49,7 +47,6 @@ class ReplyLanguageRouteWiringTest {
                 startOnConstruction = false,
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
             )
-        val preferences = TranslationPreferences(ApplicationProvider.getApplicationContext<Context>())
         try {
             runBlocking {
                 controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
@@ -63,7 +60,6 @@ class ReplyLanguageRouteWiringTest {
                         appState,
                         ConversationTimelineTestIds.ACCOUNT_REF,
                         controller,
-                        preferences,
                         routeActive = true,
                     )
             }
@@ -90,7 +86,6 @@ class ReplyLanguageRouteWiringTest {
             assertNull(evidence.forReply(replyId))
         } finally {
             controller.onCleared()
-            preferences.close()
         }
     }
 }

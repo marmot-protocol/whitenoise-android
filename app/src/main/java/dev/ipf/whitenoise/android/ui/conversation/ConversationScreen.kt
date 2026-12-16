@@ -68,7 +68,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
-import dev.ipf.whitenoise.android.state.headerShortcutPreferences
+import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
@@ -134,7 +134,7 @@ import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
-import dev.ipf.whitenoise.android.ui.settings.ComposerSettingsScreen
+import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import kotlinx.coroutines.CancellationException
@@ -276,7 +276,7 @@ internal fun ConversationScreen(
         projectionCaptured = entryUnreadSnapshot.projectionCaptured,
         onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
     )
-    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
+    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex, conversationAccountRef)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
     var showDetails by presentationState.showDetails
@@ -382,7 +382,6 @@ internal fun ConversationScreen(
             appState,
             conversationAccountRef,
             controller,
-            translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
     val freezeRoutePresentation =
@@ -2062,7 +2061,7 @@ internal fun ConversationScreen(
                 )
             navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
-    val headerShortcuts = appState.headerShortcutPreferences.shortcuts
+    val headerShortcuts = appState.headerShortcutsForChat(controller.group.groupIdHex, controller.boundAccountRef).value
     val headerAccountActions = rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)
     // The composer and long-message reader share a draft, including while chat settings covers it.
     val draftAccountRef = controller.boundAccountRef
@@ -2130,7 +2129,7 @@ internal fun ConversationScreen(
                 )
             ConversationSettingsRoute.Composer -> {
                 BackHandler { showComposerSettings = false }
-                ComposerSettingsScreen(appState) { showComposerSettings = false }
+                ChatComposerToolbarPage(appState, controller) { showComposerSettings = false }
             }
         }
     }

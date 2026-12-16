@@ -14,14 +14,15 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.WIDE_GROUP_MESSAGES_CHAT_ROW_TAG
+import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingJourney
+import dev.ipf.whitenoise.android.ui.settings.captureScopedSettingJourney
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Rule
@@ -43,8 +44,8 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
     /** Restores the shared poll state so later captures start from the default layout. */
     @After
     fun releaseController() {
-        pollState.updateWideGroupMessagesGlobalDefault(false)
-        pollState.updateWideGroupMessagesOverrideInGroup(pollController.group.groupIdHex, null)
+        pollState.saveWideDevice(null)
+        pollState.saveWideChat(pollController.group.groupIdHex, null)
         pollController.onCleared()
     }
 
@@ -108,6 +109,21 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         capturePerGroupPicker("wide_group_messages_picker_dialog_light", dark = false, amoled = false)
     }
 
+    /** The whole journey in light: device On in Settings → Chats, account Off on Chat defaults, one chat On. */
+    @Test
+    fun journeyLight() {
+        composeRule.captureScopedSettingJourney(
+            ScopedSettingJourney(
+                feature = "wide_group_messages",
+                spec = WIDE_GROUP_MESSAGES,
+                device = true,
+                account = false,
+                chat = true,
+                deviceRowTag = "settings.chats.wide_group_messages",
+            ) { appState -> ChatsScreen(appState = appState, onBack = {}, onOpenDetail = {}) },
+        )
+    }
+
     /** Captures a named sender's messages in a three-member group with wide mode set to [wide]. */
     private fun captureTranscript(
         name: String,
@@ -116,7 +132,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
-        pollState.updateWideGroupMessagesGlobalDefault(wide)
+        pollState.saveWideDevice(wide)
         nameIncomingSender()
         val controller = threeMemberController()
         val rows =
@@ -184,7 +200,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
             .clear()
             .commit()
         val appState = UiOtherFixtures.appState(context, "account-a", draftStore = DraftStore.forContext(context))
-        appState.updateWideGroupMessagesGlobalDefault(enabled)
+        appState.saveWideDevice(enabled)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                 ChatsScreen(appState = appState, onBack = {}, onOpenDetail = {})
@@ -214,7 +230,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
                 activeAccountRef = "account-a",
                 profileReader = { null },
             )
-        appState.updateWideGroupMessagesGlobalDefault(true)
+        appState.saveWideDevice(true)
         val controller =
             ConversationController(
                 appState = appState,
@@ -242,7 +258,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performScrollTo().performClick()
+            composeRule.onNodeWithTag(chatSettingRowTag(WIDE_GROUP_MESSAGES)).performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
         } finally {

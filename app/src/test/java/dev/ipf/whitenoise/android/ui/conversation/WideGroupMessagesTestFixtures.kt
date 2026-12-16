@@ -3,6 +3,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES_SETTING
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
+import kotlinx.coroutines.runBlocking
 
 /** Transcript fixtures for Wide group messages: a named incoming sender in a three-member group. */
 open class WideGroupMessagesTestFixtures : ConversationRowSpacingFixtures() {
@@ -46,4 +52,34 @@ open class WideGroupMessagesTestFixtures : ConversationRowSpacingFixtures() {
         const val SENDER_NAME = "Avery Lin"
         const val THIRD_MEMBER_ID = "0300000000000000000000000000000000000000000000000000000000000000"
     }
+}
+
+/** Saves the wide-group-messages device default and waits for its commit. */
+internal fun WhiteNoiseAppState.saveWideDevice(enabled: Boolean?) {
+    saveWide(SettingScope.Device, enabled)
+}
+
+/** Saves [accountRef]'s wide-group-messages default and waits for its commit. */
+internal fun WhiteNoiseAppState.saveWideAccount(
+    enabled: Boolean?,
+    accountRef: String? = activeAccountRef,
+) {
+    saveWide(SettingScope.Account(requireNotNull(settingOwner(accountRef))), enabled)
+}
+
+/** Saves the wide-group-messages choice of [groupIdHex] for [accountRef] and waits for its commit. */
+internal fun WhiteNoiseAppState.saveWideChat(
+    groupIdHex: String,
+    enabled: Boolean?,
+    accountRef: String? = activeAccountRef,
+) {
+    saveWide(SettingScope.Chat(requireNotNull(settingOwner(accountRef)), groupIdHex), enabled)
+}
+
+/** Saves [enabled] at [scope], or clears it when null, and waits for the commit. */
+private fun WhiteNoiseAppState.saveWide(
+    scope: SettingScope,
+    enabled: Boolean?,
+) {
+    runBlocking { saveSetting(WIDE_GROUP_MESSAGES_SETTING, scope, enabled).getOrThrow() }
 }
