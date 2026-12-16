@@ -178,6 +178,9 @@ internal interface HistoryBackupsAccess {
     /** Reads the latest restore state for the captured account. */
     suspend fun restoreStatus(): BackupRestoreStatusFfi
 
-    /** Reports restore progress until the owner retires or MDK ends the watch. Never cancels a restore. */
-    suspend fun followRestore(onStatus: (BackupRestoreStatusFfi) -> Unit)
+    /**
+     * Reports restore progress until the owner retires or MDK ends the watch. Never cancels a restore.
+     * [isSnapshot] is true for the subscription's opening snapshot and false for subsequent live updates.
+     */
+    suspend fun followRestore(onStatus: (status: BackupRestoreStatusFfi, isSnapshot: Boolean) -> Unit)
 }
