@@ -69,6 +69,7 @@ internal class AgentMessageTargetPreferences(
         internal const val CHAT_KEY_PREFIX = "agent_message_target_chat:"
         private const val HEX_PUBKEY_LENGTH = 64
 
+        /** The saved target key of [accountRef]'s chat [groupIdHex], or null for a blank account or group ID. */
         fun chatKey(
             accountRef: String?,
             groupIdHex: String,

@@ -160,9 +160,11 @@ class ScopedComposerToolbarTest {
             val commits = mutableListOf<Pair<String?, String?>>()
             val recording =
                 object : SharedPreferences by preferences {
+                    /** Wraps each editor so its commit records what the disk holds afterwards. */
                     override fun edit(): Editor {
                         val delegate = preferences.edit()
                         return object : Editor by delegate {
+                            /** Commits, then records the toolbar and target as stored. */
                             override fun commit(): Boolean =
                                 delegate.commit().also {
                                     commits += preferences.getString(toolbarKey, null) to preferences.getString(targetKey, null)

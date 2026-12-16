@@ -277,6 +277,7 @@ class ComposerToolbarPreferencesTest {
         assertFalse(ComposerShortcut.Agent in decoded.onSide(ComposerShortcutSide.Left))
     }
 
+    /** Two quick saves commit in order, and a reopened owner reads the last one. */
     @Test
     fun rapidSavesAreSerializedAndTheFinalChoiceSurvivesANewOwner() =
         runTest {
@@ -300,6 +301,7 @@ class ComposerToolbarPreferencesTest {
             assertFalse(owner.failed)
         }
 
+    /** A failed disk write restores the shown toolbar, reports failure and keeps the request for a retry. */
     @Test
     fun failedDiskCommitRestoresTheInMemoryPreferenceAndReportsFailure() =
         runTest {
@@ -322,6 +324,7 @@ class ComposerToolbarPreferencesTest {
             assertEquals(owner.requestedValue, owner.value)
         }
 
+    /** Whichever of two queued saves fails, the last request is reported and can be retried. */
     @Test
     fun queuedFailureNeverReplacesTheLatestOutcomeAndFailedIntentCanRetry() =
         runTest {
