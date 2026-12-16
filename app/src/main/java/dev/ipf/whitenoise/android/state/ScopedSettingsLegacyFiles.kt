@@ -10,14 +10,15 @@ internal fun createScopedSettingsStore(
     commitMutex: Mutex,
     context: Context,
 ): ScopedSettingsStore {
-    val legacyFiles =
+    val appContext = context.applicationContext ?: context
+    return ScopedSettingsStore(preferences, commitMutex) {
         SCOPED_SETTINGS_MIGRATIONS.values
             .distinct()
             .mapNotNull { migration ->
                 val name = migration.legacyFile ?: return@mapNotNull null
-                migration.legacyPreferences(context)?.let { name to it }
+                migration.legacyPreferences(appContext)?.let { name to it }
             }.toMap()
-    return ScopedSettingsStore(preferences, commitMutex, legacyFiles = legacyFiles)
+    }
 }
 
 /** The separate legacy preferences file of this migration, or null when it reads the main preferences. */

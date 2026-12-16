@@ -47,8 +47,10 @@ internal class ScopedSettingsStore(
     private val preferences: SharedPreferences,
     private val commitMutex: Mutex,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val legacyFiles: Map<String, SharedPreferences> = emptyMap(),
+    openLegacyFiles: () -> Map<String, SharedPreferences> = { emptyMap() },
 ) {
+    // Separate legacy files open on first use, so building the store on Main before the first frame reads none.
+    private val legacyFiles by lazy(openLegacyFiles)
     private var composeView by mutableStateOf(preferenceView())
     private val committed = MutableStateFlow(composeView.scoped)
 
@@ -140,6 +142,8 @@ internal class ScopedSettingsStore(
     /** Prepares and commits one edit under the lock; cancellation never leaves a commit half-published. */
     private suspend fun commitEdit(prepare: ScopedSettingsPrepare): Result<Unit> =
         withContext(NonCancellable) {
+            // Captures the startup view's legacy file snapshot before this edit can retire any of its keys.
+            composeView.legacyFiles
             val current = committed.value
             val raw = preferences.all
             val edit = runCatching { prepare(current, raw) }.getOrElse { return@withContext Result.failure(it) }
@@ -184,7 +188,7 @@ internal class ScopedSettingsStore(
         val separate = legacyFiles.readLegacyFiles()
         val current = composeView
         if (current.scoped == scoped && current.legacy == legacy && current.legacyFiles == separate) return
-        val published = ScopedSettingsView(scoped, legacy, separate)
+        val published = ScopedSettingsView(scoped, legacy, lazyOf(separate))
         committed.value = published.scoped
         Snapshot.withMutableSnapshot { composeView = published }
     }
@@ -198,7 +202,7 @@ internal class ScopedSettingsStore(
     /** The initial view of canonical and legacy values read from disk. */
     private fun preferenceView(): ScopedSettingsView {
         val raw = loadPreferences()
-        return ScopedSettingsView(scopedValues(raw), legacyValues(raw), legacyFiles.readLegacyFiles())
+        return ScopedSettingsView(scopedValues(raw), legacyValues(raw), lazy { legacyFiles.readLegacyFiles() })
     }
 }
 

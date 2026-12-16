@@ -8,12 +8,16 @@ private typealias OwnerImportKey = Triple<ScopedSettingsMigration, SettingOwner,
 /**
  * The [scoped] `ss1:` values, other main preferences in [legacy], and snapshots of [legacyFiles]. A resolution
  * reads canonical and fallback data from one view even while the import retires data in a separate file.
+ * [legacySnapshot] may defer reading those files, as long as it is read before any edit can change them.
  */
 internal class ScopedSettingsView(
     val scoped: Map<String, String>,
     val legacy: Map<String, *>,
-    val legacyFiles: Map<String, Map<String, *>> = emptyMap(),
+    legacySnapshot: Lazy<Map<String, Map<String, *>>> = lazyOf(emptyMap()),
 ) {
+    /** Raw preferences of each separate legacy file by file name, as of this view. */
+    val legacyFiles: Map<String, Map<String, *>> by legacySnapshot
+
     private val ownerImports = ConcurrentHashMap<OwnerImportKey, LegacyImport>()
 
     /** The value stored exactly at [at] in this view, or null when absent, malformed or not allowed there. */
