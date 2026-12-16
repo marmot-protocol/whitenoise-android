@@ -38,7 +38,10 @@ import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
@@ -189,8 +192,14 @@ internal class EditFlightImeState(
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
     suspend fun measureDock(metrics: EditImeMetrics) {
+        // A retarget starts from the dock already shown, so the landing never jumps.
+        val shown = dockTargetPx
+        if (shown != null) {
+            initialDockPx = shown
+            toMeasuredDock.snapTo(0f)
+        }
         pinDockTarget(metrics)
-        if (initialDockPx != dockTargetPx && metrics.remainingLiftPx > 0f) {
+        if (initialDockPx != dockTargetPx && (shown != null || metrics.remainingLiftPx > 0f)) {
             toMeasuredDock.animateTo(1f, tween(EDIT_DOCK_ADJUST_MILLIS, easing = EditGlide))
         }
         initialDockPx = null
@@ -333,8 +342,15 @@ internal suspend fun runUnifiedEditFlight(
         val keyboard =
             launch {
                 if (imeState.imeCoupled) {
-                    val metrics = snapshotFlow(readMetrics).first { it.imeTargetBottomPx > it.navBottomPx }
-                    imeState.measureDock(metrics)
+                    // An unheld keyboard can still change its docked height. A held restore keeps its first dock.
+                    snapshotFlow(readMetrics)
+                        .filter { it.imeTargetBottomPx > it.navBottomPx }
+                        .distinctUntilChangedBy { it.imeTargetBottomPx }
+                        .transformWhile { metrics ->
+                            emit(metrics)
+                            metrics.heldImeBottomPx == null
+                        }
+                        .collect(imeState::measureDock)
                 }
             }
         try {

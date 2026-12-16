@@ -165,6 +165,37 @@ class ComposerEditKeyboardStartTest {
         assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
     }
 
+    /** A keyboard that settles at a different height lands the editor there without holding the old lift. */
+    @Test
+    fun unheldKeyboardRetargetMovesTheLandingWithoutAJump() {
+        val rising = EditImeMetrics(120, 220, 0, null)
+        metrics.value = rising
+        val state = EditFlightImeState(imeCoupled = true)
+        var finished = false
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            LaunchedEffect(Unit) {
+                runUnifiedEditFlight(progress, state) { metrics.value }
+                finished = true
+            }
+        }
+        rule.mainClock.advanceTimeBy(240)
+        assertEquals(1f, progress.value, 0f)
+        assertEquals(100f, state.effectiveLiftPx(metrics.value, 600f), 0f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = 180) }
+        rule.mainClock.advanceTimeByFrame()
+        val first = state.effectiveLiftPx(metrics.value, 600f)
+        assertTrue("The landing starts from the dock already shown, got $first", first in 90f..100f)
+        rule.mainClock.advanceTimeBy(112)
+        assertEquals(60f, state.effectiveLiftPx(metrics.value, 600f), 0f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeBottomPx = 180, imeTargetBottomPx = 180) }
+        rule.mainClock.advanceTimeBy(48)
+        rule.runOnIdle {
+            assertTrue("The editor settles with the keyboard instead of waiting out the tail", finished)
+            assertEquals(0f, state.effectiveLiftPx(metrics.value, 600f), 0f)
+        }
+    }
+
     /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
     @Test
     fun unavailableKeyboardNeverProjectsThroughTheSource() {
