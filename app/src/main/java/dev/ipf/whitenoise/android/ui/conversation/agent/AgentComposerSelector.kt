@@ -238,9 +238,8 @@ internal fun AgentComposerSelector(
 }
 
 /**
- * The collapsed button: the face's agent mark, breathing calmly while that agent works, with the selected ring while
- * the viewer's messages mention it and a second mark behind it while another agent works too. Several idle untargeted
- * agents share the neutral Agents mark, so the button never morphs between them. The size never changes.
+ * Each working agent's mark pulses independently. The description names the target without changing
+ * the marks' geometry. Several idle, untargeted agents share the neutral Agents mark.
  */
 @Composable
 @Suppress("LongParameterList")
