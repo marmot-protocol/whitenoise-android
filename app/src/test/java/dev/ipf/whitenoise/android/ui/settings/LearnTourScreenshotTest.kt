@@ -172,6 +172,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Voice and language").assertIsDisplayed()
     }
 
+    /** Rows with a settings page open that page through the host. */
     @Test
     fun rowsOpenTheirSettingsPage() {
         showTour()
@@ -187,6 +188,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         )
     }
 
+    /** Before setup, settings rows are plain text while link rows still open. */
     @Test
     fun rowsWithoutAnAvailablePageDoNothing() {
         showTour(settingsAvailable = false)
@@ -250,6 +252,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("5 of 12").assertIsDisplayed()
     }
 
+    /** Close leaves the tour from any screen. */
     @Test
     fun closeLeavesFromAnyScreen() {
         showTour()
@@ -291,6 +294,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** A dense screen in right-to-left layout at double font size. */
     @Test
     fun screenRtlLargeFont() {
         showTour(rtl = true, fontScale = 2f)
@@ -298,6 +302,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_account_rtl_large_font.png")
     }
 
+    /** A screen in the light theme. */
     @Test
     fun screenLight() {
         showTour(darkTheme = false)
