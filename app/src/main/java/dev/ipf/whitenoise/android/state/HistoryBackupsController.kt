@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -282,14 +283,17 @@ internal class HistoryBackupsController(
         var receivedLiveUpdate = false
         var unavailable = false
         runCatchingCancellable {
-            access.followRestore { status, isSnapshot ->
-                if (!watchAllowed()) return@followRestore
-                if (isSnapshot) {
-                    applyRestore(status, mode = RestoreUpdateMode.Snapshot, expectedVersion = expectedVersion)
-                } else {
-                    receivedLiveUpdate = true
-                    watchRetrySignal.tryReceive()
-                    applyRestore(status, mode = RestoreUpdateMode.Monotonic)
+            coroutineScope {
+                val reconcileScope = this
+                access.followRestore { status, isSnapshot ->
+                    if (!watchAllowed()) return@followRestore
+                    if (isSnapshot) {
+                        handleRestoreSnapshot(status, expectedVersion, reconcileScope)
+                    } else {
+                        receivedLiveUpdate = true
+                        watchRetrySignal.tryReceive()
+                        applyRestore(status, mode = RestoreUpdateMode.Monotonic)
+                    }
                 }
             }
         }.onFailure { error ->
@@ -302,26 +306,41 @@ internal class HistoryBackupsController(
         }
     }
 
-    /** Publishes restore progress according to [mode] while protecting against stale out-of-order reads. */
+    /** Reconciles an opening snapshot and schedules a fresh status read when a concurrent update conflicted. */
+    private fun handleRestoreSnapshot(
+        status: BackupRestoreStatusFfi,
+        expectedVersion: Long,
+        reconcileScope: CoroutineScope,
+    ) {
+        val snapshotConflicted =
+            applyRestore(status, mode = RestoreUpdateMode.Snapshot, expectedVersion = expectedVersion)
+        if (snapshotConflicted) {
+            reconcileScope.launch { if (watchAllowed()) reloadRestoreStatus() }
+        }
+    }
+
+    /** Publishes restore progress according to [mode] and reports whether an opening snapshot conflicted. */
     private fun applyRestore(
         status: BackupRestoreStatusFfi,
         mode: RestoreUpdateMode = RestoreUpdateMode.Monotonic,
         expectedVersion: Long = 0L,
-    ) {
+    ): Boolean {
         val progress = HistoryRestoreProgress.from(status)
         val next = progress.takeUnless { it.phase == BackupRestorePhaseFfi.IDLE }
-        synchronized(restoreLock) {
+        return synchronized(restoreLock) {
             val current = mutableState.value.restore
+            val versionMatches = restoreVersion == expectedVersion
             val decision =
                 reconcileRestoreUpdate(
                     current = current,
                     incoming = progress,
                     next = next,
                     mode = mode,
-                    versionMatches = restoreVersion == expectedVersion,
+                    versionMatches = versionMatches,
                 )
             if (decision.bumpVersion) restoreVersion += 1
             if (decision.apply) mutableState.update { it.copy(restore = next) }
+            mode == RestoreUpdateMode.Snapshot && !versionMatches && !decision.apply
         }
     }
 

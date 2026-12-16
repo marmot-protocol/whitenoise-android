@@ -225,6 +225,92 @@ class HistoryRestoreWatchReconnectCoverageTest {
         }
 
     /**
+     * When startup `refresh()` publishes `RESTORING` from an outgoing worker after watch acquisition starts and the
+     * replacement stream opens with `IDLE` (rev 0) and stays open, the conflict re-read clears the stale restore;
+     * when a live `beginRestore()` raced instead, the re-read preserves the active restore.
+     */
+    @Test fun concurrentOutgoingReadAndReplacementIdleSnapshotReconcilesToIdle() =
+        runTest {
+            val outgoingReadGate = CompletableDeferred<Unit>()
+            val watchAcquireGate = CompletableDeferred<Unit>()
+            var replacementLiveSink: ((BackupRestoreStatusFfi, Boolean) -> Unit)? = null
+            val fake =
+                ScriptedRestoreBackups().apply {
+                    settings = BackupSettingsFfi(enabled = true, thisDeviceWrites = true)
+                    restoreStatusHandlers += {
+                        outgoingReadGate.await()
+                        status(BackupRestorePhaseFfi.RESTORING, operation = "op1", revision = 4u, events = 11u)
+                    }
+                    restoreStatusHandlers += {
+                        status(BackupRestorePhaseFfi.IDLE, operation = null, revision = 0u)
+                    }
+                    followHandlers += { onStatus ->
+                        watchAcquireGate.await()
+                        onStatus(status(BackupRestorePhaseFfi.IDLE, operation = null, revision = 0u), true)
+                        replacementLiveSink = onStatus
+                        awaitCancellation()
+                    }
+                }
+            val controller = controller(fake)
+
+            // Screen opens: refresh() and watchRestore() start concurrently.
+            controller.refresh()
+            controller.watchRestore()
+            runCurrent()
+            assertEquals(1, fake.followAttempts.size)
+            assertEquals(1, fake.activeWatchers)
+
+            // Outgoing worker's restoreStatus() returns first and publishes RESTORING/4.
+            outgoingReadGate.complete(Unit)
+            runCurrent()
+            assertEquals(BackupRestorePhaseFfi.RESTORING, controller.restore()?.phase)
+            assertEquals("op1", controller.restore()?.operation)
+
+            // Replacement worker's watch finishes acquiring, emits IDLE/0 snapshot, and stays open with no live events.
+            watchAcquireGate.complete(Unit)
+            runCurrent()
+            assertNull(controller.restore())
+            assertEquals(2, fake.restoreStatusCalls)
+            assertEquals(1, fake.activeWatchers)
+
+            // The open replacement stream continues delivering subsequent live updates.
+            replacementLiveSink!!.invoke(
+                status(BackupRestorePhaseFfi.DISCOVERING, operation = "op2", revision = 1u),
+                false,
+            )
+            assertEquals("op2", controller.restore()?.operation)
+            controller.close()
+            runCurrent()
+        }
+
+    /** A pre-`beginRestore` `IDLE` opening snapshot conflicts, re-reads the live worker, and preserves the restore. */
+    @Test fun liveBeginRestorePreservedWhenPreBeginIdleSnapshotConflicts() =
+        runTest {
+            val liveWatchGate = CompletableDeferred<Unit>()
+            val liveFake =
+                ScriptedRestoreBackups().apply {
+                    restoreStatus = status(BackupRestorePhaseFfi.DISCOVERING, operation = "op3", revision = 1u)
+                    followHandlers += { onStatus ->
+                        liveWatchGate.await()
+                        onStatus(status(BackupRestorePhaseFfi.IDLE, operation = null, revision = 0u), true)
+                        awaitCancellation()
+                    }
+                }
+            val liveController = controller(liveFake)
+            liveController.watchRestore()
+            runCurrent()
+            liveController.beginRestore(WORDS_LINE)
+            runCurrent()
+            liveWatchGate.complete(Unit)
+            runCurrent()
+            assertEquals("op3", liveController.restore()?.operation)
+            assertEquals(1L, liveController.restore()?.revision)
+            assertEquals(1, liveFake.restoreStatusCalls)
+            liveController.close()
+            runCurrent()
+        }
+
+    /**
      * `beginRestore()` during final backoff wakes the sleeping watcher immediately, renews retries without
      * duplicating the stream, and keeps reconnecting at the 8 s cap across a prolonged outage while running.
      */
@@ -511,6 +597,7 @@ class HistoryRestoreWatchReconnectCoverageTest {
         var restoreStatus = status(BackupRestorePhaseFfi.IDLE, operation = null, revision = 0u)
         var restoreStatusError: Exception? = null
         var restoreStatusGate: CompletableDeferred<Unit>? = null
+        val restoreStatusHandlers = ArrayDeque<suspend () -> BackupRestoreStatusFfi>()
         var restoreStatusCalls = 0
         var activeWatchers = 0
         val followAttempts = mutableListOf<Long>()
@@ -544,9 +631,10 @@ class HistoryRestoreWatchReconnectCoverageTest {
         /** No-op cancellation for restore-watch tests. */
         override suspend fun cancelRestore(operation: String) = Unit
 
-        /** Records calls, awaits [restoreStatusGate], throws [restoreStatusError], or returns [restoreStatus]. */
+        /** Records calls, runs any queued handler, or awaits [restoreStatusGate] and returns [restoreStatus]. */
         override suspend fun restoreStatus(): BackupRestoreStatusFfi {
             restoreStatusCalls += 1
+            if (restoreStatusHandlers.isNotEmpty()) return restoreStatusHandlers.removeFirst().invoke()
             restoreStatusGate?.await()
             restoreStatusError?.let { throw it }
             return restoreStatus
