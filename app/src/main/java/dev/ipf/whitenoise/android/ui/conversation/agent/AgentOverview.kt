@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -89,10 +91,12 @@ internal fun AgentOverviews(
     onSelectAgent: (String) -> Unit = {},
     displayedAgentHex: String? = null,
     onDisplayedAgent: (String?) -> Unit = {},
+    pinned: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
-    val selection = resolveAgentOverviewSelection(overviews, selectedAgentHex, displayedAgentHex)
+    val selection = resolveAgentOverviewSelection(overviews, selectedAgentHex, displayedAgentHex, pinned)
     val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
     if (selection is AgentOverviewSelection.Overview) {
         val displayedHex = selection.agentPubkeyHex
@@ -134,7 +138,7 @@ internal fun AgentOverviews(
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
-                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex), allowRemoteAvatarOf(hex))
+                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex), allowRemoteAvatarOf(hex), onRetry)
             }
             null -> Unit
         }
@@ -158,13 +162,17 @@ private fun groupRenameFor(
             }
         }
 
-/** Shown when Agent details was opened explicitly for an agent that has no active session item yet. */
+/**
+ * Shown when an agent's More settings opened the overview for an agent that has no active session item, or that left.
+ * [onRetry] reads the chat's agents again; the switcher above and the sheet's Close are the other ways out.
+ */
 @Composable
 internal fun AgentOverviewUnavailableSection(
     agentPubkeyHex: String,
     agentName: String,
     agentPictureUrl: String?,
     allowRemoteAvatarFetch: Boolean = true,
+    onRetry: (() -> Unit)? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
@@ -197,8 +205,15 @@ internal fun AgentOverviewUnavailableSection(
             style = MaterialTheme.typography.bodyMedium,
             color = muted,
         )
+        onRetry?.let { retry ->
+            WhiteNoiseOutlinedButton(onClick = retry, modifier = Modifier.testTag(AGENT_OVERVIEW_RETRY_TAG)) {
+                Text(stringResource(R.string.retry))
+            }
+        }
     }
 }
+
+internal const val AGENT_OVERVIEW_RETRY_TAG = "agent.overview.retry"
 
 /**
  * One agent: who it is, what it runs, what it is doing and who may act; then its settings, its actions and its

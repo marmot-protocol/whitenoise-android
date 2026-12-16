@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 
 /** Rewrites the conversation's search state. */
@@ -23,7 +24,7 @@ internal interface ConversationBarActions {
     fun revealSent()
 
     fun confirmAndSend(
-        caption: String,
+        caption: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean,
     )
@@ -65,7 +66,7 @@ private class LatestConversationBarActions(
     override fun revealSent() = current.value.revealSent()
 
     override fun confirmAndSend(
-        caption: String,
+        caption: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean,
     ) = current.value.confirmAndSend(caption, onResult, onCaptionSettled)

@@ -72,7 +72,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
         "anchor": "fun GroupDetailsOverview(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "GRP-057"
         ]
       },
       {

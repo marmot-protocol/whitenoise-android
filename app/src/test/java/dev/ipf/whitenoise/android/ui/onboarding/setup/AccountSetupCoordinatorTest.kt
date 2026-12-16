@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +80,106 @@ class AccountSetupCoordinatorTest {
             appState.accountSetup.acceptAccounts(state)
             assertTrue(appState.accountSetup.routeIfPending(account.label))
             assertFalse(appState.accountSetup.needsRecovery(account.label))
+            assertFalse(appState.accountSetup.eligible(account))
+        }
+
+    /** Backup eligibility retry rereads onboarding state and recovers ready accounts without an external refresh. */
+    @Test fun backupEligibilityRetryRecoversReadyAccountAfterTransientReadFailure() =
+        runTest {
+            val account = account("flaky-ready")
+            var recoveryReads = 0
+            val appState =
+                appState(
+                    listOf(account),
+                    setupMarmot(
+                        recoveryRequired = {
+                            recoveryReads += 1
+                            if (recoveryReads == 1) error("transient recovery read failure")
+                            false
+                        },
+                        onboardingSnapshot = { null },
+                    ),
+                )
+            appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
+            assertFalse(appState.accountSetup.eligible(account))
+
+            assertEquals(true, appState.accountSetup.resolveBackupScheduleEligibility(account))
+            assertTrue(appState.accountSetup.eligible(account))
+            assertEquals(2, recoveryReads)
+        }
+
+    /** Backup eligibility retry preserves recovery and unfinished-setup guards when reread succeeds. */
+    @Test fun backupEligibilityRetryPreservesRecoveryAndPendingSetupGuards() =
+        runTest {
+            val recoveryAccount = account("flaky-recovery")
+            val pendingAccount = account("flaky-pending")
+            var recoveryReads = 0
+            var pendingReads = 0
+            val appState =
+                appState(
+                    listOf(recoveryAccount, pendingAccount),
+                    setupMarmot(
+                        recoveryRequired = { ref ->
+                            when (ref) {
+                                recoveryAccount.label -> {
+                                    recoveryReads += 1
+                                    if (recoveryReads == 1) error("transient recovery read error")
+                                    true
+                                }
+                                else -> false
+                            }
+                        },
+                        onboardingSnapshot = { ref ->
+                            when (ref) {
+                                recoveryAccount.label -> error("recovery-required accounts must not read a snapshot")
+                                pendingAccount.label -> {
+                                    pendingReads += 1
+                                    if (pendingReads == 1) error("transient snapshot read error")
+                                    setupSnapshot()
+                                }
+                                else -> null
+                            }
+                        },
+                    ),
+                )
+            appState.accountSetup.acceptAccounts(
+                appState.accountSetup.accountsState(listOf(recoveryAccount, pendingAccount)),
+            )
+
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(recoveryAccount))
+            assertTrue(appState.accountSetup.needsRecovery(recoveryAccount.label))
+            assertFalse(appState.accountSetup.eligible(recoveryAccount))
+
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertFalse(appState.accountSetup.eligible(pendingAccount))
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertEquals("confirmed pending account must not keep rereading", 2, pendingReads)
+        }
+
+    /** Replacing the runtime mid-reread rejects the stale onboarding result and leaves setup state untouched. */
+    @Test fun backupEligibilityRetryRejectsStaleResultAfterRuntimeReplacement() =
+        runTest {
+            val account = account("replaced-runtime")
+            var stateRef: WhiteNoiseAppState? = null
+            var reads = 0
+            val replacement = setupMarmot(recoveryRequired = { true })
+            val initial =
+                setupMarmot(
+                    recoveryRequired = {
+                        reads += 1
+                        if (reads == 1) error("transient read failure")
+                        WhiteNoiseAppState::class.java
+                            .getDeclaredField("marmotRuntime")
+                            .apply { isAccessible = true }
+                            .set(stateRef, AppMarmotRuntime(rootPath = "replacement", marmot = replacement))
+                        false
+                    },
+                    onboardingSnapshot = { null },
+                )
+            val appState = appState(listOf(account), initial).also { stateRef = it }
+            appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
+
+            assertNull(appState.accountSetup.resolveBackupScheduleEligibility(account))
             assertFalse(appState.accountSetup.eligible(account))
         }
 

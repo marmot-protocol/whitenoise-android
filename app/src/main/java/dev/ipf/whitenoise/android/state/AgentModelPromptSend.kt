@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.ui.markdownDocumentPromptProfileReferenceBech32s
 
 /** Selects holds for recipients of the outgoing prompt, not the agent whose menu was open. */
@@ -58,7 +57,7 @@ internal suspend fun WhiteNoiseAppState.readAgentPromptMentions(text: String): S
     }
 
 /** The send transaction derives profile tags from the same native Markdown tokens and plaintext prefix. */
-private fun MarmotInterface.agentPromptMentions(text: String): Set<String> {
+internal fun MarmotInterface.agentPromptMentions(text: String): Set<String> {
     if (!text.mayMentionAgent()) return emptySet()
     return markdownDocumentPromptProfileReferenceBech32s(parseMarkdown(text))
         .mapNotNullTo(mutableSetOf()) { reference -> runCatching { accountIdHex(reference) }.getOrNull() }
@@ -71,30 +70,44 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
     progress: AgentRequestProgress,
     outgoing: String,
     allowFollowUp: Boolean,
+    composerPrompt: ComposerAgentPrompt? = null,
 ): List<AgentModelChange>? {
-    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) return emptyList()
+    if (composerPrompt?.isCurrent() == false) return null
+    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) {
+        return if (composerPrompt?.released == null) emptyList() else refuseAgentModelPrompt()
+    }
     val account = controller.boundAccountRef ?: return null
     val group = controller.group.groupIdHex
     val reply = controller.replySelectionVersion
     val admitted =
         withGroupCommitLock(account, group) {
             val mentions =
-                if (controller.isDirectConversation) {
-                    emptySet()
+                mountedAgentPromptMentions(controller, outgoing)
+                    ?: return@withGroupCommitLock refuseAgentModelPrompt()
+            val choices = AgentModelPromptChoices(mentions, controller.modelChangesForPrompt(progress, mentions))
+            if (composerPrompt?.matches(choices) == false) return@withGroupCommitLock refuseAgentModelPrompt()
+            val approved =
+                if (choices.models.any(progress::awaitingMountedModel)) {
+                    refuseAgentModelPrompt()
                 } else {
-                    readAgentPromptMentions(outgoing.trim()) ?: return@withGroupCommitLock refuseAgentModelPrompt()
+                    admitAgentModelPrompt(progress, account, group, choices.models, allowFollowUp)
                 }
-            val changes = controller.modelChangesForPrompt(progress, mentions)
-            if (changes.any(progress::awaitingMountedModel)) return@withGroupCommitLock refuseAgentModelPrompt()
-            admitAgentModelPrompt(progress, account, group, changes, allowFollowUp)
+            if (approved == null) composerPrompt?.onHeld?.invoke(choices)
+            approved
         }
     return admitted?.takeIf {
         controller.boundAccountRef == account &&
             controller.group.groupIdHex == group &&
             controller.replySelectionVersion == reply &&
-            controller.editingMessageId == null
+            controller.editingMessageId == null &&
+            composerPrompt?.isCurrent() != false
     }
 }
+
+private suspend fun WhiteNoiseAppState.mountedAgentPromptMentions(
+    controller: ConversationController,
+    outgoing: String,
+): Set<String>? = if (controller.isDirectConversation) emptySet() else readAgentPromptMentions(outgoing.trim())
 
 /** Revalidates the live session and returns the choices a durably accepted fresh prompt can consume. */
 @Suppress("ReturnCount") // The send remains unaccepted on any missing or changed recipient choice.
@@ -159,47 +172,3 @@ internal fun WhiteNoiseAppState.refuseAgentModelPrompt(): Nothing? {
     present(R.string.agent_model_send_wait)
     return null
 }
-
-/** Resolves recipients from live native chat data and the reply captured by a queued prompt. */
-internal suspend fun WhiteNoiseAppState.nativeAgentModelChangesForPrompt(
-    progress: AgentRequestProgress,
-    account: String,
-    group: String,
-    text: String,
-    replyTarget: String?,
-): List<AgentModelChange>? {
-    if (progress.trackedModelAgents.isEmpty()) return emptyList()
-    return runCatchingCancellable {
-        val recipients =
-            marmotIo {
-                val row = checkNotNull(chatListRow(account, group))
-                val members = groupMembers(account, group)
-                val isDirect = GroupProjector.isDm(row.conversationKind, members.size, row.groupName)
-                val sender =
-                    if (isDirect || replyTarget == null) {
-                        null
-                    } else {
-                        checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
-                    }
-                NativeAgentPromptRecipients(
-                    direct = isDirect,
-                    replySender = sender,
-                    memberIds = members.map { it.memberIdHex.lowercase() }.toSet(),
-                    mentions = if (isDirect) emptySet() else agentPromptMentions(text),
-                )
-            }
-        progress.modelChangesForPrompt(
-            recipients.mentions,
-            recipients.direct,
-            recipients.replySender,
-            recipients.memberIds,
-        )
-    }.getOrElse { refuseAgentModelPrompt() }
-}
-
-private data class NativeAgentPromptRecipients(
-    val direct: Boolean,
-    val replySender: String?,
-    val memberIds: Set<String>,
-    val mentions: Set<String>,
-)

@@ -35,17 +35,44 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     return addressedToAgent(text, npub)
 }
 
-/** Captures the automatic target across the model read so a changed target leaves the original draft available. */
+/** Captures the send route before a prompt can wait for address resolution, model admission or attachment consent. */
+internal fun WhiteNoiseAppState.captureAgentPromptRoute(controller: ConversationController): () -> Boolean {
+    val account = controller.boundAccountRef
+    val group = controller.group.groupIdHex
+    val reply = controller.replySelectionVersion
+    val editing = controller.editingMessageId
+    val runtime = runtimeGeneration
+    val target = currentControllerTargetHex(controller)
+    return {
+        val sameConversation =
+            account == controller.boundAccountRef &&
+                group == controller.group.groupIdHex &&
+                runtime == runtimeGeneration
+        val sameAddressing =
+            reply == controller.replySelectionVersion &&
+                editing == controller.editingMessageId &&
+                target == currentControllerTargetHex(controller)
+        sameConversation && sameAddressing
+    }
+}
+
+/** Revalidates the original send route after reading the model, leaving an altered draft available. */
 internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
     controller: ConversationController,
     progress: AgentRequestProgress,
     text: String,
     allowFollowUp: Boolean,
+    composerPrompt: ComposerAgentPrompt? = null,
 ): AgentAddressedComposerPrompt? {
-    val target = currentControllerTargetHex(controller)
+    val sameRoute = captureAgentPromptRoute(controller)
     val addressed = addressGroupTextForAgent(controller, text)
-    val models = prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp) ?: return null
-    return AgentAddressedComposerPrompt(addressed, models).takeIf { target == currentControllerTargetHex(controller) }
+    val models =
+        if (sameRoute()) {
+            prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp, composerPrompt)
+        } else {
+            null
+        }
+    return models?.let { AgentAddressedComposerPrompt(addressed, it) }?.takeIf { sameRoute() }
 }
 
 /**
@@ -55,7 +82,7 @@ internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
  */
 internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     controller: ConversationController,
-    caption: String,
+    caption: ComposerAgentPrompt,
     onResult: (Boolean) -> Unit,
     send: (caption: String) -> Unit,
 ) {
@@ -64,8 +91,13 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
         try {
             val progress = controller.retainedAgentRequestProgress()
             val prompt =
-                prepareAgentAddressedComposerPrompt(controller, progress, caption, allowFollowUp = false)
-                    ?: return@launchMutation
+                prepareAgentAddressedComposerPrompt(
+                    controller,
+                    progress,
+                    caption.text,
+                    allowFollowUp = false,
+                    composerPrompt = caption,
+                ) ?: return@launchMutation
             handedOff = true
             send(prompt.text)
         } finally {
@@ -74,7 +106,7 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     }
 }
 
-private fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
+internal fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
     eligibleControllerTargetHex(
         controller = controller,
         pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts,

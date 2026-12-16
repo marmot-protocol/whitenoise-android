@@ -1572,7 +1572,7 @@ class ConversationController(
         onTerminalFailure: () -> Unit = {},
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
-        draft: DraftSendClearToken? = null,
+        draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()

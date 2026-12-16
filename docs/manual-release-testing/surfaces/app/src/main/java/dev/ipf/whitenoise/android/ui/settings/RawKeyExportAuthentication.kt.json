@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RawKeyExportAuthentication.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileKeysEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RawKeyExportAuthentication.kt",
+        "anchor": "fun ProfileKeysEffects(",
+        "test_ids": [
+          "SET-001"
+        ]
+      }
+    ],
     "source_coverage": [
       {
         "surface": "Android device-authentication prompt for private key export",

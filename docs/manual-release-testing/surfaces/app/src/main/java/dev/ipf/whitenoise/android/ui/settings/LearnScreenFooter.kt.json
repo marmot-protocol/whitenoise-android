@@ -10,7 +10,7 @@
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-102"
+          "SET-103"
         ]
       },
       {
@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenFooter.kt",
         "anchor": "fun LearnScreenProgress(",
         "test_ids": [
-          "SET-102"
+          "SET-103"
         ]
       }
     ],
@@ -36,7 +36,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenFooter.kt",
         "anchor": "R.string.learn_all_topics",
         "test_ids": [
-          "SET-102"
+          "SET-103"
         ]
       },
       {
@@ -44,7 +44,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenFooter.kt",
         "anchor": "R.string.learn_next_chapter",
         "test_ids": [
-          "SET-102",
+          "SET-103",
           "ONB-032"
         ]
       },
@@ -53,7 +53,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenFooter.kt",
         "anchor": "R.string.learn_screen_position",
         "test_ids": [
-          "SET-102",
+          "SET-103",
           "ONB-032"
         ]
       }
