@@ -66,6 +66,7 @@ class ChatUpgradeLocalPreferencesTest {
             assertSeparateStoresMoved(app)
         }
 
+    /** Checks that main-preference and scoped chat choices moved to the successor; the other account keeps its own. */
     private suspend fun assertMainPrefsMoved(app: WhiteNoiseAppState) {
         assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Mine))
         assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Other))
@@ -119,6 +120,7 @@ class ChatUpgradeLocalPreferencesTest {
         assertTrue(NotificationProfileChat(OTHER_ACCOUNT, old) in workProfile.allowedChats)
     }
 
+    /** Choices already saved on the successor win over the moved ones; hidden messages from both stay hidden. */
     @Test
     fun upgradePreservesNewerHeadChoicesAndUnionsHiddenMessages() =
         runTest {
