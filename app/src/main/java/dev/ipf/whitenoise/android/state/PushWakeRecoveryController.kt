@@ -418,15 +418,12 @@ internal class PushWakeRecoveryController(
         notificationScope.launch(pushWakeStorageDispatcher) { schedulePushWakeRecovery() }
     }
 
-    /**
-     * Shares service/worker ownership; cancellation leaves native settlement with AccountCatchUpCoordinator.
-     * Native/platform bootstrap failures preserve the shared retry obligation.
-     */
+    /** Shares service/worker ownership; returns false when recovery is deferred or skipped without starting runtime. */
     @Suppress("TooGenericExceptionCaught")
-    internal suspend fun runPushWakeRecoveryAttempt() {
+    internal suspend fun runPushWakeRecoveryAttempt(): Boolean {
         pushWakeAttemptMutex.lock()
         try {
-            val recoveryState =
+            val (pendingAtStart, attempts, retryDelayMs) =
                 withContext(pushWakeStorageDispatcher) {
                     Triple(
                         pushTokenStore.pushWakeCatchUpPending(),
@@ -434,10 +431,13 @@ internal class PushWakeRecoveryController(
                         pushTokenStore.pushWakeRetryDelay(pushWakeNowMs()),
                     )
                 }
-            if (!pushWakeRecoveryAllowed() || !recoveryState.first) return
+            val deferred =
+                !pushWakeRecoveryAllowed() ||
+                    !pendingAtStart ||
+                    attempts >= PUSH_WAKE_MAX_ATTEMPTS ||
+                    retryDelayMs > 0L
+            if (deferred) return false
             val generation = host.notificationRuntimeRecoveryGeneration()
-            val attempts = recoveryState.second
-            if (attempts >= PUSH_WAKE_MAX_ATTEMPTS || recoveryState.third > 0L) return
             PushWakeDiagnostics.event(PushWakeEvent.AttemptStarted)
             try {
                 host.ensureNotificationRuntimeStartedAndAwaitPushDrain()
@@ -445,6 +445,7 @@ internal class PushWakeRecoveryController(
                 if (host.notificationRuntimeRecoveryAllowed(generation) && !pending) {
                     PushWakeDiagnostics.complete()
                 }
+                return true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

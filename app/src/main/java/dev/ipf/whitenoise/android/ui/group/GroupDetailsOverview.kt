@@ -87,6 +87,7 @@ internal fun GroupDetailsOverview(
                         .padding(bottom = 24.dp),
                 ) {
                     GroupDetailsHeroSection(inputs)
+                    GroupDetailsEncryptionStatusSection(inputs)
                     GroupDetailsNoticesSection(inputs, actions)
                     if (isDm) {
                         DmContentAndGroupsHub(inputs)
