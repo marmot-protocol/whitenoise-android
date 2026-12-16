@@ -34,7 +34,10 @@ class ScopedComposerToolbarTest {
         preferences.edit().clear().commit()
     }
 
-    /** The device record shows before and after its import, which upgrades it once and retires the legacy key. */
+    /**
+     * The device record shows before and after its import, which upgrades it once and retires the legacy key. A later
+     * import leaves a newer device choice in place.
+     */
     @Test
     fun legacyDeviceToolbarImportsThroughTheVersionedDecoder() =
         runBlocking {
@@ -55,6 +58,10 @@ class ScopedComposerToolbarTest {
             assertEquals(ResolvedSetting(expected, SettingSource.Device, expected), state.composerToolbarForDevice())
             val chat = state.composerToolbarForChat(GROUP_1, "account-b")
             assertEquals(ResolvedSetting(expected, SettingSource.Device, null), chat)
+
+            state.save(Device, noAgent)
+            state.migrateScopedSettings().getOrThrow()
+            assertEquals(noAgent.encode(), preferences.getString(canonicalKey, null))
         }
 
     /** A legacy value of the wrong type read as the default toolbar before; it is kept for recovery. */
