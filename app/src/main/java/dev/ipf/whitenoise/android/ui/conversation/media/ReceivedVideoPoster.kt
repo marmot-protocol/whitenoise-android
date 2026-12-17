@@ -1,14 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.testTag
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
@@ -128,7 +126,7 @@ private fun materializedVideoPosterEffect(
 }
 
 /** True when this tile still needs a poster decode to satisfy [requestedMaxEdgePx]. */
-private fun VideoTileState.needsPosterFor(requestedMaxEdgePx: Int): Boolean =
+internal fun VideoTileState.needsPosterFor(requestedMaxEdgePx: Int): Boolean =
     posterBitmap == null ||
         posterMaxEdgePx < requestedMaxEdgePx
 
@@ -155,17 +153,5 @@ internal fun Modifier.videoBubbleSizing(
 ): Modifier =
     onSizeChanged(load.decodeRequest::onSizeChanged)
         .then(imageBubbleSizing(aspectRatio, sourceShortSideFromDim(dim)))
-
-/** Wires bucketed poster sizing, semantics tag, and click/long-press handlers onto [MediaVideoGridTile]. */
-internal fun Modifier.videoGridTileInteraction(
-    load: VideoTileLoadState,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    onLongPress: () -> Unit,
-    onClick: () -> Unit,
-): Modifier =
-    onSizeChanged(load.decodeRequest::onSizeChanged)
-        .testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex))
-        .combinedClickable(onLongClick = onLongPress, onClick = onClick)
 
 private const val SHA256_HEX_LENGTH = 64

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,7 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -144,7 +147,11 @@ internal fun MediaVideoGridTile(
     )
 
     Box(
-        modifier = modifier.videoGridTileInteraction(load, messageIdHex, attachmentIndex, onLongPress, ::onTileTap),
+        modifier =
+            modifier
+                .onSizeChanged(load.decodeRequest::onSizeChanged)
+                .testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex))
+                .combinedClickable(onLongClick = onLongPress, onClick = { onTileTap() }),
     ) {
         VideoPosterBackdrop(
             poster = state.posterBitmap,
@@ -162,10 +169,7 @@ internal fun MediaVideoGridTile(
                 color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 shape = CircleShape,
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(VIDEO_PLAY_DISC_SIZE),
+                modifier = Modifier.align(Alignment.Center).size(VIDEO_PLAY_DISC_SIZE),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     val readyPlay =

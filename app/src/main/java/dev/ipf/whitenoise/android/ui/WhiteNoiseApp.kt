@@ -72,6 +72,7 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
+import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
@@ -503,9 +504,9 @@ internal fun WhiteNoiseApp(
                             }
                         }
                         WarmResumeFrameSurface(
-                            activityToken = warmResumeTraceToken,
-                            foregroundEpoch = warmResumeEpoch,
-                            surface = WarmResumeRenderedSurface.AppLock,
+                            warmResumeTraceToken,
+                            warmResumeEpoch,
+                            WarmResumeRenderedSurface.AppLock,
                         ) {
                             WarmResumeUsefulSurface {
                                 AppLockScreen(
@@ -524,28 +525,22 @@ internal fun WhiteNoiseApp(
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
-                            WarmResumeUsefulSurface {
-                                ForegroundProfileSignUp(appState)
-                            }
+                            WarmResumeUsefulSurface { ForegroundProfileSignUp(appState) }
                         } else {
                             when (val phase = appState.phase) {
                                 AppPhase.Bootstrapping ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.StartupLoading,
-                                    ) {
-                                        StartupLoadingScreen()
-                                    }
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.StartupLoading,
+                                    ) { StartupLoadingScreen() }
                                 AppPhase.Onboarding ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.Onboarding,
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.Onboarding,
                                     ) {
-                                        WarmResumeUsefulSurface {
-                                            OnboardingRoute(appState)
-                                        }
+                                        WarmResumeUsefulSurface { OnboardingRoute(appState) }
                                     }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
@@ -613,12 +608,16 @@ internal fun WhiteNoiseApp(
                                                     WarmResumeRenderedSurface.Conversation
                                                 else -> WarmResumeRenderedSurface.ChatList
                                             }
-                                        WarmResumeFrameSurface(
-                                            activityToken = warmResumeTraceToken,
-                                            foregroundEpoch = warmResumeEpoch,
-                                            surface = renderedSurface,
-                                        ) {
-                                            WarmResumeUsefulSurface {
+                                        WarmResumeFrameSurface(warmResumeTraceToken, warmResumeEpoch, renderedSurface) {
+                                            WarmResumeUsefulSurface({
+                                                val gateOpen = mainShellStateHolder.notificationFirstFrame.gate != null
+                                                mainShellReportDrawnReady(
+                                                    inboundRoutePending,
+                                                    notificationRouteOwnsShell,
+                                                    gateOpen,
+                                                    visibleShareRequest != null,
+                                                )
+                                            }) {
                                                 protectedShell.holder.SaveableStateProvider(protectedShell.key) {
                                                     MainShell(
                                                         appState = appState,
@@ -664,9 +663,9 @@ internal fun WhiteNoiseApp(
                                 }
                                 is AppPhase.Failed ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.Error,
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.Error,
                                     ) {
                                         WarmResumeUsefulSurface {
                                             StartupFailureScreen(

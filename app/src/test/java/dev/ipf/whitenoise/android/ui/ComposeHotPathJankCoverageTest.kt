@@ -55,10 +55,14 @@ import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.repositoryFile
+import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelHeldSend
+import dev.ipf.whitenoise.android.state.AgentRequestTarget
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NotificationAskMoment
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
 import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
@@ -67,10 +71,13 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineViewport
 import dev.ipf.whitenoise.android.ui.conversation.GroupSystemRow
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelSendCheck
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.media.ThumbnailDecodeRequest
@@ -82,6 +89,7 @@ import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaGridContentType
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTile
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedMediaGridContentType
+import dev.ipf.whitenoise.android.ui.navigation.NotificationRoutePlaceholderSurface
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -216,6 +224,68 @@ class ComposeHotPathJankCoverageTest {
             outerAccessoryCompositions,
         )
         composeRule.onNodeWithContentDescription(app.getString(R.string.send)).assertIsNotEnabled()
+    }
+
+    /** Production rememberComposerAgentChrome keeps its model gate stable and ComposerBar flat while typing. */
+    @Test
+    fun productionAgentModelGateTypingDoesNotRecomposeComposerBar() {
+        val appState = WhiteNoiseAppState(app)
+        val group = StateRecords.groupRecord(groupIdHex = "bb".repeat(32), nostrGroupIdHex = "cc".repeat(32))
+        val controller = ConversationController(appState = appState, initialGroup = group)
+        val agentTarget = AgentRequestTarget("row-1", "a".repeat(64), isSession = true)
+        controller.retainedAgentRequestProgress().beginModelChange(
+            AgentModelChange(agentTarget, "sess-1", "m2", "tok-1"),
+        )
+        var hostCompositions = 0
+        var outerAccessoryCompositions = 0
+        var latestGate: ComposerModelGate? = null
+        val attachmentSlot: @Composable () -> Unit = {
+            SideEffect { outerAccessoryCompositions += 1 }
+            Text("Staged")
+        }
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                hostCompositions += 1
+                val textState = rememberComposerTextState("jank-5401-prod-gate", TextFieldValue(""))
+                val chrome =
+                    rememberComposerAgentChrome(controller, null, textState, false, { { true } }) {}
+                latestGate = chrome.modelGate
+                Column {
+                    chrome.status()
+                    ComposerBar(
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, onAccepted -> onAccepted() },
+                        textState = textState,
+                        attachmentContent = attachmentSlot,
+                        agentModelGate = chrome.modelGate,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.performTextInput("h")
+        composeRule.waitForIdle()
+        val gateAfterFirst = requireNotNull(latestGate)
+        val hostAfterFirst = hostCompositions
+        val accessoryAfterFirst = outerAccessoryCompositions
+
+        listOf("e", "l", "l", "o").forEach { ch ->
+            editor.performTextInput(ch)
+            composeRule.waitForIdle()
+        }
+        assertEquals("Typing must not recompose rememberComposerAgentChrome host", hostAfterFirst, hostCompositions)
+        assertTrue(
+            "Production modelGate callback identity must stay stable across keystrokes",
+            latestGate === gateAfterFirst,
+        )
+        assertEquals(
+            "Production modelGate typing must keep ComposerBar flat",
+            accessoryAfterFirst,
+            outerAccessoryCompositions,
+        )
     }
 
     /** Scrolling GroupSystemRow triggers zero recompositions while preserving live bounds on long-press. */
@@ -580,6 +650,61 @@ class ComposeHotPathJankCoverageTest {
         composeRule.runOnIdle { provideOwner.value = false }
         composeRule.waitForIdle()
         assertEquals("Missing FullyDrawnReporterOwner must remain a safe no-op", 1, fullyDrawnReports)
+    }
+
+    /** Notification cold start with a delayed preload holds ReportDrawn until the destination becomes usable. */
+    @Test
+    fun notificationColdStartDelaysReportDrawnUntilPreloadCompletes() {
+        var fullyDrawnReports = 0
+        val reporter = FullyDrawnReporter(executor = { it.run() }, reportFullyDrawn = { fullyDrawnReports += 1 })
+        val owner =
+            object : FullyDrawnReporterOwner {
+                override val fullyDrawnReporter: FullyDrawnReporter = reporter
+            }
+        val inboundRoutePending = mutableStateOf(true)
+        val notificationRouteOwnsShell = mutableStateOf(true)
+        val notificationFirstFramePending = mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalFullyDrawnReporterOwner provides owner) {
+                WhiteNoiseTheme(darkTheme = false) {
+                    WarmResumeUsefulSurface(
+                        reportDrawnReady = {
+                            mainShellReportDrawnReady(
+                                inboundRoutePending = inboundRoutePending.value,
+                                notificationRouteOwnsShell = notificationRouteOwnsShell.value,
+                                notificationFirstFramePending = notificationFirstFramePending.value,
+                                visibleShareRequest = false,
+                            )
+                        },
+                    ) {
+                        if (inboundRoutePending.value || notificationFirstFramePending.value) {
+                            NotificationRoutePlaceholderSurface()
+                        } else {
+                            Text("Conversation destination")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("Blank notification preload placeholder must not report fully drawn", 0, fullyDrawnReports)
+
+        composeRule.runOnIdle {
+            inboundRoutePending.value = false
+            notificationRouteOwnsShell.value = false
+        }
+        composeRule.waitForIdle()
+        assertEquals("Pending conversation first-frame gate must keep holding fully drawn", 0, fullyDrawnReports)
+
+        composeRule.runOnIdle { notificationFirstFramePending.value = false }
+        composeRule.waitForIdle()
+        assertEquals("Usable notification destination must report fully drawn once", 1, fullyDrawnReports)
+
+        val appSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
+        assertTrue(
+            "WhiteNoiseApp must gate MainShell's WarmResumeUsefulSurface with mainShellReportDrawnReady",
+            "mainShellReportDrawnReady(" in appSource,
+        )
     }
 
     /** Builds a system message record and member-added event for [GroupSystemRow] tests. */

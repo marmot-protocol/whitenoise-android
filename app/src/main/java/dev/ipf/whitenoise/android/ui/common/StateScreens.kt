@@ -96,6 +96,19 @@ internal fun WarmResumeUsefulSurface(
 }
 
 /**
+ * Whether [MainShell] has moved past any blank notification/share preload placeholder onto a usable destination,
+ * matching the frame gate before Android's [androidx.activity.FullyDrawnReporter] records cold-start completion.
+ */
+internal fun mainShellReportDrawnReady(
+    inboundRoutePending: Boolean,
+    notificationRouteOwnsShell: Boolean,
+    notificationFirstFramePending: Boolean,
+    visibleShareRequest: Boolean,
+): Boolean =
+    visibleShareRequest ||
+        (!inboundRoutePending && !notificationRouteOwnsShell && !notificationFirstFramePending)
+
+/**
  * Keeps supplemental status or a dismissible partial outcome visible in the notice region, on the shared spacing and
  * notice icon tokens.
  */

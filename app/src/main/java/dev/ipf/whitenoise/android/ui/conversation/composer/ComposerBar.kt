@@ -691,7 +691,7 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
-    val modelSendHolder = remember { ComposerModelSendHolder() }
+    val modelCheck = remember { ComposerModelSendHolder() }
     val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
@@ -700,7 +700,7 @@ internal fun ComposerBar(
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
-        val prompt = modelSendHolder.current.submissionFor(outgoing, released) ?: return@submit
+        val prompt = modelCheck.submissionFor(outgoing, released) ?: return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -749,7 +749,7 @@ internal fun ComposerBar(
             }
         }
     }
-    ComposerModelSendObserver(agentModelGate, textState, translation, modelSendHolder, submit)
+    ComposerModelSendObserver(agentModelGate, textState, translation, modelCheck, submit)
     val submitMessage = { submit(null) }
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
@@ -1355,7 +1355,7 @@ internal fun ComposerBar(
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
-                    modelSendHolder.allowed &&
+                    modelCheck.allowed &&
                         !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&

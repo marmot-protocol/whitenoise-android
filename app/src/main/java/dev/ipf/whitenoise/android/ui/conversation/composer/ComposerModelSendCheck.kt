@@ -59,6 +59,12 @@ internal fun ComposerModelSendCheck?.submissionFor(
     released: HeldAgentModelPrompt?,
 ): ComposerAgentPrompt? = if (this == null) ComposerAgentPrompt(outgoing) else submission(outgoing, released)
 
+/** Delegates submission gating through the holder's latest observed [ComposerModelSendCheck]. */
+internal fun ComposerModelSendHolder.submissionFor(
+    outgoing: String,
+    released: HeldAgentModelPrompt?,
+): ComposerAgentPrompt? = current.submissionFor(outgoing, released)
+
 /** Keeps the live model-send check readable at submit time while isolating keystroke reads from [ComposerBar]. */
 internal class ComposerModelSendHolder {
     private var seeded = false
