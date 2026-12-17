@@ -4,10 +4,10 @@ import android.os.SystemClock
 import android.util.Log
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
 
 /** Retry spacing while MarmotKit is still preparing the presentation a folder window's query reads. */
 private const val FOLDER_WINDOW_RETRY_INITIAL_MS = 500L
@@ -25,16 +25,31 @@ private const val FOLDER_WINDOW_STABLE_MS = 10_000L
 internal suspend fun ChatsController.runFolderWindows(
     account: String,
     plain: ChatListWindowSet,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val open = liveSubscriptions.openChatListQueryWindow ?: return
+    var owned: ChatListWindowSet? = null
     try {
         folderSource.folder.collectLatest { query ->
-            replaceFolderWindows(null)
-            applyChatListWindowRows(account, plain)
-            if (query != null) keepFolderWindowsOpen(account, plain, ChatFolderWindows(query, open))
+            clearOwnedFolderWindows(owned)
+            owned = null
+            if (ownsPlain(plain)) applyChatListWindowRows(account, plain)
+            if (query != null) {
+                keepFolderWindowsOpen(
+                    account = account,
+                    plain = plain,
+                    folder = ChatFolderWindows(query, open),
+                    ioDispatcher = ioDispatcher,
+                    onInstalled = { owned = it },
+                    onCleared = { cleared ->
+                        clearOwnedFolderWindows(cleared)
+                        if (owned === cleared) owned = null
+                    },
+                )
+            }
         }
     } finally {
-        withContext(NonCancellable) { replaceFolderWindows(null) }
+        clearOwnedFolderWindows(owned)
     }
 }
 
@@ -42,17 +57,20 @@ internal suspend fun ChatsController.runFolderWindows(
  * Opens [folder]'s windows, retrying while MarmotKit is not ready, and reopens them whenever their stream ends. No
  * folder failure escapes, so it can never end the plain windows' receive loop.
  */
-@Suppress("TooGenericExceptionCaught") // A folder window failure of any kind falls back to the loaded rows.
+@Suppress("LongParameterList", "TooGenericExceptionCaught") // A folder window failure falls back to loaded rows.
 private suspend fun ChatsController.keepFolderWindowsOpen(
     account: String,
     plain: ChatListWindowSet,
     folder: ChatFolderWindows,
+    ioDispatcher: CoroutineDispatcher,
+    onInstalled: (ChatListWindowSet) -> Unit,
+    onCleared: (ChatListWindowSet) -> Unit,
 ) {
     var backoff = FOLDER_WINDOW_RETRY_INITIAL_MS
-    while (!plain.closed) {
+    while (ownsPlain(plain)) {
         val windows =
             try {
-                ChatListWindowSet.openFolder(account, folder)
+                ChatListWindowSet.openFolder(account, folder, ioDispatcher)
             } catch (_: MarmotKitException.ChatPresentationNotReady) {
                 null
             } catch (cancelled: CancellationException) {
@@ -62,20 +80,38 @@ private suspend fun ChatsController.keepFolderWindowsOpen(
                 return
             }
         if (windows != null) {
+            if (!ownsPlain(plain)) {
+                windows.close()
+                return
+            }
             val opened = SystemClock.elapsedRealtime()
             replaceFolderWindows(windows)
+            onInstalled(windows)
             applyChatListWindowRows(account, plain)
             runCatchingCancellable { windows.receive { _, _ -> applyChatListWindowRows(account, plain) } }
                 .exceptionOrNull()
                 ?.let { Log.w("DMChats", "${releaseFailureMarker("CHAT_FOLDER_WINDOW_RECEIVE", it)} reopening=true") }
-            replaceFolderWindows(null)
-            applyChatListWindowRows(account, plain)
+            onCleared(windows)
+            if (ownsPlain(plain)) applyChatListWindowRows(account, plain)
             // A stream that ended quickly, or with an error, keeps backing off instead of reopening twice a second.
             val stable = SystemClock.elapsedRealtime() - opened >= FOLDER_WINDOW_STABLE_MS
             if (stable) backoff = FOLDER_WINDOW_RETRY_INITIAL_MS
         }
         delay(backoff)
         backoff = (backoff * 2).coerceAtMost(FOLDER_WINDOW_RETRY_MAX_MS)
+    }
+}
+
+/** Whether [plain] is still open and installed as the controller's active plain window set. */
+private fun ChatsController.ownsPlain(plain: ChatListWindowSet): Boolean = !plain.closed && chatListWindows === plain
+
+/** Clears [owned] from [ChatsController.folderWindows] only when still installed; otherwise closes [owned] directly. */
+private fun ChatsController.clearOwnedFolderWindows(owned: ChatListWindowSet?) {
+    if (owned == null) return
+    if (folderWindows === owned) {
+        replaceFolderWindows(null)
+    } else {
+        owned.close()
     }
 }
 

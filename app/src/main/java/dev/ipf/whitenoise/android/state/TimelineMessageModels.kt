@@ -95,6 +95,7 @@ data class OptimisticEdit(
     val durableIntent: DurablePendingEditIntent? = null,
     val nativeEditMessageId: String? = null,
     val nativeRevisionRejected: Boolean = false,
+    val attemptId: Long = 0L,
 )
 
 data class ReactionParticipant(
