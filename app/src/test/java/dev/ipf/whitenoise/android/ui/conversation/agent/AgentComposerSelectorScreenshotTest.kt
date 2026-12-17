@@ -44,7 +44,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     /** Idle agents in the AMOLED theme, where the OpenAI mark turns light. */
     @Test fun buttonIdleDark() = recordButtons(AgentStatus.Idle, dark = true, "idle_dark")
 
-    /** A working agent is ringed by a thin progress indicator. */
+    /** A working agent shows its provider mark. */
     @Test fun buttonWorking() = recordButtons(AgentStatus.Working, dark = false, "working")
 
     /** An agent waiting for the viewer carries a badge. */
@@ -93,7 +93,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
     /**
      * Multi-agent button without badges: the neutral Agents mark while nobody works and nothing is targeted, the
-     * working agent's own mark, two working agents stacked, the targeted agent ringed, and the working agent shown
+     * working agent's own mark, two working agents stacked, the targeted agent alone, and the working agent shown
      * while another agent stays targeted.
      */
     @Test fun buttonMultiLight() {
@@ -131,7 +131,6 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals("Codex, working. Agent options. Your messages mention Claude Code")
-        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()
 
         entries = listOf(codex, claude.copy(status = AgentStatus.Working))
         composeRule.waitForIdle()
@@ -153,7 +152,6 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
-        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
     }
 
     /** Single-agent popup: a changeable Model and Reasoning effort, then More settings; Mode moves to the overview. */

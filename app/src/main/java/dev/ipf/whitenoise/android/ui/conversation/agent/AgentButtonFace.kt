@@ -2,12 +2,9 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -56,7 +52,7 @@ internal fun AgentButtonFace.fallbackMark(entry: AgentSelectorEntry): AgentFallb
  * Picks the button's face from [entries]. [held] keeps the agent already in front while it works and for a moment
  * after, so the visible choice stays stable; otherwise a working target comes first, then any working agent. With
  * nobody working the button keeps a held rear agent for that moment, then shows the target, then a lone agent, then
- * the shared mark. Behind it goes a working target, so its ring stays visible, then the held rear agent, unless it has
+ * the shared mark. A working target has priority behind it, followed by a held rear agent unless it has
  * paused while another agent works, then any other worker.
  */
 internal fun agentButtonFace(
@@ -118,10 +114,8 @@ private fun HoldWhileWorking(
 }
 
 /**
- * The shown agent's mark, centred where the button always draws it, with a ring in the theme's selected colour on
- * whichever mark is the agent the viewer's messages mention. While other agents work, [AgentButtonFace.behind] peeks
- * out smaller behind it from the top corner, cut away around the front mark, so concurrent work shows without a badge.
- * Each mark breathes from its own agent's state.
+ * Each mark breathes with its own agent. The rear mark peeks out above the front one, with a small
+ * cut-out that mirrors in RTL. Targeting alone leaves the sizes, alignment and cut-out unchanged.
  */
 @Composable
 internal fun AgentFaceMarks(
@@ -130,9 +124,7 @@ internal fun AgentFaceMarks(
 ) {
     val shown = face.shown ?: return
     val behind = face.behind
-    val selected = face.target?.pubkeyHex == shown.pubkeyHex
     val frontSize = if (behind != null) StackedFrontSize else AgentFaceSize
-    val ring = SelectedRingWidth + SelectedRingGap
     Box(modifier.size(AgentFaceArea)) {
         behind?.let { other ->
             val pulse = key(other.pubkeyHex) { rememberAgentBreath(other.status == AgentStatus.Working) }
@@ -143,68 +135,37 @@ internal fun AgentFaceMarks(
                     .drawWithContent {
                         drawContent()
                         // The front mark's centre, from the measured face so a narrower toolbar slot keeps the cut.
-                        val inset = (ring + frontSize / 2).toPx()
+                        val inset = (StackedFrontInset + frontSize / 2).toPx()
                         val x = if (layoutDirection == LayoutDirection.Rtl) inset else size.width - inset
-                        val gap = if (selected) ring + StackGap else StackGap
                         val center = Offset(x, size.height - inset)
-                        drawCircle(Color.Black, (frontSize / 2 + gap).toPx(), center, blendMode = BlendMode.Clear)
+                        drawCircle(Color.Black, (frontSize / 2 + StackGap).toPx(), center, blendMode = BlendMode.Clear)
                     }.testTag(AGENT_SELECTOR_ALSO_WORKING_TAG),
             ) {
-                if (face.target?.pubkeyHex == other.pubkeyHex) {
-                    // Only the avatar breathes, so the ring naming the mentioned agent stays steady.
-                    val place = Modifier.align(Alignment.TopStart)
-                    RingedMark(face, other, StackedBackSize - SelectedRingWidth, place) { pulse.value }
-                } else {
-                    val inset = Modifier.padding(start = StackedBackInset, top = StackedBackInset)
-                    val breathing = Modifier.graphicsLayer { alpha = pulse.value }
-                    val place = Modifier.align(Alignment.TopStart).then(inset).then(breathing)
-                    AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other), face.fallbackMark(other))
-                }
+                val place =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = StackedBackInset, top = StackedBackInset)
+                        .graphicsLayer { alpha = pulse.value }
+                AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other), face.fallbackMark(other))
             }
         }
         val pulse = key(shown.pubkeyHex) { rememberAgentBreath(shown.status == AgentStatus.Working) }
-        val align = Modifier.align(if (behind != null) Alignment.BottomEnd else Alignment.Center)
-        if (selected) {
-            RingedMark(face, shown, frontSize, align) { pulse.value }
-        } else {
-            Box(align.size(frontSize + ring * 2), contentAlignment = Alignment.Center) {
-                val breathing = Modifier.graphicsLayer { alpha = pulse.value }
-                AgentLabAvatar(shown, frontSize, breathing, face.showsLabMark(shown), face.fallbackMark(shown))
+        val place =
+            if (behind == null) {
+                Modifier.align(Alignment.Center)
+            } else {
+                Modifier.align(Alignment.BottomEnd).padding(end = StackedFrontInset, bottom = StackedFrontInset)
             }
-        }
-    }
-}
-
-/**
- * [entry]'s mark at [size] inside the selected ring, which marks the agent the viewer's messages mention. [alpha] is
- * read at draw time.
- */
-@Composable
-private fun RingedMark(
-    face: AgentButtonFace,
-    entry: AgentSelectorEntry,
-    size: Dp,
-    modifier: Modifier,
-    alpha: () -> Float = { 1f },
-) {
-    Box(
-        modifier
-            .size(size + (SelectedRingWidth + SelectedRingGap) * 2)
-            .border(SelectedRingWidth, MaterialTheme.colorScheme.primary, CircleShape)
-            .testTag(AGENT_SELECTOR_SELECTED_TAG),
-        contentAlignment = Alignment.Center,
-    ) {
         AgentLabAvatar(
-            entry,
-            size,
-            Modifier.graphicsLayer { this.alpha = alpha() },
-            face.showsLabMark(entry),
-            face.fallbackMark(entry),
+            shown,
+            frontSize,
+            place.graphicsLayer { alpha = pulse.value },
+            face.showsLabMark(shown),
+            face.fallbackMark(shown),
         )
     }
 }
 
-internal const val AGENT_SELECTOR_SELECTED_TAG = "composer.agent.selected"
 internal const val AGENT_SELECTOR_ALSO_WORKING_TAG = "composer.agent.also"
 
 /** Matches the breath's own hold, so a turn that ends and another that starts moments later keep one face. */
@@ -215,5 +176,4 @@ private val StackedFrontSize = 24.dp
 private val StackedBackSize = 22.dp
 private val StackedBackInset = 1.dp
 private val StackGap = 2.dp
-private val SelectedRingWidth = 2.dp
-private val SelectedRingGap = 1.dp
+private val StackedFrontInset = 3.dp
