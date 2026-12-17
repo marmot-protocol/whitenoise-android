@@ -163,16 +163,3 @@ internal fun editTextViewport(
         bottom = bounds.bottom + (viewport.bottom - surface.bottom) * verticalClip,
     )
 }
-
-/** A sibling scales about its own center. Compensate so it follows the pill's center instead. */
-internal fun ComposerEditSurfaceTransform.aroundPill(
-    pill: Rect,
-    action: Rect?,
-): ComposerEditSurfaceTransform {
-    if (action == null) return this
-    val offset = action.center - pill.center
-    return copy(
-        translationX = translationX + offset.x * (scaleX - 1f),
-        translationY = translationY + offset.y * (scaleY - 1f),
-    )
-}

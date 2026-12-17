@@ -288,18 +288,6 @@ internal class EditFlightImeState(
     }
 }
 
-/** Reveal the live composer underneath the still opaque bubble. */
-internal fun editComposerSurfaceAlpha(progress: Float): Float {
-    val elapsed = progress - EDIT_COMPOSER_REVEAL_START
-    return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
-}
-
-/** Fade the traveling shell as the real composer takes over. */
-internal fun editShellAlpha(progress: Float): Float {
-    val elapsed = progress - EDIT_SHELL_FADE_START
-    return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
-}
-
 /** Only a committed cold start can keep waiting beyond the popup handoff deadline. */
 private suspend fun BubbleFrameHandoff.awaitEditDock(
     cold: Boolean,
@@ -426,19 +414,6 @@ private fun scaledMillis(
     baseMillis: Long,
     scale: Float,
 ): Long = ceil(baseMillis.toDouble() * scale).toLong().coerceAtMost(EDIT_MAX_SCALED_FLIGHT_MILLIS)
-
-/** Layer transform keeping the real composer pill aligned inside the morphing bubble as it reveals. */
-internal data class ComposerEditSurfaceTransform(
-    val alpha: Float,
-    val translationX: Float,
-    val translationY: Float,
-    val scaleX: Float,
-    val scaleY: Float,
-) {
-    companion object {
-        val Identity = ComposerEditSurfaceTransform(1f, 0f, 0f, 1f, 1f)
-    }
-}
 
 internal data class ResolvedEditTargets(
     val surface: Rect,
