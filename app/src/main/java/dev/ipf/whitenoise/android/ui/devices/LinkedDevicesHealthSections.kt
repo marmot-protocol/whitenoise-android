@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -30,9 +29,10 @@ internal const val LINKED_DEVICES_LEFTOVER_CHATS_TAG = "linked_devices.leftover_
  */
 internal fun LazyListScope.linkedDevicesNotices(
     health: LinkedDevicesHealth,
+    showRepair: Boolean,
     onRepair: () -> Unit,
 ) {
-    if (health.stalled || health.repairNeedsConfirmation) {
+    if (health.needsRepairNotice) {
         val detail =
             if (health.repairNeedsConfirmation) R.string.device_repair_confirm_again else R.string.devices_stalled
         item(key = "stalled") {
@@ -42,27 +42,38 @@ internal fun LazyListScope.linkedDevicesNotices(
                 modifier = Modifier.testTag(LINKED_DEVICES_STALLED_TAG),
             )
         }
-        item(key = "repair") {
-            SettingsGroup {
-                row("repair") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.devices_repair),
-                        onClick = onRepair,
-                        enabled = !health.busy,
-                        modifier = Modifier.testTag(LINKED_DEVICES_REPAIR_TAG),
-                        explanation = stringResource(R.string.devices_repair_confirm),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                    )
-                }
-            }
-        }
+        if (showRepair) linkedDevicesRepair(health, onRepair)
     }
     if (health.keyPackageRefreshOverdue) {
         item(key = "overdue") {
             SettingsCallout(
                 text = stringResource(R.string.devices_key_refresh_overdue),
                 modifier = Modifier.testTag(LINKED_DEVICES_OVERDUE_TAG),
+            )
+        }
+    }
+}
+
+/** A stalled or uncertain link needs the repair action beside its notice, never a duplicate below it. */
+internal val LinkedDevicesHealth.needsRepairNotice: Boolean
+    get() = stalled || repairNeedsConfirmation
+
+/** Deliberate local reset is available even when MDK cannot detect the broken link. */
+internal fun LazyListScope.linkedDevicesRepair(
+    health: LinkedDevicesHealth,
+    onRepair: () -> Unit,
+) {
+    item(key = "repair") {
+        SettingsGroup {
+            actionRow(
+                "repair",
+                R.string.devices_repair,
+                onRepair,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.devices_repair_confirm,
+                modifier = Modifier.testTag(LINKED_DEVICES_REPAIR_TAG),
+                enabled = !health.busy,
+                destructive = true,
             )
         }
     }
@@ -113,8 +124,8 @@ internal fun RepairDeviceLinkDialog(
     onRepair: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // Chats, messages and settings stay, so this is a neutral confirmation rather than a destructive one.
     ConfirmDialog(
+        destructive = true,
         title = stringResource(R.string.devices_repair),
         message = stringResource(R.string.devices_repair_confirm),
         confirmLabel = stringResource(R.string.devices_repair),

@@ -19,6 +19,7 @@
     "conversation/ConversationScreen.kt": "Reverse transcript, incoming/outgoing/system rows, loading/history/search/selection, keyboard and measured floating composer overlap; preserve newest row readability.",
     "conversation/PollCreateDialog.kt": "Create/edit poll option form, keyboard, validity/error/busy and overflowing option list.",
     "conversation/PollVotesSheet.kt": "Loading/empty/result/paged votes and retry/load-more footers.",
+    "conversation/UnsupportedEventDetailsHost.kt": "Unsupported event details sheet: inert metadata, bounded content and tags list.",
     "conversation/ConversationSyncNotice.kt": "Sync details sheet: optional live sync line above the recovery card, long recovery text at large font.",
     "conversation/GroupSystemRow.kt": "System-row native context menu open/closed and overflow.",
     "conversation/TtsTransportRatePicker.kt": "Read-aloud rate menu open/closed, selected rate and overflow.",
@@ -29,10 +30,12 @@
     "conversation/nostr": "Loaded/error and long Nostr event detail content, expandable blocks and links.",
     "conversation/reactions": "Reaction configuration/participant lists, chosen emoji, loading/empty and own-reaction actions.",
     "TtsSentenceAccessibility.kt": "Read-aloud sentence chooser, active sentence and overflowing labels.",
+    "WebLinkConfirmation.kt": "External link confirmation showing a long destination in full.",
     "conversation/ConversationTopBar.kt": "Timer explanation popup, compact windows and large text overflow.",
     "navigation": "Persistent shell chrome: dictation capsule and registered fixed action footers, including wrapped actions, constrained height and real IME insets.",
     "conversation/AttachmentCollectionProgress.kt": "Collection send progress: the expanded per-item state list under the composer accessory.",
-    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states."
+    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states.",
+    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow."
   },
   "exclusions": [
     {
@@ -80,6 +83,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+      "calls": {
+        "fadingVerticalScroll": 2
+      },
+      "family": "WebLinkConfirmation.kt",
+      "policy": "Scroll the whole destination inside the dialog so nothing the reader approves is hidden; the actions stay fixed.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "RDR-008"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/ProfileSwitcherSheet.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -100,6 +116,21 @@
       },
       "family": "chats",
       "policy": "Scroll partial per-chat departure results while retaining dialog actions; accepted operations reconcile native state before retry.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "CHL-026"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Scroll per-group bulk leave results (completed, pending, blocked, unfinished) while retaining dialog actions.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
@@ -348,9 +379,23 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/SpeechChoiceRows.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "common",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 1
       },
       "family": "common",
       "policy": "ordinary",
@@ -519,6 +564,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "conversation/UnsupportedEventDetailsHost.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-001",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -551,12 +611,27 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 3
       },
       "family": "conversation/agent",
       "policy": "ordinary",
       "test_ids": [
         "CON-072",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-081",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -627,6 +702,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "ordinary",
+      "test_ids": [
+        "SEC-023",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "calls": {
         "WhiteNoiseLazyVerticalGrid": 1
@@ -656,9 +746,24 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
       "calls": {
         "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-106",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/composer",
       "policy": "ordinary",
@@ -1100,7 +1205,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembersScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },
@@ -1172,10 +1277,10 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "calls": {
-        "whiteNoiseVerticalScroll": 1
+        "whiteNoiseVerticalScroll": 2
       },
       "family": "onboarding",
-      "policy": "Scroll the first-run page so Sign in stays reachable at large text.",
+      "policy": "Keep Sign in and the name sheet’s Save action reachable at large text.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
@@ -1357,6 +1462,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "qr",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-022"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchContentFilterChips.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -1511,7 +1631,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
       "calls": {
         "SettingsList": 1
       },
@@ -1521,11 +1641,27 @@
         "SCR-001",
         "SCR-002",
         "SCR-003",
-        "SCR-004"
+        "SCR-004",
+        "SET-101"
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-120"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },
@@ -1767,20 +1903,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -1806,6 +1928,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-110"
       ]
     },
     {
@@ -2313,6 +2450,20 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageScreen.kt",
       "calls": {
         "SettingsList": 1
@@ -2456,7 +2607,50 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "calls": {
+        "fadingVerticalScroll": 2
+      },
+      "family": "settings",
+      "policy": "Keep the sign-in details and linking instructions scrollable above the decision buttons.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SET-065"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-032",
+        "SET-071"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnPracticeSheet.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "ONB-032",
+        "SET-071"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -2496,7 +2690,63 @@
         "SCR-003",
         "SCR-004"
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "calls": {
+        "SettingsList": 2
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "calls": {
+        "SettingsList": 2
+      },
+      "family": "profile",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/InviteContextCard.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
     }
   ],
-  "keyboard_policy": "All shared scroll masks are removed while the software keyboard is visible in the viewport’s own window. Scroll state and fixed actions remain owned by the caller; hiding the keyboard restores continuation cues. Profile-edit, report-message and Add Relay masks remain separately deferred."
+  "keyboard_policy": "All shared scroll masks are removed while the software keyboard is visible in the viewport\u2019s own window. Scroll state and fixed actions remain owned by the caller; hiding the keyboard restores continuation cues. Profile-edit, report-message and Add Relay masks remain separately deferred."
 }

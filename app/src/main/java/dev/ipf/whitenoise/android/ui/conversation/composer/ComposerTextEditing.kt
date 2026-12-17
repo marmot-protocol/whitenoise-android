@@ -68,27 +68,29 @@ internal fun repairComposerMentionEdit(
     clampMentionSelection: Boolean,
     emojiShortcodes: Set<String> = emptySet(),
 ): TextFieldValue {
-    val repaired =
-        MentionComposer.wholeChipBackspace(
-            oldText = oldValue.text,
-            oldCaret = oldValue.selection.start,
-            newText = proposedValue.text,
-            newCaret = proposedValue.selection.start,
-        )
-            ?: MentionComposer.repairChipDeletion(
-                oldText = oldValue.text,
-                newText = proposedValue.text,
-                includeAdjacentOwnedSeparator = oldValue.selection.collapsed,
-            )
-    val edited =
-        clampComposerEmojiSelection(
-            oldValue,
-            repaired?.let { TextFieldValue(text = it.text, selection = TextRange(it.selection)) }
-                ?: repairComposerEmojiDeletion(oldValue, proposedValue, emojiShortcodes)
-                ?: proposedValue,
-            emojiShortcodes,
-        )
-    if (!clampMentionSelection) return edited
+    val mentionApplied =
+        repairPartialChipReplacement(oldValue, proposedValue)
+            ?: (
+                if (shouldUseWholeChipBackspace(oldValue, proposedValue)) {
+                    MentionComposer.wholeChipBackspace(
+                        oldText = oldValue.text,
+                        oldCaret = oldValue.selection.max,
+                        newText = proposedValue.text,
+                        newCaret = proposedValue.selection.start,
+                    )
+                } else {
+                    null
+                }
+                    ?: MentionComposer.repairChipDeletion(
+                        oldText = oldValue.text,
+                        newText = proposedValue.text,
+                        includeAdjacentOwnedSeparator = oldValue.selection.collapsed,
+                    )
+            )?.let { TextFieldValue(text = it.text, selection = TextRange(it.selection)) }
+            ?: proposedValue
+    val emojiRepaired = repairComposerEmojiDeletion(oldValue, mentionApplied, emojiShortcodes) ?: mentionApplied
+    val edited = clampComposerEmojiSelection(oldValue, emojiRepaired, emojiShortcodes)
+    if (!clampMentionSelection || ComposerImeSelection.isPreserving(edited.selection)) return edited
 
     val clamped =
         MentionComposer.clampSelectionOutOfChips(
@@ -100,6 +102,72 @@ internal fun repairComposerMentionEdit(
         edited.copy(selection = TextRange(clamped.start, clamped.end))
     } else {
         edited
+    }
+}
+
+/**
+ * Allows whole-chip backspace for collapsed backspaces and for deleting a single selected space
+ * after a mention when a non-whitespace word immediately follows (preventing `@npub1…word` fusion).
+ * Deleting a single space followed by whitespace or end-of-text preserves the mention intact.
+ */
+private fun shouldUseWholeChipBackspace(
+    oldValue: TextFieldValue,
+    proposedValue: TextFieldValue,
+): Boolean {
+    val selectedSingleSpace =
+        oldValue.selection.length == 1 &&
+            oldValue.text.getOrNull(oldValue.selection.min) == ' '
+    val nextChar = proposedValue.text.getOrNull(proposedValue.selection.start)
+    val fusesFollowingWord = selectedSingleSpace && nextChar != null && !nextChar.isWhitespace()
+    return proposedValue.selection.collapsed && (oldValue.selection.collapsed || fusesFollowingWord)
+}
+
+/**
+ * Strips the untouched mention prefix when a deletion or replacement acts on a preserved backward selection that
+ * started inside a chip, using the accepted selection before falling back to string-diff inference (#5047).
+ */
+private fun repairPartialChipReplacement(
+    oldValue: TextFieldValue,
+    proposedValue: TextFieldValue,
+): TextFieldValue? {
+    val oldSelection = oldValue.selection
+    val chip =
+        if (oldSelection.collapsed || proposedValue.text == oldValue.text) {
+            null
+        } else {
+            MentionComposer.chipRanges(oldValue.text).firstOrNull {
+                it.first < oldSelection.min && oldSelection.min <= it.last && it.last < oldSelection.max
+            }
+        }
+    return chip?.let { partialChip ->
+        val prefix = oldValue.text.substring(0, oldSelection.min)
+        val suffix = oldValue.text.substring(oldSelection.max)
+        val replacedInPlace =
+            proposedValue.text.startsWith(prefix) &&
+                proposedValue.text.endsWith(suffix) &&
+                proposedValue.text.length >= prefix.length + suffix.length
+        if (!replacedInPlace) {
+            null
+        } else {
+            val removalStart = partialChip.first
+            val removed = oldSelection.min - removalStart
+            val cleanedText = proposedValue.text.removeRange(removalStart, oldSelection.min)
+
+            fun shiftOffset(offset: Int): Int =
+                when {
+                    offset <= removalStart -> offset
+                    offset <= removalStart + removed -> removalStart
+                    else -> offset - removed
+                }.coerceIn(0, cleanedText.length)
+
+            fun shiftRange(range: TextRange): TextRange = TextRange(shiftOffset(range.start), shiftOffset(range.end))
+
+            proposedValue.copy(
+                text = cleanedText,
+                selection = shiftRange(proposedValue.selection),
+                composition = proposedValue.composition?.let(::shiftRange),
+            )
+        }
     }
 }
 
@@ -155,13 +223,36 @@ private fun deletedRange(
 ): IntRange? {
     val newText = proposed.text
     val removed = oldText.length - newText.length
+    if (removed <= 0) return null
     val caret = proposed.selection.start.takeIf { proposed.selection.collapsed && it in 0..newText.length }
     val start =
-        caret?.takeIf { removed > 0 && oldText.removeRange(it, it + removed) == newText }
-            ?: oldText.commonPrefixWith(newText).length
+        caret?.takeIf { isContiguousDeletionAt(oldText, newText, it, removed) }
+            ?: commonPrefixLength(oldText, newText)
     val end = start + removed
-    val consistent = removed > 0 && end <= oldText.length && oldText.removeRange(start, end) == newText
-    return if (consistent) start until end else null
+    return if (end <= oldText.length && isContiguousDeletionAt(oldText, newText, start, removed)) {
+        start until end
+    } else {
+        null
+    }
+}
+
+private fun isContiguousDeletionAt(
+    oldText: String,
+    newText: String,
+    start: Int,
+    removed: Int,
+): Boolean =
+    oldText.regionMatches(0, newText, 0, start) &&
+        oldText.regionMatches(start + removed, newText, start, newText.length - start)
+
+private fun commonPrefixLength(
+    first: String,
+    second: String,
+): Int {
+    val limit = minOf(first.length, second.length)
+    var i = 0
+    while (i < limit && first[i] == second[i]) i++
+    return i
 }
 
 /**

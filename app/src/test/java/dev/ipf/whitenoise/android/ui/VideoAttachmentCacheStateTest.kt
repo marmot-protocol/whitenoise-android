@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.state.verifiedTestPhoto
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.invalidateVideoAttachmentCacheAfterPlaybackFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldStartVideoAttachmentDownload
 import dev.ipf.whitenoise.android.ui.conversation.media.videoAttachmentCacheFileForTests
+import dev.ipf.whitenoise.android.ui.conversation.media.videoExport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -30,12 +37,60 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideoAttachmentCacheStateTest {
+    /** Files written before verification must never count as ready for playback. */
+    @Test fun legacyVideoFileDoesNotBypassVerification() {
+        val context = RuntimeEnvironment.getApplication()
+        val dir = File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }
+        val legacy = File(dir, "legacy-1-1.mp4").apply { writeBytes(byteArrayOf(42)) }
+        try {
+            assertNull(cachedVideoAttachmentFile(context, "legacy", 1, mediaReference("video/mp4")))
+        } finally {
+            legacy.delete()
+        }
+    }
+
+    /** MDK's verified video name and MIME survive first publication and a later disk-only hit. */
+    @Test fun exportUsesVerifiedMetadataEvenAfterLosingTheInMemoryVerdict() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val reference = mediaReference("video/quicktime").copy(fileName = "clip.jpg")
+            val verified =
+                verifiedTestPhoto().copy(
+                    kind = AttachmentKindFfi.MP4,
+                    declaredMediaType = reference.mediaType,
+                    fileName = "clip.mp4",
+                )
+            val id = "video-export"
+            val cache = videoAttachmentCacheFileForTests(context, id, 0, reference)
+            val lease = File(context.cacheDir, "video-export.lease").apply { writeBytes(byteArrayOf(42)) }
+            cache.delete()
+            try {
+                val fresh =
+                    materializeVideoAttachmentSource(context, id, 0, reference) {
+                        AttachmentPlaintext.Lease(DiskByteCacheLease(lease), verified)
+                    }
+                val initial = fresh.videoExport(reference, false) { error("no lookup on first publication") }
+                assertEquals("clip.mp4", initial.fileName)
+                assertEquals("video/mp4", initial.mediaType)
+                val hit =
+                    materializeVideoAttachmentSource(context, id, 0, reference) {
+                        error("cache hit must not download or copy the video again")
+                    }
+                assertEquals(initial, hit.videoExport(reference, false) { verified })
+                val unavailable = runCatching { hit.videoExport(reference, false) { null } }.exceptionOrNull()
+                assertTrue(unavailable is IOException)
+            } finally {
+                cache.delete()
+                lease.delete()
+            }
+        }
+
     @Test fun cachedVideoFileIsFoundOnEntry() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-cache-hit"
         val reference = mediaReference(mediaType = "video/mp4")
         val expected =
-            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-1-1.mp4")
+            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-1-1.v2.mp4")
         expected.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(expected, cachedVideoAttachmentFile(context, messageId, 1, reference))
         assertTrue(
@@ -73,7 +128,7 @@ class VideoAttachmentCacheStateTest {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-empty-cache"
         val reference = mediaReference(mediaType = "video/webm")
-        File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-2-1.webm")
+        File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-2-1.v2.webm")
             .writeBytes(byteArrayOf())
         assertNull(cachedVideoAttachmentFile(context, messageId, 2, reference))
     }
@@ -106,7 +161,7 @@ class VideoAttachmentCacheStateTest {
             val messageId = "video-invalidate-success"
             val reference = mediaReference(mediaType = "video/mp4")
             val cached =
-                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-6-1.mp4")
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-6-1.v2.mp4")
             cached.writeBytes(byteArrayOf(1, 2, 3))
             var evictCalled = false
             var diskGoneBeforeEvict = false
@@ -128,7 +183,7 @@ class VideoAttachmentCacheStateTest {
             val messageId = "video-invalidate-delete-fail"
             val reference = mediaReference(mediaType = "video/mp4")
             val blocked =
-                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-7-1.mp4")
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-7-1.v2.mp4")
             blocked.mkdirs()
             File(blocked, "child").writeBytes(byteArrayOf(1))
             var evictCalled = false
@@ -152,7 +207,7 @@ class VideoAttachmentCacheStateTest {
             val messageId = "video-invalidate-noncancellable"
             val reference = mediaReference(mediaType = "video/mp4")
             val cached =
-                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-8-1.mp4")
+                File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-8-1.v2.mp4")
             cached.writeBytes(byteArrayOf(1, 2))
             val evictStarted = CompletableDeferred<Unit>()
             val evictContinue = CompletableDeferred<Unit>()
@@ -181,7 +236,7 @@ class VideoAttachmentCacheStateTest {
         val messageId = "video-quicktime-cache"
         val reference = mediaReference(mediaType = "video/quicktime")
         val expected =
-            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-3-1.mov")
+            File(File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }, "$messageId-3-1.v2.mov")
         expected.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(expected, cachedVideoAttachmentFile(context, messageId, 3, reference))
     }
@@ -198,20 +253,14 @@ class VideoAttachmentCacheStateTest {
         assertEquals(epochOneFile, cachedVideoAttachmentFile(context, messageId, 1, epochOne))
         assertNull(cachedVideoAttachmentFile(context, messageId, 1, epochTwo))
         assertEquals(
-            File(epochOneFile.parentFile, "$messageId-1-2.mp4"),
+            File(epochOneFile.parentFile, "$messageId-1-2.v2.mp4"),
             videoAttachmentCacheFileForTests(context, messageId, 1, epochTwo),
         )
     }
 
     /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
     @Test fun cachedPosterSkipsPosterFrameExtraction() {
-        val mediaDirectory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-            ).firstOrNull { File(it, "MediaVideo.kt").isFile }
-                ?: error("Missing MediaVideo.kt source file")
-        val source = File(mediaDirectory, "MediaVideo.kt").readText()
+        val source = mainSource("ui/conversation/media/MediaVideo.kt")
         val bubbleStart = source.indexOf("internal fun MediaVideoBubble(")
         val bubbleEnd = source.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
         check(bubbleStart >= 0 && bubbleEnd > bubbleStart) {
@@ -228,7 +277,7 @@ class VideoAttachmentCacheStateTest {
             "the video bubble passes its cached-poster decision to the probe",
             Regex("""probeVideoPoster\(\s*f,\s*needsPoster,\s*domain\)""").containsMatchIn(bubble),
         )
-        val posterProbe = File(mediaDirectory, "ReceivedVideoPoster.kt").readText()
+        val posterProbe = mainSource("ui/conversation/media/ReceivedVideoPoster.kt")
         assertTrue(
             "the probe forwards the same decision to the isolated decoder while reading duration",
             Regex(
@@ -243,11 +292,7 @@ class VideoAttachmentCacheStateTest {
      * bubble do, so a probe made before MDK retained the bytes is asked again once a newer epoch arrives.
      */
     @Test fun videoBubbleProbesLocalAvailabilityPerSourceEpoch() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-            ).first { it.exists() }.readText()
+        val source = mainSource("ui/conversation/media/MediaVideo.kt")
         val bubble =
             source
                 .substringAfter("internal fun MediaVideoBubble(")

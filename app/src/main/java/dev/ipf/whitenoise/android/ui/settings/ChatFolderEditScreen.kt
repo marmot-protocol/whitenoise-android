@@ -1,19 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,13 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -41,14 +23,11 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.state.restoreExcludedChat
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.util.Locale
 
 internal const val CHAT_FOLDER_EDIT_CONTENT_TAG = "chat-folder-edit-content"
@@ -349,14 +328,17 @@ private fun ChatFolderEditSession(
     val memberRows =
         remember(appState.chatListItems, activeHex, profileRevision) {
             deriveRecipientCandidates(appState, activeHex).map { candidate ->
-                WhiteNoisePickerItem(
+                WhiteNoisePickerItem.person(
                     id = candidate.accountIdHex.lowercase(Locale.ROOT),
                     title = candidate.displayName,
-                    avatarSeed = candidate.accountIdHex,
+                    accountIdHex = candidate.accountIdHex,
                     avatarUrl = appState.contactAvatarSource(candidate.accountIdHex),
                 )
             }
         }
+    val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
+    val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
+    val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
     val previewRows =
         remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
             val ids =
@@ -396,9 +378,11 @@ private fun ChatFolderEditSession(
                 directChatsOnly = directChatsOnly,
                 pinnedOnly = pinnedOnly,
                 manualChatCount = manualChatIds.size,
+                excludedChatCount = excludedRows.size,
                 peopleCount = memberHexes.size,
                 previewCount = previewRows.size,
                 advancedRules = smartPayload != null,
+                smartRoot = smartRoot,
                 canSave =
                     name.text.isNotBlank() &&
                         !missing &&
@@ -431,53 +415,14 @@ private fun ChatFolderEditSession(
             if (it) groupsOnly = false
         },
         onPinnedOnlyChange = { pinnedOnly = it },
-        rulesContent = {
-            SmartFolderRulePanel(
-                state =
-                    SmartFolderPanelState(
-                        smartPayload != null,
-                        smartRoot,
-                        confirmSimpleReplacement = rule != ChatFolderRule(),
-                    ),
-                people = memberRows,
-                resolveKey = { input -> appState.accountIdHex(input).takeIf { canMutate() } },
-                onChange = { tree -> if (canMutate()) smartPayload = SmartFolderCodec.encode(tree) },
-                legacyControls = {
-                    LegacyFolderRuleControls(
-                        keyword,
-                        unreadOnly,
-                        includeMuted,
-                        groupsOnly,
-                        archivedOnly,
-                        unreadMentionsOnly,
-                        directChatsOnly,
-                        pinnedOnly,
-                        memberHexes.size,
-                        onUnread = { unreadOnly = it },
-                        onMuted = { includeMuted = it },
-                        onGroups = {
-                            groupsOnly = it
-                            if (it) directChatsOnly = false
-                        },
-                        onArchived = { archivedOnly = it },
-                        onMentions = { unreadMentionsOnly = it },
-                        onDirect = {
-                            directChatsOnly = it
-                            if (it) {
-                                groupsOnly =
-                                    false
-                            }
-                        },
-                        onPinned = { pinnedOnly = it },
-                        onPeople = { picker = FolderPicker.People },
-                    )
-                },
-            )
-        },
+        people = memberRows,
+        resolveKey = { input -> appState.accountIdHex(input).takeIf { canMutate() } },
+        onRulesChange = { tree -> if (canMutate()) smartPayload = SmartFolderCodec.encode(tree) },
         onArchivedOnlyChange = { archivedOnly = it },
         onOpenManualChats = { picker = FolderPicker.Chats },
         onOpenPeople = { picker = FolderPicker.People },
         onOpenPreview = { picker = FolderPicker.Preview },
+        onOpenExcluded = { picker = FolderPicker.Excluded },
         onSave = ::save,
         onDelete = { if (canMutate()) confirmDelete = true },
         onBack = ::back,
@@ -506,337 +451,26 @@ private fun ChatFolderEditSession(
         )
     }
     picker?.let { mode ->
-        WhiteNoiseEntityPickerSheet(
-            title =
-                stringResource(
-                    when (mode) {
-                        FolderPicker.People -> R.string.chat_folder_people
-                        FolderPicker.Preview -> R.string.folder_preview
-                        FolderPicker.Chats -> R.string.folder_included_chats
-                    },
-                ),
-            description = if (mode == FolderPicker.Chats) stringResource(R.string.folder_manual_hint) else null,
-            items =
-                when (mode) {
-                    FolderPicker.People -> memberRows
-                    FolderPicker.Preview -> previewRows
-                    FolderPicker.Chats -> chatRows
-                },
+        ChatFolderChatSelection(
+            mode = mode,
+            rows = ChatFolderPickerRows(memberRows, previewRows, chatRows, excludedRows),
+            selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),
+            onToggle = { id ->
+                if (mode == FolderPicker.People) {
+                    memberHexes = memberHexes.toggled(id)
+                } else {
+                    manualChatIds = manualChatIds.toggled(id)
+                }
+            },
+            onRestore = { id ->
+                if (canMutate() && folderId != null && store.restoreExcludedChat(accountRef, folderId, id)) {
+                    // The store keeps a member's claim; mirror it so the next autosave does not drop it.
+                    val chat = id.lowercase(Locale.ROOT)
+                    if (chat in store.membershipFor(accountRef, folderId)) manualChatIds = manualChatIds + chat
+                }
+            },
             onDismiss = { picker = null },
-            onSelect =
-                when (mode) {
-                    FolderPicker.Preview -> null
-                    FolderPicker.People -> { hex -> memberHexes = memberHexes.toggled(hex) }
-                    FolderPicker.Chats -> { id -> manualChatIds = manualChatIds.toggled(id) }
-                },
-            selectedIds = if (mode == FolderPicker.People) memberHexes else manualChatIds,
-            multiple = true,
-            onDone = { picker = null },
-            searchTag = "folder.pickerSearch",
-            rowTagPrefix = "folder.choice",
             appState = appState,
         )
-    }
-}
-
-/** The form without any store access, so tests can render every draft. */
-@Composable
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
-internal fun ChatFolderEditContent(
-    state: ChatFolderEditFormState,
-    onUnreadOnlyChange: (Boolean) -> Unit,
-    onIncludeMutedChange: (Boolean) -> Unit,
-    onGroupsOnlyChange: (Boolean) -> Unit,
-    onArchivedOnlyChange: (Boolean) -> Unit,
-    onOpenManualChats: () -> Unit,
-    onOpenPeople: () -> Unit,
-    onOpenPreview: () -> Unit,
-    onSave: () -> Unit,
-    onDelete: () -> Unit,
-    onBack: () -> Unit,
-    onUnreadMentionsOnlyChange: (Boolean) -> Unit,
-    onDirectChatsOnlyChange: (Boolean) -> Unit,
-    onPinnedOnlyChange: (Boolean) -> Unit,
-    rulesContent: (@Composable () -> Unit)? = null,
-    onShowWhenEmptyChange: (Boolean) -> Unit = {},
-    onSortChange: (ChatFolderSort) -> Unit = {},
-    onIncludeAllChange: (Boolean) -> Unit = {},
-) {
-    SettingsScaffold(
-        title = stringResource(if (state.isNew) R.string.folder_new_title else R.string.folder_edit),
-        onBack = onBack,
-        modifier = Modifier.imePadding(),
-        topBarActions = {
-            // An existing folder saves as it is edited, so only a new folder has a Save action.
-            if (state.isNew) ChatFolderSaveAction(state.canSave, onSave)
-        },
-    ) {
-        WhiteNoiseLazyColumn(
-            modifier = Modifier.fillMaxSize().testTag(CHAT_FOLDER_EDIT_CONTENT_TAG),
-            contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
-        ) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-                ) {
-                    WhiteNoiseTextField(
-                        state = state.name,
-                        emojiAction = true,
-                        modifier = Modifier.fillMaxWidth().testTag("folder.name"),
-                        label = { Text(stringResource(R.string.chat_folder_name)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                    )
-                    state.error?.let { error ->
-                        Text(
-                            error,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                }
-            }
-            if (!state.advancedRules) {
-                item {
-                    SettingsGroup {
-                        row("all") { context ->
-                            SettingsSwitch(
-                                context,
-                                stringResource(R.string.folder_all_active),
-                                state.includeAll,
-                                onIncludeAllChange,
-                                modifier = Modifier.testTag("folder.includeAll"),
-                                explanation = stringResource(R.string.explanation_organize_folder_include_all),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                SettingsGroup {
-                    row("chats") { context ->
-                        SettingsLink(
-                            context = context,
-                            title =
-                                stringResource(
-                                    if (rulesContent != null) {
-                                        R.string.smart_folder_always_include
-                                    } else {
-                                        R.string.folder_included_chats
-                                    },
-                                ),
-                            onClick = onOpenManualChats,
-                            value = state.manualChatCount.toString(),
-                            modifier = Modifier.testTag("folder.includedChats"),
-                            explanation = stringResource(R.string.explanation_organize_folder_included_chats),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add_check) },
-                        )
-                    }
-                }
-                if (rulesContent == null) SettingsExplainer(stringResource(R.string.folder_manual_hint))
-            }
-            if (rulesContent != null) {
-                item { rulesContent() }
-            } else {
-                item {
-                    SettingsSection(stringResource(R.string.folder_rules))
-                    SettingsGroup {
-                        row("people") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.chat_folder_people),
-                                onClick = onOpenPeople,
-                                value = state.peopleCount.toString(),
-                                explanation = stringResource(R.string.explanation_organize_folder_people),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_person) },
-                            )
-                        }
-                    }
-                }
-                item {
-                    Column(Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin)) {
-                        WhiteNoiseTextField(
-                            state = state.keyword,
-                            modifier = Modifier.fillMaxWidth().testTag("folder.keyword"),
-                            label = { Text(stringResource(R.string.chat_folder_keyword_label)) },
-                            supportingText = { Text(stringResource(R.string.folder_keyword_hint)) },
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                        )
-                    }
-                }
-                item {
-                    SettingsGroup {
-                        row("unread") { context ->
-                            val title = stringResource(R.string.chat_folder_unread_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.unreadOnly,
-                                onUnreadOnlyChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_mark_unread) },
-                                explanation = stringResource(R.string.explanation_organize_folder_unread_only),
-                            )
-                        }
-                        row("mentions") { context ->
-                            val title = stringResource(R.string.chat_folder_unread_mentions_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.unreadMentionsOnly,
-                                onUnreadMentionsOnlyChange,
-                                explanation = stringResource(R.string.explanation_organize_folder_mentions_only),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_alternate_email) },
-                            )
-                        }
-                        row("pinned") { context ->
-                            val title = stringResource(R.string.chat_folder_pinned_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.pinnedOnly,
-                                onPinnedOnlyChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_push_pin) },
-                                explanation = stringResource(R.string.explanation_organize_folder_pinned_only),
-                            )
-                        }
-                    }
-                }
-                item {
-                    SettingsGroup {
-                        row("groups") { context ->
-                            val title = stringResource(R.string.chat_folder_groups_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.groupsOnly,
-                                onGroupsOnlyChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_group) },
-                                explanation = stringResource(R.string.explanation_organize_folder_groups_only),
-                            )
-                        }
-                        row("direct") { context ->
-                            val title = stringResource(R.string.chat_folder_direct_chats_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.directChatsOnly,
-                                onDirectChatsOnlyChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_chat) },
-                                explanation = stringResource(R.string.explanation_organize_folder_direct_only),
-                            )
-                        }
-                        row("archived") { context ->
-                            val title = stringResource(R.string.chat_folder_archived_only)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.archivedOnly,
-                                onArchivedOnlyChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_archive) },
-                                explanation = stringResource(R.string.explanation_organize_folder_archived_only),
-                            )
-                        }
-                        row("muted") { context ->
-                            val title = stringResource(R.string.chat_folder_include_muted)
-                            SettingsSwitch(
-                                context,
-                                title,
-                                state.includeMuted,
-                                onIncludeMutedChange,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_notifications_off) },
-                                explanation = stringResource(R.string.explanation_organize_folder_include_muted),
-                            )
-                        }
-                    }
-                    SettingsExplainer(stringResource(R.string.folder_rule_hint))
-                }
-            }
-            item {
-                if (rulesContent == null) SettingsSection(stringResource(R.string.folder_preview))
-                SettingsGroup {
-                    row("preview") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.folder_preview),
-                            modifier = Modifier.testTag("folder.preview"),
-                            explanation = stringResource(R.string.explanation_organize_folder_preview),
-                            onClick = onOpenPreview,
-                            value = if (rulesContent != null) state.previewCount.toString() else null,
-                            subtitle =
-                                if (rulesContent != null || state.advancedRules) {
-                                    null
-                                } else {
-                                    pluralStringResource(
-                                        R.plurals.chat_folder_chat_count,
-                                        state.previewCount,
-                                        state.previewCount,
-                                    )
-                                },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_visibility) },
-                        )
-                    }
-                }
-            }
-            item {
-                Column(Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin)) {
-                    folderDescription(state.description)
-                }
-            }
-            item {
-                SettingsGroup {
-                    row("showWhenEmpty") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.folder_show_when_empty),
-                            checked = state.showWhenEmpty,
-                            onCheckedChange = onShowWhenEmptyChange,
-                            modifier = Modifier.testTag("folder.showWhenEmpty"),
-                            explanation = stringResource(R.string.explanation_organize_folder_show_when_empty),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_folder_open) },
-                        )
-                    }
-                }
-            }
-            item {
-                SettingsSection(stringResource(R.string.folder_sort_title))
-                SettingsGroup {
-                    ChatFolderSort.entries.forEach { sort ->
-                        row(sort.name) { context ->
-                            SettingsChoice(
-                                context = context,
-                                title = stringResource(folderSortLabel(sort)),
-                                selected = state.sort == sort,
-                                onClick = { onSortChange(sort) },
-                                modifier = Modifier.testTag("folder.sort.${sort.name}"),
-                                explanation = stringResource(folderSortExplanation(sort)),
-                            )
-                        }
-                    }
-                }
-                SettingsExplainer(stringResource(R.string.folder_sort_hint))
-            }
-            if (!state.isNew) {
-                item {
-                    Spacer(Modifier.height(WhiteNoiseSpacing.Section))
-                    SettingsGroup {
-                        row("delete") { context ->
-                            SettingsAction(
-                                context = context,
-                                title = stringResource(R.string.folder_delete_action),
-                                onClick = onDelete,
-                                modifier = Modifier.testTag("folder.delete"),
-                                explanation = stringResource(R.string.explanation_organize_folder_delete),
-                                enabled = state.canDelete,
-                                destructive = true,
-                                leading = {
-                                    SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

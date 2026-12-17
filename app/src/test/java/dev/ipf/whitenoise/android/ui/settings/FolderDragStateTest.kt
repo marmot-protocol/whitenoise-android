@@ -174,6 +174,14 @@ class FolderDragStateTest {
         composeRule.mainClock.autoAdvance = true
     }
 
+    /** Edge auto-scroll scales linearly with speed and delta time, clamping long frame stalls. */
+    @Test fun edgeScrollStepScalesWithSpeedAndClampsFrameStalls() {
+        assertEquals(960f * 0.016f, folderEdgeScrollStep(1, 960f, 0.016f), 0.001f)
+        assertEquals(-960f * 0.05f, folderEdgeScrollStep(-1, 960f, 0.5f), 0.001f)
+        assertEquals(0f, folderEdgeScrollStep(0, 960f, 0.016f), 0.001f)
+        assertEquals(0f, folderEdgeScrollStep(1, 960f, -0.01f), 0.001f)
+    }
+
     /** Publishes direct fixture writes before the caller advances its paused composition clock. */
     private fun publishChange(block: () -> Unit) {
         composeRule.runOnUiThread {

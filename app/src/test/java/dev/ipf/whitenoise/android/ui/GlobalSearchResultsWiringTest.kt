@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.chatsControllerSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -17,10 +18,5 @@ class GlobalSearchResultsWiringTest {
     }
 
     /** Resolves a main source file from either the module or the repository root. */
-    private fun sourceFile(relative: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relative"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relative"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $relative source file")
+    private fun sourceFile(relative: String): File = mainSourceFile(relative)
 }

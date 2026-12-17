@@ -18,7 +18,7 @@ internal object PinnedConversationNavigation {
     ): Intent =
         Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN
-            data = uri(capability)
+            data = uri(context, capability)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
@@ -29,33 +29,87 @@ internal object PinnedConversationNavigation {
     ): Intent =
         Intent(context, PinnedConversationPinReceiver::class.java).apply {
             action = ACTION_PINNED
-            data = uri(capability)
+            data = uri(context, capability)
         }
 
-    /** Accepts only the strict launcher URI shape; credentials are validated separately against private storage. */
-    fun capability(intent: Intent?): PinnedConversationCapability? =
+    /**
+     * Accepts only install-keyed launcher URIs (unforgeable without the install secret) or still-valid pre-upgrade
+     * legacy pinned shortcuts whose credentials match private verifiers (#5135).
+     */
+    fun capability(
+        intent: Intent?,
+        context: Context? = null,
+    ): PinnedConversationCapability? =
         runCatching {
-            val data = intent?.data ?: return@runCatching null
-            val expectedLocation = data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
-            if (!expectedLocation) return@runCatching null
-            val account = data.getQueryParameter("account") ?: return@runCatching null
-            val group = data.getQueryParameter("group") ?: return@runCatching null
-            val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
-            val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
-            val capability = PinnedConversationCapability(account, group, accountToken, groupToken)
-            capability.takeIf { data.path == "/${it.shortcutId}" }
+            parseCapabilityWithPath(intent)
+                ?.takeIf { (path, capability) -> matchesAuthenticPath(path, capability, context) }
+                ?.second
         }.getOrNull()
 
-    /** A recognized invalid or locked pin deliberately replaces any retained conversation with the app root. */
+    /**
+     * Recognizes app-owned launcher entries by their stored [ACTION_OPEN] action and matching shortcut ID (keyed or
+     * pre-upgrade legacy) without requiring live credentials, so launcher refresh can redact and disable pins revoked
+     * before a failed local delete (#5135). Validates the launcher ID and URI path independently against the IDs for
+     * the same capability because an in-place update of a legacy pin keeps its legacy launcher ID while upgrading its
+     * intent URI to the keyed path. Never use for inbound Activity taps.
+     */
+    fun launcherInventoryCapability(
+        intent: Intent?,
+        shortcutId: String,
+        context: Context,
+    ): PinnedConversationCapability? =
+        runCatching {
+            intent
+                ?.takeIf { it.action == ACTION_OPEN }
+                ?.let(::parseCapabilityWithPath)
+                ?.takeIf { (path, capability) ->
+                    val validIds = setOfNotNull(capability.keyedShortcutIdOrNull(context), capability.legacyShortcutId)
+                    shortcutId in validIds && validIds.any { path == "/$it" }
+                }?.second
+        }.getOrNull()
+
+    private fun parseCapabilityWithPath(intent: Intent?): Pair<String?, PinnedConversationCapability>? =
+        runCatching {
+            val data = intent?.data?.takeIf(::hasExpectedLocation) ?: return@runCatching null
+            val account = data.getQueryParameter("account")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val group = data.getQueryParameter("group")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val accountToken =
+                data.getQueryParameter("account_token")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val groupToken =
+                data.getQueryParameter("group_token")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            data.path to PinnedConversationCapability(account, group, accountToken, groupToken)
+        }.getOrNull()
+
+    private fun hasExpectedLocation(data: Uri): Boolean {
+        if (data.scheme != SCHEME || data.host != "conversation") return false
+        return data.fragment.isNullOrEmpty()
+    }
+
+    private fun matchesAuthenticPath(
+        path: String?,
+        capability: PinnedConversationCapability,
+        context: Context?,
+    ): Boolean {
+        val keyedPath = capability.keyedShortcutIdOrNull(context)?.let { "/$it" }
+        if (keyedPath != null && path == keyedPath) return true
+        return context != null &&
+            path == "/${capability.legacyShortcutId}" &&
+            PinnedConversationTokens.create(context).isValid(capability)
+    }
+
+    /**
+     * Parses a pinned-shortcut tap. Bare, malformed, or forged intents without an authentic capability URI are
+     * ignored (`null`) so external callers cannot disrupt active conversations or pending routes; an authentic
+     * install-keyed capability that is revoked, or any valid capability arriving while locked, falls back to root.
+     */
     fun target(
         context: Context,
         intent: Intent?,
         activeAccountRef: String?,
         locked: Boolean,
     ): NotificationTarget? {
-        if (intent?.action != ACTION_OPEN) return null
-        val capability = capability(intent)
-        return if (!locked && capability != null && PinnedConversationTokens.create(context).isValid(capability)) {
+        val capability = intent?.takeIf { it.action == ACTION_OPEN }?.let { capability(it, context) } ?: return null
+        return if (!locked && PinnedConversationTokens.create(context).isValid(capability)) {
             NotificationTarget(
                 capability.accountRef,
                 capability.groupIdHex,
@@ -84,12 +138,15 @@ internal object PinnedConversationNavigation {
     }
 
     /** Android's launcher is the sole owner of the destination mapping; no routing table is persisted in the app. */
-    private fun uri(capability: PinnedConversationCapability): Uri =
+    private fun uri(
+        context: Context,
+        capability: PinnedConversationCapability,
+    ): Uri =
         Uri
             .Builder()
             .scheme(SCHEME)
             .authority("conversation")
-            .appendPath(capability.shortcutId)
+            .appendPath(checkNotNull(capability.keyedShortcutIdOrNull(context)))
             .appendQueryParameter("account", capability.accountRef)
             .appendQueryParameter("group", capability.groupIdHex)
             .appendQueryParameter("account_token", capability.accountToken)

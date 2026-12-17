@@ -95,6 +95,7 @@ internal fun MessageActionMenu(
     quickReactionEmojis: List<String>,
     onDismissRequest: () -> Unit,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)? = null,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onOpenEmojiPicker: () -> Unit,
     onReply: () -> Unit,
@@ -119,8 +120,10 @@ internal fun MessageActionMenu(
     previewDescription: String = "",
     previewReady: Boolean = true,
     liftSource: FocusedMessageSource? = null,
+    liftContainerStyle: FocusedLiftContainerStyle? = null,
     onInfoAt: ((Rect?) -> Unit)? = null,
     onForwardAt: ((Rect?) -> Unit)? = null,
+    onEditHandoff: ((Rect?) -> Boolean)? = null,
     preview: (@Composable () -> Unit)? = null,
 ) {
     if (!expanded) return
@@ -170,25 +173,17 @@ internal fun MessageActionMenu(
             actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
             if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
         }
+    val forwardLabel = explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
     val actions =
         labeledActions.map { (kind, label) ->
             FocusedMessageAction(
                 label = label,
-                supportingLabel =
-                    if (kind == MessageActionKind.Forward) {
-                        explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
-                    } else {
-                        null
-                    },
+                supportingLabel = forwardLabel.takeIf { kind == MessageActionKind.Forward },
                 enabled = kind != MessageActionKind.Forward || canForward,
-                onClickAt =
-                    when (kind) {
-                        MessageActionKind.Info -> onInfoAt
-                        MessageActionKind.Forward -> onForwardAt
-                        else -> null
-                    },
+                onClickAt = messageActionClickAt(kind, onInfoAt, onForwardAt),
                 // Forward transfers ownership to a picker above the still-open menu.
                 dismissBeforeActivation = kind != MessageActionKind.Forward,
+                handoffBeforeDismiss = onEditHandoff.takeIf { kind == MessageActionKind.Edit },
                 destructive = kind == null,
                 firstLevel = isFirstLevelMessageAction(kind),
                 icon = { MessageActionIcon(kind) },
@@ -233,8 +228,10 @@ internal fun MessageActionMenu(
         previewDescription = previewDescription,
         previewReady = previewReady,
         liftSource = liftSource,
+        liftContainerStyle = liftContainerStyle,
         preview = preview,
         onReact = onReact,
+        onReactDismiss = onReactDismiss,
         onReactionOrigin = onReactionOrigin,
         onMoreReactions = onOpenEmojiPicker,
         onDismiss = onDismissRequest,

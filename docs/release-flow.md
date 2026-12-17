@@ -15,15 +15,23 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 ## 1. Everyday development on `develop`
 
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
+- Ordinary PRs run [compilation and static Android CI checks](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
+  After merge, full Android CI verifies the latest pushed `develop` commit.
+  The twice-daily staging APK is built by a separate workflow.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
   (or `just sync-rc`).
-- A nightly build on `develop` (03:07 UTC, plus manual dispatch on `develop` when needed) builds
+- A scheduled build on `develop` (03:07 and 15:07 UTC, plus manual dispatch on `develop` when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
-  with `-staging-<shortsha>` appended.
+  with `-staging-<shortsha>` appended after full Android CI passes on that exact
+  commit. A scheduled run waits for the head's CI while it is running. If that CI is red
+  or cancelled, the run builds the newest of the head's 50 first-parent ancestors with
+  green full Android CI; the APK name, version and tag then use that commit. Manual
+  dispatch builds only the exact head: when its CI is still running, rerun staging after it passes.
 - Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
   staging nightlies: a lightweight `staging/YYYY.MM.DD` tag (UTC), or
-  `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. A commit that
-  already has a `staging/*` tag is not tagged again, but the nightly still builds it
+  `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists, with
+  `-<run_attempt>` added when a rerun finds that name taken too. A commit that
+  already has a `staging/*` tag is not tagged again, but the schedule still builds it
   because the APK artifact expires. Manual dispatch on `develop` tags by default
   (untick `tag_staging` to skip). The signed build runs only on `develop`, because the
   `android-staging-signing` environment that holds the staging signer admits no other ref.
@@ -32,7 +40,8 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 
 ## 2. Cut a release candidate (`develop` → `master`)
 
-When Staging looks healthy and you are ready to start a multi-day release soak:
+When Staging looks healthy and full Android CI has passed on the exact
+`develop` commit selected for release:
 
 1. **Promote that build's MDK RC to Stable** in `marmot-protocol/mdk` (`just promote-rc <rc>`).
    MDK builds Stable from the exact verified RC source commit (zero Rust/JNI code diff).
@@ -46,7 +55,7 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
    just promote-stable --create-staging-tag   # preview diff first
    just promote-stable --create-staging-tag --apply
    ```
-   The nightly normally tags the soaked commit already; `--create-staging-tag` is only
+   The scheduled staging build normally tags the soaked commit already; `--create-staging-tag` is only
    needed for an untagged commit. Push the `staging/*` bookmark tag if one was created
    (`git push origin staging/...`).
 4. **Bump version, changelog, and Settings baselines once:**
@@ -62,9 +71,14 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
 
 - Merging to `master` automatically starts:
   - **Android Production Build** (`.github/workflows/android-production-release.yml`): pauses at
-    `android-release-signing` for 1-click approval, builds and verifies the ARM64 direct APK +
+    `android-release-signing` for 1-click approval, requires green full Android CI for the
+    exact `master` release commit, builds and verifies the ARM64 direct APK +
     4-ABI Play AAB + R8 mappings + `release-manifest.json` (retained 30 days), and then queues
-    **Play Internal** behind 1-click `google-play-internal` approval.
+    **Play Internal** behind 1-click `google-play-internal` approval. **Play Internal** enforces
+    a passing **Android Reproducible Release Verify** (`push` or `workflow_dispatch`) run for
+    that exact `master` commit before uploading; approving `google-play-internal` early fails
+    the verification step without uploading until reproducibility passes and the failed job is
+    re-run (or retried via **Android Release - GitHub Draft or Play Internal**).
   - **Android Reproducible Release Verify** (`.github/workflows/android-repro-verify.yml`) on
     that exact commit.
 - Soak this frozen Production build internally (Play Internal and/or sideloaded signed APK from
@@ -75,7 +89,8 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
 
 ## 4. Public release (zero rebuild)
 
-Once internal soak and **Android Reproducible Release Verify** pass on that exact `master` commit:
+Once internal soak, full Android CI and **Android Reproducible Release Verify**
+pass on that exact `master` commit:
 
 1. **Tag the qualified `master` commit** (pinning the soaked build run ID and manifest SHA-256 in the tag annotation so promotion never drifts to a later unsoaked build):
    ```bash
@@ -95,7 +110,9 @@ Once internal soak and **Android Reproducible Release Verify** pass on that exac
 4. **Zapstore (deliberate manual dispatch):** run **Android Zapstore - PUBLIC Publication** on
    `master` with `expected_version` and `confirmation="PUBLISH ZAPSTORE <version>"` (omitting
    `build_run_id`/`manifest_sha256` auto-resolves the unique verified bundle for the tag/master)
-   and approve `zapstore-production`.
+   and approve `zapstore-production`. Fresh submissions stop in `prepare` if qualifying
+   **Android Reproducible Release Verify** evidence is missing, while verification-only readback
+   for already-public or retained-intent submissions remains available.
 
 ## 5. Sync `master` back into `develop`
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -29,6 +31,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -115,6 +118,31 @@ class SettingsBorderlessRouteMotionTest {
         rule.mainClock.advanceTimeBy(SETTLE_MILLIS)
         step()
         assertEquals(BLUE, frame().getPixel(2, 400))
+    }
+
+    @Test fun borderlessContainerLegOnlyResumesMatchingRoute() {
+        val leg =
+            BorderlessContainerLeg().apply {
+                progress = Animatable(0.5f)
+                origin = Rect(0f, 100f, 360f, 156f)
+                route = "row-a"
+                shrinking = false
+            }
+        assertTrue("Back reverses a growing container into its origin", leg.canResume("parent", forward = false))
+        assertFalse("Forward to a different route must not reuse row-a origin", leg.canResume("row-b", forward = true))
+        leg.shrinking = true
+        assertTrue(
+            "Reopening the same route while shrinking resumes its container",
+            leg.canResume("row-a", forward = true),
+        )
+        assertFalse(
+            "Opening a different route while shrinking must use its own origin",
+            leg.canResume("row-b", forward = true),
+        )
+        assertTrue(
+            "Another Back while shrinking keeps continuous shrink presence",
+            leg.canResume("root", forward = false),
+        )
     }
 
     private fun host(depth: MutableState<Int>) {

@@ -105,24 +105,17 @@ class ChatLinkRouteTest {
         )
     }
 
-    @Test fun outcome_externalLinkToAnInactiveHolderAsksBeforeSwitching() {
+    @Test fun outcome_singleInactiveHolderAsksBeforeSwitching() {
         assertEquals(
             ChatLinkOutcome.Choose(ChatLinkAccountChoice(groupId, listOf("acct-a"))),
-            chatLinkOutcome(groupId, listOf("acct-a"), "acct-b", confirmAccountSwitch = true),
-        )
-    }
-
-    @Test fun outcome_externalLinkToTheActiveHolderOpensDirectly() {
-        assertEquals(
-            ChatLinkOutcome.Open(chatLinkTarget("acct-a", groupId)),
-            chatLinkOutcome(groupId, listOf("acct-a", "acct-b"), "acct-a", confirmAccountSwitch = true),
-        )
-    }
-
-    @Test fun outcome_inAppLinkToAnInactiveHolderStillSwitchesWithoutAsking() {
-        assertEquals(
-            ChatLinkOutcome.Open(chatLinkTarget("acct-a", groupId)),
             chatLinkOutcome(groupId, listOf("acct-a"), "acct-b"),
+        )
+    }
+
+    @Test fun outcome_activeHolderAmongSeveralOpensDirectly() {
+        assertEquals(
+            ChatLinkOutcome.Open(chatLinkTarget("acct-a", groupId)),
+            chatLinkOutcome(groupId, listOf("acct-a", "acct-b"), "acct-a"),
         )
     }
 

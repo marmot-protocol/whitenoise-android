@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ProfileGroupForegroundCoordinator.kt",
         "anchor": "onOpenGroupAtMessage",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

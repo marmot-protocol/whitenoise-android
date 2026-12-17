@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Authored emoji prompt: RouteTransitionSurfaces",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
-        "anchor": "EmojiLabel(",
-        "test_ids": [
-          "MSG-037"
-        ]
-      },
-      {
         "surface": "ConversationRouteAnimatedContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
         "anchor": "fun <T> ConversationRouteAnimatedContent(",
@@ -19,24 +11,6 @@
           "NAV-005",
           "NAV-006",
           "NAV-015"
-        ]
-      },
-      {
-        "surface": "QuickAccountSwitchCue",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
-        "anchor": "fun QuickAccountSwitchCue(",
-        "test_ids": [
-          "NAV-005",
-          "NAV-006"
-        ]
-      },
-      {
-        "surface": "QuickAccountSwitchTransitionOverlay",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
-        "anchor": "fun QuickAccountSwitchTransitionOverlay(",
-        "test_ids": [
-          "NAV-005",
-          "NAV-006"
         ]
       }
     ],

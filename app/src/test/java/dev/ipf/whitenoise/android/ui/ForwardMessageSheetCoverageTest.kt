@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.conversation.messages.confirmForwardTargets
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,7 +89,10 @@ class ForwardMessageSheetCoverageTest {
             val count = sourceFile(path).readText().windowed(marker.length).count { it == marker }
             assertTrue("$path must hand its chats to the sheet", count == chatLists)
         }
-        listOf("ui/settings/ChatFolderEditScreen.kt", "ui/settings/NotificationProfileEditScreen.kt").forEach { path ->
+        listOf(
+            "ui/settings/ChatFolderChatSelection.kt",
+            "ui/settings/NotificationProfileEditScreen.kt",
+        ).forEach { path ->
             val sheetCalls = sourceFile(path).readText().split("WhiteNoiseEntityPickerSheet(").drop(1)
             assertTrue(
                 "$path must give the sheet the state its chat rows read",
@@ -144,9 +148,5 @@ class ForwardMessageSheetCoverageTest {
 
     private fun messageActionsSource(): File = sourceFile("ui/conversation/messages/MessageActions.kt")
 
-    private fun sourceFile(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists) ?: error("Missing $relativePath")
+    private fun sourceFile(relativePath: String): File = mainSourceFile(relativePath)
 }

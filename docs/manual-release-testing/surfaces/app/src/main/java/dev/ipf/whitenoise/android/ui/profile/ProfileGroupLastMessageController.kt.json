@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageController.kt",
         "anchor": "fun rememberProfileGroupLastMessageController(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageController.kt",
         "anchor": "fun retry()",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

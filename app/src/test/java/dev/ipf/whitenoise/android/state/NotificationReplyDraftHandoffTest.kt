@@ -6,9 +6,9 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
@@ -399,7 +399,7 @@ class NotificationReplyDraftHandoffTest {
         val repository =
             MessageDraftRepository(
                 gateway,
-                EditorSessionStore(HandoffEditorStrings),
+                EditorSessionStore(NoOpEditorStringStore),
                 StandardTestDispatcher(testScheduler),
             )
         val writer = CoalescingMessageDraftWriter(this, repository, debounceMillis = debounceMillis)
@@ -501,12 +501,4 @@ private class HandoffDraftGateway : MessageDraftGateway {
     }
 
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private object HandoffEditorStrings : EditorStringStore {
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean = true
-
-    override fun clear() = Unit
 }

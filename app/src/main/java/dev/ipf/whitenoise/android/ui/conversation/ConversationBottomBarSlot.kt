@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
+import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
@@ -177,62 +178,48 @@ internal fun ConversationBottomBarSlot(
             onDraftChange = input.draftWriter,
             composerTextState = input.textState,
             composerAttachmentSheet = attachments.sheet,
-            hasPendingAttachments =
-                attachments.mediaSlots.isNotEmpty() ||
-                    attachments.documentUris.isNotEmpty() ||
-                    attachments.imageDropImporting,
+            composerAttachments = attachments,
             attachmentsPreparing = attachments.draftState.isPreparing || attachments.imageDropImporting,
             attachmentContent =
-                if (attachments.mediaSlots.size + attachments.documentUris.size > 0 ||
-                    attachments.collectionPanels != null
-                ) {
-                    {
-                        attachments.collectionPanels?.invoke()
-                        if (attachments.mediaSlots.size + attachments.documentUris.size > 0) {
-                            CompositionLocalProvider(
-                                LocalPickMediaDomains provides
-                                    controller::outgoingMediaTrustDomain,
-                            ) {
-                                dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
-                                    mediaSlots = attachments.mediaSlots,
-                                    documentUris = attachments.documentUris,
-                                    enabled = !attachments.sendClaim.isHeld,
-                                    prepared = attachments.draftState.preparedPreviews(),
-                                    preparing = attachments.draftState.isPreparing,
-                                    preparedDocuments = attachments.draftState.preparedDocuments,
-                                    pdfChoices = attachments.sender.pdfChoices,
-                                    onOpenDocument = { uri ->
-                                        if (!attachments.sendClaim.isHeld && !attachments.draftState.isPreparing) {
-                                            attachments.draftState.preparedDocuments[uri]?.let { prepared ->
-                                                attachments.stagedDocument =
-                                                    dev.ipf.whitenoise.android.ui.conversation.media
-                                                        .ComposerDocumentSelection(uri, prepared)
-                                            }
+                if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
+                    { agentLimits ->
+                        CompositionLocalProvider(
+                            LocalPickMediaDomains provides
+                                controller::outgoingMediaTrustDomain,
+                        ) {
+                            dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
+                                mediaSlots = attachments.mediaSlots,
+                                documentUris = attachments.documentUris,
+                                enabled = !attachments.sendClaim.isHeld,
+                                prepared = attachments.draftState.preparedPreviews(),
+                                preparedMedia = attachments.draftState.preparedPhotos,
+                                preparing = attachments.draftState.isPreparing,
+                                preparedDocuments = attachments.draftState.preparedDocuments,
+                                pdfChoices = attachments.sender.pdfChoices,
+                                agentLimits = agentLimits,
+                                onOpenDocument = attachments::openPreparedDocument,
+                                onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
+                                onRemoveMedia = { slot ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.draftState.releasePreparedPhoto(slot)
+                                        attachments.mediaSlots =
+                                            attachments.mediaSlots.filterNot { it.id == slot.id }
+                                    }
+                                },
+                                onRemoveDocument = { index ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.documentUris =
+                                            removeStagedDocumentAt(
+                                                attachments.documentUris,
+                                                index,
+                                                attachments.draftState::releasePreparedDocument,
+                                            )
+                                        if (attachments.stagedDocument?.uri !in attachments.documentUris) {
+                                            attachments.stagedDocument = null
                                         }
-                                    },
-                                    onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
-                                    onRemoveMedia = { slot ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.draftState.releasePreparedPhoto(slot)
-                                            attachments.mediaSlots =
-                                                attachments.mediaSlots.filterNot { it.id == slot.id }
-                                        }
-                                    },
-                                    onRemoveDocument = { index ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.documentUris =
-                                                removeStagedDocumentAt(
-                                                    attachments.documentUris,
-                                                    index,
-                                                    attachments.draftState::releasePreparedDocument,
-                                                )
-                                            if (attachments.stagedDocument?.uri !in attachments.documentUris) {
-                                                attachments.stagedDocument = null
-                                            }
-                                        }
-                                    },
-                                )
-                            }
+                                    }
+                                },
+                            )
                         }
                     }
                 } else {
@@ -242,7 +229,7 @@ internal fun ConversationBottomBarSlot(
                 actions.confirmAndSend(
                     caption,
                     onResult,
-                    input.textState.captureCaptionSettlement(),
+                    input.textState.captureCaptionSettlementOwnership(),
                 )
             },
             onAfterSend = {
@@ -376,5 +363,12 @@ internal fun ConversationBottomBarSlot(
                 chrome.bottomChromeHeightObserver.onMeasured(heightPx)
             },
         )
+    }
+}
+
+/** Open a prepared document in the viewer unless a send or preparation is in flight. */
+private fun ConversationComposerAttachments.openPreparedDocument(uri: android.net.Uri) {
+    if (!sendClaim.isHeld && !draftState.isPreparing) {
+        draftState.preparedDocuments[uri]?.let { stagedDocument = ComposerDocumentSelection(uri, it) }
     }
 }

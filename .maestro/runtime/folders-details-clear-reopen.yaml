@@ -29,7 +29,7 @@ name: folders-details-clear-reopen
 - scrollUntilVisible:
     element:
       id: folder.showWhenEmpty
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: folder.showWhenEmpty
     checked: true
@@ -40,11 +40,20 @@ name: folders-details-clear-reopen
     checked: false
 - scrollUntilVisible:
     element:
+      id: folder.sort
+    direction: UP
+- tapOn:
+    id: folder.sort
+- scrollUntilVisible:
+    element:
       id: folder.sort.RECENT
     direction: DOWN
 - tapOn:
     id: folder.sort.RECENT
-- runFlow: ../fixtures/save-folder-reopen.yaml
+- assertNotVisible:
+    id: folder.sort.RECENT
+- back
+- runFlow: ../fixtures/reopen-folder.yaml
 - runFlow: ../fixtures/reveal-folder-description.yaml
 - assertNotVisible:
     id: folder.description
@@ -52,10 +61,16 @@ name: folders-details-clear-reopen
 - scrollUntilVisible:
     element:
       id: folder.showWhenEmpty
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: folder.showWhenEmpty
     checked: false
+- scrollUntilVisible:
+    element:
+      id: folder.sort
+    direction: UP
+- tapOn:
+    id: folder.sort
 - scrollUntilVisible:
     element:
       id: folder.sort.RECENT

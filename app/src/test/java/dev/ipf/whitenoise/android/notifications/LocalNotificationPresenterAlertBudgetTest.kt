@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.Manifest
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.Context
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -13,8 +10,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -24,24 +19,21 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class LocalNotificationPresenterAlertBudgetTest {
-    private val context: Context
-        get() = RuntimeEnvironment.getApplication()
-    private val manager: NotificationManager
-        get() = context.getSystemService(NotificationManager::class.java)
+class LocalNotificationPresenterAlertBudgetTest : LocalNotificationPresenterConversationHarness() {
     private val posted = mutableListOf<Notification>()
     private var rejectNextWrite = false
     private var now = 1_700_000_000_000L
     private var elapsed = 0L
     private val catchUpWindow = NotificationCatchUpWindow(clock = { elapsed })
     private var speaking = false
-    private lateinit var presenter: LocalNotificationPresenter
 
     /** Grants the permission, pins the clock and records every write instead of consulting the shade. */
     @Before
-    fun setUp() {
-        manager.cancelAll()
+    override fun setUp() {
+        super.setUp()
         posted.clear()
+        rejectNextWrite = false
+        speaking = false
         presenter =
             LocalNotificationPresenter(
                 context = context,
@@ -59,8 +51,6 @@ class LocalNotificationPresenterAlertBudgetTest {
                     notificationManager.notify(tag, id, notification)
                 },
             )
-        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        presenter.ensureChannels()
     }
 
     /** Coming back online writes every backlog card, rings once, and a live card soon after rings again. */
@@ -70,24 +60,13 @@ class LocalNotificationPresenterAlertBudgetTest {
             catchUpWindow.open()
             repeat(3) { index ->
                 now += 20_000
-                assertTrue(
-                    presenter.show(
-                        alertBudgetUpdate(
-                            messageIdHex = "old-$index",
-                            timestampMs = now - 600_000,
-                            isMention = index == 2,
-                        ),
-                        shortNpub = { it },
-                    ),
-                )
+                assertTrue(showBudgetCard("old-$index", timestampMs = now - 600_000, isMention = index == 2))
             }
             catchUpWindow.close()
             elapsed += NOTIFICATION_CATCH_UP_TAIL_MS + 1
             // Inside what would be the burst window of the cohort's ring: it must still ring.
             now += 6_000
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "live", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("live"))
 
             assertEquals(4, posted.size)
             assertEquals(
@@ -101,21 +80,13 @@ class LocalNotificationPresenterAlertBudgetTest {
     @Test
     fun liveBurstRingsOnce() =
         runBlocking {
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "first", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("first"))
             now += 1_000
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "second", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("second"))
             now += 1_000
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "third", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("third"))
             now += NOTIFICATION_ALERT_BURST_WINDOW_MS
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "later", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("later"))
 
             assertEquals(listOf(false, true, true, false), posted.map { it.isOnlyAlertOnce() })
         }
@@ -124,16 +95,9 @@ class LocalNotificationPresenterAlertBudgetTest {
     @Test
     fun freshMentionRingsInsideABurst() =
         runBlocking {
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "first", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("first"))
             now += 1_000
-            assertTrue(
-                presenter.show(
-                    alertBudgetUpdate(messageIdHex = "mention", timestampMs = now, isMention = true),
-                    shortNpub = { it },
-                ),
-            )
+            assertTrue(showBudgetCard("mention", isMention = true))
             assertFalse(posted.last().isOnlyAlertOnce())
         }
 
@@ -142,11 +106,9 @@ class LocalNotificationPresenterAlertBudgetTest {
     fun aRejectedWriteHandsTheRingBack() =
         runBlocking {
             rejectNextWrite = true
-            assertFalse(presenter.show(alertBudgetUpdate(messageIdHex = "lost", timestampMs = now), shortNpub = { it }))
+            assertFalse(showBudgetCard("lost"))
             now += 1_000
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "next", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("next"))
 
             assertEquals(1, posted.size)
             assertFalse(posted.single().isOnlyAlertOnce())
@@ -157,21 +119,12 @@ class LocalNotificationPresenterAlertBudgetTest {
     fun spokenAudioWritesMessagesSilentlyButMentionsRing() =
         runBlocking {
             speaking = true
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "during", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("during"))
             now += NOTIFICATION_ALERT_BURST_WINDOW_MS
-            assertTrue(
-                presenter.show(
-                    alertBudgetUpdate(messageIdHex = "mention", timestampMs = now, isMention = true),
-                    shortNpub = { it },
-                ),
-            )
+            assertTrue(showBudgetCard("mention", isMention = true))
             speaking = false
             now += NOTIFICATION_ALERT_BURST_WINDOW_MS
-            assertTrue(
-                presenter.show(alertBudgetUpdate(messageIdHex = "after", timestampMs = now), shortNpub = { it }),
-            )
+            assertTrue(showBudgetCard("after"))
 
             assertEquals(3, posted.size)
             assertEquals(listOf(true, false, false), posted.map { it.isOnlyAlertOnce() })
@@ -189,4 +142,14 @@ class LocalNotificationPresenterAlertBudgetTest {
 
             assertEquals(listOf(false), posted.map { it.isOnlyAlertOnce() })
         }
+
+    private suspend fun showBudgetCard(
+        messageIdHex: String,
+        timestampMs: Long = now,
+        isMention: Boolean = false,
+    ): Boolean =
+        presenter.show(
+            alertBudgetUpdate(messageIdHex = messageIdHex, timestampMs = timestampMs, isMention = isMention),
+            shortNpub = { it },
+        )
 }

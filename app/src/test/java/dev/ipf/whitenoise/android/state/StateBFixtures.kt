@@ -128,6 +128,9 @@ internal fun stateBGroupRecord(): AppGroupRecordFfi =
         disbanding = false,
         disbandRequest = null,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )
@@ -244,25 +247,7 @@ internal fun stateBShareOutcome(): PushRegistrationShareOutcomeFfi =
     )
 
 /** Draft storage for tests that never read drafts back. */
-internal object StateBNoDrafts : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
+internal object StateBNoDrafts : DraftPersistence by NoOpDraftPersistence
 
 /** In-memory draft storage; each instance starts empty. */
-internal class StateBMemoryDrafts : DraftPersistence {
-    private val values = mutableMapOf<String, String>()
-
-    override fun read(): Map<String, String> = values.toMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) values.remove(key) else values[key] = value
-    }
-}
+internal class StateBMemoryDrafts : DraftPersistence by InMemoryDraftPersistence()

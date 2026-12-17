@@ -22,6 +22,7 @@ name: smart-folders-title-draft-cancel
 - tapOn: New folder
 - assertVisible:
     id: folder.name
+- runFlow: ../fixtures/expand-folder-filters.yaml
 - scrollUntilVisible:
     element:
       id: folder.add.

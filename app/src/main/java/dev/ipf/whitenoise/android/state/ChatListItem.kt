@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
@@ -256,7 +255,7 @@ data class ChatListItem(
             inviteConfirmationUnresolved &&
                 group.acceptsInviteResults() &&
                 projection?.disbanding != true &&
-                projection?.lifecycleState != GroupLifecycleStateFfi.DISBANDED
+                projection?.lifecycleState?.isRetired != true
 
     /**
      * Case-folded group id, for the folder membership sets that key chats by
@@ -396,7 +395,7 @@ data class ChatListItem(
         // A disbanded group is terminal for every member; while a disband
         // converges the engine already gates ordinary work, so the row offers
         // no member affordances either way.
-        if (projection?.lifecycleState == GroupLifecycleStateFfi.DISBANDED) return true
+        if (group.isRetired || projection?.lifecycleState?.isRetired == true) return true
         if (projection?.disbanding == true) return true
         if (removed) return true
         val snapshot = memberSnapshot?.takeIf { it.members.isNotEmpty() } ?: return false

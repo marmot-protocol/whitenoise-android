@@ -23,6 +23,12 @@ internal const val MAX_AGENT_BODY_TEXT_LENGTH = 65_536
 internal const val MAX_AGENT_LARGE_TEXT_LENGTH = 65_536
 internal const val MAX_AGENT_OUTPUT_TEXT_LENGTH = 65_536
 
+/** Result of sanitizing a bounded text field, recording whether capping truncated its content. */
+internal data class SanitizedText(
+    val text: String,
+    val truncated: Boolean,
+)
+
 /**
  * Sanitizes and bounds untrusted Kind-1201 agent text fields before they reach Compose UI cards.
  * Strips bidi overrides, invisible format/tag characters, unsafe control characters, and combining-mark
@@ -33,7 +39,13 @@ internal object AgentItemSanitizer {
     fun singleLine(
         raw: String,
         maxLength: Int,
-    ): String {
+    ): String = singleLineResult(raw, maxLength).text
+
+    /** Sanitizes a single-line display field and records whether capping truncated its content. */
+    fun singleLineResult(
+        raw: String,
+        maxLength: Int,
+    ): SanitizedText {
         val stripped = ProfileSanitizer.stripUnsafe(raw)
         val flattened =
             buildString(stripped.length) {
@@ -41,7 +53,13 @@ internal object AgentItemSanitizer {
                     append(if (ch == '\r' || ch == '\n' || ch == '\t') ' ' else ch)
                 }
             }.trim()
-        return capWithEllipsis(flattened, maxLength)
+        val truncated =
+            if (maxLength <= 0) {
+                flattened.isNotEmpty()
+            } else {
+                flattened.codePointCount(0, flattened.length) > maxLength
+            }
+        return SanitizedText(text = capWithEllipsis(flattened, maxLength), truncated = truncated)
     }
 
     /** Sanitizes a nullable single-line display field, returning null when blank after cleaning. */

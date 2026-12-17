@@ -45,9 +45,6 @@
     <ID>CyclomaticComplexMethod:MediaFileBubble.kt:@Composable internal fun MediaFileBubble</ID>
     <ID>CyclomaticComplexMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
     <ID>CyclomaticComplexMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
-    <ID>CyclomaticComplexMethod:MediaInventory.kt:MediaInventory$private fun collectFromBlock</ID>
-    <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$fun decodeSampledFromUri: Bitmap?</ID>
-    <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$fun readDownscaledJpeg: DownscaledJpeg?</ID>
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$internal fun jpegExifOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$private fun parseTiffOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
@@ -67,8 +64,6 @@
     <ID>CyclomaticComplexMethod:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
     <ID>CyclomaticComplexMethod:PushTokenStore.kt:internal fun migrateLegacyPushTokenPreferences</ID>
     <ID>CyclomaticComplexMethod:RecipientResolution.kt:@Composable internal fun rememberRecipientResolution: RecipientResolution</ID>
-    <ID>CyclomaticComplexMethod:RecipientSearch.kt:RecipientSearch$fun browse: List&lt;Candidate&gt;</ID>
-    <ID>CyclomaticComplexMethod:SourceBlockTestHelpers.kt:internal fun String.kotlinBlockFrom: String</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>CyclomaticComplexMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>
@@ -117,7 +112,6 @@
     <ID>FunctionNaming:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
     <ID>FunctionNaming:CopyableValueRow.kt:@Composable internal fun CopyableValueRow</ID>
     <ID>FunctionNaming:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>FunctionNaming:DisappearingMessages.kt:@Composable private fun DisappearingCustomDialog</ID>
     <ID>FunctionNaming:EmojiPicker.kt:@Composable internal fun ComposerEmojiPickerPane</ID>
     <ID>FunctionNaming:EmojiPicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EmojiPickerSheet</ID>
     <ID>FunctionNaming:GroupDetailsScreen.kt:@Composable internal fun GroupDetailsLocalDeleteControl</ID>
@@ -131,8 +125,7 @@
     <ID>FunctionNaming:GroupImageSearch.kt:@Composable private fun ImageSourceButton</ID>
     <ID>FunctionNaming:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
     <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun GroupMemberIdentityRows</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SoleAdminDeletePicker</ID>
-    <ID>FunctionNaming:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun TransferAdminSheet</ID>
+    <ID>FunctionNaming:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
     <ID>FunctionNaming:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
     <ID>FunctionNaming:IncognitoKeyboard.kt:@Composable fun IncognitoKeyboardScope</ID>
     <ID>FunctionNaming:InvitePreview.kt:@Composable internal fun InvitePreviewPlaceholder</ID>
@@ -153,7 +146,6 @@
     <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableRowView</ID>
     <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableView</ID>
     <ID>FunctionNaming:MediaControls.kt:@Composable internal fun MediaCircleAction</ID>
-    <ID>FunctionNaming:MediaControls.kt:@Composable private fun MediaBubbleAction</ID>
     <ID>FunctionNaming:MediaFileBubble.kt:@Composable internal fun MediaFileBubble</ID>
     <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
     <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
@@ -185,7 +177,6 @@
     <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewChatFlowHost</ID>
     <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewGroupFlow</ID>
     <ID>FunctionNaming:NewGroupSetupScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun NewGroupSetupScreen</ID>
-    <ID>FunctionNaming:ProfilePublicWarning.kt:@Composable internal fun ProfilePublicWarning</ID>
     <ID>FunctionNaming:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>FunctionNaming:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
     <ID>FunctionNaming:QrCodeImage.kt:@Composable internal fun QrCodeImage</ID>
@@ -194,7 +185,7 @@
     <ID>FunctionNaming:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SettingsScreen</ID>
     <ID>FunctionNaming:Snackbar.kt:@Composable fun SwipeDismissibleSnackbar</ID>
     <ID>FunctionNaming:Snackbar.kt:@Composable fun WhiteNoiseSnackbarHost</ID>
-    <ID>FunctionNaming:StickyFormActionBar.kt:@Composable internal fun StickyFormActionBar</ID>
+    <ID>FunctionNaming:WhiteNoiseSelection.kt:@Composable internal fun StickyFormActionBar</ID>
     <ID>FunctionNaming:StreamDebug.kt:@Composable internal fun MessageDebugRow</ID>
     <ID>FunctionNaming:Theme.kt:@Composable fun WhiteNoiseTheme</ID>
     <ID>FunctionNaming:TtsTrustWarning.kt:@Composable fun TtsTrustWarningDialog</ID>
@@ -238,7 +229,6 @@
     <ID>LongMethod:ConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun ConversationScreen</ID>
     <ID>LongMethod:ConversationTranscriptExportTest.kt:ConversationTranscriptExportTest$@Test fun documentEncodesTimelineMetadataInChronologicalOrder</ID>
     <ID>LongMethod:DiagnosticsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DiagnosticsScreen</ID>
-    <ID>LongMethod:DisappearingMessages.kt:@Composable private fun DisappearingCustomDialog</ID>
     <ID>LongMethod:DiskByteCache.kt:DiskByteCache$fun put</ID>
     <ID>LongMethod:DiskByteCache.kt:DiskByteCache$private fun buildHydratedIndex: HydratedIndex</ID>
     <ID>LongMethod:GroupDetailsDiagnostics.kt:@Composable internal fun PushDeliveryDebugSection</ID>
@@ -247,7 +237,7 @@
     <ID>LongMethod:GroupEmojiImagePicker.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun GroupEmojiImagePickerSheet</ID>
     <ID>LongMethod:GroupImageSearchTile.kt:@Composable internal fun GroupImageSearchTile</ID>
     <ID>LongMethod:GroupImageSearch.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ImageSearchSheet</ID>
-    <ID>LongMethod:GroupMembers.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun TransferAdminSheet</ID>
+    <ID>LongMethod:GroupMembers.kt:@Composable internal fun TransferAdminSheet</ID>
     <ID>LongMethod:GroupSystemEvents.kt:GroupSystemEvents$fun summary: String</ID>
     <ID>LongMethod:GroupSystemRow.kt:@OptIn(ExperimentalFoundationApi::class) @Composable internal fun GroupSystemRow</ID>
     <ID>LongMethod:LocalNotificationPresenter.kt:LocalNotificationPresenter$@SuppressLint("MissingPermission") suspend fun show: Boolean</ID>
@@ -261,7 +251,6 @@
     <ID>LongMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
     <ID>LongMethod:MediaLibrary.kt:@Composable internal fun FileLibraryRow</ID>
     <ID>LongMethod:MediaLibrary.kt:@Composable internal fun VoiceLibraryRow</ID>
-    <ID>LongMethod:MediaPipeline.kt:MediaPipeline$fun readVideoForUpload: VideoReadResult</ID>
     <ID>LongMethod:MediaPipelineTest.kt:MediaPipelineTest$private fun exifOrientationSegment: ByteArray</ID>
     <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
     <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoGridTile</ID>
@@ -275,7 +264,6 @@
     <ID>LongMethod:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>LongMethod:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
     <ID>LongMethod:QrScannerSheet.kt:@androidx.annotation.OptIn(ExperimentalGetImage::class) private fun bindQrScannerCamera</ID>
-    <ID>LongMethod:SourceBlockTestHelpers.kt:internal fun String.kotlinBlockFrom: String</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>LongMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>
@@ -299,7 +287,6 @@
     <ID>LoopWithTooManyJumpStatements:MentionComposer.kt:MentionComposer$for</ID>
     <ID>LoopWithTooManyJumpStatements:MessageEdits.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:MessageTextSelection.kt:while</ID>
-    <ID>LoopWithTooManyJumpStatements:RecipientSearch.kt:RecipientSearch$for</ID>
     <ID>LoopWithTooManyJumpStatements:VoicePlaybackController.kt:VoicePlaybackController$while</ID>
     <ID>LoopWithTooManyJumpStatements:VoiceRecorder.kt:while</ID>
     <ID>MagicNumber:AccountKeysScreen.kt:0.15f</ID>
@@ -432,7 +419,6 @@
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$8L</ID>
     <ID>MagicNumber:MediaPipeline.kt:MediaPipeline$90f</ID>
     <ID>MagicNumber:MediaVideo.kt:2500</ID>
-    <ID>MagicNumber:MentionComposer.kt:MentionComposer$5</ID>
     <ID>MagicNumber:MessageActions.kt:6</ID>
     <ID>MagicNumber:NostrEvent.kt:0xff</ID>
     <ID>MagicNumber:NostrEvent.kt:16</ID>
@@ -505,7 +491,6 @@
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$6</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$7.5</ID>
     <ID>MagicNumber:Thumbhash.kt:Thumbhash$8</ID>
-    <ID>MagicNumber:TimelineProjector.kt:TimelineProjector$1200uL</ID>
     <ID>MagicNumber:UserShare.kt:12</ID>
     <ID>MagicNumber:UserShare.kt:20</ID>
     <ID>MagicNumber:UserShare.kt:5</ID>
@@ -568,7 +553,6 @@
     <ID>MaxLineLength:BubbleColorPreferencesTest.kt:BubbleColorPreferencesTest$assertEquals(0xFFABCDEF, BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Mine))</ID>
     <ID>MaxLineLength:BubbleColorPreferencesTest.kt:BubbleColorPreferencesTest$chatOverrideArgb = BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Other)</ID>
     <ID>MaxLineLength:CancellationHandlingTest.kt:CancellationHandlingTest$assertFalse("forwardText must not use plain runCatching around sendText", Regex("""runCatching\s*\{[^}]*sendText""").containsMatchIn(forwardText))</ID>
-    <ID>MaxLineLength:ChatDisplayPreferences.kt:ChatScreenshotPreferences$fun readAllowChatScreenshots: Boolean</ID>
     <ID>MaxLineLength:ChatListItem.kt:ChatListItem$fun</ID>
     <ID>MaxLineLength:ChatListMemberPresentation.kt:GroupMemberSnapshot$fun otherMemberAccount: String?</ID>
     <ID>MaxLineLength:ChatListSelectionBarTest.kt:ChatListSelectionBarTest$)</ID>
@@ -711,7 +695,6 @@
     <ID>MaxLineLength:LiveSubscriptionRetryTest.kt:LiveSubscriptionRetryTest$assertTrue(shouldTeardownLiveSubscriptionsForAccount("alice", controllerAccountRef = "alice", controllerBoundAccountRef = null))</ID>
     <ID>MaxLineLength:LiveSubscriptionRetryTest.kt:LiveSubscriptionRetryTest$assertTrue(shouldTeardownLiveSubscriptionsForAccount("alice", controllerAccountRef = null, controllerBoundAccountRef = "alice"))</ID>
     <ID>MaxLineLength:LocalNotificationFormatter.kt:LocalNotificationFormatter$fun</ID>
-    <ID>MaxLineLength:LocalNotificationFormatter.kt:LocalNotificationFormatter$group != null &amp;&amp; !update.isDm -&gt; text(context, R.string.notification_sender_in_group, "%1\$s in %2\$s", sender, group)</ID>
     <ID>MaxLineLength:LocalNotificationFormatter.kt:LocalNotificationFormatter$private fun inviteTitle: String</ID>
     <ID>MaxLineLength:LocalNotificationFormatterTest.kt:LocalNotificationFormatterTest$val redacted = LocalNotificationFormatter.redactedContent(content, appName = "White Noise", body = "New notification")</ID>
     <ID>MaxLineLength:LocalNotificationPolicy.kt:LocalNotificationPolicy$conversationNotifyMode: (accountRef: String, groupIdHex: String) -&gt; ChatNotifyMode = { _, _ -&gt; ChatNotifyMode.ALL }</ID>
@@ -742,15 +725,6 @@
     <ID>MaxLineLength:MarkdownRenderer.kt:val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(parsedLink.destination))</ID>
     <ID>MaxLineLength:MarkdownRenderer.kt:withLink</ID>
     <ID>MaxLineLength:MediaAutoDownloadMatrixTest.kt:MediaAutoDownloadMatrixTest$assertEquals(MediaAutoDownloadMatrix(emptySet()), MediaAutoDownloadMatrix.fromPreference("not-a-cell,also::bad,foo:bar"))</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownBlockFfi.BlockQuote -&gt; markdownVisibleSiblings(block.blocks).forEach { collectFromBlock(it, out, depth + 1) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownBlockFfi.Heading -&gt; markdownVisibleSiblings(block.inlines).forEach { collectFromInline(it, out, depth = 0) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownBlockFfi.Paragraph -&gt; markdownVisibleSiblings(block.inlines).forEach { collectFromInline(it, out, depth = 0) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownInlineFfi.Emph -&gt; markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownInlineFfi.Strikethrough -&gt; markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$is MarkdownInlineFfi.Strong -&gt; markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$media.add(MediaEntry(record.messageIdHex, record.sender, record.recordedAt, Kind.IMAGE, Source.LinkedUrl(url)))</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory$media.add(MediaEntry(record.messageIdHex, record.sender, record.recordedAt, kind, Source.Attachment(reference)))</ID>
-    <ID>MaxLineLength:MediaInventory.kt:MediaInventory.&lt;no name provided&gt;$override fun removeEldestEntry: Boolean</ID>
     <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$List(dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("") }</ID>
     <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$assertEquals(MediaInventory.Source.LinkedUrl("https://cdn.example.com/cat.JPG?w=200"), inventory.images.single().source)</ID>
     <ID>MaxLineLength:MediaInventoryTest.kt:MediaInventoryTest$val inventory = MediaInventory.build(listOf(record(id = "m", body = link("https://cdn.example.com/cat.JPG?w=200"))))</ID>
@@ -758,14 +732,11 @@
     <ID>MaxLineLength:MediaIo.kt:put(android.provider.MediaStore.Images.Media.MIME_TYPE, mediaType.ifBlank { MediaPipeline.RECOMPRESSED_MIME })</ID>
     <ID>MaxLineLength:MediaIo.kt:val sourceBytes = source.takeIf { it.isFile }?.length()?.takeIf { it &gt; 0L } ?: throw java.io.IOException("missing video source")</ID>
     <ID>MaxLineLength:MediaLibrary.kt:private</ID>
-    <ID>MaxLineLength:MediaPipeline.kt:MediaPipeline$internal fun exifOrientationRequiresPixelTransform: Boolean</ID>
-    <ID>MaxLineLength:MediaPipeline.kt:MediaPipeline$val (displayTargetW, displayTargetH) = targetDimensionsForExifOrientation(srcWidth, srcHeight, maxEdgePx, orientation)</ID>
     <ID>MaxLineLength:MediaPipelineBoundedReadTest.kt:MediaPipelineBoundedReadTest$assertTrue(MediaPipeline.copyStreamToFileWithinCap(ByteArrayInputStream(source), tmp, cap = source.size.toLong()))</ID>
     <ID>MaxLineLength:MediaPipelineTest.kt:MediaPipelineTest$val jpeg = minimalJpegWith(exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_270, littleEndian = true))</ID>
     <ID>MaxLineLength:MediaPreview.kt:)</ID>
     <ID>MaxLineLength:MediaQuality.kt:MediaQuality.Companion$fun fromPreference: MediaQuality</ID>
     <ID>MaxLineLength:MentionComposer.kt:MentionComposer$fun candidatesByNpub: Map&lt;String, Candidate&gt;</ID>
-    <ID>MaxLineLength:MentionComposer.kt:MentionComposer$private fun looksLikeFullNpub: Boolean</ID>
     <ID>MaxLineLength:MentionComposerTest.kt:MentionComposerTest$val result = MentionComposer.wholeChipBackspace(oldText, oldText.length, oldText.dropLast(1), oldText.length - 1)</ID>
     <ID>MaxLineLength:MessageBubble.kt:val deleted = item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)</ID>
     <ID>MaxLineLength:MessageBubbleReplyPreviewMentionResolverCoverageTest.kt:MessageBubbleReplyPreviewMentionResolverCoverageTest$"""mentionDisplayName\s*=\s*remember\(appState,\s*appState\.profileRevisionForCompose\)\s*\{\s*\{\s*bech32:\s*String\s*-&gt;\s*appState\.mentionDisplayName\(bech32\)\s*}\s*}"""</ID>
@@ -871,7 +842,6 @@
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindGroupSystem = 1210uL</ID>
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindReaction = 7uL</ID>
     <ID>NestedBlockDepth:AudioWaveformExtractor.kt:AudioWaveformExtractor$internal fun &lt;FormatT&gt; decodeBlocking: FloatArray?</ID>
-    <ID>NestedBlockDepth:MediaPipeline.kt:MediaPipeline$fun decodeSampledFromUri: Bitmap?</ID>
     <ID>NestedBlockDepth:MessageProjector.kt:MessageProjector$fun reactionTallies: List&lt;ReactionTally&gt;</ID>
     <ID>NestedBlockDepth:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>ReturnCount:AccountUnread.kt:private fun accountMissingFromLoadedRoster: Boolean</ID>
@@ -883,8 +853,6 @@
     <ID>ReturnCount:AppState.kt:WhiteNoiseAppState$suspend fun enableDefaultNotificationsIfReady: Boolean</ID>
     <ID>ReturnCount:AppStateAccountUnread.kt:internal suspend fun WhiteNoiseAppState.refreshAccountUnreadCount</ID>
     <ID>ReturnCount:AppStateNotificationReply.kt:internal suspend fun WhiteNoiseAppState.sendNotificationReply: NotificationReplySendOutcome</ID>
-    <ID>ReturnCount:AppStateNotificationReply.kt:private suspend fun WhiteNoiseAppState.notificationReplyCommitState: NotificationReplyCommitProbe</ID>
-    <ID>ReturnCount:AppStateNotificationReply.kt:suspend fun WhiteNoiseAppState.markNotificationMessageRead: Boolean</ID>
     <ID>ReturnCount:AppUpdateNotifier.kt:AppUpdateNavigation$fun isUpdateTap: Boolean</ID>
     <ID>ReturnCount:AppUpdateNotifier.kt:AppUpdateNotifier$@SuppressLint("MissingPermission") fun show: Boolean</ID>
     <ID>ReturnCount:AttachmentCachePublication.kt:AttachmentCachePublication$fun capturePermit: Permit?</ID>
@@ -894,7 +862,6 @@
     <ID>ReturnCount:AvatarImageLoader.kt:AvatarImageLoader$private fun decode: android.graphics.Bitmap?</ID>
     <ID>ReturnCount:BubbleColors.kt:BubbleColorPreferences$internal fun chatKey: String?</ID>
     <ID>ReturnCount:BubbleColors.kt:internal fun contrastRatio: Double</ID>
-    <ID>ReturnCount:ChatDisplayPreferences.kt:LongMessageCollapsePreferences$fun preferenceKey: String?</ID>
     <ID>ReturnCount:ChatListHeadSnap.kt:internal fun canDecideConversationReturnHeadSnap: Boolean</ID>
     <ID>ReturnCount:ChatListHeadSnap.kt:internal fun shouldSnapChatListOnConversationReturn: Boolean</ID>
     <ID>ReturnCount:ChatListIdentifierSearch.kt:ChatListIdentifierSearch$fun classify: Identifier?</ID>
@@ -920,7 +887,6 @@
     <ID>ReturnCount:ConversationControllerMedia.kt:internal suspend fun ConversationController.performMediaUpload</ID>
     <ID>ReturnCount:ConversationControllerPendingEdit.kt:suspend fun ConversationController.editMessage</ID>
     <ID>ReturnCount:ConversationControllerProjection.kt:internal fun ConversationController.upsertProjectedRecord: AppMessageRecordFfi</ID>
-    <ID>ReturnCount:ConversationControllerSubscriptions.kt:private suspend fun ConversationController.runConversationSubscriptionIteration: Pair&lt;Boolean, Boolean&gt;</ID>
     <ID>ReturnCount:ConversationControllerTimelinePage.kt:internal suspend fun ConversationController.lookupMessageRecord: AppMessageRecordFfi?</ID>
     <ID>ReturnCount:ConversationLogic.kt:internal fun isNearBottom: Boolean</ID>
     <ID>ReturnCount:ConversationNotificationChannels.kt:ConversationNotificationChannels$private fun ensureConversationChannel: String?</ID>
@@ -961,18 +927,14 @@
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Address$internal fun isHostnameOnlyDomain: Boolean</ID>
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun isPayRequest: Boolean</ID>
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun wellKnownUrl: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:internal fun parsedOpenableMarkdownLink: ParsedOpenableMarkdownLink?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalHttpAuthority: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalPortSuffix: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun parsedHttpMarkdownLink: ParsedOpenableMarkdownLink?</ID>
     <ID>ReturnCount:MarkdownRenderer.kt:internal fun markdownLinkDestinationAt: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:internal fun parsedOpenableMarkdownLink: ParsedOpenableMarkdownLink?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun canonicalHttpAuthority: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun canonicalPortSuffix: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun parsedHttpMarkdownLink: ParsedOpenableMarkdownLink?</ID>
     <ID>ReturnCount:MediaAutoDownloadMatrix.kt:MediaAutoDownloadMatrix$fun withToggle: MediaAutoDownloadMatrix</ID>
     <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun cachedRecordUrls: List&lt;UrlEntry&gt;</ID>
-    <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun isLoadableImageUrl: Boolean</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun canSeedStaticThumbnailFromMediaType: Boolean</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun decodeSampledBitmap: Bitmap?</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun imageDimOrNull: String?</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readDownscaledJpeg: DownscaledJpeg?</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readOriginalImageForUpload: OriginalImageReadResult</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readVideoForUpload: VideoReadResult</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun swapExtensionToJpg: String</ID>
@@ -987,10 +949,6 @@
     <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun activeMentionQuery: ActiveQuery?</ID>
     <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun repairChipDeletion: Insertion?</ID>
     <ID>ReturnCount:MentionComposer.kt:MentionComposer$fun wholeChipBackspace: Insertion?</ID>
-    <ID>ReturnCount:MentionComposer.kt:MentionComposer$private fun chipDisplayLabel: String</ID>
-    <ID>ReturnCount:MentionComposer.kt:MentionComposer$private fun matches: Boolean</ID>
-    <ID>ReturnCount:MentionComposer.kt:MentionComposer.ChipVisualText$fun originalToTransformed: Int</ID>
-    <ID>ReturnCount:MentionComposer.kt:MentionComposer.ChipVisualText$fun transformedToOriginal: Int</ID>
     <ID>ReturnCount:MessageHidePreferences.kt:MessageHidePreferences$fun preferenceKey: String?</ID>
     <ID>ReturnCount:MessageInfoFormat.kt:fun formatExactTimestamp: String</ID>
     <ID>ReturnCount:MessageInfoFormat.kt:fun shortHex: String</ID>
@@ -1052,20 +1010,14 @@
     <ID>ReturnCount:RelayUrlPolicy.kt:private fun String.relayHostCandidate: String?</ID>
     <ID>ReturnCount:ReplyNavigation.kt:ReplyNavigation$suspend fun loadScrollNavigationTarget: String?</ID>
     <ID>ReturnCount:SafeHttpsGet.kt:SafeHttpsGet$private fun pinnedConnection: HttpsURLConnection?</ID>
-    <ID>ReturnCount:SafeHttpsGet.kt:SafeHttpsGet$private fun readBounded: ByteArray?</ID>
     <ID>ReturnCount:Thumbhash.kt:Thumbhash$fun decodeToBitmap: Bitmap?</ID>
     <ID>ReturnCount:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>ReturnCount:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>ReturnCount:TimelineProjector.kt:TimelineProjector$fun displayBody: String</ID>
     <ID>ReturnCount:TimelineRetentionProjection.kt:internal fun isDisappearingSendTimeExpiryDeferred: Boolean</ID>
     <ID>ReturnCount:TtsChunkerTest.kt:TtsChunkerTest$private fun String.hasOnlyPairedSurrogates: Boolean</ID>
-    <ID>ReturnCount:TtsEngineResolver.kt:TtsEngineResolver$fun preferredEnginePackage: String?</ID>
-    <ID>ReturnCount:TtsEngineResolver.kt:TtsEngineResolver$private fun buildResolution: TtsResolutionResult</ID>
-    <ID>ReturnCount:TtsPlaybackQueue.kt:TtsPlaybackQueue$private fun parseCurrentGenerationIndex: Int?</ID>
     <ID>ReturnCount:UserShare.kt:internal fun parseSharedUserFromText: SharedUser?</ID>
     <ID>ReturnCount:ViewerState.kt:internal fun applyAvatarDownwardDrag: AvatarDragDismissResult</ID>
-    <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun duckForTransientAudioFocusLoss</ID>
-    <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun pauseForTransientAudioFocusLoss</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun restoreAfterAudioFocusGain</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private suspend fun playLocked: PlaybackStartResult</ID>
     <ID>ReturnCount:VoiceRecordingController.kt:VoiceRecordingController$fun start: Boolean</ID>
@@ -1104,7 +1056,6 @@
     <ID>TooGenericExceptionCaught:ChatsController.kt:ChatsController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationController.kt:ConversationController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerAdministration.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ConversationControllerMedia.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerPendingEdit.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSend.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSubscriptions.kt:throwable: Throwable</ID>
@@ -1147,7 +1098,6 @@
     <ID>TooManyFunctions:ConversationControllerProjection.kt:dev.ipf.whitenoise.android.state.ConversationControllerProjection.kt</ID>
     <ID>TooManyFunctions:ConversationControllerRoster.kt:dev.ipf.whitenoise.android.state.ConversationControllerRoster.kt</ID>
     <ID>TooManyFunctions:ConversationControllerSend.kt:dev.ipf.whitenoise.android.state.ConversationControllerSend.kt</ID>
-    <ID>TooManyFunctions:ConversationControllerSubscriptions.kt:dev.ipf.whitenoise.android.state.ConversationControllerSubscriptions.kt</ID>
     <ID>TooManyFunctions:ConversationControllerTimelinePage.kt:dev.ipf.whitenoise.android.state.ConversationControllerTimelinePage.kt</ID>
     <ID>TooManyFunctions:ConversationTranscriptExport.kt:ConversationTranscriptExport</ID>
     <ID>TooManyFunctions:DiskByteCache.kt:DiskByteCache</ID>
@@ -1186,7 +1136,5 @@
     <ID>UnusedParameter:GroupProjector.kt:GroupProjector$groupIdHex: String</ID>
     <ID>UnusedParameter:MediaImageBubbles.kt:onLongPress: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:MediaPipelineVideoReadTest.kt:MediaPipelineVideoReadTest.ThrowingMetadataRetrieverShadow$path: String</ID>
-    <ID>UnusedParameter:TimelineProjector.kt:TimelineProjector$plaintext: String</ID>
-    <ID>UnusedParameter:TtsEngineResolver.kt:TtsEngineResolver$activePackage: String</ID>
   </CurrentIssues>
 </SmellBaseline>

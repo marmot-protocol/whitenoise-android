@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatDepartureReview
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureSuccessor
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
+import dev.ipf.whitenoise.android.ui.chats.DepartureChoice
 import dev.ipf.whitenoise.android.ui.chats.chooseDepartureSuccessor
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
@@ -90,12 +91,13 @@ private fun DepartureSuccessorPresentation(fixture: MaestroPresentationFixture) 
 
     fun reopen() {
         scope.launch {
-            val answer = chooseDepartureSuccessor(ui, target, members)
-            if (answer == null) {
-                fixture.record("departure-dismiss")
-            } else {
-                check(answer.memberIdHex == fixture.peerAccountIdHex)
-                fixture.finish("departure-successor-selected")
+            when (val answer = chooseDepartureSuccessor(ui, target, members)) {
+                null -> fixture.record("departure-dismiss")
+                is DepartureChoice.Refreshed -> fixture.record("departure-refreshed")
+                is DepartureChoice.Selected -> {
+                    check(answer.member.memberIdHex == fixture.peerAccountIdHex)
+                    fixture.finish("departure-successor-selected")
+                }
             }
         }
     }

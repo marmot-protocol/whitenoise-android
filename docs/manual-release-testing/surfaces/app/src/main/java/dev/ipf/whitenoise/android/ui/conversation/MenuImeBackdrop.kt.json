@@ -18,6 +18,24 @@
         "test_ids": [
           "MSG-004"
         ]
+      },
+      {
+        "surface": "Density.heldImeBottomDp",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/MenuImeBackdrop.kt",
+        "anchor": "fun Density.heldImeBottomDp(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Held keyboard space available to the composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/MenuImeBackdrop.kt",
+        "anchor": "val LocalConversationHeldImeBottom =",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   }

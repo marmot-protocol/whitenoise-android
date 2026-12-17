@@ -302,6 +302,26 @@ class KeystoreSecureStoreTest {
         assertEquals(2, provider.uses)
     }
 
+    /** Clearing through a non-caching handle evicts the shared static read cache too (#5132). */
+    @Test
+    fun nonCachingClearEvictsSharedStaticCache() {
+        val provider = CountingKeyProvider(key)
+        val caching = cachingStore(provider)
+        val plain = KeystoreSecureStore(context = context, fileName = FILE, keyProvider = provider, cacheReads = false)
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val clears = listOf<() -> Unit>({ plain.clear() }, { plain.clearDurably() })
+        for (clear in clears) {
+            caching.write("a", "secret")
+            val sealed = prefs.getString("payload", null)
+            assertEquals(mapOf("a" to "secret"), caching.readAll())
+            clear()
+            prefs.edit().putString("payload", sealed).commit()
+            val usesBefore = provider.uses
+            assertEquals(mapOf("a" to "secret"), caching.readAll())
+            assertEquals(usesBefore + 1, provider.uses)
+        }
+    }
+
     private companion object {
         const val FILE = "test.keystore.store"
         const val IV_BYTES = 12

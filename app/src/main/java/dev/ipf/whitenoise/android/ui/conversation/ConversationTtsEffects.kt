@@ -10,29 +10,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
-import dev.ipf.whitenoise.android.core.ReplyNavigation
-import dev.ipf.whitenoise.android.core.TimelineRowKind
-import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
-import dev.ipf.whitenoise.android.state.isLoadingOlder
+import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
+import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.speakAloudAutoRead
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
@@ -50,6 +55,7 @@ internal class ConversationTtsFollowHandle internal constructor(
     val showResumeAction: Boolean
         get() = policy.showResumeAction || sentenceLayouts.needsReveal(policy.currentTarget)
 
+    /** Suspends automatic follow after direct user scroll or explicit navigation. */
     fun suspendForDirectDrag(
         state: TtsState,
         ownsSession: Boolean,
@@ -58,19 +64,46 @@ internal class ConversationTtsFollowHandle internal constructor(
         policy.onUserDrag()
     }
 
+    /** Re-enables follow and triggers an immediate reveal of the current passage. */
     fun resumeFollow() {
         policy.resumeFollow()
         retryGeneration += 1L
     }
 
+    /** Rechecks exposure after a viewport resize; paused sentences recheck only when [allowPaused] is true. */
     fun recheckViewport(
         state: TtsState,
         ownsSession: Boolean,
+        allowPaused: Boolean = true,
     ) {
         policy.observe(state, ownsSession)
-        if (policy.recheckViewport()) retryGeneration += 1L
+        if (policy.recheckViewport(allowPaused = allowPaused)) retryGeneration += 1L
     }
 
+    /** Rechecks exposure when the active sentence is unrevealed and eligible under [shouldRecheckFollowViewport]. */
+    fun recheckViewportIfNeeded(
+        state: TtsState,
+        ownsSession: Boolean,
+        viewportBounds: Rect,
+        followJumpActive: Boolean = false,
+    ): Boolean {
+        val activeTarget = policy.currentTarget ?: return false
+        val sentenceBounds = sentenceLayouts.completeSentenceBounds(activeTarget)
+        val shouldRecheck =
+            shouldRecheckFollowViewport(
+                sentenceBounds = sentenceBounds,
+                viewportBounds = viewportBounds,
+                isPaused = state is TtsState.Paused,
+                followJumpActive = followJumpActive,
+            )
+        val previousGeneration = retryGeneration
+        if (shouldRecheck) {
+            recheckViewport(state, ownsSession, allowPaused = sentenceBounds != null)
+        }
+        return retryGeneration != previousGeneration
+    }
+
+    /** Explicitly reveals the current passage at the top of the clear viewport. */
     fun revealCurrentPassage(
         state: TtsState,
         ownsSession: Boolean,
@@ -79,6 +112,7 @@ internal class ConversationTtsFollowHandle internal constructor(
         if (policy.requestExplicitReveal()) retryGeneration += 1L
     }
 
+    /** Records an explicit in-message seek so follow does not immediately re-scroll the target. */
     fun onSentenceSeek(
         state: TtsState,
         ownsSession: Boolean,
@@ -88,11 +122,13 @@ internal class ConversationTtsFollowHandle internal constructor(
         state.conversationFollowTargetOrNull()?.let(policy::suppressNextFollowFor)
     }
 
+    /** Schedules the policy's single bounded retry when a follow attempt failed to confirm exposure. */
     internal fun retryFailedFollowAttempt(target: ConversationTtsFollowTarget) {
         if (policy.retryFailedFollowAttempt(target)) retryGeneration += 1L
     }
 }
 
+/** Remembers a conversation-scoped [ConversationTtsFollowHandle] backed by saved follow policy state. */
 @Composable
 internal fun rememberConversationTtsFollowHandle(groupIdHex: String): ConversationTtsFollowHandle {
     val policy = rememberConversationTtsFollowPolicy(groupIdHex)
@@ -131,29 +167,42 @@ internal fun ConversationTtsAutoReadEffects(
 
     suspend fun projectEntry(record: AppMessageRecordFfi) = projectConversationTtsEntry(appState, controller, record)
 
-    suspend fun autoReadBacklogEntries(): List<TtsSpeakableEntry> {
+    suspend fun autoReadBacklogEntries(): Pair<List<TtsSpeakableEntry>, Boolean> {
         val ready =
             appState.ttsCanOfferPlayback &&
                 appState.isConversationAutoRead(controller.group.groupIdHex) &&
                 entryUnreadCount > 0
+        val snapshot = controller.timeline
+        val hasMoreAfter = controller.hasMoreAfterTimeline
         val start =
             if (ready) {
                 entryFirstUnreadMessageId
-                    ?.let { id -> controller.timeline.indexOfFirst { it.record.messageIdHex == id } }
+                    ?.let { id -> snapshot.indexOfFirst { it.record.messageIdHex == id } }
                     ?.takeIf { it >= 0 }
                     ?: controller.firstUnreadTimelineIndex(entryUnreadCount)
             } else {
                 -1
             }
         return if (start < 0) {
-            emptyList()
+            emptyList<TtsSpeakableEntry>() to false
         } else {
-            controller.timeline
-                .drop(start)
-                // Bound BEFORE mapping so the cost scales with the speak cap,
-                // not the unread count; 2x slack absorbs filtered-out entries.
-                .take(TTS_AUTO_READ_MAX_MESSAGES * 2)
-                .mapNotNull { message -> projectEntry(message.record) }
+            val window = snapshot.drop(start)
+            val projected =
+                window
+                    // Bound BEFORE mapping so the cost scales with the speak cap,
+                    // not the unread count; 2x slack absorbs filtered-out entries.
+                    .take(TTS_AUTO_READ_MAX_MESSAGES * 2)
+                    .filter { message ->
+                        !controller.isMessageDeleted(message.record.messageIdHex) &&
+                            !message.record.invalidated &&
+                            message.projected?.invalidationStatus == null
+                    }.mapNotNull { message -> projectEntry(message.record) }
+            val bounded = boundedSpeakableEntries(projected)
+            val uncappedAtLiveTail =
+                !hasMoreAfter &&
+                    window.size <= TTS_AUTO_READ_MAX_MESSAGES * 2 &&
+                    projected.count { it.text.isNotBlank() } <= bounded.size
+            bounded to uncappedAtLiveTail
         }
     }
 
@@ -170,9 +219,19 @@ internal fun ConversationTtsAutoReadEffects(
             }
         // An owned queue already covers the backlog; a finished queue's stale owner key does not.
         val backlogFree = !appState.ownsActiveTtsAutoReadSession(controller.group.groupIdHex)
-        val canCommit = captureAutoReadOwner()
-        val entries = if (backlogFree && canCommit()) autoReadBacklogEntries() else emptyList()
-        if (entries.isNotEmpty()) appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
+        val ownerCanCommit = captureAutoReadOwner()
+        val (entries, uncappedAtLiveTail) =
+            if (backlogFree && ownerCanCommit()) {
+                autoReadBacklogEntries()
+            } else {
+                emptyList<TtsSpeakableEntry>() to false
+            }
+        if (entries.isNotEmpty()) {
+            val capturedTail =
+                if (uncappedAtLiveTail) entries.last().messageIdHex.takeIf(String::isNotEmpty) else null
+            val canCommit = { ownerCanCommit() && controller.areCapturedTtsEntriesCurrent(entries) }
+            appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit, capturedTail)
+        }
         live?.listen()
     }
 
@@ -190,10 +249,18 @@ private suspend fun WhiteNoiseAppState.startAutoReadAfterConsent(
     groupIdHex: String,
     entries: List<TtsSpeakableEntry>,
     canCommit: () -> Boolean,
+    capturedLiveTailId: String? = null,
 ) {
     val locale = Locale.getDefault()
     if (!confirmTtsPlaybackTrust(locale, canCommit)) return
-    speakAloudAutoRead(groupIdHex, entries, locale, backgroundPreparation = true, canCommit = canCommit)
+    speakAloudAutoRead(
+        groupIdHex,
+        entries,
+        locale,
+        backgroundPreparation = true,
+        capturedLiveTailId = capturedLiveTailId,
+        canCommit = canCommit,
+    )
 }
 
 /**
@@ -232,10 +299,10 @@ internal fun ConversationTtsFollowEffects(
                     .conversationFollowSignal(),
         )
     val ownsSession = appState.ownsTtsAutoReadSession(controller.group.groupIdHex)
+    val latestTimelineListIndex = rememberUpdatedState(currentTimelineListIndex)
+    val latestScrollAnchor = rememberUpdatedState(currentScrollAnchor)
 
-    LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
-        handle.recheckViewport(appState.ttsController.state.value, ownsSession)
-    }
+    observeFollowViewportAndNavigation(appState, scrollCoordinator, handle, ownsSession)
 
     LaunchedEffect(explicitRevealRequestId, ownsSession) {
         if (explicitRevealRequestId > 0L) {
@@ -274,31 +341,18 @@ internal fun ConversationTtsFollowEffects(
         val request = handle.policy.claimPendingRequest() ?: return@LaunchedEffect
         val target = request.target
         var followSucceeded = false
+        var retryable = false
         try {
             if (!isCurrentTarget(target)) return@LaunchedEffect
 
-            var row = renderedTimeline.firstOrNull { it.record.messageIdHex == target.messageIdHex }
-            if (row == null) {
-                if (target.timelineAt == 0uL ||
-                    !controller.loadTimelineMessageAvailable(target.messageIdHex, target.timelineAt)
-                ) {
-                    return@LaunchedEffect
-                }
-                if (!isCurrentTarget(target)) return@LaunchedEffect
-                withFrameNanos { }
-                if (!isCurrentTarget(target)) return@LaunchedEffect
-                row =
-                    controller.timeline
-                        .firstOrNull { it.record.messageIdHex == target.messageIdHex }
-                        ?: return@LaunchedEffect
-            }
-            if (
-                target.messageIdHex in controller.deletedMessageIds ||
-                row.projected?.deleted == true ||
-                row.projected?.invalidationStatus != null
-            ) {
-                return@LaunchedEffect
-            }
+            val row =
+                resolveFollowTargetRow(
+                    target = target,
+                    renderedTimeline = renderedTimeline,
+                    controller = controller,
+                    isCurrentTarget = { isCurrentTarget(target) },
+                ) ?: return@LaunchedEffect
+            if (isFollowRowIneligible(target.messageIdHex, row, controller)) return@LaunchedEffect
             val source = resolveTtsSpeakableSource(row.record, targetEdit?.latestText)
             val presentation =
                 appState.ttsController.presentationEntryFor(
@@ -311,29 +365,16 @@ internal fun ConversationTtsFollowEffects(
                 return@LaunchedEffect
             }
 
-            val targetIndex = currentTimelineListIndex(target.messageIdHex) ?: return@LaunchedEffect
-            val layoutInfo = (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo)
-            val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.presentationId }
-            val renderedForHeightSample = controller.timeline.filter(::conversationTimelineRowVisible)
-            val visibleTimelineHeights =
-                layoutInfo.visibleItemsInfo.mapNotNull { visible ->
-                    val liveOlderHeaderCount = if (controller.hasMoreBefore || controller.isLoadingOlder) 1 else 0
-                    val timelineIndex = visible.index - 1 - liveOlderHeaderCount
-                    renderedForHeightSample
-                        .getOrNull(timelineIndex)
-                        ?.takeIf {
-                            timelineRowKind(it.record, appState.streamingDebugEnabled) == TimelineRowKind.Bubble
-                        }?.let { visible.size }
-                }
-            val itemHeight =
-                ReplyNavigation.itemHeightForScrollPx(
-                    targetMessageId = target.messageIdHex,
-                    measuredItemHeightsByMessageId = timelineItemHeightsPx,
-                    visibleTargetHeightPx = visibleTarget?.size,
-                    visibleTimelineItemHeightsPx = visibleTimelineHeights,
-                )
+            retryable = true
+            val targetIndex =
+                latestTimelineListIndex.value(target.messageIdHex)
+                    ?: awaitTimelineListIndex(
+                        resolveIndex = { latestTimelineListIndex.value(target.messageIdHex) },
+                        isCurrent = { isCurrentTarget(target) },
+                    )
+                    ?: return@LaunchedEffect
             if (scrollCoordinator.isFollowingTail) {
-                scrollCoordinator.settleReadingAt(currentScrollAnchor())
+                scrollCoordinator.settleReadingAt(latestScrollAnchor.value())
             }
             followSucceeded =
                 followTtsTargetInViewport(
@@ -342,26 +383,164 @@ internal fun ConversationTtsFollowEffects(
                     anchorAtTop = request.anchorAtTop,
                     itemKey = row.presentationId,
                     targetIndex = targetIndex,
-                    estimatedItemHeightPx = itemHeight,
+                    estimatedItemHeightPx = timelineItemHeightsPx[target.messageIdHex],
                     listState = listState,
                     timelineViewport = timelineViewport,
                     scrollCoordinator = scrollCoordinator,
                     sentenceLayouts = handle.sentenceLayouts,
                     claimPreposition = { handle.policy.claimPreposition(target) },
                     claimCorrectiveScroll = { handle.policy.claimCorrectiveScroll(target) },
-                    resolveTargetIndex = { currentTimelineListIndex(target.messageIdHex) },
+                    resolveTargetIndex = { latestTimelineListIndex.value(target.messageIdHex) },
                     isCurrentTarget = { isCurrentTarget(target) },
-                    currentScrollAnchor = currentScrollAnchor,
+                    currentScrollAnchor = { latestScrollAnchor.value() },
                 )
         } finally {
             if (followSucceeded) {
                 handle.policy.onFollowSucceeded(target)
-            } else if (isCurrentTarget(target)) {
+            } else if (!isActive) {
+                handle.policy.restoreInterruptedRequest(target)
+            } else if (retryable && isCurrentTarget(target)) {
                 handle.retryFailedFollowAttempt(target)
             }
         }
     }
 }
+
+private const val TTS_TIMELINE_INDEX_WAIT_MS = 250L
+
+/** Resolves the target message row from the rendered timeline, paging history on demand when absent. */
+@Suppress("ReturnCount")
+private suspend fun resolveFollowTargetRow(
+    target: ConversationTtsFollowTarget,
+    renderedTimeline: List<TimelineMessage>,
+    controller: ConversationController,
+    isCurrentTarget: () -> Boolean,
+): TimelineMessage? {
+    renderedTimeline.firstOrNull { it.record.messageIdHex == target.messageIdHex }?.let { return it }
+    if (target.timelineAt == 0uL || !controller.loadTimelineMessageAvailable(target.messageIdHex, target.timelineAt)) {
+        return null
+    }
+    if (!isCurrentTarget()) return null
+    withFrameNanos { }
+    if (!isCurrentTarget()) return null
+    return controller.timeline
+        .asSequence()
+        .filter(::conversationTimelineRowVisible)
+        .firstOrNull { it.record.messageIdHex == target.messageIdHex }
+}
+
+/** True when a resolved row has been deleted or invalidated and cannot be followed. */
+private fun isFollowRowIneligible(
+    messageIdHex: String,
+    row: TimelineMessage,
+    controller: ConversationController,
+): Boolean =
+    messageIdHex in controller.deletedMessageIds ||
+        row.projected?.deleted == true ||
+        row.projected?.invalidationStatus != null
+
+/**
+ * Rechecks sentence exposure on viewport changes without cancelling an in-flight follow scroll,
+ * and suspends automatic follow whenever explicit user navigation commands take over the list.
+ */
+@Composable
+private fun observeFollowViewportAndNavigation(
+    appState: WhiteNoiseAppState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    handle: ConversationTtsFollowHandle,
+    ownsSession: Boolean,
+) {
+    LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
+        val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
+        val followJumpActive =
+            (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.reason ==
+                ConversationScrollReason.ReadAloudFollow
+        handle.recheckViewportIfNeeded(
+            state = appState.ttsController.state.value,
+            ownsSession = ownsSession,
+            viewportBounds = viewportBounds,
+            followJumpActive = followJumpActive,
+        )
+    }
+    LaunchedEffect(scrollCoordinator, handle, ownsSession) {
+        snapshotFlow { scrollCoordinator.mode }.collect { mode ->
+            val jump = mode as? ConversationScrollMode.ProgrammaticJump ?: return@collect
+            if (jump.reason.suspendsReadAloudFollow) {
+                handle.suspendForDirectDrag(appState.ttsController.state.value, ownsSession)
+            }
+        }
+    }
+}
+
+/**
+ * True when a viewport change should trigger a follow recheck. Never interrupts an in-flight
+ * follow scroll, and never pulls a paused transcript toward an off-screen sentence with no
+ * measured bounds.
+ */
+internal fun shouldRecheckFollowViewport(
+    sentenceBounds: Rect?,
+    viewportBounds: Rect,
+    isPaused: Boolean,
+    followJumpActive: Boolean,
+): Boolean =
+    when {
+        followJumpActive -> false
+        isPaused && sentenceBounds == null -> false
+        else -> !ttsSentenceWasRevealed(sentenceBounds, viewportBounds)
+    }
+
+/**
+ * Resolves the route- and account-scoped focus message for [ConversationScreen], returning `null`
+ * when [ConversationTtsFollowEffects] exclusively owns scroll for this chat's active TTS session.
+ */
+internal fun resolveConversationFocusMessageId(
+    appState: WhiteNoiseAppState,
+    ttsFocusSessionId: Long?,
+    focusMessageId: String?,
+    accountRef: String?,
+    groupIdHex: String,
+): String? =
+    when {
+        ttsFocusSessionId == null -> focusMessageId
+        appState.ownsTtsAutoReadSession(groupIdHex) -> null
+        else ->
+            appState
+                .currentTtsConversationDestination()
+                ?.takeIf {
+                    it.sessionId == ttsFocusSessionId &&
+                        it.accountRef == accountRef &&
+                        it.groupIdHex.equals(groupIdHex, ignoreCase = true)
+                }?.passage
+                ?.messageIdHex
+    }
+
+/** True for explicit user-initiated navigation scrolls that should suspend automatic TTS follow. */
+internal val ConversationScrollReason.suspendsReadAloudFollow: Boolean
+    get() =
+        when (this) {
+            ConversationScrollReason.Reply,
+            ConversationScrollReason.Mention,
+            ConversationScrollReason.Search,
+            ConversationScrollReason.JumpToNewest,
+            ConversationScrollReason.UnreadStart,
+            ConversationScrollReason.UnreadTail,
+            -> true
+            else -> false
+        }
+
+/** Waits up to [TTS_TIMELINE_INDEX_WAIT_MS] across animation frames for a newly loaded row to get a list index. */
+private suspend fun awaitTimelineListIndex(
+    resolveIndex: () -> Int?,
+    isCurrent: () -> Boolean,
+): Int? =
+    withTimeoutOrNull(TTS_TIMELINE_INDEX_WAIT_MS) {
+        var resolved: Int? = null
+        while (resolved == null && isCurrent()) {
+            withFrameNanos { }
+            resolved = resolveIndex()
+        }
+        resolved
+    }
 
 /** Uses the actual loaded roster for foreground/backlog narration, with conservative unresolved fallback. */
 private suspend fun projectConversationTtsEntry(

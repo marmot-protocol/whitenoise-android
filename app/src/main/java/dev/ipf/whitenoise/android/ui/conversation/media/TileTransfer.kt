@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,8 @@ import dev.ipf.whitenoise.android.state.attachmentNativeProgress
 import dev.ipf.whitenoise.android.state.attachmentNativeState
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
+import dev.ipf.whitenoise.android.state.isSenderUntrustedForAutoDownload
+import dev.ipf.whitenoise.android.state.timelineMessageSender
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.icons.filled.Close
@@ -66,6 +70,7 @@ private val TileTransferRingInset = 8.dp
 private val TileTransferGlyphSize = 22.dp
 private val TileTransferCaptionCorner = 10.dp
 private val TileTransferCaptionPadding = 6.dp
+private val TileTransferCaptionOuterPadding = 8.dp
 private val TileTransferCaptionGap = 6.dp
 
 /**
@@ -83,6 +88,8 @@ internal class TileTransfer(
     val suppressed: Boolean,
     val failedLocally: Boolean = false,
     val storageBlockedLocally: Boolean = false,
+    val untrustedSenderBlocked: Boolean = false,
+    val idleRemoteReady: Boolean = false,
     val onCancel: () -> Unit,
 ) {
     /** The reader's Cancel was sent and the engine has not yet acknowledged it. */
@@ -121,14 +128,35 @@ internal class TileTransfer(
      */
     val removed: Boolean get() = unobstructed && !failed && progress?.phase in LOCALLY_REMOVED_PHASES
 
+    /**
+     * Automatic download is blocked because the sender is not in this account's trusted list; the tile offers an
+     * explicit one-off download action without trusting the sender once local availability probes settle.
+     */
+    val untrustedSender: Boolean
+        get() {
+            val remoteOrSettledIdle =
+                state == AttachmentTransferState.Remote ||
+                    (state == AttachmentTransferState.Resolving && idleRemoteReady)
+            return unobstructed &&
+                remoteOrSettledIdle &&
+                !failed &&
+                !active &&
+                !cancelled &&
+                !removed &&
+                (untrustedSenderBlocked || progress.isUntrustedSenderBlocked())
+        }
+
     /** Only a deliberate retry recovers the body: it failed, the reader cancelled it, or this device removed it. */
     val needsDeliberateRetry: Boolean get() = failed || cancelled || removed
 
     /** The tile replaces its spinner or Download action with the transfer control. */
-    val visible: Boolean get() = cancelling || active || cancelled || failed || removed
+    val visible: Boolean get() = cancelling || active || cancelled || failed || removed || untrustedSender
 
     /** Determinate only while the engine reports a trustworthy total for the body being received. */
     val fraction: Float? get() = progress?.fraction?.takeIf { unobstructed }
+
+    /** Queued, paused, or waiting for a retry window rather than actively transferring bytes. */
+    val waiting: Boolean get() = active && progress?.phase in WAITING_TRANSFER_PHASES
 }
 
 /**
@@ -139,6 +167,7 @@ internal class TileTransfer(
  * hold no subscription. Own sends have no download to show and ignore native phases.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberTileTransfer(
     controller: ConversationController,
     messageIdHex: String,
@@ -149,6 +178,7 @@ internal fun rememberTileTransfer(
     observeNative: Boolean,
     failedLocally: Boolean = false,
     storageBlockedLocally: Boolean = false,
+    idleRemoteReady: Boolean = false,
 ): TileTransfer {
     val key = "$messageIdHex#$attachmentIndex"
     val initiallyAvailable =
@@ -164,35 +194,66 @@ internal fun rememberTileTransfer(
     val cancellation by remember(controller, key) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
-    val materializing = observeNative && !mine
     val observing = tileObservesNative(observeNative, mine, host)
     val observed by remember(controller, key, reference.ciphertextSha256, reference.sourceEpoch, observing) {
         if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = null)
-    // An idle tile the cache cannot fill reads its native phase once per media cache change, so a body this device
-    // removed offers Download again even in a conversation opened after the removal, without every idle tile holding a
-    // subscription.
     val probing = tileProbesNative(observing, mine, host)
+    val probed = rememberTileProbedPhase(controller, messageIdHex, attachmentIndex, reference, probing)
+    val native = if (observing) observed else locallyRemovedProgress(probed)
+    val state =
+        attachmentFilePresentationState(tileHostState(host, native, observeNative && !mine), native, cancellation)
+    val untrusted = !mine && controller.isSenderUntrustedForAutoDownload(controller.timelineMessageSender(messageIdHex))
+    val cancel =
+        remember(controller, messageIdHex, attachmentIndex) {
+            { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
+        }
+    return remember(
+        state,
+        native,
+        cancellation,
+        suppressed,
+        failedLocally,
+        storageBlockedLocally,
+        untrusted,
+        idleRemoteReady,
+        cancel,
+    ) {
+        TileTransfer(
+            state,
+            native,
+            cancellation,
+            suppressed,
+            failedLocally,
+            storageBlockedLocally,
+            untrusted,
+            idleRemoteReady,
+            cancel,
+        )
+    }
+}
+
+/** Reads an idle tile's native phase once per media cache change so locally removed bodies offer Download again. */
+@Composable
+private fun rememberTileProbedPhase(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    probing: Boolean,
+): AttachmentTransferStateFfi? {
     val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
     val probed by produceState<AttachmentTransferStateFfi?>(
         null,
         controller,
-        key,
+        messageIdHex,
+        attachmentIndex,
         reference.ciphertextSha256,
         reference.sourceEpoch,
         probing,
         revision,
-    ) {
-        value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null
-    }
-    // A sample outlives its flow, so once observation stops the last one would describe a transfer that is over.
-    val native = if (observing) observed else locallyRemovedProgress(probed.takeIf { probing })
-    val state = attachmentFilePresentationState(tileHostState(host, native, materializing), native, cancellation)
-    return remember(state, native, cancellation, suppressed, failedLocally, storageBlockedLocally, controller, key) {
-        TileTransfer(state, native, cancellation, suppressed, failedLocally, storageBlockedLocally) {
-            controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex)
-        }
-    }
+    ) { value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null }
+    return probed.takeIf { probing }
 }
 
 /** A tile whose own load stopped for lack of free space, for surfaces that draw Retry without a live transfer. */
@@ -270,6 +331,7 @@ internal fun tileTransferDescription(transfer: TileTransfer): String =
         transfer.cancelled -> stringResource(R.string.media_download_cancelled)
         transfer.storageBlocked -> stringResource(R.string.media_storage_blocked)
         transfer.failed -> stringResource(R.string.media_tap_to_retry)
+        transfer.untrustedSender -> stringResource(R.string.media_download_untrusted_sender)
         else ->
             nativeProgressDescription(transfer.progress, transfer.state)
                 ?: stringResource(R.string.media_downloading)
@@ -288,14 +350,17 @@ internal fun TileTransferControl(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     showCaption: Boolean = false,
+    onDownloadOnce: (() -> Unit)? = null,
 ) {
     val description = tileTransferDescription(transfer)
     val cancelLabel = stringResource(R.string.media_cancel_download)
-    val retryLabel = stringResource(R.string.media_tap_to_download)
+    val retryLabel =
+        stringResource(if (transfer.untrustedSender) R.string.media_download_once else R.string.media_tap_to_download)
     val action: (() -> Unit)? =
         when {
             transfer.cancelling -> null
             transfer.active -> transfer.onCancel
+            transfer.untrustedSender -> onDownloadOnce ?: onRetry
             else -> onRetry
         }
     val clickLabel = if (transfer.active) cancelLabel else retryLabel
@@ -327,14 +392,17 @@ internal fun TileTransferControl(
         ) {
             TileTransferGlyph(transfer, TILE_TRANSFER_CONTROL_SIZE, Color.White)
         }
-        if (showCaption) TileTransferCaption(description)
+        if (showCaption) {
+            compactTileTransferCaption(transfer)?.let { TileTransferCaption(it) }
+        }
     }
 }
 
 /**
  * The ring and glyph for the current step, drawn at [ringSize] in [color]: a determinate ring only while the engine
- * reports a trustworthy total, an indeterminate one otherwise, with Close while Cancel is available, a download arrow
- * after a confirmed Cancel and a refresh arrow after a failure.
+ * reports a trustworthy total, a calm static ring while queued/paused/waiting to retry, an indeterminate one while
+ * actively moving or cancelling, with Close while Cancel is available, a download arrow after a confirmed Cancel or
+ * local removal, and a refresh arrow after a failure.
  */
 @Composable
 internal fun TileTransferGlyph(
@@ -353,6 +421,13 @@ internal fun TileTransferGlyph(
                 color = color,
                 trackColor = color.copy(alpha = RING_TRACK_ALPHA),
             )
+        } else if (transfer.waiting) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(ringSize - TileTransferRingInset)
+                        .border(TileTransferRingStroke, color.copy(alpha = RING_TRACK_ALPHA), CircleShape),
+            )
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(ringSize - TileTransferRingInset),
@@ -364,24 +439,25 @@ internal fun TileTransferGlyph(
     val icon =
         when {
             transfer.active || transfer.cancelling -> Icons.Default.Close
-            transfer.cancelled || transfer.removed -> Icons.Default.ArrowDownward
+            transfer.cancelled || transfer.removed || transfer.untrustedSender -> Icons.Default.ArrowDownward
             else -> Icons.Default.Refresh
         }
     Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(glyphSize))
 }
 
-/** Step and byte text for sighted readers; the spoken description lives on the control itself. */
+/** Compact byte or blocker text for sighted readers; the full spoken description lives on the control itself. */
 @Composable
 internal fun TileTransferCaption(text: String) {
     Text(
         text = text,
         color = Color.White,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier
+                .padding(horizontal = TileTransferCaptionOuterPadding)
                 .clip(RoundedCornerShape(TileTransferCaptionCorner))
                 .background(Color.Black.copy(alpha = ScrimAlpha.AFFORDANCE))
                 .padding(horizontal = TileTransferCaptionPadding, vertical = TileTransferCaptionPadding / 2),

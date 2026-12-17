@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -9,6 +8,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.abandonChatFromList
 import dev.ipf.whitenoise.android.state.isNonMember
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentDialog
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentStatus
@@ -24,7 +24,7 @@ import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
 internal fun ChatListItem.offersLocalAbandonment(): Boolean {
     val row = projection
     val rowConfirmsNonMember =
-        row?.selfMembership?.isNonMember() == true || row?.lifecycleState == GroupLifecycleStateFfi.DISBANDED
+        row?.selfMembership?.isNonMember() == true || row?.lifecycleState?.isRetired == true
     return group.offersLocalAbandonment() && !rowConfirmsNonMember
 }
 

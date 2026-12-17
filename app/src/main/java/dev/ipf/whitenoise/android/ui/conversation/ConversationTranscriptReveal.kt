@@ -24,9 +24,10 @@ internal fun conversationAuthoritativeEmptyPresentationReady(
         routePresentationSettled &&
         !inviteAcceptanceResolutionPending
 
-/** The anchored loader is reserved for other routes when no recovery UI is already shown. */
+/** The anchored loader is reserved for non-chat-list, non-notification routes when no recovery UI is already shown. */
 internal fun ConversationTranscriptInputs.showsAnchoredLoadingOverlay(): Boolean =
     !chatListOpen &&
+        notificationOpenRequestId == 0L &&
         !list.transcriptReadyToReveal &&
         !search.transcriptPresentationNeedsRetry &&
         !list.seededTailState.recoveryVisible.value

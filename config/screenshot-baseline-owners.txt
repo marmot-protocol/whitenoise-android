@@ -286,6 +286,7 @@
 *.ComposerMentionLayoutTest.largeTextRtlRosterKeepsTheEditorReachable
 *.ComposerMentionLayoutTest.compactLandscapeRosterDoesNotFlattenTheEditor
 *.ComposerMentionLayoutTest.longDraftLeavesShortcodeSuggestionsVisible
+*.ComposerMentionLayoutTest.replyAndMentionsKeepTheEditorAndCancelVisible
 *.MediaPressIndicationTest.heldReadyImagePressIsVisibleAndCancelRemovesItWithoutOpening
 
 *.EventImageViewerScreenshotTest
@@ -306,3 +307,7 @@
 
 # In-app document viewers: deterministic PDF fixtures and native HTML chrome.
 *.DocumentAttachmentViewerScreenshotTest
+
+# The production destination pickers reveal hidden selections before confirmation.
+*.DestinationFolderFilterTest.forwardRequiresReviewWhenSearchHidesSelection
+*.DestinationFolderFilterTest.shareRequiresReviewWhenSearchHidesSelection

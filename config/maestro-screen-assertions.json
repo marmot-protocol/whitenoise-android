@@ -229,7 +229,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
       "symbol": "ChatRelayFeedbackDialog",
       "bindings": [
         {
@@ -719,6 +719,45 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+      "symbol": "NativeFeedbackDialog",
+      "bindings": [
+        {
+          "case": "presentation-feedback-chat-copyable",
+          "selector": {
+            "text": "Maestro presentation feedback"
+          },
+          "scope": "Shared native feedback dialog rendered by chat relay feedback with diagnostic Copy and dismissal.",
+          "entry_assertion": {
+            "text": "Maestro presentation feedback"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-feedback-add-copyable",
+          "selector": {
+            "text": "Synthetic account presentation detail"
+          },
+          "scope": "Shared native feedback dialog rendered by add-profile feedback with diagnostic Copy and OK.",
+          "entry_assertion": {
+            "text": "Synthetic account presentation detail"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-feedback-person-informational",
+          "selector": {
+            "text": "Synthetic account presentation detail"
+          },
+          "scope": "Shared native feedback dialog rendered by informational person-profile feedback and dismissal.",
+          "entry_assertion": {
+            "text": "Synthetic account presentation detail"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/StartupScreens.kt",
       "symbol": "StartupFailureScreen",
       "bindings": [
@@ -955,6 +994,25 @@
             "text": "Choose profile"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSheets.kt",
+      "symbol": "WhiteNoiseTerminalBottomSheet",
+      "bindings": [
+        {
+          "case": "folder-rules-title-save-reopen",
+          "selector": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "scope": "Shared terminal sheet rendered by the Add filter sheet: opened, Title selected, valid condition saved and reopened.",
+          "entry_assertion": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "opened_by": {
+            "id": "folder.add."
+          }
         }
       ]
     },
@@ -1309,6 +1367,44 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerSheet",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker opens from the attachment menu, shows display styles, and cancels cleanly.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerContent",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker content shows display styles and cancels cleanly from the attachment menu.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt",
       "symbol": "ComposerSendingIdentity",
       "bindings": [
@@ -1409,7 +1505,7 @@
           "selector": {
             "id": "composer.agent.menu"
           },
-          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and More settings closes it.",
           "entry_assertion": {
             "id": "composer.agent.menu"
           },
@@ -1419,6 +1515,29 @@
         }
       ],
       "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+      "symbol": "AgentWorkingPopup",
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "text": "Stop Claude Code",
+            "childOf": {
+              "id": "agent.working.list"
+            }
+          },
+          "scope": "The production working-agent popup opens from the collapsed row, exposes both named Stop controls for synthetic turns and closes on Back.",
+          "entry_assertion": {
+            "id": "agent.working.list"
+          },
+          "opened_by": {
+            "id": "agent.working.summary"
+          }
+        }
+      ],
+      "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
@@ -2235,6 +2354,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+      "symbol": "DoubleTapReactionMenu",
+      "bindings": [
+        {
+          "case": "reactions-configure-reset-back",
+          "selector": {
+            "text": "Off"
+          },
+          "scope": "After Reset, open the double-tap menu, check the default emoji and Off choices, then return to the editor without applying changes.",
+          "entry_assertion": {
+            "text": "😂"
+          },
+          "opened_by": {
+            "text": ".*Double-tap reaction.*"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
       "symbol": "ReactionDetailsSheet",
       "bindings": [
@@ -2333,6 +2471,47 @@
       "second_device": ["SET-075", "SET-079"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+      "symbol": "ReceivedApkInstallWarningDialog",
+      "bindings": [],
+      "remaining": "The warning requires an APK received from another installation. MED-018 covers the warning from a chat, Shared Media and the attachment library, Cancel, and Continue into the installer checks.",
+      "second_device": ["MED-018"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+      "symbol": "ExternalAttachmentOpenDialog",
+      "bindings": [],
+      "remaining": "External attachment opening requires an attachment received from another installation and an installed external viewer app. MED-089 covers the verified-type confirmation dialog, Cancel, and Open externally from a chat, Shared Media, and the attachment library.",
+      "second_device": ["MED-089"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+      "symbol": "UnsupportedEventDetailsSheet",
+      "bindings": [],
+      "remaining": "Receiving an unsupported event kind inside an encrypted chat requires a peer client or fixture publishing an unfamiliar event kind. CON-001, UnsupportedEventFallbackTest, and UnsupportedEventScreenshotTest cover the fallback card, inert details sheet, copy action, deletion, eviction, and expiry dismissal.",
+      "second_device": ["CON-001"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "symbol": "ComposerSecretSendDialog",
+      "bindings": [
+        {
+          "case": "composer-secret-warning",
+          "selector": {
+            "text": "Send anyway"
+          },
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "entry_assertion": {
+            "text": "Send private key?"
+          },
+          "opened_by": {
+            "text": "Send"
+          }
+        }
+      ],
+      "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-023."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "symbol": "CompromiseAlert",
       "bindings": [],
@@ -2369,9 +2548,9 @@
           "selector": {
             "id": "conversation-mute-switch-row"
           },
-          "scope": "per-chat notification destination and Back.",
+          "scope": "per-chat notification destination opened from Chat settings and Back.",
           "opened_by": {
-            "text": "Sounds & notifications"
+            "text": "Notifications"
           }
         }
       ]
@@ -2641,11 +2820,11 @@
         {
           "case": "groups-transfer-admin-cancel",
           "selector": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "scope": "native owner/member group opens administration handover sheet and cancels without changing administrators.",
           "entry_assertion": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "opened_by": {
             "id": "chat_info.transfer_admin"
@@ -2654,7 +2833,37 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembersScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+      "symbol": "WhiteNoiseAppState.showTransferAdminPicker",
+      "bindings": [
+        {
+          "case": "groups-transfer-admin-cancel",
+          "selector": {
+            "text": "Maestro Bob"
+          },
+          "scope": "Group management shows an eligible member in the shared picker before cancellation.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "opened_by": {
+            "id": "chat_info.transfer_admin"
+          }
+        },
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Maestro Carol"
+          },
+          "scope": "The departure picker shows a second eligible successor before the first selection.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
       "symbol": "GroupMembersScreen",
       "bindings": [
         {
@@ -2756,49 +2965,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
-      "symbol": "TtsAutoReadPickerContent",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "On"
-          },
-          "scope": "child read-aloud override choices with ON asserted and selected; exact payload precedes parent dismissal."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadPickerDialog.kt",
-      "symbol": "TtsAutoReadPickerDialog",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "Read messages aloud"
-          },
-          "scope": "read-aloud override dialog and child options; exact ON payload precedes dismissal.",
-          "entry_assertion": {
-            "text": "Read messages aloud"
-          },
-          "visible_on_entry": true
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
-      "symbol": "QuickAccountSwitchTransitionOverlay",
-      "bindings": [
-        {
-          "case": "presentation-selection-quick-cue",
-          "selector": {
-            "id": "quick-account-switch-cue"
-          },
-          "scope": "awaiting-target identity cue; no native account activation completion claim."
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TtsReturnTransitionScreen.kt",
       "symbol": "TtsReturnTransitionScreen",
       "bindings": [
@@ -2818,32 +2984,32 @@
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
-            "text": "Sign in with an existing account"
+            "text": "Use an existing account"
           },
-          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
+          "scope": "The first-run page shows an editable greeting and Settings. Find people, Share your contact and New group appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
         }
       ],
-      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, New group, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-      "symbol": "FirstRunRenameDialog",
+      "symbol": "FirstRunRenameSheet",
       "bindings": [
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
             "text": "Save"
           },
-          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "scope": "Tapping the suggested name opens Change name with Save visible. Close dismisses it and the original name remains visible.",
           "entry_assertion": {
             "text": "Save"
           },
           "opened_by": {
-            "text": "Change name"
+            "id": "first_run.change_name"
           }
         }
       ],
-      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name leaves the first-run actions visible without starting setup. FirstRunCommitTest covers Save and Done. FirstRunSettingsTest verifies that setup stays idle. ONB-032 covers the sheet manually."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
@@ -3059,7 +3225,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt",
       "symbol": "AddProfileFeedbackDialog",
       "bindings": [
         {
@@ -3497,6 +3663,25 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+      "symbol": "DestructiveWipeSheet",
+      "bindings": [
+        {
+          "case": "accounts-wipe-sheet-back",
+          "selector": {
+            "text": "What gets destroyed"
+          },
+          "scope": "Shared destructive wipe sheet rendered by Sign out & wipe; cancelled before confirmation or native destructive action.",
+          "entry_assertion": {
+            "text": "What gets destroyed"
+          },
+          "opened_by": {
+            "text": "Sign out & wipe"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutProgressDialog",
       "bindings": [
         {
@@ -3706,7 +3891,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save both colors, inline Reset to default, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
+          "scope": "Save both colors, pick the Default row, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
         },
         {
           "case": "preferences-bubble-colors-cancel",
@@ -3741,7 +3926,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save a per-chat override, use Reset to global colors and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
+          "scope": "Save a per-chat override, pick the Default row and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
         },
         {
           "case": "preferences-chat-bubble-colors-amoled",
@@ -3755,7 +3940,39 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Invalidate both bubble fields, inline Reset and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+          "scope": "Invalidate both bubble fields, pick the Default row and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/BubbleColorsEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "preferences-chat-bubble-colors-save",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page opened from the Chat bubble colors row in Chat settings; Save stores the chat's colours and closes it.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
+        },
+        {
+          "case": "preferences-chat-bubble-colors-reset",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page where the Default row and Save remove the chat's colours, so it reopens on the account's.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
         }
       ]
     },
@@ -4071,6 +4288,218 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+      "symbol": "DataUsageDialogs",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "download.network.options"
+          },
+          "scope": "Automatic download network options dialog opened from Photos in Data & storage and dismissed with Done.",
+          "entry_assertion": {
+            "id": "download.network.options"
+          },
+          "opened_by": {
+            "text": "Photos"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+      "symbol": "DataUsageStopConfirmationDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "download.stop.confirm"
+          },
+          "scope": "Stop automatic downloads confirmation dialog opened from Data & storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "id": "download.stop.confirm"
+          },
+          "opened_by": {
+            "id": "data_usage.queue.action"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt",
+      "symbol": "SenderAudienceChoiceDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "text": "Trusted people only"
+          },
+          "scope": "Sender audience choice dialog opened from Data & storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Trusted people only"
+          },
+          "opened_by": {
+            "id": "data_usage.trusted_audience"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
+      "symbol": "TrustedPeopleScreen",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.search"
+          },
+          "scope": "Trusted people screen opened from Data & storage, exercised with add/confirm/clear-all, and returned with Back.",
+          "opened_by": {
+            "id": "data_usage.manage_trusted_people"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "AddTrustedKeyDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.add_key_input"
+          },
+          "scope": "Add trusted person by key dialog opened from Trusted people.",
+          "entry_assertion": {
+            "id": "trusted_people.add_key_input"
+          },
+          "opened_by": {
+            "id": "trusted_people.add"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "ConfirmTrustPersonDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.confirm_trust"
+          },
+          "scope": "Explicit confirmation dialog shown before persisting a newly added trusted public key.",
+          "entry_assertion": {
+            "id": "trusted_people.confirm_trust"
+          },
+          "opened_by": {
+            "id": "trusted_people.add_key_confirm"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleDialogs.kt",
+      "symbol": "ConfirmClearAllTrustedDialog",
+      "bindings": [
+        {
+          "case": "settings-data",
+          "selector": {
+            "id": "trusted_people.clear_all_confirm"
+          },
+          "scope": "Clear all trusted people confirmation dialog opened after adding a trusted key and confirmed to restore an empty allowlist.",
+          "entry_assertion": {
+            "id": "trusted_people.clear_all_confirm"
+          },
+          "opened_by": {
+            "id": "trusted_people.clear_all"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "LearnDemoMenu",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "More actions"
+          },
+          "scope": "Long pressing the incoming example opens the chat menu with Reply, Copy and More actions.",
+          "entry_assertion": {
+            "text": "Reply"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "See you tomorrow!"
+            }
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeActionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "No other chats to forward to."
+          },
+          "scope": "Forward opens a practice-only empty list.",
+          "entry_assertion": {
+            "text": "Forward to"
+          },
+          "opened_by": {
+            "text": "Forward"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeSelectionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Select messages"
+          },
+          "scope": "Select opens local message selection.",
+          "entry_assertion": {
+            "text": "Select messages"
+          },
+          "opened_by": {
+            "text": "Select"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeTextDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Edit message"
+          },
+          "scope": "Edit opens the example text editor on an outgoing message.",
+          "entry_assertion": {
+            "text": "Edit message"
+          },
+          "opened_by": {
+            "text": "Edit"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
       "symbol": "DayPicker",
       "bindings": [
@@ -4319,6 +4748,25 @@
             "text": "Keep media"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+      "symbol": "StorageDocumentDestinationDialog",
+      "bindings": [
+        {
+          "case": "settings-manage-storage",
+          "selector": {
+            "text": "Ask each time"
+          },
+          "scope": "Document save destination dialog opened from Manage storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Ask each time"
+          },
+          "opened_by": {
+            "text": "Save documents to"
+          }
         }
       ]
     },
@@ -4919,6 +5367,15 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
+      "symbol": "QuantumSafeReadyDialog",
+      "bindings": [],
+      "remaining": "Quantum-safe readiness dialog opens only after MDK publishes an operated 0x0020 KeyPackage slot confirmed by a relay. SET-102 covers the Settings profile badge, dialog wording, dismissal, and account-switch reset, paired with QuantumSafeUiCoverageTest and QuantumSafeUpgradeDeviceTest.",
+      "second_device": [
+        "SET-102"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
       "symbol": "SettingsHomeScreen",
       "bindings": [
@@ -5060,7 +5517,7 @@
           "selector": {
             "text": "Unread mentions"
           },
-          "scope": "unsaved smart-folder editor opens its preset popup and cancels without persisting draft.",
+          "scope": "Closing the presets menu leaves the unsaved All read condition visible.",
           "entry_assertion": {
             "text": "Unread mentions"
           },
@@ -5079,12 +5536,12 @@
           "selector": {
             "id": "folder.condition.2"
           },
-          "scope": "structured rules panel persists and reloads its read-status condition.",
+          "scope": "Filters opens directly to the saved archive, acceptance and read-status conditions.",
           "entry_assertion": {
-            "id": "folder.presetRead"
+            "id": "folder.add."
           },
           "opened_by": {
-            "text": "New folder"
+            "id": "folder.filters"
           }
         }
       ]
@@ -5465,6 +5922,19 @@
             "text": "Open chat in"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+      "symbol": "ChatDeparturePicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Fixture successor group"
+          },
+          "scope": "The picker identifies the group before a successor is selected."
         }
       ]
     },
@@ -5983,7 +6453,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-      "symbol": "SignInContent",
+      "symbol": "SignInRecoveryConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-signin-recovery",
@@ -6186,7 +6656,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTeamReport.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
       "symbol": "ProfileTeamReportSheet",
       "bindings": [
         {
@@ -6337,7 +6807,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
-      "symbol": "ProfileKeysDialogs",
+      "symbol": "RawExportDialog",
       "bindings": [
         {
           "case": "keys-raw-export-cancel",
@@ -6737,23 +7207,6 @@
           "entry_assertion": {
             "text": "Search languages"
           }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-      "symbol": "TranslationChatSettingsDialog",
-      "bindings": [
-        {
-          "case": "presentation-modal-translation-chat-on",
-          "selector": {
-            "text": "Use global setting"
-          },
-          "scope": "Audited production owner and distinctive asserted child; controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
-          "entry_assertion": {
-            "text": "Use global setting"
-          },
-          "visible_on_entry": true
         }
       ]
     },
@@ -7376,6 +7829,65 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+      "symbol": "PeerKeyDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer",
+          "selector": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "entry_assertion": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "opened_by": {
+            "text": "Review"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+      "symbol": "UpgradeComposerNotice",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-upgrade",
+          "selector": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "scope": "Open the missing successor confirmation, cancel and reopen, then record dismissal without changing a real group.",
+          "entry_assertion": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "opened_by": {
+            "text": "Dismiss"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "symbol": "SignInKeyDecision",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-signin",
+          "selector": {
+            "id": "sign_in.reject.confirm"
+          },
+          "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
+          "entry_assertion": {
+            "id": "sign_in.reject.confirm"
+          },
+          "opened_by": {
+            "id": "sign_in.reject"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
       "symbol": "SignInReviewDialog",
       "bindings": [],
@@ -7425,6 +7937,13 @@
       "second_device": ["ACC-025", "SET-061"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+      "symbol": "DeviceFullScreenDialog",
+      "bindings": [],
+      "remaining": "This shared full-screen dialog opens only from device-link, Devices and compromise surfaces that need a second installation or a native warning, which the single-emulator runner cannot provide. SET-061, SET-075, SET-078, SET-079 and ACC-025 cover its callers.",
+      "second_device": ["ACC-025", "SET-061", "SET-075", "SET-078", "SET-079"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationCameraActivity.kt",
       "symbol": "ConversationCameraScreen",
       "bindings": [
@@ -7449,14 +7968,54 @@
         {
           "case": "settings-help-support",
           "selector": {
-            "text": "Share your profile"
+            "text": "Private messaging, made simple"
           },
-          "scope": "Help hub navigation to the first visible control.",
+          "scope": "Help hub opens the tour at its welcome screen, then Next walks to Reply, react and more and Built on Marmot.",
           "opened_by": {
             "text": "Learn White Noise"
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnPracticeSheet.kt",
+      "symbol": "LearnPracticeSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "scope": "The touch-and-hold row on Reply, react and more opens the practice chat in a sheet, and Back returns to the tour.",
+          "entry_assertion": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "opened_by": {
+            "id": "learn.practice.react"
+          }
+        }
+      ],
+      "remaining": "The swipe row, Close, recreation, large text and RTL are covered by LearnTourScreenshotTest, LearnMessageDemoTest and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+      "symbol": "LearnTopicsSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "id": "learn.topic.Reply"
+          },
+          "scope": "All topics opens the screen list at the current screen, and choosing Send more than text jumps there.",
+          "entry_assertion": {
+            "id": "learn.topicsList"
+          },
+          "opened_by": {
+            "id": "learn.topics"
+          }
+        }
+      ],
+      "remaining": "Seen marks after reading several screens are visual (SET-123). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
@@ -7646,6 +8205,392 @@
         }
       ],
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+      "symbol": "LocalDeleteConfirmDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-group-control-delete-group",
+          "selector": {
+            "text": "Delete group\\?"
+          },
+          "scope": "Local delete group confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete group\\?"
+          },
+          "opened_by": {
+            "text": "Delete group"
+          }
+        },
+        {
+          "case": "presentation-modal-group-control-delete-direct",
+          "selector": {
+            "text": "Delete chat\\?"
+          },
+          "scope": "Local delete direct-chat confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete chat\\?"
+          },
+          "opened_by": {
+            "text": "Delete chat"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "ChatSettingsScreen",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Chat settings"
+          },
+          "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "opened_by": {
+            "text": "Chat settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatScopedSettingPicker",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatSettingPicker",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedSettingPicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedChoiceDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "presentation-selection-autoread-on",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
+          "entry_assertion": {
+            "text": "Read messages aloud"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+      "symbol": "HeaderShortcutsDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Per-chat Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Account Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Per-chat Composer page opened from Chat settings, showing Default above the toolbar editor, dismissed with Back without changing the chat's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Account Composer page opened from Chat defaults, showing Default above the toolbar editor, dismissed with Back without changing the account's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        }
+      ],
+      "remaining": "Saving a level's own toolbar, Default, reorder and drag and the Agent target cleanup remain with SET-111; these navigation cases are unexecuted."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "ChatDefaultsScreen",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "settings.chat_defaults.group"
+          },
+          "scope": "Chat defaults destination opened from Account, listing the account's scoped settings; Back returns to Account.",
+          "opened_by": {
+            "id": "settings.account.chat_defaults"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "AccountSettingPicker",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "DmGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-group-ui-dm-groups",
+          "selector": {
+            "text": "Groups in common"
+          },
+          "scope": "Layer 2 DM Groups hub showing Groups in common, Add to a group, and Start group; Back dismisses cleanly."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "GroupDetailsDisappearingDialog",
+      "bindings": [
+        {
+          "case": "groups-retention-cancel",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Disappearing timer dialog host opened from quick action and dismissed with Back.",
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          },
+          "opened_by": {
+            "text": "Disappearing"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+      "symbol": "GroupMlsDiagnosticsPanel",
+      "bindings": [
+        {
+          "case": "navigation-group-developer-info",
+          "selector": {
+            "text": "MLS"
+          },
+          "scope": "Developer-mode MLS diagnostics panel inside Developer tools for generated native group; Back returns without mutation.",
+          "opened_by": {
+            "text": "Developer tools"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "symbol": "GroupManagementScreen",
+      "bindings": [
+        {
+          "case": "groups-relays",
+          "selector": {
+            "text": "Group management"
+          },
+          "scope": "Layer 2 Group management hub opened from Group details, routing into Group relays and returning on Back.",
+          "opened_by": {
+            "text": "Group management"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileContactSettingsScreen",
+      "bindings": [
+        {
+          "case": "alerts-person-back",
+          "selector": {
+            "text": "Contact settings"
+          },
+          "scope": "Layer 2 Contact settings hub opened from User profile, routing into Notifications and returning on Back.",
+          "opened_by": {
+            "text": "Contact settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileGroupsHubScreen",
+      "bindings": [
+        {
+          "case": "profiles-add-group-back",
+          "selector": {
+            "text": "Groups"
+          },
+          "scope": "Layer 2 Profile Groups hub opened from User profile, routing into Add to a group and returning on Back.",
+          "opened_by": {
+            "text": "Groups"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "symbol": "ChatDepartureProgressView",
+      "bindings": [],
+      "remaining": "Exercising multi-member bulk departure progress and mixed completed/pending/blocked outcomes requires live multi-member groups with peers. CHL-026 covers the full mixed departure and retry flow.",
+      "second_device": ["CHL-026"]
     }
   ]
 }

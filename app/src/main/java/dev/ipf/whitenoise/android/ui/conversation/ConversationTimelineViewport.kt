@@ -152,6 +152,18 @@ internal class ConversationTimelineViewport(
     val isAtNaturalTail: Boolean
         get() = !listState.canScrollBackward
 
+    /** Native oldest-edge clamp, where no older history remains beyond the top of the transcript. */
+    val isAtOldestEdge: Boolean
+        get() = !listState.canScrollForward
+
+    /** Pixels remaining to reach the natural tail when item 0 is already the first visible item. */
+    val tailDistancePx: Int?
+        get() = listState.firstVisibleItemScrollOffset.takeIf { listState.firstVisibleItemIndex == 0 }
+
+    /** Full measured height of the list's paint viewport, matching the bounds [edgeFade] paints over. */
+    val paintHeightPx: Int
+        get() = listState.layoutInfo.viewportSize.height
+
     /** A delayed append can already have retained the old newest key, keeping its native offset. */
     fun restsAtPreviousNewest(previousNewestKey: String): Boolean {
         if (isAtNaturalTail) return true

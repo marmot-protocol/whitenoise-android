@@ -3,10 +3,16 @@ package dev.ipf.whitenoise.android.ui.common
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -39,13 +45,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
-import dev.ipf.whitenoise.android.ui.chats.newchat.CandidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.candidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
@@ -65,7 +71,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Invariant gate for #3565: a person profile shows its public key once, completely and copyably, and every compact
@@ -477,10 +482,10 @@ class PublicKeyCopyPresentationCoverageTest {
      */
     @Test fun pickerKeyTitleIsCopyableWhateverTheSubtitle() {
         val keyTitle = IdentityFormatter.short(FIRST_KEY, prefix = 10, suffix = 8)
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, false))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, false, true), candidateKeyPlacement("Alice", FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(null, false, false), candidateKeyPlacement("Alice", FIRST_KEY, false))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, null, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, false, keyTitle), personKeyPlacement("Alice", keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(null, false, null), personKeyPlacement("Alice", null, FIRST_KEY))
     }
 
     /**
@@ -492,6 +497,55 @@ class PublicKeyCopyPresentationCoverageTest {
         CALL_SITES.forEach { (path, call) ->
             assertTrue("$path no longer passes its key: $call", Regex(call).containsMatchIn(source(path)))
         }
+    }
+
+    /** Already-expanded keys never replay the fade, and expanding starts dimmed on Frame 0 without flicker. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun publicKeyExpansionSkipsInitialReplayAndAvoidsFlickerOnExpand() {
+        val expanded = mutableStateOf(true)
+        val animations = mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animations.value) {
+                Box(Modifier.size(20.dp).background(Color.Black).testTag("key_alpha_host")) {
+                    Box(Modifier.size(20.dp).animatePublicKeyExpansion(expanded.value).background(Color.Red))
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val initialRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("initial expanded mount must not dim: $initialRed", initialRed >= 0.98f)
+        composeRule.runOnUiThread {
+            expanded.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        composeRule.runOnUiThread {
+            expanded.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val firstExpandRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("first expanded frame must start dimmed without 1.0 flash: $firstExpandRed", firstExpandRed < 0.8f)
+        composeRule.mainClock.advanceTimeBy(250)
+        val settledRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("expanded key reaches full opacity: $settledRed", settledRed >= 0.98f)
     }
 
     /** Theme and surface for each case. */
@@ -588,11 +642,7 @@ class PublicKeyCopyPresentationCoverageTest {
     private fun copyLabel(npub: String): String = context.getString(R.string.public_key_copy_action_with_value, npub)
 
     /** One main source file by its path below the app package. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $path")
+    private fun source(path: String): String = mainMotionSource(path)
 
     private companion object {
         const val FOCUS_SETTLE_MILLIS = 500L
@@ -624,9 +674,9 @@ class PublicKeyCopyPresentationCoverageTest {
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
-                "ui/chats/newchat/SelectedMembersComponents.kt" to """publicKey = memberNpub,""",
+                "ui/chats/newchat/SelectedMembersComponents.kt" to """groupPickerPerson\(appState, member\)""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
-                    """candidateKeyPlacement\(candidate\.displayName, candidateNpub, subtitleIsKey\)""",
+                    """npub = appState\.npubForDisplay\(candidate\.accountIdHex\)""",
             )
     }
 }

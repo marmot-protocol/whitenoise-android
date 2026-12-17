@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -12,17 +12,20 @@ import dev.ipf.whitenoise.android.notifications.AndroidNotificationSettingsTarge
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationCategorySetting
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationCategoriesList
 import dev.ipf.whitenoise.android.ui.settings.GlobalNotificationCategories
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
+    private val app get() = RuntimeEnvironment.getApplication()
+
     @Test fun globalDefaultsLight() {
         renderGlobal()
         composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage(
@@ -68,14 +71,20 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    @Test fun everyGlobalRowOpensItsSelectedStableChannel() {
+    /** Verifies each localized global row opens its original channel and the silent summary stays hidden. */
+    @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
+    @Test
+    fun everyGlobalRowOpensItsSelectedStableChannel() {
         var opened: NotificationChannelSpec? = null
         renderGlobal(onOpen = { opened = it })
         NotificationChannelSpec.entries
             .filter { it != NotificationChannelSpec.USER_EVENT_SUMMARY }
             .forEach { expected ->
                 opened = null
-                composeRule.onNodeWithTag("global-notification-category-${expected.id}").performClick()
+                composeRule
+                    .onNodeWithTag("global-notification-category-${expected.id}")
+                    .assertTextContains(NotificationChannels.baseName(app, expected))
+                    .performClick()
                 composeRule.runOnIdle { assertEquals(expected, opened) }
             }
         composeRule
@@ -84,24 +93,26 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
             ).assertDoesNotExist()
     }
 
-    @Test fun everyConversationRowOpensItsSelectedSettingsTarget() {
+    /** Checks each chat category label and the settings destination selected by tapping it. */
+    @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
+    @Test
+    fun everyConversationRowOpensItsSelectedSettingsTarget() {
         var opened: ConversationNotificationCategorySetting? = null
         val expectedSettings = conversationSettings()
         renderConversation(onOpen = { opened = it })
         expectedSettings.forEach { expected ->
             opened = null
-            composeRule.onNodeWithTag("open-conversation-notification-${expected.channel.id}").performClick()
+            composeRule
+                .onNodeWithTag("open-conversation-notification-${expected.channel.id}")
+                .assertTextContains(NotificationChannels.baseName(app, expected.channel))
+                .performClick()
             composeRule.runOnIdle { assertEquals(expected, opened) }
         }
     }
 
     private fun renderGlobal(onOpen: (NotificationChannelSpec) -> Unit = {}) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {
-                    GlobalNotificationCategories(onOpenChannel = onOpen)
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {
+            GlobalNotificationCategories(onOpenChannel = onOpen)
         }
     }
 
@@ -109,22 +120,18 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         onOpen: (ConversationNotificationCategorySetting) -> Unit = {},
         onAlertChange: (ConversationNotificationCategorySetting, Boolean) -> Unit = { _, _ -> },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp).testTag(CONVERSATION_TAG)) {
-                    ConversationNotificationCategoriesList(
-                        settings = conversationSettings(),
-                        onOpen = onOpen,
-                        onAlertChange = onAlertChange,
-                        alertEnabled =
-                            mapOf(
-                                NotificationChannelSpec.GROUP_MESSAGES to true,
-                                NotificationChannelSpec.MENTIONS to true,
-                                NotificationChannelSpec.REACTIONS to false,
-                            ),
-                    )
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).testTag(CONVERSATION_TAG)) {
+            ConversationNotificationCategoriesList(
+                settings = conversationSettings(),
+                onOpen = onOpen,
+                onAlertChange = onAlertChange,
+                alertEnabled =
+                    mapOf(
+                        NotificationChannelSpec.GROUP_MESSAGES to true,
+                        NotificationChannelSpec.MENTIONS to true,
+                        NotificationChannelSpec.REACTIONS to false,
+                    ),
+            )
         }
     }
 

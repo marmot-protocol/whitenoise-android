@@ -53,16 +53,24 @@ internal class RetainedMediaUpload(
     private var ended = false
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
+    /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
+    var checksAgentModelBeforePublish: Boolean = false
+
+    /** The choice that released this prompt. A later model cannot inherit this queued Send. */
+    var releasedModelChoices: AgentModelPromptChoices? = null
+
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
 
     /**
-     * A media reply that was never staged into the composer draft (voice notes and contact cards): MDK admits it
-     * directly to [replyTarget] without touching any composer draft so draft edits never block it or its Retry (#4902).
+     * Every media reply (voice notes, contact cards, and captured composer-shelf photo/file replies) admits directly
+     * to [replyTarget] via `sendPreparedMediaReplyWithClientToken` under its client token (#4902). Voice and contact
+     * replies pass `consumingDraft = null`; captured shelf replies pass [replyRevision] so MDK consumes that draft
+     * only while it is still current and replies to [replyTarget], and leaves any newer draft untouched on Retry.
      */
-    val admitsDraftlessReply: Boolean
-        get() = replyTarget != null && replyRevision == null
+    val admitsPreparedReply: Boolean
+        get() = replyTarget != null
 
     /** Prepared sends and replies admit on their own terms, never by matching the selected draft. */
     val uploadsBeforeAdmission: Boolean

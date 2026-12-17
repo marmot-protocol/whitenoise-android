@@ -100,4 +100,20 @@
     <string name="storage_deselect">Desmarcar</string>
     <string name="storage_select_named">Selecionar %1$s</string>
     <string name="storage_open_failed">Não foi possível abrir este anexo</string>
+    <string name="storage_saved_documents">Documentos salvos</string>
+    <string name="storage_document_destination_title">Salvar documentos em</string>
+    <string name="storage_document_destination_downloads">Downloads</string>
+    <string name="storage_document_destination_chosen_folder">Pasta escolhida</string>
+    <string name="storage_document_destination_choose_folder">Escolher pasta…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Escolha uma pasta gravável neste dispositivo</string>
+    <string name="storage_document_destination_current_folder">Pasta atual: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Aplica-se ao salvar documentos de conversas</string>
+    <string name="storage_document_destination_ask">Perguntar sempre</string>
+    <string name="storage_document_destination_ask_subtitle">Escolha um local sempre que salvar um documento</string>
+    <string name="storage_document_destination_help">Aplica-se ao salvar documentos de conversas ou de Mídia e arquivos. Fotos e vídeos continuam sendo salvos na galeria.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Pasta indisponível</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">O acesso foi perdido ou a pasta foi removida. Escolha outro destino.</string>
+    <string name="storage_document_destination_saved">Local de salvamento de documentos atualizado</string>
+    <string name="storage_document_destination_cancelled">Seleção de pasta cancelada</string>
+    <string name="storage_document_destination_folder_failed">Não foi possível usar essa pasta. Escolha outra pasta gravável.</string>
 </resources>

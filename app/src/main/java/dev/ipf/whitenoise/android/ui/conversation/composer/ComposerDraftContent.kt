@@ -8,7 +8,6 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
-import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationSync
@@ -16,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.ConversationEmojiPicker
 import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
+import dev.ipf.whitenoise.android.ui.navigation.composerFabContent
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 
 /** Keeps typing, caret movement and shortcode repair in the editor's restart scope. */
@@ -65,6 +65,7 @@ internal fun ComposerSuggestions(
     conversationEmoji: ConversationEmojiPicker?,
     onValuePick: (TextFieldValue) -> Unit,
     onDismissOtherInput: () -> Unit,
+    onCommandInserted: () -> Unit,
 ) {
     val field = textState.valueState.value
     SideEffect { agentCommandState.syncDraft(field.text) }
@@ -79,38 +80,44 @@ internal fun ComposerSuggestions(
             if (mentionQuery == null) emptyList() else MentionComposer.filter(mentionQuery.query, mentionCandidates)
         }
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
-    val sanitizedAgentCommands = remember(agentCommands) { AgentCommandComposer.sanitizeSets(agentCommands) }
+    val catalog = remember(agentCommands) { ComposerCommandCatalog(agentCommands) }
+    // In a group a pick also mentions the agent; a DM's agent reads every message without one.
+    val mentions = mentionCandidates.takeIf { mentionPickerEnabled }
     val commandList =
-        activeAgentCommandList(allowAgentCommands, openQuery != null, sanitizedAgentCommands, field, agentCommandState)
+        activeAgentCommandList(allowAgentCommands, openQuery != null, catalog, field, agentCommandState, mentions)
     SideEffect {
         val nextOpen = commandList != null
         if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
     }
-    val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT)
-    if (commandList != null) {
-        AgentCommandSuggestions(
-            commandList.matches,
-            commandList.grouped,
-            { set, command ->
-                val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
-                agentCommandState.close()
-                onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
-                onDismissOtherInput()
-            },
-            suggestionSlot.floatingDictationAnchor(),
-            alreadySanitized = true,
-        )
-    } else if (openQuery != null) {
-        MentionPicker(
-            modifier = suggestionSlot.floatingDictationAnchor(),
-            candidates = mentionMatches,
-            onPick = { candidate ->
-                val insertion = MentionComposer.insertMention(textState.valueState.value.text, openQuery, candidate)
-                onValuePick(TextFieldValue(text = insertion.text, selection = TextRange(insertion.selection)))
-                onDismissOtherInput()
-            },
-        )
-    } else {
+    val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT).composerFabContent()
+    val panelPresent = commandList != null || openQuery != null
+    ComposerSuggestionReveal(present = panelPresent, modifier = suggestionSlot) {
+        if (commandList != null) {
+            AgentCommandSuggestions(
+                commandList.matches,
+                commandList.grouped,
+                { set, command ->
+                    agentCommandState.close()
+                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions.orEmpty()))
+                    onDismissOtherInput()
+                    onCommandInserted()
+                },
+                Modifier.floatingDictationAnchor(),
+                alreadySanitized = true,
+            )
+        } else if (openQuery != null) {
+            MentionPicker(
+                modifier = Modifier.floatingDictationAnchor(),
+                candidates = mentionMatches,
+                onPick = { candidate ->
+                    val insertion = MentionComposer.insertMention(textState.valueState.value.text, openQuery, candidate)
+                    onValuePick(TextFieldValue(text = insertion.text, selection = TextRange(insertion.selection)))
+                    onDismissOtherInput()
+                },
+            )
+        }
+    }
+    if (!panelPresent) {
         ComposerEmojiLibrary(installedEmoji, conversationEmoji) {
             EmojiShortcodeSuggestions(modifier = suggestionSlot, field = field, onPick = onValuePick)
         }
@@ -127,19 +134,22 @@ private fun activeMentionQueryForField(
         null
     }
 
+/** Gives an open mention picker precedence unless the Commands shortcut explicitly opened the list. */
 private fun activeAgentCommandList(
     allowAgentCommands: Boolean,
     mentionOpen: Boolean,
-    sanitizedAgentCommands: List<AgentCommandSet>,
+    catalog: ComposerCommandCatalog,
     field: TextFieldValue,
     agentCommandState: ComposerAgentCommandState,
+    mentionCandidates: List<MentionComposer.Candidate>?,
 ): ComposerAgentCommandList? =
     if (allowAgentCommands && (!mentionOpen || agentCommandState.openedOver != null)) {
         composerSanitizedAgentCommandList(
-            sanitizedAgentCommands,
+            catalog,
             field,
             agentCommandState.openedOver,
             agentCommandState.dismissedOver,
+            mentionCandidates,
         )
     } else {
         null

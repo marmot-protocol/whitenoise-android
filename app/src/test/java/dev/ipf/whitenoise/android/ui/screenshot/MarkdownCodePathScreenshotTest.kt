@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,10 +13,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -28,68 +27,41 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class MarkdownCodePathScreenshotTest : ShotsComposeV2Test() {
     /** Fenced paths keep source line boundaries and expose their complete endings. */
-    @Test fun codePathsNarrowLight() = capture(Snapshot("narrow_light"))
+    @Test fun codePathsNarrowLight() = capture("narrow_light")
 
     /** Indented Unicode code remains reachable beside RTL prose at twice the app's font size. */
     @Test fun codePathsNarrowLargeRtl() {
-        capture(Snapshot("narrow_large_rtl", scale = 2f, rtl = true, kind = MarkdownCodeBlockKindFfi.INDENTED))
+        capture("narrow_large_rtl", ShotsLook.LargeRtl, MarkdownCodeBlockKindFfi.INDENTED)
     }
-
-    /** Captures only environment changes; every case drives the same real code leaf. */
-    private data class Snapshot(
-        val name: String,
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val scale: Float = 1f,
-        val rtl: Boolean = false,
-        val kind: MarkdownCodeBlockKindFfi = MarkdownCodeBlockKindFfi.FENCED,
-    )
 
     /** Checks authored text, measured lines and accessible overflow before and after scrolling. */
     @Suppress("LongMethod") // The rendered fixture and its before/after geometry share one Compose lifetime.
-    private fun capture(snapshot: Snapshot) {
+    private fun capture(
+        name: String,
+        look: ShotsLook = ShotsLook.Light,
+        kind: MarkdownCodeBlockKindFfi = MarkdownCodeBlockKindFfi.FENCED,
+    ) {
         val leadingPath =
-            if (snapshot.rtl) {
+            if (look.rtl) {
                 "/项目_\uD83D\uDE00_ملف_very_long_filename_document.md"
             } else {
                 "/very_long_filename_without_spaces_example_document.md"
             }
         val content = leadingPath + "\n" + "directory/very_long_filename_without_spaces_example_document.md"
         var codeLayout: TextLayoutResult? = null
-        composeRule.setContent {
-            ShotsTheme(
-                darkTheme = snapshot.dark,
-                amoled = snapshot.amoled,
-                fontScale = snapshot.scale,
-                rtl = snapshot.rtl,
-            ) {
-                Surface {
-                    Box(Modifier.width(240.dp).padding(12.dp).testTag("code-path-fixture")) {
-                        MarkdownMessageBody(
-                            document =
-                                MarkdownDocumentFfi(
-                                    blocks =
-                                        listOf(
-                                            MarkdownBlockFfi.CodeBlock(
-                                                kind = snapshot.kind,
-                                                info = "",
-                                                content = content,
-                                            ),
-                                        ),
-                                    truncated = false,
-                                    blankLinesBefore = byteArrayOf(),
-                                ),
-                            onSelectableTextLayoutChanged = { _, layout, _ ->
-                                if (layout != null) codeLayout = layout
-                            },
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(look) {
+            Box(Modifier.width(240.dp).padding(12.dp).testTag("code-path-fixture")) {
+                MarkdownMessageBody(
+                    document = mdDoc(mdCodeBlock(content = content, kind = kind)),
+                    onSelectableTextLayoutChanged = { _, layout, _ ->
+                        if (layout != null) codeLayout = layout
+                    },
+                )
             }
         }
         composeRule.waitForIdle()
         val fixture = composeRule.onNodeWithTag("code-path-fixture")
-        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${snapshot.name}.png")
+        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_$name.png")
         composeRule.runOnIdle {
             assertNotNull("The real code leaf must report its measured layout", codeLayout)
             val layout = requireNotNull(codeLayout)
@@ -107,13 +79,13 @@ class MarkdownCodePathScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.waitForIdle()
         assertTrue(range.value() > 0f && range.value() < range.maxValue())
-        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${snapshot.name}_middle.png")
+        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${name}_middle.png")
         node.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
             assertTrue(action(if (range.reverseScrolling) -range.maxValue() else range.maxValue(), 0f))
         }
         composeRule.waitForIdle()
         assertEquals("The complete line ending must be reachable", range.maxValue(), range.value(), 1f)
-        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${snapshot.name}_end.png")
+        fixture.captureRoboImage("src/test/snapshots/markdown_code_paths_${name}_end.png")
     }
 
     private fun assertSourceLayout(

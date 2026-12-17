@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -40,7 +39,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
-import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.notificationTapLifecycle
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
@@ -69,7 +67,6 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
@@ -312,17 +309,10 @@ class MainActivity : AppCompatActivity() {
 
     /** Registers the NIP-55 approval launcher on [AmberActivityCoordinator]; detached in `onDestroy`. */
     private fun registerAmberSignerLauncher() {
-        amberSignerLauncher =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                AmberActivityCoordinator.deliverResult(result.resultCode == RESULT_OK, result.data)
-            }
-        AmberActivityCoordinator.attach(applicationContext, amberSignerLauncher)
+        amberSignerLauncher = registerGatedAmberLauncher(appState.appLock)
     }
 
-    /**
-     * Keeps the themed system splash until bootstrap hands off or an inbound share has a renderable local-first
-     * picker frame. Installed before `super.onCreate`, this predicate takes ownership once [appState] exists.
-     */
+    /** Keeps the system splash until bootstrap hands off or an inbound share picker has its first frame. */
     private fun holdSplashThroughBootstrap(
         splashScreen: androidx.core.splashscreen.SplashScreen,
         installedAtMs: Long,
@@ -361,7 +351,8 @@ class MainActivity : AppCompatActivity() {
                 shouldRetainSystemSplash(
                     phase = appState.phase,
                     elapsedMs = SystemClock.elapsedRealtime() - installedAtMs,
-                    firstUsefulFrameReady = firstUsefulFrameReady,
+                    firstUsefulFrameReady =
+                        firstUsefulFrameReady || (inboundNotificationTarget != null && !appState.appLock.screenVisible),
                     pendingShareFirstFrameReady = pendingShareFirstFrameReady,
                 )
             if (!retain) {
@@ -400,30 +391,25 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass = warmResumeLifecycleClass,
         deliveredToRunningActivity: Boolean = false,
     ) {
-        val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
-        val opensProfileChooser = signInAlertAccount == null && notificationProfileTileRoute.accept(intent)
-        signInAlertAccount?.let {
-            SignInAlertNavigation.open(
-                it,
-                appState,
-                pinTapGate,
-                notificationInboundState,
-                foregroundConversationDismissal,
+        if (
+            consumeInternalNavigationIntent(
+                intent = intent,
+                tokens = notificationTapTokens,
+                appState = appState,
+                pinTapGate = pinTapGate,
+                notificationInboundState = notificationInboundState,
+                foregroundConversationDismissal = foregroundConversationDismissal,
+                notificationProfileTileRoute = notificationProfileTileRoute,
+                onUpdateTap = { appUpdateTaps.pending += 1 },
             )
-        }
-        if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
-            notificationInboundState.supersede()
-            if (signInAlertAccount == null && !opensProfileChooser) {
-                pinTapGate.supersede()
-                appUpdateTaps.pending += 1
-            }
+        ) {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
-            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
+            notificationInboundState.supersedeTap(appState.notificationOpenPriority)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -441,7 +427,7 @@ class MainActivity : AppCompatActivity() {
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
         val profileData =
             ProfileIntentData(
-                intent?.dataString.takeUnless { retainNotification },
+                inboundProfileDataString(intent, retainNotification),
                 retainPendingShareOnRecreation,
                 notificationInboundState.pendingLink,
             )
@@ -472,6 +458,7 @@ class MainActivity : AppCompatActivity() {
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
+        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap(routing.supersededTap)
         inboundShareRequest = routing.shareRequest
     }
 

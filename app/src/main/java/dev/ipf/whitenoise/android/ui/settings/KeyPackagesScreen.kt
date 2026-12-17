@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,21 +30,26 @@ import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.captureKeyPackageOwner
 import dev.ipf.whitenoise.android.state.deleteKeyPackage
+import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatusOrThrow
 import dev.ipf.whitenoise.android.state.fetchKeyPackageInventory
+import dev.ipf.whitenoise.android.state.isCurrentKeyPackageOwner
 import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal enum class KeyPackagesSection {
@@ -107,12 +111,17 @@ internal const val KEY_PACKAGES_CONTENT_TAG = "key-packages-content"
 internal fun KeyPackagesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
-    loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi> =
-        appState::fetchKeyPackageInventory,
+    loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi> = { refresh ->
+        appState.fetchKeyPackageInventory(refresh)
+    },
     deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean =
         appState::deleteKeyPackage,
-    loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi> =
-        appState::keyPackageRelayHistory,
+    loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi> = { refresh ->
+        appState.keyPackageRelayHistory(refresh)
+    },
+    loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi? = {
+        appState.fetchDeviceSecurityStatusOrThrow(null)
+    },
 ) {
     val accountRef = appState.activeAccountRef
     key(accountRef) {
@@ -123,6 +132,7 @@ internal fun KeyPackagesScreen(
             loadKeyPackages = loadKeyPackages,
             deleteKeyPackage = deleteKeyPackage,
             loadRelayEvents = loadRelayEvents,
+            loadDeviceSecurityStatus = loadDeviceSecurityStatus,
         )
     }
 }
@@ -138,10 +148,12 @@ private fun KeyPackagesScreenForAccount(
     loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi>,
     deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean,
     loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi>,
+    loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi?,
 ) {
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<List<AccountKeyPackageInventoryEntryFfi>>(emptyList()) }
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
+    var deviceSecurityStatus by remember { mutableStateOf<DeviceSecurityStatusFfi?>(null) }
     var loading by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
@@ -151,9 +163,12 @@ private fun KeyPackagesScreenForAccount(
     suspend fun reload(refreshFromNetwork: Boolean = false) {
         loading = true
         try {
-            inventory = loadKeyPackages(refreshFromNetwork)
+            val loadedInventory = loadKeyPackages(refreshFromNetwork)
+            inventory = loadedInventory
             loaded = true
-            refreshFailed = false
+            val statusOutcome = readDeviceSecurityStatus(deviceSecurityStatus, loadDeviceSecurityStatus)
+            deviceSecurityStatus = statusOutcome.status
+            refreshFailed = statusOutcome.failed
             relayEvents = loadRelayEvents(refreshFromNetwork)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -164,9 +179,7 @@ private fun KeyPackagesScreenForAccount(
         }
     }
 
-    LaunchedEffect(accountRef) {
-        if (accountRef != null) reload()
-    }
+    LaunchedEffect(accountRef) { if (accountRef != null) reload() }
 
     KeyPackagesContent(
         state =
@@ -181,33 +194,20 @@ private fun KeyPackagesScreenForAccount(
         packages = inventory.map { it.record },
         inventory = inventory,
         relayEvents = relayEvents,
+        deviceSecurityStatus = deviceSecurityStatus,
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
-            working = true
-            appState.launchMutation {
-                try {
-                    appState.republishKeyPackage()
-                    reload(refreshFromNetwork = true)
-                } finally {
-                    working = false
-                }
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
+                appState.republishKeyPackage(target)
             }
         },
         onPublishNew = {
-            working = true
-            appState.launchMutation {
-                try {
-                    appState.publishNewKeyPackage()
-                    reload(refreshFromNetwork = true)
-                } finally {
-                    working = false
-                }
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
+                appState.publishNewKeyPackage(target)
             }
         },
-        onDelete = { keyPackage ->
-            if (keyPackage.isRelayDeletionTarget()) pendingDelete = keyPackage
-        },
+        onDelete = { if (it.isRelayDeletionTarget()) pendingDelete = it },
     )
 
     pendingDelete?.let { kp ->
@@ -215,30 +215,21 @@ private fun KeyPackagesScreenForAccount(
             title = stringResource(R.string.delete_key_package_question),
             message = stringResource(R.string.delete_key_package_help),
             confirmLabel = stringResource(R.string.delete),
-            onConfirm = onConfirm@{
-                val target = pendingDelete?.takeIf { it.isRelayDeletionTarget() } ?: return@onConfirm
-                val targetAccount = accountRef ?: return@onConfirm
-                pendingDelete = null
-                working = true
-                scope.launch {
-                    try {
-                        if (deleteKeyPackage(targetAccount, target.eventIdHex, target.sourceRelays)) {
-                            reload(refreshFromNetwork = true)
-                        }
-                    } finally {
-                        working = false
-                    }
-                }
+            onConfirm = {
+                launchKeyPackageDeletion(
+                    target = pendingDelete,
+                    accountRef = accountRef,
+                    scope = scope,
+                    clearPending = { pendingDelete = null },
+                    setWorking = { working = it },
+                    deleteKeyPackage = deleteKeyPackage,
+                    reload = { reload(refreshFromNetwork = true) },
+                )
             },
             onDismiss = { pendingDelete = null },
             destructive = true,
             confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.delete),
-                        stringResource(R.string.explanation_relays_key_package_delete_confirm),
-                    ),
-                ),
+                Modifier.explainOnLongPress(R.string.delete, R.string.explanation_relays_key_package_delete_confirm),
             identity = {
                 Text(
                     stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
@@ -247,6 +238,31 @@ private fun KeyPackagesScreenForAccount(
                 )
             },
         )
+    }
+}
+
+/** Runs validated relay KeyPackage deletion and reloads the screen upon confirmed removal. */
+private fun launchKeyPackageDeletion(
+    target: AccountKeyPackageFfi?,
+    accountRef: String?,
+    scope: CoroutineScope,
+    clearPending: () -> Unit,
+    setWorking: (Boolean) -> Unit,
+    deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean,
+    reload: suspend () -> Unit,
+) {
+    val validated = target?.takeIf { it.isRelayDeletionTarget() } ?: return
+    val owner = accountRef ?: return
+    clearPending()
+    setWorking(true)
+    scope.launch {
+        try {
+            if (deleteKeyPackage(owner, validated.eventIdHex, validated.sourceRelays)) {
+                reload()
+            }
+        } finally {
+            setWorking(false)
+        }
     }
 }
 
@@ -274,9 +290,12 @@ internal fun KeyPackagesContent(
                     },
             )
         },
+    deviceSecurityStatus: DeviceSecurityStatusFfi? = null,
 ) {
-    val published = inventory.filter { it.record.relay }
-    val retained = inventory.filter { it.localState != AccountKeyPackageLocalStateFfi.NOT_LOCAL && !it.record.relay }
+    val presentation =
+        remember(inventory, deviceSecurityStatus) {
+            buildKeyPackagesPresentation(inventory, deviceSecurityStatus)
+        }
     SettingsScaffold(
         title = stringResource(R.string.key_packages),
         onBack = onBack,
@@ -287,12 +306,12 @@ internal fun KeyPackagesContent(
                     onClick = onRefresh,
                     enabled = state.actionsEnabled,
                     modifier =
-                        Modifier.testTag("key_packages.refresh").explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.refresh),
-                                stringResource(R.string.explanation_relays_key_packages_refresh),
+                        Modifier
+                            .testTag("key_packages.refresh")
+                            .explainOnLongPress(
+                                R.string.refresh,
+                                R.string.explanation_relays_key_packages_refresh,
                             ),
-                        ),
                 ) {
                     Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh))
                 }
@@ -323,43 +342,7 @@ internal fun KeyPackagesContent(
             if (state.showRefreshError) {
                 item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
             }
-            item { SettingsSection(stringResource(R.string.published)) }
-            if (KeyPackagesSection.Empty in state.sections) {
-                item {
-                    SettingsExplainer(
-                        stringResource(
-                            if (retained.isEmpty()) {
-                                R.string.developer_not_published
-                            } else {
-                                R.string.retained_key_packages_not_published_help
-                            },
-                        ),
-                    )
-                }
-            }
-            itemsIndexed(
-                published,
-                key = { index, entry -> "published-${entry.record.eventIdHex}:$index" },
-            ) { _, entry ->
-                PublishedKeyPackage(
-                    entry.record,
-                    state.packageActionsEnabled,
-                    localState = entry.localState,
-                    onDelete = { onDelete(entry.record) },
-                )
-            }
-            item { KeyPackageRelayHistory(relayEvents) }
-            item { SettingsSection(stringResource(R.string.developer_retained)) }
-            val packagesResolved =
-                KeyPackagesSection.Empty in state.sections ||
-                    KeyPackagesSection.PackageList in state.sections
-            if (retained.isEmpty() && !state.showLoadingIndicator && packagesResolved) {
-                item { SettingsExplainer(stringResource(R.string.developer_no_retained)) }
-            }
-            itemsIndexed(retained, key = { index, entry -> "local-${entry.record.keyPackageId}:$index" }) { _, entry ->
-                RetainedKeyPackage(entry.record, entry.localState)
-            }
-            item { SettingsExplainer(stringResource(R.string.developer_retained_help)) }
+            keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
         }
     }
 }
@@ -381,12 +364,7 @@ private fun PublishingActions(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.republish),
-                                    stringResource(R.string.explanation_relays_key_packages_republish),
-                                ),
-                            ),
+                            .explainOnLongPress(R.string.republish, R.string.explanation_relays_key_packages_republish),
                 ) {
                     Text(stringResource(R.string.republish))
                 }
@@ -404,12 +382,42 @@ private fun PublishingActions(
                     .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
                     .testTag("key_packages.publish")
                     .explainOnLongPress(
-                        Explanation(
-                            stringResource(R.string.developer_publish_new),
-                            stringResource(R.string.explanation_relays_key_packages_publish_new),
-                        ),
+                        R.string.developer_publish_new,
+                        R.string.explanation_relays_key_packages_publish_new,
                     ),
         ) { Text(stringResource(R.string.developer_publish_new)) }
     }
     SettingsExplainer(stringResource(R.string.developer_rotate_help))
+}
+
+/**
+ * Runs native key-package publication in the app mutation scope while confining the follow-up UI refresh to the
+ * account-keyed screen scope and revalidating ownership before reading the network.
+ */
+private fun WhiteNoiseAppState.launchKeyPackagePublication(
+    accountRef: String?,
+    screenScope: CoroutineScope,
+    setWorking: (Boolean) -> Unit,
+    reload: suspend (Boolean) -> Unit,
+    publish: suspend (String) -> Boolean,
+) {
+    val targetAccount = accountRef ?: return
+    val owner = captureKeyPackageOwner(targetAccount) ?: return
+    setWorking(true)
+    val done = CompletableDeferred<Unit>()
+    launchMutation {
+        try {
+            publish(targetAccount)
+        } finally {
+            done.complete(Unit)
+        }
+    }
+    screenScope.launch {
+        try {
+            done.await()
+            if (isCurrentKeyPackageOwner(owner)) reload(true)
+        } finally {
+            setWorking(false)
+        }
+    }
 }

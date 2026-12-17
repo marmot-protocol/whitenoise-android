@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,14 +17,16 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.qr.warningToastRes
+import java.util.Locale
 
 /** New-group-only picker; Add Members retains its separate selection and auto-resolution contract. */
 @Composable
@@ -67,6 +71,7 @@ private fun NewGroupRecipientAccountScreen(
             }
         }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
+    val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var retry by remember { mutableIntStateOf(0) }
@@ -104,32 +109,15 @@ private fun NewGroupRecipientAccountScreen(
             )
         }
 
-    /** Maps a search candidate to a selectable group person with its resolved display name. */
-    fun person(
-        candidate: RecipientSearch.Candidate,
-        addressMatch: Boolean = false,
-    ) = GroupCreationPerson(
-        candidate.copy(
-            displayName = selectedMemberDisplayName(candidate, appState),
-            npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
-        ),
-        when {
-            addressMatch -> addressResultLabel
-            candidate.isFollowing -> followedLabel
-            candidate.searchProfile != null -> resultLabel
-            else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
-        },
-        appState.contactAvatarSource(candidate.accountIdHex)
-            ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
-    )
-
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
         if (selected.any { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
             selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }
+            if (query.isBlank()) listState.requestScrollToItem(0)
         } else {
             selected.add(candidate)
+            listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
     }
@@ -149,8 +137,19 @@ private fun NewGroupRecipientAccountScreen(
     }
     NewGroupRecipientContent(
         queryState,
-        matches.map { person(it, addressFallback) },
-        selected.map { person(it) },
+        people =
+            matches.map { candidate ->
+                val subtitle =
+                    when {
+                        addressFallback -> addressResultLabel
+                        candidate.isFollowing -> followedLabel
+                        candidate.searchProfile != null -> resultLabel
+                        else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                    }
+                groupPickerPerson(appState, candidate, subtitle)
+            },
+        selected = selected.asReversed().map { groupPickerPerson(appState, it) },
+        listState = listState,
         startingAs = startingAccount(appState, account, runtime),
         searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
         failed = search.failed,
@@ -188,13 +187,99 @@ private fun NewGroupRecipientAccountScreen(
             { raw ->
                 if (owner.isCurrent() && scannerSession == token) {
                     scannerSession = null
-                    val accountIdHex = appState::accountIdHexForMention
-                    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, accountIdHex)) {
-                        is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
-                        else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
-                    }
+                    applyRecipientQrScan(raw, appState, queryState)
                 }
             },
         )
+    }
+}
+
+private fun applyRecipientQrScan(
+    raw: String,
+    appState: WhiteNoiseAppState,
+    queryState: TextFieldState,
+) {
+    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, appState::accountIdHexForMention)) {
+        is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
+        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+        else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
+    }
+}
+
+internal fun deriveRecipientCandidates(
+    chatListItems: List<ChatListItem>,
+    activeAccountIdHex: String?,
+    displayName: (String) -> String,
+    npub: (String) -> String,
+): List<RecipientSearch.Candidate> {
+    val accumulator = RecipientCandidateAccumulator(activeAccountIdHex)
+    chatListItems
+        .sortedByDescending { it.latestAt ?: 0uL }
+        .forEach(accumulator::absorb)
+    return accumulator.toCandidates(displayName, npub)
+}
+
+private class RecipientCandidateAccumulator(
+    private val active: String?,
+) {
+    private val activeNormalized = active?.trim()?.lowercase(Locale.ROOT)
+    private val order = LinkedHashSet<String>()
+    private val inDm = HashSet<String>()
+    private val inDmGroupIdByHex = HashMap<String, String>()
+    private val groupIdsByHex = HashMap<String, MutableSet<String>>()
+
+    fun absorb(item: ChatListItem) {
+        val dm = item.isDm()
+        val dmGroupIdHex = item.id.takeIf { dm }
+        val groupId = item.id.takeUnless { dm }
+        // Group rosters give the members. A DM's roster, though, often holds only
+        // the active account — the counterpart isn't an enumerable member — so
+        // also take the resolved DM counterpart and the latest message's sender
+        // (the recent-sender source) to surface DM partners.
+        item.memberSnapshot?.members?.forEach { member ->
+            note(member.memberIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+        }
+        note(item.otherMemberAccount, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+        note(item.latest?.sender, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+        note(item.group.welcomerAccountIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+    }
+
+    fun toCandidates(
+        displayName: (String) -> String,
+        npub: (String) -> String,
+    ): List<RecipientSearch.Candidate> =
+        order.map { hex ->
+            val source =
+                when {
+                    hex in inDm -> RecipientSearch.Source.InDm
+                    else -> RecipientSearch.Source.InGroups(groupIdsByHex[hex]?.size ?: 0)
+                }
+            RecipientSearch.Candidate(
+                accountIdHex = hex,
+                displayName = displayName(hex),
+                npub = npub(hex),
+                source = source,
+                existingDmGroupIdHex = inDmGroupIdByHex[hex]?.takeIf { hex in inDm },
+            )
+        }
+
+    private fun note(
+        rawHex: String?,
+        dm: Boolean,
+        dmGroupIdHex: String?,
+        groupId: String?,
+    ) {
+        val hex = rawHex?.trim()?.lowercase(Locale.ROOT)
+        if (hex.isNullOrEmpty() || hex == activeNormalized) return
+        order.add(hex)
+        if (dm) {
+            inDm.add(hex)
+            if (dmGroupIdHex != null) {
+                inDmGroupIdByHex.putIfAbsent(hex, dmGroupIdHex)
+            }
+        }
+        if (groupId != null) {
+            groupIdsByHex.getOrPut(hex) { LinkedHashSet() }.add(groupId)
+        }
     }
 }

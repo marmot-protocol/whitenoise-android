@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Badge
@@ -15,8 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,7 +44,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
+import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
@@ -53,7 +58,9 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WarmResumeInputTrace
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
+import dev.ipf.whitenoise.android.state.previewExpired
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -61,9 +68,10 @@ import dev.ipf.whitenoise.android.ui.common.longPressOrVerticalDrag
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
-import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
 import dev.ipf.whitenoise.android.ui.hasEmojiInlineContent
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.chatListSelectionRowClickable(
@@ -283,20 +291,15 @@ internal fun ChatRow(
         interactionsEnabled = interactionsEnabled,
         consumeSelectionLongPress = selectionMode && !rangeDragActive,
         titleMetadata = {
-            dictationActivity?.let { ChatRowDictationStatus(it) }
-            ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))
-            if (isMuted) {
-                ChatRowTitleStatus(R.drawable.ic_notifications_off, stringResource(R.string.chat_muted_badge))
-            }
-            if (item.group.disappearingMessageSecs > 0uL) {
-                val duration = disappearingMessagesLabel(item.group.disappearingMessageSecs)
-                ChatRowTitleStatus(R.drawable.ic_timer, "${stringResource(R.string.disappearing_messages)}: $duration")
-            }
-            if (!item.group.pendingConfirmation) {
-                chatRowMembershipStatus(item, activeAccountIdHex)?.let { status ->
-                    ChatRowTitleStatus(R.drawable.ic_logout, stringResource(status))
-                }
-            }
+            ChatRowTitleMetadata(
+                item = item,
+                appState = appState,
+                accountRef = accountRef,
+                activeAccountIdHex = activeAccountIdHex,
+                avatarAccount = avatarAccount,
+                dictationActivity = dictationActivity,
+                isMuted = isMuted,
+            )
         },
         title = title,
         timestampAt = timestampAt,
@@ -353,8 +356,8 @@ internal fun ChatRow(
                         markdownPreview,
                         applyProfileDirection = false,
                         mentionDisplayName =
-                            remember(appState) {
-                                { bech32: String -> appState.mentionDisplayName(bech32) }
+                            remember(appState, accountRef) {
+                                { bech32: String -> appState.mentionDisplayNameFor(accountRef, bech32) }
                             },
                     )
                 } else {
@@ -369,7 +372,7 @@ internal fun ChatRow(
                                 )
                             draft != null -> {
                                 val draftText =
-                                    draft.text
+                                    rememberChatDraftMentionText(draft.text, appState, accountRef)
                                         ?: draft.attachmentKind
                                             ?.let { kind ->
                                                 messageTextCopy.attachmentLabel(kind, draft.attachmentCount)
@@ -433,21 +436,6 @@ internal fun ChatRow(
                 deliveryIndicator = deliveryIndicator,
             )
         },
-    )
-}
-
-/** Quiet title-adjacent native status marker; descriptions distinguish muted, timed and ended membership. */
-@Suppress("FunctionNaming")
-@Composable
-private fun ChatRowTitleStatus(
-    @androidx.annotation.DrawableRes icon: Int,
-    description: String,
-) {
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = description,
-        modifier = Modifier.size(16.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -559,3 +547,30 @@ internal fun MentionBadge(modifier: Modifier = Modifier) {
 private const val LEGACY_NOTE_KIND = 1uL
 private const val CHAT_MESSAGE_KIND = 9uL
 private const val AGENT_STREAM_FINAL_KIND = 1209uL
+
+private const val CLOCK_RECHECK_SECONDS = 60uL
+private const val MILLIS_PER_SECOND = 1_000uL
+
+/** Owns a visible row's deadline timer and recomputes from wall time every foreground transition. */
+@Composable
+internal fun rememberChatPreviewExpired(preview: ChatListMessagePreviewFfi?): State<Boolean> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(preview.previewExpired(unixSeconds()), preview, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = unixSeconds()
+                value = preview.previewExpired(now)
+                val expiry = preview?.retentionExpiresAt
+                if (preview?.retentionSeconds == null || preview.retentionSeconds == 0uL || expiry == null) {
+                    awaitCancellation()
+                }
+                // Bounded periodic checks also handle wall-clock adjustments without overflowing milliseconds.
+                val remaining = if (expiry > now) expiry - now else CLOCK_RECHECK_SECONDS
+                delay((minOf(remaining, CLOCK_RECHECK_SECONDS) * MILLIS_PER_SECOND).toLong())
+            }
+        }
+    }
+}
+
+/** Clamps pre-epoch clocks rather than interpreting a negative timestamp as a far-future unsigned value. */
+private fun unixSeconds(): ULong = (System.currentTimeMillis().coerceAtLeast(0) / MILLIS_PER_SECOND.toLong()).toULong()

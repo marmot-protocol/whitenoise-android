@@ -2,28 +2,13 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.Operation
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.retryWhen
-import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 
 /** Test seam for the existing account sweep. */
 internal typealias PerformDisappearingMessageSweep = suspend (WhiteNoiseApplication) -> Unit
@@ -32,10 +17,10 @@ internal typealias PerformDisappearingMessageSweep = suspend (WhiteNoiseApplicat
 internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.any { it.isSignedInSigningAccount() }
 
 /**
- * Periodic background sweep for expired messages in closed conversations (#745).
+ * One-shot background sweep for expired messages in closed conversations (#745).
  * A cold worker checks MDK's account inventory before starting notification or relay work,
  * then delegates eligible accounts to [WhiteNoiseAppState.sweepExpiredDisappearingMessages].
- * WorkManager's hourly schedule survives process death and reboot.
+ * A separate deadline worker can be rescheduled without interrupting an admitted sweep.
  */
 class DisappearingMessageSweepWorker : CoroutineWorker {
     private val sweepOverride: PerformDisappearingMessageSweep?
@@ -60,74 +45,35 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
 
     /** Skips ineligible inventories, retries uncertain reads or sweep failures, and preserves cancellation. */
     override suspend fun doWork(): Result {
-        val app = applicationContext as? WhiteNoiseApplication ?: return Result.success()
-        return runCatching {
-            val runtime = runtimeOverride ?: app.backgroundAccountWorkerRuntime
-            runtime.visit(skipped = Unit) { runSweep(app) }
-            Result.success()
-        }.getOrElse { error ->
-            if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-            // Transient failures (offline relay round-trip, engine still
-            // booting) just retry on WorkManager's backoff; the next coarse
-            // tick would catch it anyway, so this is best-effort.
-            if (BuildConfig.DEBUG) Log.w(TAG, "background sweep failed", error)
-            Result.retry()
-        }
-    }
+        var visited = false
+        val result =
+            runBackgroundAccountWorker(
+                applicationContext = applicationContext,
+                runtimeOverride = runtimeOverride,
+                onFailure = { error -> if (BuildConfig.DEBUG) Log.w(TAG, "background sweep failed", error) },
+            ) { app ->
+                visited = true
+                val override = sweepOverride
+                if (override == null) {
+                    app.appState.sweepExpiredDisappearingMessages()
+                    app.appState.retentionWakes.afterSweep(app.appState)
+                } else {
+                    override(app)
+                }
+                true
+            }
 
-    /** Hands the admitted sweep back to the existing main-confined app state. */
-    private suspend fun runSweep(app: WhiteNoiseApplication) =
-        withContext(Dispatchers.Main.immediate) {
-            val override = sweepOverride
-            if (override == null) app.appState.sweepExpiredDisappearingMessages() else override(app)
+        if (!visited && result == Result.success() && runtimeOverride == null) {
+            // An ineligible cold start cannot rely on an Activity to retire its legacy periodic job.
+            val manager = androidx.work.WorkManager.getInstance(applicationContext)
+            if (manager.getWorkInfoByIdFlow(id).first()?.periodicityInfo != null) {
+                manager.cancelWorkById(id).await()
+            }
         }
+        return result
+    }
 
     companion object {
         private const val TAG = "DMSweepWorker"
-        private const val UNIQUE_WORK_NAME = "disappearing_message_sweep"
-
-        // Coarse on purpose: expiry is enforced precisely by the engine and by
-        // the in-conversation sweep when a chat is open. The background pass
-        // only needs to bound how long an expired message in a *closed*
-        // conversation can linger, so an hourly cadence keeps decrypted media
-        // and stale tray cards from outliving the retention window by much
-        // while staying far off any hot path.
-        private const val SWEEP_INTERVAL_HOURS = 1L
-
-        /**
-         * Keeps persisted work in sync with the account list its owner publishes, even before any Activity opens.
-         * A null list is an unknown inventory and leaves the current schedule alone.
-         */
-        internal suspend fun observeAccountInventory(
-            context: Context,
-            authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,
-        ) {
-            authoritativeAccounts
-                .map { accounts -> accounts?.let(::hasSignedInAccount) }
-                .filterNotNull()
-                .distinctUntilChanged()
-                .onEach { eligible -> reconcileSchedule(context, eligible).await() }
-                .retryWhen { error, _ ->
-                    if (error !is Exception) return@retryWhen false
-                    Log.w(TAG, "retention sweep scheduling will retry")
-                    delay(TimeUnit.MINUTES.toMillis(1))
-                    true
-                }.collect()
-        }
-
-        /** Reconciles a definitive signing-account snapshot without resetting an active job's cadence. */
-        internal fun reconcileSchedule(
-            context: Context,
-            hasEligibleAccount: Boolean,
-        ): Operation {
-            val manager = WorkManager.getInstance(context.applicationContext)
-            if (!hasEligibleAccount) return manager.cancelUniqueWork(UNIQUE_WORK_NAME)
-            val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).build()
-            val request =
-                PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(SWEEP_INTERVAL_HOURS, TimeUnit.HOURS)
-                    .setConstraints(constraints)
-                    .build()
-            return manager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
-        }
     }
 }

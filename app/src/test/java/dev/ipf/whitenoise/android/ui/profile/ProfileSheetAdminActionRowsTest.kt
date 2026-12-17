@@ -208,12 +208,12 @@ class ProfileSheetAdminActionRowsTest {
             assertEquals(2, launches)
         }
 
-    /** Moderation carries its own heading and prototype wording, so group scope reads apart from profile scope. */
+    /** Moderation renders in unheaded Regular-Settings-style cards with Remove from group isolated beneath. */
     @Test fun moderationRowsSitUnderTheGroupActionsHeading() {
         setActionRows(actions = listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember))
-        composeRule.onNodeWithText(string(R.string.group_actions)).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.remove_admin)).assertExists()
-        composeRule.onNodeWithText(string(R.string.remove_from_group)).assertExists()
+        composeRule.onNodeWithTag(PROFILE_SHEET_ADMIN_ACTIONS_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.remove_admin)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.remove_from_group)).assertIsDisplayed()
     }
 
     private fun setActionRows(

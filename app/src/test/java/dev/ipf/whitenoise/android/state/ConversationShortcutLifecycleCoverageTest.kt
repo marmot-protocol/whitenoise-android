@@ -4,20 +4,28 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.localNotificationPresenterSource
+import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /** Pins shortcut and notification-channel privacy cleanup at account and conversation lifecycle boundaries. */
 class ConversationShortcutLifecycleCoverageTest {
+    /** Check both the activation callbacks and the order in which the coordinator invokes them. */
     @Test
     fun accountSwitchHidesDirectShareBeforeChangingActiveAccount() {
-        val body = appStateSection("suspend fun setActiveAccount", "private fun clearInMemoryMediaCaches")
-        val clearIndex = body.indexOf("hideConversationShortcutsFromDirectShare()")
-        val switchIndex = body.indexOf("activeAccountRef = label")
+        val app = appStateSource().readText()
+        assertTrue("hideConversationShortcutsFromDirectShare()" in app.functionBody("hidePreviousAccountShortcuts"))
+        assertTrue("activeAccountRef = label" in app.functionBody("publish"))
+        val coordinator =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAccountSessionCoordinator.kt")
+        val publication = coordinator.functionBody("publishIfCurrent")
+        val hide = publication.indexOf("activation.hidePreviousAccountShortcuts()")
+        val publish = publication.indexOf("activation.publish(")
         assertTrue(
             "account switches must hide prior-account Direct Share targets before changing the active account",
-            clearIndex >= 0 && switchIndex > clearIndex,
+            hide >= 0 && publish > hide,
         )
     }
 
@@ -254,20 +262,7 @@ class ConversationShortcutLifecycleCoverageTest {
     private fun appStateSection(
         startMarker: String,
         endMarker: String,
-    ): String {
-        val source = appStateSource().readText()
-        val start = source.indexOf(startMarker)
-        val end = source.indexOf(endMarker, startIndex = start + startMarker.length)
-        check(start >= 0 && end > start) { "Missing AppState section $startMarker .. $endMarker" }
-        return source.substring(start, end)
-    }
+    ): String = appStateSource().readText().requiredSection(startMarker, endMarker)
 
-    private fun appStateSource(): File {
-        val candidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            )
-        return candidates.firstOrNull(File::isFile) ?: error("Missing AppState.kt source file")
-    }
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 }

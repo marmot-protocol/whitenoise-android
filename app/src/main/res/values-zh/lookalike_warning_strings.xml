@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">可能是冒充者</string>
+    <string name="lookalike_warning_caution_title">相似名称</string>
+    <string name="lookalike_warning_homoglyph_body">此名称使用了与 %1$s 相似的外观字符，但属于不同的公钥。</string>
+    <string name="lookalike_warning_name_body">此名称与 %1$s 相似，但属于不同的公钥。</string>
+    <string name="lookalike_warning_nip05_body">此地址看起来像 %1$s，但属于不同的公钥。</string>
+</resources>

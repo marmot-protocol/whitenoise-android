@@ -98,6 +98,24 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_new_light.png")
     }
 
+    /** The warning and primary action for a sign-in with a missing or different security key. */
+    @Test fun signInReviewOtherKeyLight() {
+        val other = signIn("a").copy(otherPqKey = true)
+        show(dark = false) { SignInReviewDialog(other, onAnswer = {}, onClose = {}) }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_other_key_light.png")
+    }
+
+    /** The security warning and all choices remain readable in right-to-left layouts at double font scale. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1800dp-mdpi")
+    fun signInReviewOtherKeyRtlLargeFont() {
+        val other = signIn("a").copy(otherPqKey = true)
+        show(dark = true, amoled = true, rtl = true) {
+            SignInReviewDialog(other, onAnswer = {}, onClose = {})
+        }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_review_other_key_rtl_large.png")
+    }
+
     /** Reviewing a sign-in from before this device, with the missing-link note and I don't recognize this. */
     @Test fun signInReviewBeforeDark() {
         val before = signIn("a", beforeThisDevice = true).copy(previouslyLinkedHere = true)

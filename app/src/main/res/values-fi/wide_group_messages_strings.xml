@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Leveät ryhmäviestit</string>
+    <string name="wide_group_messages_subtitle">Piilota lähettäjän kuvat ryhmäviestien vierestä lisäleveyden saamiseksi.</string>
+    <string name="wide_group_messages_explanation">Piilottaa profiilikuvat saapuvien ryhmäviestien vierestä, jotta kuplat alkavat reunasta ja mahtuvat leveämmin. Lähettäjän nimi pysyy viestissä.</string>
+    <string name="settings_search_alias_wide_group_messages">leveä näkymä täysi leveys kupla avatar profiilikuva ryhmä asettelu</string>
+</resources>

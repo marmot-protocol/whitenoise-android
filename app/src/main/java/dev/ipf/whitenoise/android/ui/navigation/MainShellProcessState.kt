@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -40,7 +41,11 @@ internal class MainShellProcessState(
     val conversationScrollSnapshots = ConversationScrollSnapshots()
 
     /** First-frame priority of the notification-routed conversation, which must outlive any shell unmount (#586). */
-    val notificationFirstFrame = NotificationFirstFramePriority { appState.runtimeGeneration }
+    val notificationFirstFrame =
+        NotificationFirstFramePriority(
+            runtimeGeneration = { appState.runtimeGeneration },
+            onReleased = appState.notificationOpenPriority::releaseRoute,
+        )
 
     private var chatsEntry by mutableStateOf<RetainedChatsController?>(null)
     private var initialConnectionPresentationAvailable = true
@@ -87,7 +92,14 @@ internal class MainShellProcessState(
         val controller =
             ChatsController(
                 appState = appState,
-                initialConnectionAttemptClaim = ::claimInitialConnectionPresentation,
+                initialConnectionAttemptClaim = {
+                    if (!initialConnectionPresentationAvailable) {
+                        false
+                    } else {
+                        initialConnectionPresentationAvailable = false
+                        true
+                    }
+                },
             )
         chatListHosts.anyStarted?.let(controller::setChatListHostStarted)
         chatsEntry =
@@ -109,13 +121,6 @@ internal class MainShellProcessState(
 
     /** Pauses the retained chat list's visible publication while no shell Activity is started. */
     fun observeChatListHost(lifecycle: Lifecycle) = chatListHosts.observe(lifecycle)
-
-    /** Grants the cold-process connection presentation exactly once. */
-    private fun claimInitialConnectionPresentation(): Boolean {
-        if (!initialConnectionPresentationAvailable) return false
-        initialConnectionPresentationAvailable = false
-        return true
-    }
 
     /** Reuses a conversation only within its captured media session, retaining its route and scroll hints. */
     fun conversationController(
@@ -171,6 +176,19 @@ internal class MainShellProcessState(
             entry.controller.hasLoadedLocalSnapshot
     }
 
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? {
+        val entry = chatsEntry ?: return null
+        val ownerMatches =
+            accountRef != null && entry.accountRef == accountRef && entry.runtimeGeneration == runtimeGeneration
+        return entry.controller.takeIf {
+            ownerMatches && it.boundAccountRef == accountRef && it.hasLoadedLocalSnapshot
+        }
+    }
+
     /** Returns only the current account/runtime's unfinished projection owner for startup recovery. */
     fun startupRecoveryController(
         activeAccountRef: String?,
@@ -206,6 +224,7 @@ internal class MainShellProcessState(
         val controller = chatsEntry?.controller
         chatsEntry = null
         appState.runtimeMirrors.blocks.stop()
+        appState.runtimeMirrors.trustedFetch.stop()
         if (controller != null) {
             appState.attachChatsController(null)
             controller.onCleared()
@@ -240,4 +259,40 @@ internal class MainShellProcessState(
         val runtimeGeneration: Int,
         val presentationKey: Int,
     )
+}
+
+/**
+ * Counts started shell Activities for the process-owned chat list, which otherwise stays visible to navigation and
+ * keeps sorting, publishing and enriching rows on Main while the app is in the background. A finishing Activity can
+ * stop after its replacement starts, so each host contributes its own transitions. Activity ON_START precedes window
+ * attachment, so a started host flushes before its first composition.
+ */
+internal class ChatListHostStarts(
+    private val apply: (Boolean) -> Unit,
+) {
+    private var startedHosts: Int? = null
+
+    /** Null until a host registers, so a shell without an Activity host keeps publishing as before. */
+    val anyStarted: Boolean?
+        get() = startedHosts?.let { it > 0 }
+
+    /** Observes [lifecycle] for its whole life; its ON_DESTROY reports a stop if one is still owed. */
+    fun observe(lifecycle: Lifecycle) {
+        var started = false
+        if (startedHosts == null) {
+            startedHosts = 0
+            apply(false)
+        }
+        lifecycle.addObserver(
+            LifecycleEventObserver { source, _ ->
+                val now = source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (now != started) {
+                    started = now
+                    val count = (startedHosts ?: 0) + if (now) 1 else -1
+                    startedHosts = count
+                    apply(count > 0)
+                }
+            },
+        )
+    }
 }

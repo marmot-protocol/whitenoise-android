@@ -2,13 +2,16 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +63,11 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         allowAutomaticNetwork = allowAutomaticNetwork,
         automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
-    ).useClosingOffMain { source -> source.readWithin(maxBytes) }
+    ).useClosingOffMain { source ->
+        // A file-card tap only downloads a document. Its chosen reader verifies the source on the next tap.
+        if (MediaReferenceSupport.isImageMedia(reference)) source.requirePreview("image/*")
+        source.readWithin(maxBytes)
+    }
 
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.
@@ -91,40 +98,24 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
         if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
     },
     onCacheMiss: suspend () -> Unit = {},
+    requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
-    val openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
-        { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
+    val openNative = nativeAttachmentOpener(nativeReadBudget)
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val ticket = attachmentUserActions.ticket()
     promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
-                val startedAtMs = diagnostics?.startSpan()
-                measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
-                    withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }.also { cached ->
-                        diagnostics?.phase(
-                            phase = PerformancePhase.ATTACHMENT_MEMORY_LOOKUP,
-                            result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
-                            layer = PerformanceLayer.STORAGE,
-                            durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
-                        )
-                    }
+                measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_MEMORY_LOOKUP) {
+                    withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }
                 }
             },
             loadDisk = { cancellationCheck, onAcquired ->
-                val startedAtMs = diagnostics?.startSpan()
-                measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
+                measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_DISK_LOOKUP) {
                     outgoingAttachmentCachePublications.await(cacheKey)
-                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired).also { cached ->
-                        diagnostics?.phase(
-                            phase = PerformancePhase.ATTACHMENT_DISK_LOOKUP,
-                            result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
-                            layer = PerformanceLayer.STORAGE,
-                            durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
-                        )
-                    }
+                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)
                 }
             },
             cacheMemory = { bytes -> withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } },
@@ -132,6 +123,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
             },
             loadNative = { openNative(request) },
+            loadVerification = verificationLoader(request, requireVerification),
             preferNative = outgoingAttachmentCachePublications.isPending(cacheKey),
             loadMiss = {
                 loadAttachmentPlaintextMiss(
@@ -155,6 +147,21 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
         }
     }
 }
+
+@Suppress("MissingUseCall") // Caller owns and closes the returned plaintext lease.
+private fun WhiteNoiseAppState.nativeAttachmentOpener(
+    budget: Long?,
+): suspend (AttachmentTransferRequest) -> AttachmentPlaintext? = { openNativeAttachment(it, budget) }
+
+private fun WhiteNoiseAppState.verificationLoader(
+    request: AttachmentTransferRequest,
+    requireVerification: Boolean,
+): (suspend () -> AttachmentVerificationFfi?)? =
+    if (requireVerification) {
+        { retainedAsset(request)?.verification }
+    } else {
+        null
+    }
 
 /** Handles a cache miss after all local tiers miss, gating automatic network fetches before acquisition starts. */
 @Suppress(
@@ -206,6 +213,25 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     }
 }
 
+/** Measures a cache-tier probe and records hit/miss diagnostics on the same boundary. */
+private suspend inline fun <T> WhiteNoiseAppState.measureCacheRead(
+    diagnostics: AttachmentFetchDiagnostics?,
+    phase: PerformancePhase,
+    crossinline block: suspend () -> T?,
+): T? {
+    val startedAtMs = diagnostics?.startSpan()
+    return measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
+        block().also { cached ->
+            diagnostics?.phase(
+                phase = phase,
+                result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
+                layer = PerformanceLayer.STORAGE,
+                durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
+            )
+        }
+    }
+}
+
 /** Records only closed success, cancellation, or failure shape around one fetch. */
 @Suppress("TooGenericExceptionCaught") // This boundary intentionally classifies every non-cancellation failure.
 private suspend fun AttachmentFetchDiagnostics?.recordAttachmentFetchOutcome(
@@ -213,17 +239,10 @@ private suspend fun AttachmentFetchDiagnostics?.recordAttachmentFetchOutcome(
 ): AttachmentPlaintext =
     try {
         block()
-    } catch (cancellation: CancellationException) {
-        this?.phase(
-            phase = PerformancePhase.ATTACHMENT_FETCH_FAILED,
-            result = PerformanceResult.DROPPED,
-        )
-        throw cancellation
     } catch (throwable: Throwable) {
-        this?.phase(
-            phase = PerformancePhase.ATTACHMENT_FETCH_FAILED,
-            result = PerformanceResult.FAILURE,
-        )
+        val result =
+            if (throwable is CancellationException) PerformanceResult.DROPPED else PerformanceResult.FAILURE
+        this?.phase(phase = PerformancePhase.ATTACHMENT_FETCH_FAILED, result = result)
         throw throwable
     }
 
@@ -400,6 +419,7 @@ internal suspend fun resolveAttachmentPlaintext(
     clearInteractiveIntent: suspend () -> Unit,
     loadMiss: suspend () -> AttachmentPlaintext,
     loadNative: suspend () -> AttachmentPlaintext? = { null },
+    loadVerification: (suspend () -> AttachmentVerificationFfi?)? = null,
     preferNative: Boolean = false,
 ): AttachmentPlaintext {
     val memory = loadMemory()
@@ -416,6 +436,7 @@ internal suspend fun resolveAttachmentPlaintext(
                 )
                 ?: (if (preferNative) null else loadNative())
         pendingSource = null
+        source = attachVerificationOrClose(source, loadVerification)
         source?.let { resolved ->
             if (resolved is AttachmentPlaintext.Bytes && memory == null) {
                 cacheMemory(resolved.bytes)
@@ -423,12 +444,27 @@ internal suspend fun resolveAttachmentPlaintext(
             clearInteractiveIntent()
             return resolved
         }
-    } catch (cancellation: CancellationException) {
-        (source ?: pendingSource)?.close()
-        throw cancellation
     } catch (error: Throwable) {
         (source ?: pendingSource)?.close()
         throw error
     }
     return loadMiss()
 }
+
+/** Attaches MDK's retained verdict to an unverified host-cache hit, or closes it so callers fall through to MDK. */
+@Suppress("MissingUseCall") // Caller owns and closes the returned plaintext lease.
+private suspend fun attachVerificationOrClose(
+    source: AttachmentPlaintext?,
+    loadVerification: (suspend () -> AttachmentVerificationFfi?)?,
+): AttachmentPlaintext? =
+    if (source == null || source.verification != null || loadVerification == null) {
+        source
+    } else {
+        val verdict = loadVerification()
+        if (verdict != null) {
+            source.withVerification(verdict)
+        } else {
+            source.close()
+            null
+        }
+    }

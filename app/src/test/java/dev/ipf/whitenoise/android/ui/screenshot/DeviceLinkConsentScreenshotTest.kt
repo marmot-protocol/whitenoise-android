@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -27,10 +29,19 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowKeyguardManager
 
 @Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
 class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
-    @Test fun noScreenLockCannotRevealTheComparison() {
+    /** Approving an incoming device link proceeds without requiring a screen lock when none is configured. */
+    @Test fun noScreenLockAllowsRevealingTheComparison() {
+        val app = RuntimeEnvironment.getApplication()
+        val keyguardManager = app.getSystemService(KeyguardManager::class.java)
+        Shadow.extract<ShadowKeyguardManager>(keyguardManager).setIsDeviceSecure(false)
+        val biometricManager = app.getSystemService(BiometricManager::class.java)
+        Shadow.extract<ShadowBiometricManager>(biometricManager).setCanAuthenticate(false)
         composeRule.setContent {
             WhiteNoiseTheme {
                 DeviceLinkConsentGate(
@@ -50,10 +61,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithText("Comparison").assertDoesNotExist()
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
-        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
-        val lockRequired = RuntimeEnvironment.getApplication().getString(R.string.link_consent_lock_required)
-        composeRule.onNodeWithText(lockRequired).assertIsDisplayed()
-        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+        composeRule.onNodeWithText("Comparison").assertIsDisplayed()
     }
 
     @Test fun beforeCredential() {
@@ -75,6 +83,46 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
     }
 
     @Test
+    fun beforeCredentialAmoled() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                DeviceLinkConsentPage(
+                    profile = DeviceLinkConsentProfile("Work profile", "work", null),
+                    time = "2:18 PM",
+                    onCall = false,
+                    canContinue = true,
+                    error = null,
+                    onContinue = {},
+                    onClose = {},
+                    onReport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_amoled.png")
+    }
+
+    @Test
+    fun authErrorAmoled() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                DeviceLinkConsentPage(
+                    profile = DeviceLinkConsentProfile("Work profile", "work", null),
+                    time = "2:18 PM",
+                    onCall = false,
+                    canContinue = true,
+                    error = R.string.link_device_action_failed,
+                    onContinue = {},
+                    onClose = {},
+                    onReport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_error_amoled.png")
+    }
+
+    @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
     fun onCallRtlAtLargeFont() {
         composeRule.setContent {
@@ -88,7 +136,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
                         time = "2:18 PM",
                         onCall = true,
                         canContinue = false,
-                        error = R.string.link_consent_lock_required,
+                        error = null,
                         onContinue = {},
                         onClose = {},
                         onReport = {},

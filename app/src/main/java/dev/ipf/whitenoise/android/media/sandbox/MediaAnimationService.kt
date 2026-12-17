@@ -26,6 +26,7 @@ class MediaAnimationService : Service() {
     private var opened = false
     private var animation: WorkerAnimation? = null
     private var idle: java.util.concurrent.ScheduledFuture<*>? = null
+    private var durationCap: java.util.concurrent.ScheduledFuture<*>? = null
 
     /** Installs the process filter before returning the only endpoint that can deliver untrusted input. */
     override fun onBind(intent: Intent): IBinder {
@@ -73,6 +74,7 @@ class MediaAnimationService : Service() {
         }
     }
 
+    /** Opens one animation session from the bound client descriptors and reports through [callback]. */
     @Suppress("DEPRECATION") // API 30 descriptor access, supplied only by the nonexported bound client.
     private fun open(data: android.os.Bundle, callback: Messenger) {
         callback.binder.linkToDeath({ Process.killProcess(Process.myPid()) }, 0)
@@ -80,8 +82,11 @@ class MediaAnimationService : Service() {
         val output = requireNotNull(data.getParcelable<SharedMemory>("output"))
         nativeWork {
             val bytes = input.use { requireNotNull(readDecoderInput(it)) }
-            val canary = canaryErrno(data)
+            val canary = MediaDecodeReply.readDebugCanaryErrno(data.getString("canaryPath"))
             val viewerOutput = readViewerAnimationOutput(data)
+            if (viewerOutput?.singlePassGifBudget == true) {
+                armSinglePassDurationCap(callback)
+            }
             animation =
                 try {
                     WorkerAnimation(bytes, data.getInt("edge"), output, codec, { sequence, width, height ->
@@ -101,26 +106,29 @@ class MediaAnimationService : Service() {
                             ),
                         )
                         armIdle()
-                    }, ::nativeWork, viewerOutput)
+                    }, ::nativeWork, viewerOutput, onCompleted = { completeSinglePass(callback) })
                 } catch (rejected: java.io.IOException) {
-                    reportCodecRejection(callback)
+                    reportStatus(callback, AnimationFrameProtocol.CODEC_REJECTED)
                     throw rejected
                 } catch (rejected: IllegalArgumentException) {
-                    reportCodecRejection(callback)
+                    reportStatus(callback, AnimationFrameProtocol.CODEC_REJECTED)
                     throw rejected
                 }
         }
         animation?.firstFrame()
     }
 
-    /** Only known decoder or source-geometry rejection has a permanent codec status. */
-    private fun reportCodecRejection(callback: Messenger) {
+    /** Reports a typed terminal status on the worker status transaction. */
+    private fun reportStatus(
+        callback: Messenger,
+        reason: Int,
+    ) {
         runCatching {
             writeAnimationStatus(
                 callback.binder,
                 AnimationStatusInfo(
                     session,
-                    AnimationFrameProtocol.CODEC_REJECTED,
+                    reason,
                     Process.isIsolated(),
                     checkSelfPermission(android.Manifest.permission.INTERNET) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED,
@@ -129,6 +137,21 @@ class MediaAnimationService : Service() {
                 ),
             )
         }
+    }
+
+    private fun armSinglePassDurationCap(callback: Messenger) {
+        durationCap?.cancel(false)
+        durationCap =
+            watchdog.schedule(
+                { completeSinglePass(callback) },
+                MediaDecodePolicy.VIEWER_SINGLE_PASS_MAX_DURATION_MS,
+                TimeUnit.MILLISECONDS,
+            )
+    }
+
+    private fun completeSinglePass(callback: Messenger) {
+        reportStatus(callback, AnimationFrameProtocol.PLAYBACK_COMPLETED)
+        Process.killProcess(Process.myPid())
     }
 
     private fun nativeWork(block: () -> Unit) {
@@ -153,18 +176,6 @@ class MediaAnimationService : Service() {
                 MediaDecodePolicy.DEADLINE_MS,
                 TimeUnit.MILLISECONDS,
             )
-    }
-
-    private fun canaryErrno(data: android.os.Bundle): Int {
-        val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-        return try {
-            val fd = android.system.Os.open(path, android.system.OsConstants.O_RDONLY, 0)
-            android.system.Os.close(fd)
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
-        }
     }
 
     override fun onDestroy() {

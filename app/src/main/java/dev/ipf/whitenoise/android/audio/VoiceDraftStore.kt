@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
+import dev.ipf.whitenoise.android.media.VideoScrubResult
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
 import org.json.JSONObject
 import java.io.File
@@ -68,6 +70,10 @@ internal class VoiceDraftStore(
         return synchronized(chatLockFor(dir)) {
             dir.mkdirs()
             if (!finishConsumption(dir)) return@synchronized null
+            if (VideoMetadataScrubber.scrub(file) !is VideoScrubResult.Scrubbed) {
+                file.delete()
+                return@synchronized null
+            }
             val target = File(dir, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
             val draft = VoiceDraft(target, durationMs, stopReason)
             val pending = File(dir, PENDING_METADATA)
@@ -85,6 +91,65 @@ internal class VoiceDraftStore(
         }
     }
 
+    /**
+     * Lock in path order so two concurrent upgrades cannot deadlock. Only finished takes participate.
+     * A complete pending index is recoverable after process death, even if its final rename fails.
+     */
+    fun moveDraft(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+    ): Boolean {
+        if (old.accountRef != head.accountRef || old == head) return false
+        val from = directory(old)
+        val to = directory(head)
+        val (first, second) = listOf(from, to).sortedBy { it.path }
+        return synchronized(chatLockFor(first)) {
+            synchronized(chatLockFor(second)) {
+                transferLocked(from, to)
+            }
+        }
+    }
+
+    /**
+     * The source index is the transfer journal. Both directories share the same private filesystem.
+     * Stage only ciphertext under the same basename, then atomically move the index into the
+     * destination's pending slot. A restart can recover exactly one side of that rename, even
+     * if cleanup fails or the successor is sent or discarded before the inventory is updated.
+     */
+    @Suppress("ReturnCount")
+    private fun transferLocked(
+        from: File,
+        to: File,
+    ): Boolean {
+        if (!finishConsumption(from) || !finishConsumption(to)) return false
+        val pending = readMetadata(from, PENDING_METADATA)
+        if (pending != null && !publishPending(from, pending)) return false
+        val original = readMetadata(from) ?: return !File(from, METADATA).exists()
+        // A stale index must not become readable as soon as the staged file appears.
+        if (File(to, PENDING_METADATA).isFile || File(to, METADATA).isFile) return false
+        if (!to.isDirectory && !to.mkdirs()) return false
+        val source = indexedTransferSource(from, original) ?: return false
+        val target = File(to, source.file.name)
+        if (!VoiceDraftCipher.rewrap(source.file, target)) return false
+        if (!File(from, METADATA).renameTo(File(to, PENDING_METADATA))) {
+            target.delete()
+            return false
+        }
+        source.file.delete()
+        publishPending(to, source.copy(file = target))
+        return true
+    }
+
+    /** Only hand off an index that names the final encrypted take in its own directory. */
+    private fun indexedTransferSource(
+        from: File,
+        original: VoiceDraft,
+    ): VoiceDraft? {
+        if (original.file.parentFile != from || !original.file.name.startsWith(TAKE_PREFIX)) return null
+        val source = migrateLegacyPlaintextDraft(from, original)
+        return source.takeIf { VoiceDraftCipher.isEncryptedDraft(it.file) && readMetadata(from)?.file == it.file }
+    }
+
     /** Records why capture stopped on its own, or clears it once the chat has explained it. */
     fun withStopReason(
         key: VoiceNoteKey,
@@ -95,8 +160,12 @@ internal class VoiceDraftStore(
         return synchronized(chatLockFor(dir)) {
             val updated = draft.copy(stopReason = reason)
             if (draft.file.isFile && consumptionMarkers(dir).none(File::isFile)) {
-                val index = if (readMetadata(dir, PENDING_METADATA)?.file == draft.file) PENDING_METADATA else METADATA
-                writeMetadata(File(dir, index), updated)
+                // A callback from a retired owner must never re-index leftover ciphertext.
+                val pending = readMetadata(dir, PENDING_METADATA)
+                if ((pending ?: readMetadata(dir))?.file == draft.file) {
+                    val index = if (pending == null) METADATA else PENDING_METADATA
+                    writeMetadata(File(dir, index), updated)
+                }
             }
             updated
         }
@@ -337,13 +406,14 @@ internal class VoiceDraftStore(
             }.orEmpty()
             .toList()
 
+    /** A transfer must retire any older index before it can hand off the current one. */
     private fun publishPending(
         dir: File,
         draft: VoiceDraft,
-    ) {
-        if (File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) {
-            draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
-        }
+    ): Boolean {
+        if (!File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) return false
+        draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
+        return true
     }
 
     private fun writeMetadata(

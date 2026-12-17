@@ -130,6 +130,16 @@
           "GRP-050"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "Direct send during group upgrade",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
+        "anchor": "R.string.group_upgrade_history",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

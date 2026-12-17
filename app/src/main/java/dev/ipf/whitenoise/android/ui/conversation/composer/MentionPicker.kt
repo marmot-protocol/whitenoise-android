@@ -2,15 +2,17 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -19,11 +21,14 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
-/** Keep the existing five-candidate presentation limit; the viewport scrolls when those rows cannot fit. */
-internal const val MENTION_PICKER_MAX_ROWS = 5
+internal const val MENTION_PICKER_LIST_TAG = "composer.mention_picker.list"
+
+/** Upper bound matching slash commands; shorter viewports constrain it further and every match scrolls lazily. */
+private val MentionPickerMaxHeight = 320.dp
 
 /**
  * Member picker for the group composer's `@`-mention flow (#414). It is a plain
@@ -37,20 +42,28 @@ internal fun MentionPicker(
     onPick: (MentionComposer.Candidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionEnabled = rememberSystemAnimationsEnabled()
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .composerSuggestionFilterSize(motionEnabled),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = amoledOutlineBorder(),
     ) {
-        val visibleCandidates = candidates.take(MENTION_PICKER_MAX_ROWS)
         // A changed result set starts at the first match; profile artwork updates retain reading position.
-        key(visibleCandidates.map { it.accountIdHex }) {
-            Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
-                visibleCandidates.forEach { candidate ->
+        key(candidates.map { it.accountIdHex }) {
+            WhiteNoiseLazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = MentionPickerMaxHeight)
+                        .testTag(MENTION_PICKER_LIST_TAG),
+                state = rememberLazyListState(),
+            ) {
+                items(candidates, key = { it.accountIdHex }) { candidate ->
                     MentionPickerRow(candidate, onPick)
                 }
             }
@@ -72,6 +85,7 @@ private fun MentionPickerRow(
         avatarUrl = candidate.avatarUrl,
         avatarDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = candidate.accountIdHex,
+        officialAccount = candidate.accountIdHex,
         segmented = false,
         onClick = { onPick(candidate) },
         modifier = Modifier.semantics { contentDescription = mentionLabel },

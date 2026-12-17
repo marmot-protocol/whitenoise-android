@@ -228,7 +228,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
         "anchor": "ProfileSheetGroupSection(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

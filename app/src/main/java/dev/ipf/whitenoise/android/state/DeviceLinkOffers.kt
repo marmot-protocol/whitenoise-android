@@ -2,13 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingSingleDeviceNoticeFfi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 
 /** How far the offer to link a newly signed-in device has got for one account. */
@@ -28,19 +26,21 @@ internal fun foundOtherInstallation(notice: OnboardingSingleDeviceNoticeFfi?): B
  * Remembers, per account, whether this device still offers to link itself after sign-in. It is presentation state
  * only: it never starts, answers or cancels a link, and MDK's roster overrides it once the device is linked.
  */
-@Stable
 @Suppress("TooManyFunctions")
 internal class DeviceLinkOffers(
     private val preferences: SharedPreferences,
 ) {
     private val mutationLock = Any()
 
-    // Bumped on every write so composables that read a stage are redrawn.
-    private var revision by mutableIntStateOf(0)
+    // A composition can be discarded after caching this process-wide store. Keep snapshot state in
+    // the collecting host so another composition can always read the same offer during startup.
+    private val revision = MutableStateFlow(0L)
+    private val activeAccount = MutableStateFlow<String?>(null)
+    val stageRevision = revision.asStateFlow()
+    val linkingAccount = activeAccount.asStateFlow()
 
     /** The account whose linking steps are open over the app, or null. Not kept across process death. */
-    var linkingFor by mutableStateOf<String?>(null)
-        private set
+    val linkingFor: String? get() = activeAccount.value
 
     // Set by the tap that opens the steps and taken once, so only that tap can start a request.
     private var startRequested = false
@@ -51,8 +51,8 @@ internal class DeviceLinkOffers(
     /** Opens the linking steps for [accountIdHex] because the user asked to link this device. */
     fun openLinking(accountIdHex: String) {
         if (stage(accountIdHex) == DeviceLinkOfferStage.Offer) postpone(accountIdHex)
-        linkingFor = accountIdHex
         startRequested = true
+        activeAccount.value = accountIdHex
     }
 
     /**
@@ -67,13 +67,12 @@ internal class DeviceLinkOffers(
 
     /** Closes the linking steps. The link itself carries on in MDK. */
     fun closeLinking() {
-        linkingFor = null
         startRequested = false
+        activeAccount.value = null
     }
 
     /** The stage recorded for [accountIdHex], or null when nothing is offered. */
     fun stage(accountIdHex: String?): DeviceLinkOfferStage? {
-        revision
         val stored = accountIdHex?.let { preferences.getString(key(it), null) }
         return DeviceLinkOfferStage.entries.firstOrNull { it.name == stored }
     }
@@ -114,8 +113,7 @@ internal class DeviceLinkOffers(
         synchronized(mutationLock) {
             val activeLink = linkingFor
             if (activeLink != null && removeAccountId(activeLink.trim().lowercase(Locale.ROOT))) {
-                linkingFor = null
-                startRequested = false
+                closeLinking()
             }
             val stale =
                 preferences.all.keys.filter { entry ->
@@ -135,7 +133,7 @@ internal class DeviceLinkOffers(
                 check(!throwOnCommitFailure) { "device link offer cleanup not saved" }
                 return
             }
-            revision++
+            revision.update { it + 1 }
         }
     }
 
@@ -149,7 +147,7 @@ internal class DeviceLinkOffers(
         val editor = preferences.edit()
         if (stage == null) editor.remove(key(accountIdHex)) else editor.putString(key(accountIdHex), stage.name)
         editor.apply()
-        revision++
+        revision.update { it + 1 }
     }
 
     private fun key(accountIdHex: String) = STAGE_PREFIX + accountIdHex.trim().lowercase(Locale.ROOT)

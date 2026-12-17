@@ -314,6 +314,45 @@ class TtsTransportBarTest {
         assertEquals(true, stopped)
     }
 
+    /** Recoverable paused errors keep navigation, Stop, clickable Retry banner, and polite announcement. */
+    @Test
+    fun pausedWithRecoverableErrorOffersRetryNavigationStopAndPoliteAnnouncement() {
+        var retries = 0
+        var bodyTaps = 0
+        var stopped = false
+        var skippedNext = false
+        renderBar(
+            state =
+                pausedTts(1, 4, 0, 3, "Preview", sentenceIndex = 1, sentenceCount = 2).copy(
+                    error = TtsError.AudioFocusDenied,
+                ),
+            onResume = { retries += 1 },
+            onNextSentence = { skippedNext = true },
+            onStop = { stopped = true },
+            onBodyClick = { bodyTaps += 1 },
+            historyEdge = TtsHistoryEdgeState.Failed(TtsHistoryDirection.Older),
+        )
+
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_skip_previous)).assertIsEnabled()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_skip_next)).assertIsEnabled().performClick()
+        composeRule.onNodeWithContentDescription(label(R.string.more_options)).assertIsEnabled()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_play)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_retry)).assertIsEnabled().performClick()
+        // Active paused playback error takes precedence over a stale history-edge failure and retries on tap.
+        composeRule.onNodeWithText(label(R.string.tts_bar_history_error)).assertDoesNotExist()
+        composeRule
+            .onNodeWithText(label(R.string.tts_bar_focus_error_retry))
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .performClick()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_stop)).assertIsEnabled().performClick()
+
+        assertEquals(2, retries)
+        assertEquals(0, bodyTaps)
+        assertTrue(skippedNext)
+        assertTrue(stopped)
+    }
+
     @Test
     fun rateButtonOpensPickerWithoutCyclingAndEveryPresetCanBeChosen() {
         val selections = mutableListOf<Float?>()

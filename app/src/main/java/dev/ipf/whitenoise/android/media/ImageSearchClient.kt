@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.whitenoise.android.core.DEFAULT_SAFE_HTTPS_USER_AGENT
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
 import kotlinx.coroutines.Dispatchers
@@ -124,7 +125,7 @@ class DuckDuckGoImageSearchClient(
             // extracted.
             requestHeaders =
                 mapOf(
-                    "User-Agent" to "Mozilla/5.0",
+                    "User-Agent" to DEFAULT_SAFE_HTTPS_USER_AGENT,
                     "Accept" to "application/json,text/html;q=0.9,*/*;q=0.8",
                 ),
             maxRedirectHops = MAX_IMAGE_SEARCH_REDIRECT_HOPS,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unsupported_event_title">Ei-tuettu tapahtuma</string>
+    <string name="unsupported_event_kind">Tyyppi %1$d</string>
+    <string name="unsupported_event_view_details">Näytä tiedot</string>
+    <string name="unsupported_event_details_title">Tapahtuman tiedot</string>
+    <string name="unsupported_event_details_description">Tämä White Noise -versio ei voi näyttää tätä tapahtumatyyppiä suoraan.</string>
+    <string name="unsupported_event_field_kind">Tapahtumatyyppi</string>
+    <string name="unsupported_event_field_sender">Lähettäjä</string>
+    <string name="unsupported_event_field_id">Tapahtuman tunniste</string>
+    <string name="unsupported_event_field_content">Sisältö</string>
+    <string name="unsupported_event_field_tags">Tunnisteet</string>
+    <string name="unsupported_event_content_truncated">Sisältöä on lyhennetty näyttämistä varten.</string>
+    <string name="unsupported_event_tags_omitted">Piilotetut lisätunnisteet: %1$d</string>
+    <string name="unsupported_event_copy_details">Kopioi tiedot</string>
+    <string name="unsupported_event_empty_content">Ei tekstisisältöä</string>
+</resources>

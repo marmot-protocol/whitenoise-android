@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -96,14 +97,7 @@ internal fun MainShellNoticeLayout(
             )
         }
     LaunchedEffect(dictationMotion, dictationRequest) { dictationMotion.animatePrepared(dictationRequest) }
-    val handoff =
-        rememberMeasuredControlHandoff(
-            handoffOwner to appLockScreenVisible,
-            handoffDestination,
-            morphSurface = true,
-            followMovingTarget = true,
-            closeDestination = ComposerFabEndpoint.NewMessage,
-        )
+    val handoff = rememberComposerFabHandoff(handoffOwner to appLockScreenVisible, handoffDestination)
     CompositionLocalProvider(
         LocalShellPlaybackHost provides playbackHost,
         LocalFloatingDictationAnchor provides anchor,
@@ -211,3 +205,6 @@ private fun canUseDictationLauncherOrigin(
     motionAllowed &&
         destination == ConversationDictationControlOwner.Persistent &&
         conversationDictationOriginComposerVisible(controller.state, route)
+
+/** A composer reserves geometry only. The shell owns the single real dictation action set. */
+internal val LocalShellDictationControls = staticCompositionLocalOf<FloatingDictationAnchor?> { null }

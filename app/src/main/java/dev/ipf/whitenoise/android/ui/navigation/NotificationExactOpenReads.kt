@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationInviteAuthoritativeO
 import dev.ipf.whitenoise.android.notifications.NotificationMessageDirectLoadOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreload
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreloadState
+import dev.ipf.whitenoise.android.notifications.NotificationRouteFirstFrameGate
 import dev.ipf.whitenoise.android.notifications.NotificationRouteTrace
 import dev.ipf.whitenoise.android.notifications.NotificationRouteTraceSection
 import dev.ipf.whitenoise.android.notifications.inviteAuthoritativeGroupAvailable
@@ -45,13 +46,19 @@ internal class NotificationExactOpenReads(
                     // The exact read has answered inconclusively and its one retry is spent.
                     completion.releaseInconclusive(attempt)
                 }
-            null ->
+            null -> {
+                if (owners.firstFrame.gateFor(attempt.requestId) == null) {
+                    owners.firstFrame.begin(
+                        NotificationRouteFirstFrameGate(attempt.requestId, attempt.target.accountRef),
+                    )
+                }
                 when (val outcome = loadNotificationMessageDirectly { readTarget(attempt) }) {
                     is NotificationMessageDirectLoadOutcome.OpenConversation -> completion.commit(attempt, outcome.item)
                     // A transient local-read failure does not consume the tap,
                     // the existing chat-list state will re-fire this route.
                     NotificationMessageDirectLoadOutcome.AwaitChatList -> completion.releaseInconclusive(attempt)
                 }
+            }
         }
     }
 

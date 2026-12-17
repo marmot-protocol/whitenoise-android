@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "AuditLogPickerBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SelectAuditLogExportDialog.kt",
+        "anchor": "fun AuditLogPickerBody(",
+        "test_ids": [
+          "SEC-009"
+        ]
+      },
+      {
         "surface": "AuditLogPickerRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SelectAuditLogExportDialog.kt",
         "anchor": "fun AuditLogPickerRow(",

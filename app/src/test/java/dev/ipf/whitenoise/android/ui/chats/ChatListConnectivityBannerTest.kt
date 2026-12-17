@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
+import dev.ipf.whitenoise.android.state.MessageRecoveryEvidence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -146,6 +148,94 @@ class ChatListConnectivityBannerTest {
         assertTrue(CONNECTIVITY_BANNER_FLASH_MILLIS <= 1_000L)
     }
 
+    /** Readiness without fresh recovery evidence shows catching up and keeps the reconnect pending (#5280). */
+    @Test fun readinessWithoutSettledRecoveryKeepsCatchingUp() {
+        for (recovery in listOf(MessageRecoveryEvidence.Unknown, MessageRecoveryEvidence.Outstanding)) {
+            val ready = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected, recovery)
+            assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
+            assertTrue(ready.recoveryPending)
+            assertTrue(ready.needsRecoveryRead)
+        }
+        val requested =
+            connectivityBannerNext(
+                problemPresentation(),
+                ConnectivityBannerTarget.Connected,
+                MessageRecoveryEvidence.Unknown,
+            ).copy(recoveryReadFloor = 4L)
+        assertFalse(requested.needsRecoveryRead)
+        val stillRecovering =
+            connectivityBannerNext(requested, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
+        assertEquals(ConnectivityBannerState.CatchingUp, stillRecovering.displayed)
+        assertEquals(4L, stillRecovering.recoveryReadFloor)
+        val settled =
+            connectivityBannerNext(stillRecovering, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Settled)
+        assertEquals(ConnectivityBannerState.JustConnected, settled.displayed)
+        assertFalse(settled.recoveryPending)
+        assertFalse(settled.needsRecoveryRead)
+    }
+
+    /** Losing the connection or the attempt drops the earlier read request, so the next reconnect asks again. */
+    @Test fun anotherDisconnectNeedsItsOwnRecoveryRead() {
+        val catchingUp =
+            connectivityBannerNext(
+                problemPresentation(),
+                ConnectivityBannerTarget.Connected,
+                MessageRecoveryEvidence.Outstanding,
+            ).copy(recoveryReadFloor = 4L)
+        val interruptions =
+            listOf(
+                ConnectivityBannerTarget.Offline,
+                ConnectivityBannerTarget.Connecting,
+                ConnectivityBannerTarget.NoAttempt,
+            )
+        for (target in interruptions) {
+            val next = connectivityBannerNext(catchingUp, target, MessageRecoveryEvidence.Outstanding)
+            assertNull(next.recoveryReadFloor)
+            assertTrue(next.recoveryPending)
+            val ready =
+                connectivityBannerNext(next, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Unknown)
+            assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
+            assertTrue(ready.needsRecoveryRead)
+        }
+    }
+
+    /** A reconnect still catching up when the list left composition is restored as catching up, needing a new read. */
+    @Test fun restoredPendingReconnectStaysCatchingUp() {
+        val connected = initialConnectivityBannerState(ConnectivityBannerTarget.Connected, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.CatchingUp, connected.displayed)
+        assertEquals(MessageRecoveryEvidence.Unknown, connected.recovery)
+        assertTrue(connected.needsRecoveryRead)
+        val noAttempt = initialConnectivityBannerState(ConnectivityBannerTarget.NoAttempt, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.Hidden, noAttempt.displayed)
+        assertTrue(noAttempt.recoveryPending)
+        assertEquals(
+            ConnectivityBannerState.Hidden,
+            initialConnectivityBannerState(ConnectivityBannerTarget.Connected).displayed,
+        )
+    }
+
+    /** Without a pending reconnect, routine history recovery never shows in the top bar (#4753). */
+    @Test fun steadyConnectedNeverShowsRoutineCatchingUp() {
+        val steady =
+            ConnectivityBannerPresentation(
+                displayed = ConnectivityBannerState.Hidden,
+                recoveryPending = false,
+                target = ConnectivityBannerTarget.Connected,
+            )
+        val next =
+            connectivityBannerNext(steady, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
+        assertEquals(ConnectivityBannerState.Hidden, next.displayed)
+        assertFalse(next.needsRecoveryRead)
+        assertEquals(
+            CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
+            relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = true),
+        )
+        assertEquals(
+            CONNECTIVITY_RELAY_POLL_MILLIS,
+            relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = false),
+        )
+    }
+
     @Test fun steadyStateConnectedNeverPollsOnTheFastCadence() {
         assertEquals(
             CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
@@ -207,6 +297,15 @@ class ChatListConnectivityBannerTest {
             assertNotNull(relayWake.await())
             assertNotNull(resumeWake.await())
         }
+
+    @Test fun noAttemptResetDuringConnectedFlashNeverMarksFlashCompleted() {
+        val connected = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected)
+        assertEquals(ConnectivityBannerState.JustConnected, connected.displayed)
+        assertFalse(connected.connectedFlashCompleted)
+        val reset = connectivityBannerNext(connected, ConnectivityBannerTarget.NoAttempt)
+        assertEquals(ConnectivityBannerState.Hidden, reset.displayed)
+        assertFalse(reset.connectedFlashCompleted)
+    }
 
     @Test fun relayHealthIsFallbackEvidenceOnly() {
         assertEquals(false, relaysConnectedFromHealth(connectedRelays = 0, totalRelays = 4))

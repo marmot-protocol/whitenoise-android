@@ -60,11 +60,13 @@ import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -143,6 +145,8 @@ internal fun ComposerAttachmentShelf(
     preparedDocuments: Map<Uri, DraftPreparedPhoto> = emptyMap(),
     onOpenDocument: (Uri) -> Unit = {},
     pdfChoices: ComposerPdfMetadataChoices? = null,
+    agentLimits: List<AgentAttachmentLimit> = emptyList(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
@@ -191,6 +195,7 @@ internal fun ComposerAttachmentShelf(
                 )
             }
         }
+        AgentAttachmentNotice(agentLimits, items, metadata, preparedDocuments, preparedMedia)
         if (preparing) AttachmentPreparationStatus()
         // The prototype only rules off the shelf once it carries visual media.
         if (hasVisual) AppDivider(Modifier.padding(horizontal = SHELF_DIVIDER_INSET))
@@ -426,18 +431,14 @@ private fun rememberShelfAnimation(
     uri: Uri,
     pick: String,
 ): Drawable? {
-    val resolver = LocalContext.current.contentResolver
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val domain = LocalPickMediaDomains.current(pick)
-    return key(resolver, uri) {
-        val drawable by produceState<Drawable?>(null, resolver, uri) {
+    return key(context, uri) {
+        val drawable by produceState<Drawable?>(null, context, uri) {
             value =
                 withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                    val source =
-                        readLocalPreviewSource(
-                            open = { resolver.openInputStream(uri) },
-                            ensureActive = { ensureActive() },
-                        )
+                    val source = readLocalPreviewSource(context, uri, currentCoroutineContext()[Job])
                     decodeLocalPreviewAnimation(source) { bytes ->
                         MediaPipeline.decodeSampledBitmap(bytes, PREVIEW_DECODE_EDGE)?.let {
                             android.graphics.drawable.BitmapDrawable(resources, it)

@@ -1,0 +1,140 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LearnArtwork",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnArtwork(",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnHeroLayout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnHeroLayout(",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnRowIcon",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnRowIcon(",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnRowLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnRowLine(",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnScreenBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnScreenBody(",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnScreenPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnScreenPage(",
+        "test_ids": [
+          "SET-071",
+          "ONB-032",
+          "SET-123"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.chats",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.gestures_left",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.gestures_right",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.gestures_title",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_open_link",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_open_link",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_open_link_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_open_link_failed",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_open_setting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_open_setting",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_try_it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_try_it",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.settings",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

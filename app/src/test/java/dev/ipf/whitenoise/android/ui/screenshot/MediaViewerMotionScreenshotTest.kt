@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerAttachmentId
+import dev.ipf.whitenoise.android.ui.conversation.media.LocalMediaViewerTravelProgress
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_TOP_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MasonryImageLayout
@@ -55,7 +56,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.mediaViewerPlatformMotio
 import dev.ipf.whitenoise.android.ui.conversation.media.mediaViewerThumbnail
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -98,7 +98,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         fontScale: Float,
         name: String,
         missingReturn: Boolean = false,
-        goldens: Set<String> = setOf("first", "middle", "settled", "return"),
+        goldens: Set<String> = setOf("first", "middle", "blend", "settled", "return"),
     ) {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("synthetic-media", 0)
@@ -107,61 +107,68 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         var closing by mutableStateOf(false)
         var visible by mutableStateOf(true)
         var closed = 0
+        var travelProgress: () -> Float = { 1f }
         composeRule.mainClock.autoAdvance = true
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = !light, amoled = !light, fontScale = fontScale, layoutDirection = direction) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 64.dp)) {
-                    Text(
-                        "Media expansion · native Compose",
-                        Modifier.offset(16.dp, 32.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    MediaViewerThumbnailHost(registry) {
-                        if (visible) {
+        val look =
+            ShotsLook(
+                darkTheme = !light,
+                amoled = !light,
+                fontScale = fontScale,
+                rtl = direction == LayoutDirection.Rtl,
+            )
+        composeRule.setScaledContent(look) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 64.dp)) {
+                Text(
+                    "Media expansion · native Compose",
+                    Modifier.offset(16.dp, 32.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                MediaViewerThumbnailHost(registry) {
+                    if (visible) {
+                        Image(
+                            painter = sharedFixturePainter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .offset(24.dp, 8.dp)
+                                    .size(144.dp, 104.dp)
+                                    .clip(ConversationMediaTileShape)
+                                    .testTag("motion-thumbnail")
+                                    .clickable { open = true }
+                                    .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                        )
+                    }
+                }
+                if (open) {
+                    MediaViewerMotion(
+                        registry,
+                        id,
+                        selected,
+                        closing,
+                        attachmentAspectRatio = 16f / 9f,
+                        onClosed = {
+                            open = false
+                            closed++
+                        },
+                    ) { motionBodyModifier ->
+                        travelProgress = LocalMediaViewerTravelProgress.current
+                        MediaViewerFrame(
+                            senderLabel = "Alex",
+                            recordedAtLabel = "Oct 25, 2026",
+                            onDismiss = { closing = true },
+                            onSave = {},
+                            onShare = {},
+                            snackbarHostState = remember { SnackbarHostState() },
+                            bodyModifier = motionBodyModifier,
+                            actionsEnabled = !closing,
+                        ) {
                             Image(
                                 painter = sharedFixturePainter,
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier =
-                                    Modifier
-                                        .offset(24.dp, 8.dp)
-                                        .size(144.dp, 104.dp)
-                                        .clip(ConversationMediaTileShape)
-                                        .testTag("motion-thumbnail")
-                                        .clickable { open = true }
-                                        .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
                             )
-                        }
-                    }
-                    if (open) {
-                        MediaViewerMotion(
-                            registry,
-                            id,
-                            selected,
-                            closing,
-                            attachmentAspectRatio = 16f / 9f,
-                            onClosed = {
-                                open = false
-                                closed++
-                            },
-                        ) { motionBodyModifier ->
-                            MediaViewerFrame(
-                                senderLabel = "Alex",
-                                recordedAtLabel = "Oct 25, 2026",
-                                onDismiss = { closing = true },
-                                onSave = {},
-                                onShare = {},
-                                snackbarHostState = remember { SnackbarHostState() },
-                                bodyModifier = motionBodyModifier,
-                                actionsEnabled = !closing,
-                            ) {
-                                Image(
-                                    painter = sharedFixturePainter,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
                         }
                     }
                 }
@@ -221,15 +228,16 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
             }
         }
         frame()
-        if ("first" in goldens) capture("media_motion_${name}_first")
+        capturePhase("first", name, goldens, travelProgress(), 0f..0f)
         advance(112)
-        if ("middle" in goldens) capture("media_motion_${name}_middle")
+        capturePhase("middle", name, goldens, travelProgress(), 0.1f..0.849f)
         assertCroppedCopyCoversTravel(sourceBounds)
         advance(96)
+        capturePhase("blend", name, goldens, travelProgress(), 0.85f..0.999f)
         assertSharedImageLandmarks(settled = false)
         advance(144)
         assertSharedImageLandmarks(settled = true)
-        if ("settled" in goldens) capture("media_motion_${name}_settled")
+        capturePhase("settled", name, goldens, travelProgress(), 1f..1f)
         composeRule.runOnIdle {
             if (missingReturn) selected = ConversationMediaViewerAttachmentId("offscreen-page", 1)
             closing = true
@@ -238,7 +246,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         if (missingReturn) composeRule.runOnIdle { assertTrue(closed == 1) }
         composeRule.onNodeWithTag("conversation.media.viewer.share").assertIsNotEnabled()
         advance(96)
-        if ("return" in goldens) capture("media_motion_${name}_return")
+        capturePhase("return", name, goldens, travelProgress(), if (missingReturn) null else 0.01f..0.849f)
         advance(240)
         composeRule.runOnIdle {
             assertTrue(closed == 1)
@@ -388,27 +396,23 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         var mounted by mutableStateOf(true)
         var closed = 0
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Box(Modifier.fillMaxSize()) {
-                    MediaViewerThumbnailHost(registry, readingViewport = { visibleBounds[0] }) {
-                        Canvas(
-                            Modifier.offset(24.dp, 24.dp).size(64.dp).mediaViewerThumbnail(id.messageIdHex, 0, 0uL),
-                        ) {
-                            drawRect(Color.Blue)
-                        }
+        composeRule.setThemedContent(ShotsLook.Amoled) {
+            Box(Modifier.fillMaxSize()) {
+                MediaViewerThumbnailHost(registry, readingViewport = { visibleBounds[0] }) {
+                    Canvas(Modifier.offset(24.dp, 24.dp).size(64.dp).mediaViewerThumbnail(id.messageIdHex, 0, 0uL)) {
+                        drawRect(Color.Blue)
                     }
-                    if (open && mounted) {
-                        MediaViewerMotion(
-                            registry,
-                            id,
-                            id,
-                            closing,
-                            onClosed = { closed++ },
-                            selectedSourceEpoch = if (mismatchedEpoch) 1uL else 0uL,
-                            attachmentAspectRatio = 1f,
-                        ) { modifier -> Box(Modifier.fillMaxSize().then(modifier).background(Color.Red)) }
-                    }
+                }
+                if (open && mounted) {
+                    MediaViewerMotion(
+                        registry,
+                        id,
+                        id,
+                        closing,
+                        onClosed = { closed++ },
+                        selectedSourceEpoch = if (mismatchedEpoch) 1uL else 0uL,
+                        attachmentAspectRatio = 1f,
+                    ) { modifier -> Box(Modifier.fillMaxSize().then(modifier).background(Color.Red)) }
                 }
             }
         }
@@ -439,21 +443,19 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("viewport-media", 0)
         var bottom by mutableStateOf(200f)
-        composeRule.setContent {
+        composeRule.setThemedContent {
             val density = LocalDensity.current
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxSize()) {
-                    MediaViewerThumbnailHost(registry, readingViewport = {
-                        Rect(0f, 0f, with(density) { 360.dp.toPx() }, with(density) { bottom.dp.toPx() })
-                    }) {
-                        Canvas(
-                            Modifier
-                                .offset(24.dp, 150.dp)
-                                .size(144.dp, 104.dp)
-                                .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
-                        ) {
-                            drawRect(Color.Blue)
-                        }
+            Box(Modifier.fillMaxSize()) {
+                MediaViewerThumbnailHost(registry, readingViewport = {
+                    Rect(0f, 0f, with(density) { 360.dp.toPx() }, with(density) { bottom.dp.toPx() })
+                }) {
+                    Canvas(
+                        Modifier
+                            .offset(24.dp, 150.dp)
+                            .size(144.dp, 104.dp)
+                            .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                    ) {
+                        drawRect(Color.Blue)
                     }
                 }
             }
@@ -468,52 +470,43 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
 
     /** Closing a viewer whose selected thumbnail was never registered dismisses at once, with no return flight. */
     @Test fun missingSelectedThumbnailDismissesWithoutWaiting() {
-        val registry = MediaViewerThumbnailRegistry()
-        val absent = ConversationMediaViewerAttachmentId("missing", 0)
-        var closing by mutableStateOf(false)
-        var mounted by mutableStateOf(true)
-        var dismissed = 0
-        composeRule.mainClock.autoAdvance = true
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (mounted) {
-                    MediaViewerMotion(registry, absent, absent, closing, onClosed = {
-                        mounted = false
-                        dismissed++
-                    }) {
-                        Text("Immediate viewer")
-                    }
-                }
-            }
-        }
-        flushInitialNativeDraw()
-        composeRule.runOnIdle { closing = true }
-        flushQueuedComposition()
-        composeRule.runOnIdle { assertTrue(dismissed == 1) }
+        assertImmediateDismiss(
+            MediaViewerThumbnailRegistry(),
+            "missing",
+            allowMotion = true,
+            label = "Immediate viewer",
+        )
     }
 
     /** With motion disallowed, closing dismisses exactly once without waiting for a frame. */
     @Test fun disabledMotionDismissesOnceWithoutAFrameDelay() {
-        val id = ConversationMediaViewerAttachmentId("disabled", 0)
+        assertImmediateDismiss(null, "disabled", allowMotion = false, label = "Motion disabled")
+    }
+
+    private fun assertImmediateDismiss(
+        registry: MediaViewerThumbnailRegistry?,
+        messageId: String,
+        allowMotion: Boolean,
+        label: String,
+    ) {
+        val id = ConversationMediaViewerAttachmentId(messageId, 0)
         var closing by mutableStateOf(false)
         var mounted by mutableStateOf(true)
         var dismissed = 0
         composeRule.mainClock.autoAdvance = true
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (mounted) {
-                    MediaViewerMotion(
-                        null,
-                        id,
-                        id,
-                        closing,
-                        allowMotion = false,
-                        onClosed = {
-                            mounted = false
-                            dismissed++
-                        },
-                    ) { Text("Motion disabled") }
-                }
+        composeRule.setThemedContent {
+            if (mounted) {
+                MediaViewerMotion(
+                    registry,
+                    id,
+                    id,
+                    closing,
+                    allowMotion = allowMotion,
+                    onClosed = {
+                        mounted = false
+                        dismissed++
+                    },
+                ) { Text(label) }
             }
         }
         flushInitialNativeDraw()
@@ -527,24 +520,22 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("duplicate", 0)
         var duplicate by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaViewerThumbnailHost(registry) {
-                    Box(Modifier.fillMaxSize()) {
+        composeRule.setThemedContent {
+            MediaViewerThumbnailHost(registry) {
+                Box(Modifier.fillMaxSize()) {
+                    Canvas(
+                        Modifier
+                            .offset(16.dp, 100.dp)
+                            .size(80.dp)
+                            .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
+                    ) { drawRect(Color.Red) }
+                    if (duplicate) {
                         Canvas(
                             Modifier
-                                .offset(16.dp, 100.dp)
+                                .offset(160.dp, 100.dp)
                                 .size(80.dp)
                                 .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
-                        ) { drawRect(Color.Red) }
-                        if (duplicate) {
-                            Canvas(
-                                Modifier
-                                    .offset(160.dp, 100.dp)
-                                    .size(80.dp)
-                                    .mediaViewerThumbnail(id.messageIdHex, id.attachmentIndex, 0uL),
-                            ) { drawRect(Color.Blue) }
-                        }
+                        ) { drawRect(Color.Blue) }
                     }
                 }
             }
@@ -569,21 +560,20 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         val registry = MediaViewerThumbnailRegistry()
         val messageId = "synthetic-album"
         var radius = 0f
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = true, rtl = direction == LayoutDirection.Rtl) {
-                radius = with(LocalDensity.current) { ConversationMessageMetrics.MediaTileCornerRadius.toPx() }
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Text("Three-tile album · native Compose", Modifier.offset(12.dp, 32.dp))
-                    MediaViewerThumbnailHost(registry) {
-                        // This is the production outer clip and actual masonry layout, including its
-                        // explicit canvas host. Nested right-column tiles must not round interior corners.
-                        Box(Modifier.offset(12.dp, 120.dp).width(320.dp).clip(ConversationMediaTileShape)) {
-                            MasonryImageLayout(visibleCount = 3) { index, tileModifier ->
-                                Canvas(tileModifier.mediaViewerThumbnail(messageId, index, 0uL, gridTile = true)) {
-                                    val colors = listOf(Color(0xff195563), Color(0xff5bb89d), Color(0xffffc45d))
-                                    drawRect(colors[index])
-                                    drawCircle(Color.White, size.minDimension * 0.15f, center = center)
-                                }
+        val look = ShotsLook(darkTheme = true, amoled = true, rtl = direction == LayoutDirection.Rtl)
+        composeRule.setThemedContent(look) {
+            radius = with(LocalDensity.current) { ConversationMessageMetrics.MediaTileCornerRadius.toPx() }
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Text("Three-tile album · native Compose", Modifier.offset(12.dp, 32.dp))
+                MediaViewerThumbnailHost(registry) {
+                    // This is the production outer clip and actual masonry layout, including its
+                    // explicit canvas host. Nested right-column tiles must not round interior corners.
+                    Box(Modifier.offset(12.dp, 120.dp).width(320.dp).clip(ConversationMediaTileShape)) {
+                        MasonryImageLayout(visibleCount = 3) { index, tileModifier ->
+                            Canvas(tileModifier.mediaViewerThumbnail(messageId, index, 0uL, gridTile = true)) {
+                                val colors = listOf(Color(0xff195563), Color(0xff5bb89d), Color(0xffffc45d))
+                                drawRect(colors[index])
+                                drawCircle(Color.White, size.minDimension * 0.15f, center = center)
                             }
                         }
                     }
@@ -628,6 +618,20 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
+    }
+
+    /** Guards each motion capture against timing drift and records its Roborazzi golden when selected. */
+    private fun capturePhase(
+        phase: String,
+        name: String,
+        goldens: Set<String>,
+        progress: Float,
+        expected: ClosedFloatingPointRange<Float>?,
+    ) {
+        if (expected != null) {
+            assertTrue("phase '$phase' progress $progress must fall in $expected", progress in expected)
+        }
+        if (phase in goldens) capture("media_motion_${name}_$phase")
     }
 
     private fun capture(name: String) {

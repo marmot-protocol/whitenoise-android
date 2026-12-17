@@ -5,6 +5,7 @@ import android.net.Uri
 import dev.ipf.marmotkit.InitialGroupImageFfi
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
+import dev.ipf.whitenoise.android.core.SafeHttpsGetDependencies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,9 +54,13 @@ internal data class ImageUploadDraft(
 }
 
 internal const val REMOVE_GROUP_IMAGE_MUTATION_KEY = "remove"
+
 private const val UPLOAD_GROUP_IMAGE_MUTATION_KEY_PREFIX = "upload:"
+
 private const val MUTATION_KEY_FIELD_SEPARATOR: Byte = 0
+
 private const val HEX_CHARACTERS_PER_BYTE = 2
+
 private const val UNSIGNED_BYTE_MASK = 0xff
 
 /**
@@ -194,15 +199,19 @@ internal object GroupImageDraftProcessor {
         }
 
     /**
-     * The sanitized URL and at most [REMOTE_PROFILE_IMAGE_MAX_BYTES] of its body, shared by the group path
-     * and the profile path so both keep one fetch policy. Call off the main thread.
+     * Fetch a sanitized HTTPS image off the main thread. Drafts use [REMOTE_PROFILE_IMAGE_MAX_BYTES].
+     * An explicit viewer supplies its own [limit], enforced while reading the response body.
      */
-    internal fun fetchRemoteImage(rawUrl: String): Pair<String, ByteArray> {
+    internal fun fetchRemoteImage(
+        rawUrl: String,
+        limit: Int = REMOTE_PROFILE_IMAGE_MAX_BYTES,
+        dependencies: SafeHttpsGetDependencies = SafeHttpsGet.defaultDependencies,
+    ): Pair<String, ByteArray> {
         val url = sanitizeHttpsAvatarUrl(rawUrl) ?: throw ImageUploadPreparationException.InvalidUrl
         val source =
             SafeHttpsGet.get(
                 url = url,
-                maxBodyBytes = REMOTE_PROFILE_IMAGE_MAX_BYTES,
+                maxBodyBytes = limit,
                 connectTimeoutMillis = CONNECT_TIMEOUT_MS,
                 readTimeoutMillis = READ_TIMEOUT_MS,
                 requestHeaders =
@@ -210,6 +219,7 @@ internal object GroupImageDraftProcessor {
                         "Accept" to ACCEPT_HEADER,
                         "Cache-Control" to "no-store",
                     ),
+                dependencies = dependencies,
             ) ?: throw ImageUploadPreparationException.DownloadFailed
         return url to source
     }

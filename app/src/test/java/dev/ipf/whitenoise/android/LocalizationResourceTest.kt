@@ -484,8 +484,6 @@ class LocalizationResourceTest {
                 // Read-aloud minutes and seconds, each already translated, joined by a space
                 // where a locale needs no word such as "and".
                 "tts_bar_spoken_minutes_seconds",
-                // Folder state joins two translated labels with locale-specific punctuation.
-                "smart_folder_quick_state",
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
@@ -589,6 +587,8 @@ class LocalizationResourceTest {
                 "agent_cut_name_questions",
                 "agent_cut_name_description",
                 "agent_cut_name_input",
+                // An opened agent error with no title reads "Error", the same word in ES.
+                "agent_error_title",
                 "reply_media_photo",
                 "reply_media_video",
                 // The in-app camera's mode names: "Video" in DE/IT/TR and "Photo" in FR.
@@ -665,8 +665,6 @@ class LocalizationResourceTest {
                         "about_version",
                         // "Details" is also the standard German label for additional information.
                         "setup_details",
-                        // "Name" is the German word for "name".
-                        "profile_contact_name_hint",
                         // "Album" is the German word for "album", and the
                         // counted-preview format is punctuation-only here.
                         "media_album",
@@ -687,8 +685,13 @@ class LocalizationResourceTest {
                         "download_videos",
                         // "Name" is the German word for "name".
                         "name",
-                        // "Agent" is the German word for the composer's agent shortcut.
+                        // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
+                        // "Downloads" is the standard German folder name on Android.
+                        "storage_document_destination_downloads",
+                        // "Minute" is the German word for the time-picker minute field label.
+                        "composer_timestamp_minute_label",
                     ),
                 "values-es" to
                     setOf(
@@ -723,14 +726,18 @@ class LocalizationResourceTest {
                         "sticker_pack_count",
                         // "Date" is also the French word for the date-format group label.
                         "date_time_format_date",
-                        // "minute"/"minutes" is the French word for the spoken read-aloud unit.
+                        // "minute"/"minutes" is the French word for the spoken read-aloud unit and minute input.
                         "tts_bar_spoken_minutes",
+                        "composer_timestamp_minute_label",
                         // "Messages" is also the French plural.
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
-                        // "Agent" is the French word for the composer's agent shortcut.
+                        "nostr_highlight_source_label",
+                        // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
+                        "header_shortcut_agent",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",
@@ -801,6 +808,8 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                        // "Downloads" is the standard Brazilian Portuguese folder name on Android.
+                        "storage_document_destination_downloads",
                     ),
                 "values-fi" to
                     setOf(

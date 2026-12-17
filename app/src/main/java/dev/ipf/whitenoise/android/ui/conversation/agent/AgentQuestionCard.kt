@@ -57,7 +57,8 @@ internal fun AgentQuestionCard(
     modifier: Modifier = Modifier,
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
-    var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
+    val selections = rememberQuestionSelections(item.rowId, question)
+    val selected = selections.selected
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
@@ -66,7 +67,9 @@ internal fun AgentQuestionCard(
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
     val send = { given: List<AgentQuestionAnswer> ->
-        secretRefused = !sendAnswers(question, given, words, actions, fields)
+        val sent = sendAnswers(question, given, words, actions, fields)
+        val secretQuestion = question.questions.any { it.secret }
+        secretRefused = secretQuestion && !sent && validQuestionAnswers(question.questions, given)
     }
     AgentWaitingCard(modifier) {
         AgentCutNoteLines(item)
@@ -83,13 +86,13 @@ internal fun AgentQuestionCard(
                         onSelect = { optionId ->
                             val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed)
                             tapOption(tap, send, mode.insertDraft) {
-                                selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
+                                selections.update(asked, optionId)
                             }
                         },
                     ),
             )
         }
-        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat)
+        AgentQuestionFootnote(question, mode, actions.groupChat)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
         if (mode.showsSendButton) {
@@ -144,23 +147,6 @@ private class AgentAskedControls(
     val pick: AgentOptionPick,
     val onSelect: (String) -> Unit,
 )
-
-/**
- * Returns the selection after tapping `optionId`, replacing it for single-choice questions and toggling it for
- * multiple-choice ones.
- */
-private fun toggled(
-    asked: AgentQuestion,
-    current: Set<String>?,
-    optionId: String,
-): Set<String> {
-    val chosen = current.orEmpty()
-    return when {
-        !asked.multiple -> setOf(optionId)
-        optionId in chosen -> chosen - optionId
-        else -> chosen + optionId
-    }
-}
 
 /**
  * Renders one asked question with its header, choice hint, option pills and a free-text field, obscured when the
@@ -227,13 +213,15 @@ private fun AgentAskedQuestion(
 @Composable
 private fun AgentQuestionFootnote(
     question: AgentItemBody.Question,
-    secretBlocked: Boolean,
+    mode: AgentQuestionCardMode,
     groupChat: Boolean,
 ) {
     val anySecret = question.questions.any { it.secret }
     val note =
         when {
-            secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            mode.secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            groupChat && mode.insertDraft != null && question.questions.any { it.options.isNotEmpty() } ->
+                R.string.agent_question_mention_inserted
             question.answerViaMessage && groupChat -> R.string.agent_question_reply_mention
             question.answerViaMessage -> R.string.agent_question_reply_in_chat
             anySecret -> R.string.agent_question_secret_kept

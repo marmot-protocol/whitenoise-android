@@ -10,17 +10,32 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from scripts.check_ci_changes import complete_diff, docs_only_diff, supplemental_campaigns_diff, validation_selection, main
+from scripts.check_ci_changes import (
+    changed_jvm_tests, complete_diff, docs_only_diff, screenshot_inputs_diff, supplemental_campaigns_diff,
+    validation_selection, main,
+)
+from scripts.run_changed_jvm_tests import unverified_classes
 
 
-def entry(path, old='100644', new='100644', status='M'):
-    return f':{old} {new} {"a" * 40} {"b" * 40} {status}\0{path}\0'.encode()
+def entry(path, old='100644', new='100644', status='M', old_blob=None):
+    """Build a raw Git diff entry, optionally backed by an actual prior blob."""
+    before = old_blob or ('0' if status == 'A' else 'a') * 40
+    return f':{old} {new} {before} {"b" * 40} {status}\0{path}\0'.encode()
 
 
-def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False):
+def added_entry(path):
+    """Build an added-file diff entry without a prior blob."""
+    return entry(path, old='000000', status='A')
+
+
+def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None,
+                develop_mode=''):
     """Exercise the emitted contract and require one complete-diff observation."""
     stdout = io.StringIO()
-    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels)}
+    if branch is None:
+        branch = 'develop' if mode == 'develop-post-merge' else 'master'
+    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels), 'CI_BASE_REF': branch,
+                   'ANDROID_DEVELOP_CI_MODE': develop_mode}
     with patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(stdout), \
          patch('sys.argv', ['classifier', '--event', event, f'--base={base}', f'--head={head}']):
         if observe:
@@ -52,6 +67,27 @@ def supplemental_campaigns(event, base, head):
 
 
 class CiChangesTest(unittest.TestCase):
+    def test_only_exact_master_queue_setting_enables_the_precheck(self):
+        """Case variants and internal develop mode names retain master legacy checks."""
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for setting in ('MERGE-QUEUE', 'Merge-Queue', 'develop-post-merge', 'merge-queue '):
+            with self.subTest(setting=setting):
+                self.assertEqual(cli_outputs('pull_request', setting, [], ordinary, branch='master')['ci_mode'],
+                                 'legacy-pr')
+        self.assertEqual(cli_outputs('pull_request', 'merge-queue', [], ordinary, branch='master')['ci_mode'],
+                         'precheck')
+
+    def test_android_security_xml_requires_full_ci_in_all_source_sets(self):
+        """Manifest-linked policies default to full CI across source sets and qualifiers."""
+        for source in ('main', 'debug', 'staging'):
+            for path in ('xml/network_security_config.xml', 'xml-v24/file_paths.xml',
+                         'xml/backup_rules.xml', 'xml/data_extraction_rules.xml', 'xml/new_policy.xml'):
+                raw = entry(f'app/src/{source}/res/{path}')
+                with self.subTest(source=source, path=path):
+                    self.assertEqual(cli_outputs('pull_request', '', [], raw, branch='develop')['ci_mode'], 'full')
+        values = entry('app/src/main/res/values/strings.xml')
+        self.assertEqual(cli_outputs('pull_request', '', [], values, branch='develop')['ci_mode'], 'precheck')
+
     def test_agent_guidance_and_adapters_keep_conservative_classification(self):
         documentation = entry("README.md")
         self.assertEqual("true", cli_outputs("pull_request", "", [], documentation)["docs_only"])
@@ -87,6 +123,182 @@ class CiChangesTest(unittest.TestCase):
         self.assertEqual('precheck', ordinary['ci_mode'])
         self.assertEqual('false', ordinary['supplemental_campaigns'])
 
+    def test_develop_prs_select_static_visual_or_full_checks(self):
+        """Known nonvisual inputs compile while screenshot owners select hosted goldens."""
+        ordinary = entry('app/src/main/java/example/core/Repository.kt')
+        for event, labels, diff, expected in (
+            ('pull_request', [], ordinary, 'compile-pr'),
+            ('pull_request', [], ordinary + entry('app/src/main/java/example/ui/Screen.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/translation/ComposerTranslation.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/share/ImportedShareShelf.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/audio/tts/TtsTrustWarning.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
+            ('pull_request', [], entry('config/maestro-screen-assertions.json'), 'compile-pr'),
+            ('pull_request', [],
+             entry('app/src/main/java/example/ui/Screen.kt') + entry('config/maestro-screen-assertions.json'),
+             'precheck'),
+            ('pull_request', [], added_entry('app/src/test/java/dev/ipf/whitenoise/android/ui/screenshot/'
+                                       'ConversationMuteSettingsScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], added_entry('app/src/test/java/dev/ipf/whitenoise/android/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], added_entry('app/src/testZapstore/java/dev/ipf/whitenoise/android/updates/AndroidAbiTest.kt'),
+             'compile-pr'),
+            ('pull_request', [], entry('app/src/testSupport/kotlin/example/SharedFixture.kt'), 'full'),
+            ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
+            ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
+            ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
+            ('pull_request', [], entry('README.md'), 'compile-pr'),
+            ('pull_request', ['ci:full'], ordinary, 'full'),
+            ('pull_request', None, ordinary, 'full'),
+            ('pull_request', [], None, 'full'),
+            ('pull_request', [], entry('app/src/main/marmotkit/MARMOT_VERSION'), 'full'),
+            ('pull_request', [], entry('.github/workflows/android-ci.yml'), 'full'),
+            ('push', None, ordinary, 'full'),
+            ('merge_group', [], ordinary, 'full'),
+        ):
+            with self.subTest(event=event, labels=labels, diff=diff):
+                self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
+
+    def test_screenshot_inputs_include_shared_harnesses_and_registered_owners(self):
+        """Check the screenshot decision separately from the changed-JVM full fallback."""
+        for path in (
+            'app/src/test/java/example/ScreenScreenshotTest.kt',
+            'app/src/test/java/example/ui/screenshot/ScreenshotHarness.kt',
+            'app/src/test/java/example/ui/chats/AvatarScreenshotFixtures.kt',
+            'app/src/test/java/example/ui/FeatureScreenshotHarness.kt',
+            'app/src/test/java/example/ui/UiOtherFixtures.kt',
+            'app/src/test/java/example/state/SharedScreenshotFixture.kt',
+            'app/src/test/java/dev/ipf/whitenoise/android/ui/chats/ChatOrganizationOwnerTest.kt',
+            'app/src/test/java/dev/ipf/whitenoise/android/notifications/NotificationReactionArtworkTest.kt',
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(screenshot_inputs_diff(entry(path)))
+
+    def test_screenshot_inputs_exclude_nonvisual_leaf_ui_tests(self):
+        """A nonvisual UI test alone does not require the screenshot lane."""
+        self.assertFalse(screenshot_inputs_diff(entry(
+            'app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoTileCacheProbeReadinessTest.kt',
+        )))
+
+    def test_screenshot_inputs_include_ui_tests_with_shared_helpers_or_unreadable_sources(self):
+        """A leaf UI test needs the screenshot lane when its source may contain shared helpers."""
+        rel_path = 'app/src/test/java/example/ui/LeafBehaviorTest.kt'
+        cases = (
+            ('private_only', 'package example.ui\nclass LeafBehaviorTest {\n  fun ok() {}\n}\n'
+             'private class Helper(val x: Int)\n', False),
+            ('internal_fun', 'package example.ui\nclass LeafBehaviorTest {}\ninternal fun sharedFixture() = 1\n', True),
+            ('internal_val', 'package example.ui\nclass LeafBehaviorTest {}\ninternal val sharedFixture = 1\n', True),
+            ('public_object', 'package example.ui\nclass LeafBehaviorTest {}\nobject SharedHelper\n', True),
+            ('helper_class', 'package example.ui\nclass LeafBehaviorTest {}\nclass SharedHelper\n', True),
+            ('companion_helper', 'package example.ui\nclass LeafBehaviorTest {\n'
+             '  companion object { fun fixture() = 1 }\n}\n', True),
+            ('missing_file', None, True),
+        )
+        for label, source, expected in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                if source is not None:
+                    target = root / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(source, encoding='utf-8')
+                with patch('scripts.check_ci_changes.REPO_ROOT', root):
+                    self.assertEqual(screenshot_inputs_diff(entry(rel_path)), expected)
+
+    def test_changed_jvm_selection_uses_all_test_classes_and_their_flavors(self):
+        """Select all standalone tests for the source set that compiles them."""
+        common = 'app/src/test/java/example/Fixture.kt'
+        zapstore = 'app/src/testZapstore/java/example/ZapstoreTest.java'
+        play = 'app/src/testPlay/java/example/PlayTest.kt'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            for path, body in (
+                (common, 'package another.pkg\nclass First {\n    @Test fun case() {}\n}\n'
+                 'internal class Second {\n    @org.junit.Test fun case() {}\n}\nprivate class Helper {}\n'),
+                (zapstore, 'package example;\npublic final class ZapstoreTest {\n    @Test public void case() {}\n}\n'),
+                (play, 'package example\nclass PlayTest {\n    @Test fun case() {}\n}\n'),
+            ):
+                source = root / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text(body)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            self.assertEqual({
+                'Zapstore': {'another.pkg.First', 'another.pkg.Second', 'example.ZapstoreTest'},
+                'Play': {'another.pkg.First', 'another.pkg.Second', 'example.PlayTest'},
+            }, changed_jvm_tests(added_entry(common) + added_entry(zapstore) + added_entry(play), root=root))
+            self.assertIsNone(changed_jvm_tests(entry(common, new='000000', status='D'), root=root))
+            self.assertIsNone(changed_jvm_tests(entry('app/src/test/java/example/Missing.kt'), root=root))
+
+    def test_a_shared_helper_in_a_test_file_requires_full_validation(self):
+        """Route exported code beside tests to full CI even when a test remains selectable."""
+        test = 'app/src/test/java/example/Tests.kt'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            source = root / test
+            source.parent.mkdir(parents=True)
+            standalone = 'package example\nclass First {\n    @Test fun case() {}\n}\n'
+            source.write_text(standalone)
+            subprocess.run(['git', 'add', test], cwd=root, check=True)
+            raw = added_entry(test)
+            self.assertEqual({'example.First'}, changed_jvm_tests(raw, root=root)['Play'])
+            for helper in ('class SharedHelper {}', '@Suppress("private fun") internal fun sharedHelper() = 0',
+                           'internal /* comment */ fun sharedHelper() = 0',
+                           'internal val sharedFixture = 0', 'internal object SharedFixture {}'):
+                with self.subTest(helper=helper):
+                    source.write_text(f'{standalone}{helper}\n')
+                    self.assertIsNone(changed_jvm_tests(raw, root=root))
+
+    def test_an_unchanged_consumer_of_a_nested_test_helper_requires_full_validation(self):
+        """A selected class can expose fixtures used by other test files."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            source = root / 'app/src/test/java/example/SelectedTest.kt'
+            source.parent.mkdir(parents=True)
+            source.write_text('package example\nclass SelectedTest {\n'
+                              '    internal class Harness\n    @Test fun case() {}\n}\n')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            raw = added_entry(str(source.relative_to(root)))
+            self.assertEqual({'example.SelectedTest'}, changed_jvm_tests(raw, root=root)['Play'])
+            consumer = source.with_name('ConsumerTest.kt')
+            consumer.write_text('package example\nclass ConsumerTest {\n'
+                                '    @Test fun case() { SelectedTest.Harness() }\n}\n')
+            subprocess.run(['git', 'add', str(consumer)], cwd=root, check=True)
+            self.assertIsNone(changed_jvm_tests(raw, root=root))
+
+    def test_removing_a_shared_helper_still_requires_full_validation(self):
+        """A caller can silently switch overloads after a shared declaration is removed."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            source = root / 'app/src/test/java/example/SelectedTest.kt'
+            source.parent.mkdir(parents=True)
+            tests = 'package example\nclass SelectedTest {\n    @Test fun case() {}\n}\n'
+            prior_helper = tests + 'internal fun makeFixture() = 1\n'
+            old_blob = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=root,
+                                               input=prior_helper, text=True).strip()
+            source.write_text(tests)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            self.assertIsNone(changed_jvm_tests(entry(str(source.relative_to(root)), old_blob=old_blob), root=root))
+
+    def test_selected_jvm_classes_require_a_passing_case_each(self):
+        """An absent or skipped class cannot be counted as verified."""
+        classes = ['example.Passed', 'example.Enclosed', 'example.Absent', 'example.Skipped']
+        outcomes = {'example.Passed#tested': ['passed'], 'example.Enclosed$Inner#tested': ['passed'],
+                    'example.Skipped#ignored': ['skipped']}
+        self.assertEqual(['example.Absent', 'example.Skipped'], unverified_classes(classes, outcomes))
+
+    def test_develop_mode_can_restore_full_pr_validation_without_changing_master(self):
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for override in ('full', 'unknown', 'COMPILE'):
+            with self.subTest(override=override):
+                self.assertEqual('full', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                     branch='develop', develop_mode=override)['ci_mode'])
+                self.assertEqual('precheck', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                         branch='master', develop_mode=override)['ci_mode'])
+
     def test_precheck_requires_activation_current_labels_and_known_complete_diff(self):
         ordinary = entry('app/src/main/java/example/Screen.kt')
         self.assertTrue(precheck_mode('pull_request', 'merge-queue', [], ordinary))
@@ -106,7 +318,8 @@ class CiChangesTest(unittest.TestCase):
 
     def test_required_test_metadata_is_not_docs_only_but_can_use_precheck(self):
         source = entry('app/src/main/java/example/Screen.kt')
-        for path in ('docs/invariant-gates.md', 'docs/manual-release-testing-surfaces.json',
+        for path in ('config/maestro-screen-assertions.json', 'docs/invariant-gates.md',
+                     'docs/manual-release-testing-surfaces.json',
                      'docs/manual-release-testing/surfaces/app/src/main/java/example/Screen.kt.json'):
             for raw in (entry(path), source + entry(path)):
                 values = cli_outputs('pull_request', 'merge-queue', [], raw)

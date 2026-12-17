@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
 import java.util.UUID
 
@@ -45,9 +47,23 @@ internal suspend fun MarmotInterface.sendComposerText(
  * pending row exists once it returns, so the dictation controls release with it instead of waiting
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
  */
+@Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
+    val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
+    val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+    if (exceedsOutgoingMessageLimit(addressed.trim())) {
+        present(R.string.toast_message_too_long)
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val clientToken = UUID.randomUUID().toString()
+    val progress = retainedConversationStates.agentRequestProgress(request.accountRef, request.groupIdHex)
+    var consumedModels = emptyList<AgentModelChange>()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
             retryPendingConversationSend(
@@ -55,20 +71,26 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                 retryableFailure = { isTransientRelaySendError(it) || isTransientRuntimeWorkerError(it) },
             ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
+                    if (attempt == 1) {
+                        val changes =
+                            nativeAgentModelChangesForPrompt(
+                                progress,
+                                request.accountRef,
+                                request.groupIdHex,
+                                addressed,
+                                replyTarget,
+                            ) ?: return@withGroupCommitLock null
+                        consumedModels =
+                            admitAgentModelPrompt(
+                                progress,
+                                request.accountRef,
+                                request.groupIdHex,
+                                changes,
+                                allowFollowUp = false,
+                            ) ?: return@withGroupCommitLock null
+                    }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
-                        if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty()) {
-                            sendComposerTextWithToken(
-                                account = request.accountRef,
-                                group = request.groupIdHex,
-                                replyTarget = null,
-                                text = request.payload,
-                                token = clientToken,
-                                probeExistingAdmission = attempt > 1,
-                            )
-                        } else {
-                            null
-                        }
+                        admitDetachedDictationText(request, replyTarget, addressed, clientToken, attempt > 1)
                     }
                 }
             }
@@ -77,6 +99,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         request.onDispatchRejectedBeforeTransport()
         false
     } else {
+        consumedModels.forEach(progress::finishModelPrompt)
         settleDetachedDictationSend(request, summary, pendingClear)
     }
 }
@@ -152,11 +175,7 @@ internal suspend fun MarmotInterface.sendComposerMedia(
 internal fun draftDescribes(
     draft: SelectedMessageDraftContentFfi,
     references: List<MediaAttachmentReferenceFfi>,
-): Boolean =
-    draft.mediaAttachments.size == references.size &&
-        draft.mediaAttachments.zip(references).all { (descriptor, reference) ->
-            descriptor.fileName == reference.fileName && descriptor.mediaType == reference.mediaType
-        }
+): Boolean = draftDescribesUpload(draft, references.map { it.fileName to it.mediaType })
 
 /** Whether an upload's ordered (file name, media type) descriptors are exactly those the selected draft owns. */
 internal fun draftDescribesUpload(
@@ -233,11 +252,11 @@ private suspend fun MarmotInterface.sendDraftOrNull(
 ): SendSummaryFfi? =
     try {
         sendMessageDraft(accountRef, revision, references)
-    } catch (conflict: MarmotKitException.MessageDraftRevisionConflict) {
-        null
-    } catch (invalid: MarmotKitException.InvalidMessageDraft) {
-        null
-    } catch (refused: MarmotKitException) {
-        if (!refused.isMediaReferenceRefusal()) throw refused
+    } catch (error: MarmotKitException) {
+        val fallback =
+            error is MarmotKitException.MessageDraftRevisionConflict ||
+                error is MarmotKitException.InvalidMessageDraft ||
+                error.isMediaReferenceRefusal()
+        if (!fallback) throw error
         null
     }

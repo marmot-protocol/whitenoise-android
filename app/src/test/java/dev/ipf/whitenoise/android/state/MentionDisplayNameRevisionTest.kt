@@ -5,7 +5,10 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -29,12 +32,27 @@ class MentionDisplayNameRevisionTest {
     private val dispatcher = StandardTestDispatcher()
     private val resolverCalls = AtomicInteger(0)
     private val refreshRequests = AtomicInteger(0)
+    private var fixture: WhiteNoiseAppState? = null
 
     @Before
-    fun setUp() = kotlinx.coroutines.Dispatchers.setMain(dispatcher)
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
+    /** Keep Main installed until fixture-owned profile reads and notification refreshes have stopped. */
     @After
-    fun tearDown() = kotlinx.coroutines.Dispatchers.resetMain()
+    fun tearDown() {
+        try {
+            runTest(dispatcher) {
+                val state = fixture ?: return@runTest
+                val jobs =
+                    listOf(state.profileScope, state.notificationScope, state.mutationsScope)
+                        .map { it.coroutineContext.job }
+                jobs.forEach { it.cancel() }
+                jobs.joinAll()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     @Test
     fun mentionConvertsOncePerStringAndDefersTheProfileFetchOffComposition() =
@@ -58,8 +76,13 @@ class MentionDisplayNameRevisionTest {
                     appState.mentionDisplayName(MENTION)
                 }
                 appState.profiles.revisions.bumpGlobal()
+                appState.profiles.revisions.bumpAccount(OTHER_ID)
                 Snapshot.sendApplyNotifications()
-                assertEquals("the global profile revision must not invalidate the mention", 0, invalidations.get())
+                assertEquals(
+                    "global and unrelated account revisions must not invalidate the mention",
+                    0,
+                    invalidations.get(),
+                )
                 val before = appState.profileAccountRevisionForCompose(PEER_ID)
                 appState.profiles.revisions.bumpAccount(OTHER_ID)
                 assertEquals(
@@ -76,7 +99,132 @@ class MentionDisplayNameRevisionTest {
             }
         }
 
-    private fun appState(): WhiteNoiseAppState {
+    @Test
+    fun chatMemberNameCachedInvalidatesOnlyForItsOwnProfile() =
+        runTest(dispatcher) {
+            val appState = appState()
+            val invalidations = AtomicInteger(0)
+            val observer = SnapshotStateObserver { it() }
+            observer.start()
+            try {
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    appState.profiles.chatMemberNameCached(PEER_ID)
+                }
+                appState.profiles.revisions.bumpGlobal()
+                appState.profiles.revisions.bumpAccount(OTHER_ID)
+                Snapshot.sendApplyNotifications()
+                assertEquals("unrelated profile updates must not invalidate this member", 0, invalidations.get())
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertTrue("the member's profile arriving must invalidate it", invalidations.get() >= 1)
+                assertEquals(PEER_NAME, appState.profiles.chatMemberNameCached(PEER_ID))
+                assertEquals(PEER_NAME, appState.contactDisplayNameCachedOrNull(ACCOUNT_REF, PEER_ID))
+
+                val beforeReset = invalidations.get()
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    appState.profiles.chatMemberNameCached(PEER_ID)
+                }
+                appState.profiles.revisions.resetAccounts()
+                Snapshot.sendApplyNotifications()
+                assertTrue("epoch reset must invalidate per-account cached reads", invalidations.get() > beforeReset)
+            } finally {
+                observer.stop()
+            }
+        }
+
+    @Test
+    fun mentionPrefersPrivateNicknameWithoutKind0ProfileAndUpdatesOnRenameAndClear() =
+        runTest(dispatcher) {
+            val appState = appState(profileReader = { null })
+            val invalidations = AtomicInteger(0)
+            val observer = SnapshotStateObserver { it() }
+            observer.start()
+            try {
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    assertNull(appState.mentionDisplayName(MENTION))
+                }
+                assertEquals(appState.unknownMentionSpeech, appState.mentionSpeechName(MENTION))
+
+                appState.setContactNickname(OTHER_ID, "Unrelated")
+                Snapshot.sendApplyNotifications()
+                assertEquals("unrelated contact nickname must not invalidate this mention", 0, invalidations.get())
+
+                appState.setContactNickname(PEER_ID, "Build agent")
+                Snapshot.sendApplyNotifications()
+                assertTrue("saving the contact nickname must invalidate the mention", invalidations.get() >= 1)
+                assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                assertEquals("Build agent", appState.mentionSpeechName(MENTION))
+
+                val beforeRename = invalidations.get()
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                }
+                appState.setContactNickname(PEER_ID, "CI bot")
+                Snapshot.sendApplyNotifications()
+                assertTrue(
+                    "renaming the contact nickname must invalidate the mention",
+                    invalidations.get() > beforeRename,
+                )
+                assertEquals("CI bot", appState.mentionDisplayName(MENTION))
+
+                appState.setContactNickname(PEER_ID, "")
+                Snapshot.sendApplyNotifications()
+                assertNull(appState.mentionDisplayName(MENTION))
+                assertEquals(appState.unknownMentionSpeech, appState.mentionSpeechName(MENTION))
+            } finally {
+                observer.stop()
+                appState.setContactNickname(PEER_ID, "")
+                appState.setContactNickname(OTHER_ID, "")
+            }
+        }
+
+    @Test
+    fun mentionKeepsPrivateNicknameOverLatePublicMetadataUntilCleared() =
+        runTest(dispatcher) {
+            val appState = appState()
+            try {
+                appState.setContactNickname(PEER_ID, "Build agent")
+                assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertEquals(
+                    "private nickname must stay ahead of late public metadata",
+                    "Build agent",
+                    appState.mentionDisplayName(MENTION),
+                )
+                appState.setContactNickname(PEER_ID, "")
+                Snapshot.sendApplyNotifications()
+                assertEquals(
+                    "clearing the nickname must reveal the public profile name",
+                    PEER_NAME,
+                    appState.mentionDisplayName(MENTION),
+                )
+            } finally {
+                appState.setContactNickname(PEER_ID, "")
+            }
+        }
+
+    @Test
+    fun mentionPrivateNicknameIsScopedToViewingAccount() =
+        runTest(dispatcher) {
+            val appState = appState(accounts = listOf(activeAccount(), secondAccount()))
+            try {
+                appState.setContactNickname(PEER_ID, "Build agent")
+                assertEquals("Build agent", appState.mentionDisplayNameFor(ACCOUNT_REF, MENTION))
+                assertNull(appState.mentionDisplayNameFor(SECOND_ACCOUNT_REF, MENTION))
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertEquals("Build agent", appState.mentionDisplayNameFor(ACCOUNT_REF, MENTION))
+                assertEquals(PEER_NAME, appState.mentionDisplayNameFor(SECOND_ACCOUNT_REF, MENTION))
+            } finally {
+                appState.setContactNickname(PEER_ID, "")
+            }
+        }
+
+    private fun appState(
+        accounts: List<dev.ipf.marmotkit.AccountSummaryFfi> = listOf(activeAccount()),
+        profileReader: suspend (String) -> UserProfileMetadataFfi? = { id -> peerProfile().takeIf { id == PEER_ID } },
+    ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(
             context = context,
@@ -85,15 +233,17 @@ class MentionDisplayNameRevisionTest {
                 resolverCalls.incrementAndGet()
                 PEER_ID.takeIf { bech32 == MENTION }
             },
-            accounts = listOf(activeAccount()),
+            accounts = accounts,
             activeAccountRef = ACCOUNT_REF,
-            profileReader = { id -> peerProfile().takeIf { id == PEER_ID } },
+            profileReader = profileReader,
             profileDisplayNameReader = { null },
             profileRefreshRequest = { refreshRequests.incrementAndGet() },
-        )
+        ).also { fixture = it }
     }
 
     private fun activeAccount() = stateBAccount(ACCOUNT_REF, ACCOUNT_ID)
+
+    private fun secondAccount() = stateBAccount(SECOND_ACCOUNT_REF, SECOND_ACCOUNT_ID)
 
     private fun peerProfile() =
         UserProfileMetadataFfi(
@@ -107,7 +257,9 @@ class MentionDisplayNameRevisionTest {
 
     private companion object {
         const val ACCOUNT_REF = "primary"
+        const val SECOND_ACCOUNT_REF = "secondary"
         val ACCOUNT_ID = "11".repeat(32)
+        val SECOND_ACCOUNT_ID = "44".repeat(32)
         val PEER_ID = "22".repeat(32)
         val OTHER_ID = "33".repeat(32)
         const val MENTION = "npub1alicealicealice"

@@ -64,10 +64,11 @@ internal fun DeveloperScreen(
     onOpenQuarantinedGroups: () -> Unit,
     onOpenDemoChat: (ChatListItem) -> Unit = {},
 ) {
-    val demo = appState.appReviewDemo
+    val demo = if (LocalFirstRunSettings.current == null) appState.appReviewDemo else null
     val scope = rememberCoroutineScope()
     val openDemo: (String, String) -> Unit = { account, group ->
         scope.launch {
+            if (demo == null) return@launch
             val previous = appState.activeAccountRef
             val generation = appState.runtimeGeneration
             val activated =
@@ -86,7 +87,7 @@ internal fun DeveloperScreen(
     }
     var seedDialogOpen by remember { mutableStateOf(false) }
     val quarantineSummary =
-        if (appState.developerMode) {
+        if (appState.developerMode && demo != null) {
             rememberQuarantinedGroupsSummary(appState)
         } else {
             null
@@ -102,14 +103,14 @@ internal fun DeveloperScreen(
         onOpenKeyPackages = onOpenKeyPackages,
         onOpenQuarantinedGroups = onOpenQuarantinedGroups,
         quarantineSummary = quarantineSummary,
-        demoStatus = demo.status,
-        demoAvailable = demo.canBegin,
-        demoHasSavedSetup = demo.hasSavedSetup,
-        onStartDemo = { demo.start(openDemo) },
+        demoStatus = demo?.status ?: ReviewDemoStatus.Idle,
+        demoAvailable = demo?.canBegin == true,
+        demoHasSavedSetup = demo?.hasSavedSetup == true,
+        onStartDemo = { demo?.start(openDemo) },
         onOpenDemo = { ready -> openDemo(ready.accountRef, ready.groupId) },
-        onClearDemo = demo::clearSavedSetup,
+        onClearDemo = { demo?.clearSavedSetup() },
         // Seeding sends real messages, so only a debuggable build offers it.
-        onSeedConversationFixture = if (BuildConfig.DEBUG) ({ seedDialogOpen = true }) else null,
+        onSeedConversationFixture = if (BuildConfig.DEBUG && demo != null) ({ seedDialogOpen = true }) else null,
     )
     if (seedDialogOpen) {
         ConversationFixtureSeedDialog(appState = appState, onDismiss = { seedDialogOpen = false })
@@ -166,17 +167,15 @@ internal fun DeveloperContent(
                     destination = SettingsDetail.Developer,
                     surface = "developer-mode",
                 ) {
-                    row("developer_mode") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.developer_mode),
-                            checked = developerMode,
-                            onCheckedChange = onDeveloperModeChange,
-                            modifier = Modifier.testTag("developer.mode.switch"),
-                            explanation = stringResource(R.string.explanation_organize_dev_mode),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_code) },
-                        )
-                    }
+                    switchRow(
+                        "developer_mode",
+                        R.string.developer_mode,
+                        developerMode,
+                        onDeveloperModeChange,
+                        iconRes = R.drawable.ic_code,
+                        explanationRes = R.string.explanation_organize_dev_mode,
+                        modifier = Modifier.testTag("developer.mode.switch"),
+                    )
                 }
             }
             item(key = "search.Developer.3") { SettingsExplainer(stringResource(R.string.developer_mode_subtitle)) }
@@ -229,19 +228,15 @@ internal fun DeveloperContent(
                         )
                     }
                     if (demoHasSavedSetup && demoStatus !is ReviewDemoStatus.Running) {
-                        row("review_demo_clear") { context ->
-                            SettingsAction(
-                                context = context,
-                                title = stringResource(R.string.review_demo_clear),
-                                onClick = { confirmClear = true },
-                                destructive = true,
-                                modifier = Modifier.testTag("developer.demo.clear"),
-                                explanation = stringResource(R.string.explanation_organize_dev_demo_clear),
-                                leading = {
-                                    SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error)
-                                },
-                            )
-                        }
+                        actionRow(
+                            "review_demo_clear",
+                            R.string.review_demo_clear,
+                            { confirmClear = true },
+                            iconRes = R.drawable.ic_delete,
+                            explanationRes = R.string.explanation_organize_dev_demo_clear,
+                            modifier = Modifier.testTag("developer.demo.clear"),
+                            destructive = true,
+                        )
                     }
                 }
             }
@@ -250,18 +245,16 @@ internal fun DeveloperContent(
             }
             item(key = "search.Developer.7") {
                 SettingsGroup(modifier = Modifier.testTag("developer.key_packages")) {
-                    row("key_packages") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.key_packages),
-                            routeKey = SettingsDetail.KeyPackages,
-                            onClick = onOpenKeyPackages,
-                            modifier = Modifier.testTag("developer.key_packages.row"),
-                            subtitle = stringResource(R.string.key_packages_settings_subtitle),
-                            explanation = stringResource(R.string.explanation_developer_key_packages),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_package_2) },
-                        )
-                    }
+                    linkRow(
+                        "key_packages",
+                        R.string.key_packages,
+                        onOpenKeyPackages,
+                        iconRes = R.drawable.ic_package_2,
+                        explanationRes = R.string.explanation_developer_key_packages,
+                        subtitleRes = R.string.key_packages_settings_subtitle,
+                        modifier = Modifier.testTag("developer.key_packages.row"),
+                        routeKey = SettingsDetail.KeyPackages,
+                    )
                 }
             }
             if (developerMode) {
@@ -284,40 +277,34 @@ internal fun DeveloperContent(
                 item(key = "search.Developer.9") { SettingsSection(stringResource(R.string.developer_debugging)) }
                 item(key = "search.Developer.10") {
                     SettingsGroup(modifier = Modifier.testTag("developer.debugging")) {
-                        row("streaming_debug") { context ->
-                            SettingsSwitch(
-                                context = context,
-                                title = stringResource(R.string.streaming_debug),
-                                checked = streamingDebug,
-                                onCheckedChange = onStreamingDebugChange,
-                                explanation = stringResource(R.string.explanation_developer_streaming_debug),
-                                modifier = Modifier.testTag("developer.streaming_debug"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_stream) },
-                            )
-                        }
-                        row("diagnostics") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.diagnostics),
-                                onClick = onOpenDiagnostics,
-                                modifier = Modifier.testTag("developer.diagnostics"),
-                                subtitle = stringResource(R.string.diagnostics_settings_subtitle),
-                                explanation = stringResource(R.string.explanation_organize_dev_diagnostics),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_monitor_heart) },
-                            )
-                        }
+                        switchRow(
+                            "streaming_debug",
+                            R.string.streaming_debug,
+                            streamingDebug,
+                            onStreamingDebugChange,
+                            iconRes = R.drawable.ic_stream,
+                            explanationRes = R.string.explanation_developer_streaming_debug,
+                            modifier = Modifier.testTag("developer.streaming_debug"),
+                        )
+                        linkRow(
+                            "diagnostics",
+                            R.string.diagnostics,
+                            onOpenDiagnostics,
+                            iconRes = R.drawable.ic_monitor_heart,
+                            explanationRes = R.string.explanation_organize_dev_diagnostics,
+                            subtitleRes = R.string.diagnostics_settings_subtitle,
+                            modifier = Modifier.testTag("developer.diagnostics"),
+                        )
                         if (onSeedConversationFixture != null) {
-                            row("seed_fixture") { context ->
-                                SettingsLink(
-                                    context = context,
-                                    title = stringResource(R.string.developer_seed_fixture),
-                                    onClick = onSeedConversationFixture,
-                                    modifier = Modifier.testTag("developer.seed_fixture"),
-                                    subtitle = stringResource(R.string.developer_seed_fixture_subtitle),
-                                    explanation = stringResource(R.string.explanation_organize_dev_seed_fixture),
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_data_object) },
-                                )
-                            }
+                            linkRow(
+                                "seed_fixture",
+                                R.string.developer_seed_fixture,
+                                onSeedConversationFixture,
+                                iconRes = R.drawable.ic_data_object,
+                                explanationRes = R.string.explanation_organize_dev_seed_fixture,
+                                subtitleRes = R.string.developer_seed_fixture_subtitle,
+                                modifier = Modifier.testTag("developer.seed_fixture"),
+                            )
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -44,6 +45,7 @@ private fun ConversationController.commitPublishLock(
     optimisticKey: String,
     controllerContext: CoroutineContext,
     uploadJob: Job? = null,
+    checkModel: (suspend () -> Unit)? = null,
 ): EmojiPublishLock =
     { publish ->
         appState.withGroupCommitLock(account, group.groupIdHex) {
@@ -52,6 +54,7 @@ private fun ConversationController.commitPublishLock(
                 appState.untrackInFlightMediaUpload(account, group.groupIdHex, optimisticKey, uploadJob)
             }
             try {
+                checkModel?.let { withContext(controllerContext) { it() } }
                 publish().also { summary ->
                     withContext(controllerContext) { recordOptimisticSendAcceptance(optimisticKey, summary) }
                 }
@@ -78,17 +81,7 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
     startedAtMs: Long,
 ): MediaUploadResultFfi {
     if (retained.isDraftStored) return uploadDraftStoredRetained(account, key, tempId, retained, startedAtMs)
-    val batchCiphertextBytes =
-        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
-            "file-backed upload limits unavailable"
-        }
-    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(
-        retained.attachments,
-        retained.caption,
-        stagingDirectory,
-        batchCiphertextBytes,
-    ) { request ->
+    return withStagedFileUpload({ retained.attachments }, retained.caption) { request ->
         mediaFileUploader?.invoke(account, group.groupIdHex, request, retained::attachTransferCancel)
             ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
                 retained.boundedTransfer { control ->
@@ -105,6 +98,23 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
                 }
             }
     }
+}
+
+/**
+ * Reads the file-backed upload limits, then resolves [attachments] and runs [block] with the staged request. The
+ * attachments resolve after the limits read so a send discarded during that read no longer sees released copies.
+ */
+private suspend fun <T> ConversationController.withStagedFileUpload(
+    attachments: () -> List<PendingAttachment>,
+    caption: String?,
+    block: suspend (MediaFileUploadRequestFfi) -> T,
+): T {
+    val batchCiphertextBytes =
+        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
+            "file-backed upload limits unavailable"
+        }
+    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
+    return withFileUploadRequest(attachments(), caption, stagingDirectory, batchCiphertextBytes, block)
 }
 
 /**
@@ -184,18 +194,8 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
     retained: RetainedMediaUpload,
     startedAtMs: Long,
 ): MediaUploadResultFfi {
-    val batchCiphertextBytes =
-        checkNotNull(withContext(Dispatchers.IO) { fileBatchCiphertextBytes() }) {
-            "file-backed upload limits unavailable"
-        }
     val upload = DraftFilesUpload(retained.attachments, retained.caption)
-    val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(
-        retained.ownedUploadAttachments(),
-        retained.caption,
-        stagingDirectory,
-        batchCiphertextBytes,
-    ) { request ->
+    return withStagedFileUpload(retained::ownedUploadAttachments, retained.caption) { request ->
         uploadOutsideCommitLock(
             account,
             key,
@@ -271,7 +271,7 @@ private fun ConversationController.isRetryableComposerSend(
  * lock right before publishing, so a cancelled send is never published.
  */
 @Suppress("LongParameterList")
-private suspend fun ConversationController.publishComposerTextOnce(
+internal suspend fun ConversationController.publishComposerTextOnce(
     account: String,
     replyTarget: String?,
     text: String,
@@ -279,7 +279,8 @@ private suspend fun ConversationController.publishComposerTextOnce(
     probeExistingAdmission: Boolean,
     emojiArtwork: List<LocalEmojiArtwork>,
     optimisticKey: String,
-): dev.ipf.marmotkit.SendSummaryFfi {
+    checkModel: (suspend () -> Unit)?,
+): SendSummaryFfi {
     // The native calls run on the IO dispatcher, but the send phases belong to this controller's context.
     val controllerContext = currentCoroutineContext()
     val ensureCurrent: suspend () -> Unit = {
@@ -306,7 +307,7 @@ private suspend fun ConversationController.publishComposerTextOnce(
             emojiArtwork.isEmpty() ->
                 publishDurableComposerText(account, replyTarget, text, clientToken, probeExistingAdmission)
             injected != null -> {
-                val lock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob)
+                val lock = commitPublishLock(account, optimisticKey, controllerContext, uploadJob, checkModel)
                 injected(account, text, emojiArtwork, ensureCurrent, lock)
             }
             else ->
@@ -318,7 +319,7 @@ private suspend fun ConversationController.publishComposerTextOnce(
                     probeExistingAdmission,
                     emojiArtwork,
                     ensureCurrent,
-                    commitPublishLock(account, optimisticKey, controllerContext, uploadJob),
+                    commitPublishLock(account, optimisticKey, controllerContext, uploadJob, checkModel),
                 )
         }
     } finally {
@@ -347,81 +348,95 @@ internal suspend fun ConversationController.publishTextWithRetry(
     trace: PerformanceTrace?,
     clientToken: String,
     optimisticKey: String,
-    draftCapture: DraftSendClearToken? = null,
+    admissionDraft: ComposerTextDraftAdmission? = null,
     retrying: Boolean = false,
-): dev.ipf.marmotkit.SendSummaryFfi =
-    appState.withConversationTextSendOrder(account, group.groupIdHex) {
-        // Artwork uploads run outside the commit lock, and only an upload-stage failure is retried.
-        // Resolving its artwork inside the text order keeps a later message from publishing first,
-        // and inside the attempt lets a transient lookup failure retry before anything is published.
-        val artwork = SendEmojiArtwork { emojiArtworkForSend(account, trimmed) }
-        retryPendingConversationSend(
-            connectivityRecoveryGeneration = appState.validatedConnectivityRecoveryGeneration,
-            cancellationGeneration = optimisticCancellationGeneration,
-            retryableFailure = { isRetryableComposerSend(artwork.value, it) },
-            onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
-        ) { attempt ->
-            val input = composerInput(optimisticKey, draftCapture, trimmed, replyTarget, clientToken, artwork)
-            // Serialize only this commit-producing FFI attempt. Releasing the
-            // commit lock before retry backoff keeps reactions and other
-            // mutations usable; the outer text-order lock keeps later text
-            // sends behind this one until its outcome is known.
-            val lockWaitStartMs = trace?.let { traceNowMs() }
-            updatePendingSendStage(clientToken, PerformanceSendStage.WAITING_COMMIT_LOCK, attempt)
-            // An emoji send uploads outside the commit lock and locks only its publish, so a cancel
-            // taking the same lock never waits for a slow upload.
-            commitLockUnless(input.artwork.isNotEmpty() && textPublisher == null, account) {
-                requireOptimisticSendNotCancelled(optimisticKey)
-                val lockHeldAtMs = trace?.let { traceNowMs() }
-                sendTrace(
-                    trace,
-                    PerformancePhase.COMMIT_LOCK_ACQUIRED,
-                    durationMs = lockHeldAtMs?.minus(lockWaitStartMs ?: lockHeldAtMs) ?: 0L,
-                    attempt = attempt,
-                )
-                updatePendingSendStage(clientToken, PerformanceSendStage.FFI_ADMISSION, attempt)
-                // Measure admission separately from transport publication.
-                val ffiStartMs = trace?.let { traceNowMs() }
-                sendTrace(
-                    trace,
-                    PerformancePhase.FFI_START,
-                    result = PerformanceResult.PENDING,
-                    layer = PerformanceLayer.FFI,
-                    attempt = attempt,
-                )
-                try {
-                    val summary =
-                        input.recovered ?: textPublisher?.invoke(replyTarget, account, group.groupIdHex, trimmed)
-                            ?: publishComposerTextOnce(
+): SendSummaryFfi =
+    appState
+        .withConversationTextSendOrder(account, group.groupIdHex) {
+            // Artwork uploads run outside the commit lock, and only an upload-stage failure is retried.
+            // Resolving its artwork inside the text order keeps a later message from publishing first,
+            // and inside the attempt lets a transient lookup failure retry before anything is published.
+            val artwork = SendEmojiArtwork { emojiArtworkForSend(account, trimmed) }
+            val expectedModelChoices = admissionDraft?.releasedModelChoices
+            val checksModel = expectedModelChoices != null || retrying
+            var admittedModels = emptyList<AgentModelChange>()
+            val checkModel: (suspend () -> Unit)? =
+                if (checksModel) {
+                    { admittedModels = admitComposerTextModel(account, trimmed, replyTarget, expectedModelChoices) }
+                } else {
+                    null
+                }
+            retryPendingConversationSend(
+                connectivityRecoveryGeneration = appState.validatedConnectivityRecoveryGeneration,
+                cancellationGeneration = optimisticCancellationGeneration,
+                retryableFailure = { isRetryableComposerSend(artwork.value, it) },
+                onTransientFailure = { attempt, _ -> logSendRetry(trace, clientToken, attempt) },
+            ) { attempt ->
+                val input =
+                    composerInput(optimisticKey, admissionDraft?.draft, trimmed, replyTarget, clientToken, artwork)
+                // Serialize only this commit-producing FFI attempt. Releasing the
+                // commit lock before retry backoff keeps reactions and other
+                // mutations usable; the outer text-order lock keeps later text
+                // sends behind this one until its outcome is known.
+                val lockWaitStartMs = trace?.let { traceNowMs() }
+                updatePendingSendStage(clientToken, PerformanceSendStage.WAITING_COMMIT_LOCK, attempt)
+                // An emoji send uploads outside the commit lock and locks only its publish, so a cancel
+                // taking the same lock never waits for a slow upload.
+                commitLockUnless(input.artwork.isNotEmpty() && textPublisher == null, account) {
+                    requireOptimisticSendNotCancelled(optimisticKey)
+                    sendTrace(
+                        trace,
+                        PerformancePhase.COMMIT_LOCK_ACQUIRED,
+                        durationMs = elapsedSince(lockWaitStartMs),
+                        attempt = attempt,
+                    )
+                    updatePendingSendStage(clientToken, PerformanceSendStage.FFI_ADMISSION, attempt)
+                    // Measure admission separately from transport publication.
+                    val ffiStartMs = trace?.let { traceNowMs() }
+                    sendTrace(
+                        trace,
+                        PerformancePhase.FFI_START,
+                        result = PerformanceResult.PENDING,
+                        layer = PerformanceLayer.FFI,
+                        attempt = attempt,
+                    )
+                    try {
+                        val summary =
+                            publishAdmittedComposerText(
                                 account,
                                 replyTarget,
                                 trimmed,
                                 clientToken,
                                 retrying || attempt > 1,
-                                input.artwork,
+                                input,
                                 optimisticKey,
+                                checkModel,
                             )
-                    recordOptimisticSendAcceptance(optimisticKey, summary)
-                    traceComposerAcceptance(trace, ffiStartMs, attempt, summary)
-                    summary
-                } catch (throwable: Throwable) {
-                    // Presentation may still be parsing when this child
-                    // returns. Retire host cancellation before releasing
-                    // the commit lock if publication may have happened.
-                    recordSendAdmissionFailure(optimisticKey, throwable)
-                    sendTrace(
-                        trace,
-                        PerformancePhase.FFI_ERROR,
-                        durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L,
-                        result = PerformanceResult.FAILURE,
-                        layer = PerformanceLayer.FFI,
-                        attempt = attempt,
-                    )
-                    throw throwable
+                        recordOptimisticSendAcceptance(optimisticKey, summary)
+                        traceComposerAcceptance(trace, ffiStartMs, attempt, summary)
+                        summary
+                    } catch (throwable: Throwable) {
+                        // Presentation may still be parsing when this child
+                        // returns. Retire host cancellation before releasing
+                        // the commit lock if publication may have happened.
+                        recordSendAdmissionFailure(optimisticKey, throwable)
+                        sendTrace(
+                            trace,
+                            PerformancePhase.FFI_ERROR,
+                            durationMs = ffiStartMs?.let { traceNowMs() - it } ?: 0L,
+                            result = PerformanceResult.FAILURE,
+                            layer = PerformanceLayer.FFI,
+                            attempt = attempt,
+                        )
+                        throw throwable
+                    }
                 }
+            }.also {
+                if (retrying) admittedModels.forEach { retainedAgentRequestProgress().finishModelPrompt(it) }
             }
         }
-    }
+
+private fun elapsedSince(startedAtMs: Long?): Long = startedAtMs?.let { traceNowMs() - it } ?: 0L
 
 /** Records admission timing and records transport completion when MarmotKit already published the send. */
 private fun ConversationController.traceComposerAcceptance(

@@ -6,7 +6,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,7 +23,6 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
@@ -39,6 +41,13 @@ private fun WhiteNoiseAppState.linkOfferAccount(): String? {
     return account?.accountIdHex
 }
 
+/** Each host observes changes on its own snapshot, including stages written by another screen. */
+@Composable
+private fun DeviceLinkOffers.observedStage(accountIdHex: String): DeviceLinkOfferStage? {
+    val revision by stageRevision.collectAsState()
+    return remember(this, accountIdHex, revision) { stage(accountIdHex) }
+}
+
 /**
  * Offers to link this device once after a sign-in that found the account on another installation, and shows the
  * linking steps over the app when the offer or the chat list's reminder asks for them. [blocked] holds both back
@@ -55,9 +64,10 @@ internal fun DeviceLinkOfferHost(
     val accountsRead = appState.accountListLoaded
     LaunchedEffect(accountIds, accountsRead) { if (accountsRead) offers.retainAccounts(accountIds) }
     val accountIdHex = appState.linkOfferAccount()?.takeUnless { blocked } ?: return
-    if (offers.linkingFor == accountIdHex) {
+    val linkingFor by offers.linkingAccount.collectAsState()
+    if (linkingFor == accountIdHex) {
         DeviceLinkOfferSteps(appState, offers)
-    } else if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Offer) {
+    } else if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Offer) {
         DeviceLinkOfferDialog(
             onLink = { offers.openLinking(accountIdHex) },
             onNotNow = { offers.postpone(accountIdHex) },
@@ -76,6 +86,8 @@ private fun DeviceLinkOfferSteps(
     offers: DeviceLinkOffers,
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
+    val scope = rememberCoroutineScope()
+    val auth = rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration)
     val failureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
@@ -83,21 +95,40 @@ private fun DeviceLinkOfferSteps(
         val state = controller.link?.newDevice
         val startable = !controller.linkReadFailed && !state.inProgress() && state !is NewDeviceLinkStateFfi.Linked
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
-        if (offers.takeStartRequest() && startable) controller.start()
+        if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
     }
+    DeviceFullScreenDialog(
+        onDismiss = offers::closeLinking,
+        securePolicy = SecureFlagPolicy.SecureOn,
+    ) {
+        ProtectDialogInput {
+            LinkThisDeviceRoute(
+                controller = controller,
+                onClose = offers::closeLinking,
+                failureMessage = failureMessage,
+                onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
+            )
+        }
+    }
+}
+
+/** Shared full-screen edge-to-edge modal dialog used by linked-device alerts and flows. */
+@Composable
+internal fun DeviceFullScreenDialog(
+    onDismiss: () -> Unit,
+    securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
+    content: @Composable () -> Unit,
+) {
     Dialog(
-        onDismissRequest = offers::closeLinking,
+        onDismissRequest = onDismiss,
         properties =
             DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
-                securePolicy = SecureFlagPolicy.SecureOn,
+                securePolicy = securePolicy,
             ),
-    ) {
-        ProtectDialogInput {
-            LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
-        }
-    }
+        content = content,
+    )
 }
 
 /**
@@ -150,7 +181,7 @@ internal fun DeviceLinkOfferDialog(
 internal fun DeviceLinkReminder(appState: WhiteNoiseAppState) {
     val accountIdHex = appState.linkOfferAccount()?.takeIf { linkedDevicesAvailable() } ?: return
     val offers = remember { DeviceLinkOffers.shared(appState.appContext) }
-    if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
+    if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
         DeviceLinkReminderBanner(
             onLink = { offers.openLinking(accountIdHex) },
             onDismiss = { offers.clear(accountIdHex) },

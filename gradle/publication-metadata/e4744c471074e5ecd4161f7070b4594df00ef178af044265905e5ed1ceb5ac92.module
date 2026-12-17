@@ -1,0 +1,116 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../mordant-core/3.0.1/mordant-core-3.0.1.module",
+    "group": "com.github.ajalt.mordant",
+    "module": "mordant-core",
+    "version": "3.0.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.8"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.github.ajalt.colormath",
+          "module": "colormath",
+          "version": {
+            "requires": "3.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "mordant-jvm.jar",
+          "url": "mordant-core-jvm-3.0.1.jar",
+          "size": 652597,
+          "sha512": "7697825580c08ed5978633fe27096f1f14bfc47ccfff3179b870d312c975c7bb34f70d1cf85e6fa6788d022771533ad2972f178fb7868a2b459867dc3b21d90c",
+          "sha256": "9cf9b46d1f49f2d6cf2635462b29dc59e0c29b1fb2f085b3312888bbe9c7cd31",
+          "sha1": "c1e712a55e6ca965522a809fef068d036a7600b7",
+          "md5": "ecfc0b267fbc18158401d45123270257"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.github.ajalt.colormath",
+          "module": "colormath",
+          "version": {
+            "requires": "3.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "mordant-jvm.jar",
+          "url": "mordant-core-jvm-3.0.1.jar",
+          "size": 652597,
+          "sha512": "7697825580c08ed5978633fe27096f1f14bfc47ccfff3179b870d312c975c7bb34f70d1cf85e6fa6788d022771533ad2972f178fb7868a2b459867dc3b21d90c",
+          "sha256": "9cf9b46d1f49f2d6cf2635462b29dc59e0c29b1fb2f085b3312888bbe9c7cd31",
+          "sha1": "c1e712a55e6ca965522a809fef068d036a7600b7",
+          "md5": "ecfc0b267fbc18158401d45123270257"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "mordant-jvm-sources.jar",
+          "url": "mordant-core-jvm-3.0.1-sources.jar",
+          "size": 154896,
+          "sha512": "db79eb101e0e4275eea46c38b340489b0b868ec20bf6f6426e5e5ed37e4083021f2920a79e9d18e6af33e76054812551156a35db798ab0ee9a58a7263afdf097",
+          "sha256": "96c7a7138bce85cd7aa4d3359b0febd4f907ab4692e9434ac2a9cf364c2f7b09",
+          "sha1": "6927efb2860ac1a7b4a771a78e3758bc41e4e1f6",
+          "md5": "334ccb4f2f985da7e4ab39d9fb422038"
+        }
+      ]
+    }
+  ]
+}

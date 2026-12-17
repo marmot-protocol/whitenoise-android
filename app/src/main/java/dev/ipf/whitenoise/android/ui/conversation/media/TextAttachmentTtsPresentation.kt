@@ -29,10 +29,12 @@ import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowPolicy
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutRegistry
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutReport
+import dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost
 import dev.ipf.whitenoise.android.ui.conversation.conversationFollowTargetOrNull
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
@@ -45,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudH
 import dev.ipf.whitenoise.android.ui.conversation.messages.speakableProjection
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsSentenceBoundsInWindow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationTtsFollowPolicy
+import dev.ipf.whitenoise.android.ui.conversation.ttsSentenceWasRevealed
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /** Reader-only view of the existing process-wide speech owner; it stores no second queue. */
@@ -93,7 +96,7 @@ internal fun rememberTextAttachmentTtsUi(
     val row = remember(selection) { Any() }
     val dragging by scroll.interactionSource.collectIsDraggedAsState()
     var viewport by remember(selection) { mutableStateOf<Rect?>(null) }
-    val policy = rememberReaderFollowPolicy(playback, passage != null, selection.active, dragging, viewport)
+    val policy = rememberReaderFollowPolicy(playback, passage != null, selection.active, dragging, viewport, layouts)
     LaunchedEffect(scroll.interactionSource, policy) {
         scroll.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) policy.onUserDrag()
@@ -115,10 +118,13 @@ internal fun rememberTextAttachmentTtsUi(
         }
     }
     val reporter = rememberReaderSentenceLayoutReporter(target, resolver, layouts, row, selection.active)
+    val animationsEnabled = rememberUpdatedState(rememberSystemAnimationsEnabled())
     val follower =
-        remember(policy, layouts, scroll, currentPlayback) {
-            TextAttachmentTtsFollow(policy, layouts, scroll, currentPlayback)
+        remember(policy, layouts, scroll, currentPlayback, animationsEnabled) {
+            TextAttachmentTtsFollow(policy, layouts, scroll, currentPlayback) { animationsEnabled.value }
         }
+    val resumeFollow: () -> Unit = remember(policy) { { policy.requestExplicitReveal() } }
+    bindReaderTransportBodyClick(ownsActivePassage = passage != null, resumeFollow = resumeFollow)
     val requestRevision = policy.requestRevision
     val interactionOwnsViewport = dragging || selection.active
     LaunchedEffect(target, requestRevision, viewport, dragging, selection.active, retryGeneration) {
@@ -134,29 +140,10 @@ internal fun rememberTextAttachmentTtsUi(
         remember(currentPlayback, resolver, selection, policy, links) {
             ReaderSpeechInteractions(currentPlayback, resolver, selection, policy, links)
         }
-    val actions =
-        remember(resolver, target, selection.active) {
-            if (resolver == null || target == null || selection.active) {
-                null
-            } else {
-                TtsSentenceActions(
-                    choices = resolver::sentenceChoices,
-                    select = interactions::choose,
-                )
-            }
-        }
-    val colors = MaterialTheme.colorScheme
-    val style =
-        rememberTtsReadAloudHighlightStyle(
-            colors.surface,
-            colors.onSurface,
-            colors.outlineVariant,
-            colors.tertiary,
-            isAmoledSurfaceTheme(),
-        )
-    val bodyModifier = rememberReaderSeekModifier(selection, currentPlayback, interactions, links)
+    val actions = rememberReaderSentenceActions(resolver, interactions, target, selection.active)
+    val style = rememberReaderHighlightStyle()
     return TextAttachmentTtsUi(
-        bodyModifier = bodyModifier,
+        bodyModifier = rememberReaderSeekModifier(selection, currentPlayback, interactions, links),
         viewportModifier =
             Modifier.onGloballyPositioned {
                 val bounds = it.boundsInWindow()
@@ -174,8 +161,40 @@ internal fun rememberTextAttachmentTtsUi(
         sentenceActions = actions,
         deferLinkActivation = links::activate,
         showResumeFollow = shouldShowReaderResume(target, policy, layouts, selection.active),
-        resumeFollow = { policy.requestExplicitReveal() },
+        resumeFollow = resumeFollow,
     )
+}
+
+/** Computes theme-matched read-aloud highlight colors for the text attachment reader surface. */
+@Composable
+private fun rememberReaderHighlightStyle(): TtsReadAloudHighlightStyle {
+    val colors = MaterialTheme.colorScheme
+    return rememberTtsReadAloudHighlightStyle(
+        colors.surface,
+        colors.onSurface,
+        colors.outlineVariant,
+        colors.tertiary,
+        isAmoledSurfaceTheme(),
+    )
+}
+
+/** Routes transport-bar body taps to [resumeFollow] while this open reader owns the active TTS session. */
+@Composable
+private fun bindReaderTransportBodyClick(
+    ownsActivePassage: Boolean,
+    resumeFollow: () -> Unit,
+) {
+    val bodyClickHost = LocalPlaybackDialogBodyClickHost.current
+    DisposableEffect(bodyClickHost, ownsActivePassage, resumeFollow) {
+        if (bodyClickHost != null && ownsActivePassage) {
+            bodyClickHost.onTtsBodyClick = resumeFollow
+        }
+        onDispose {
+            if (bodyClickHost != null && bodyClickHost.onTtsBodyClick === resumeFollow) {
+                bodyClickHost.onTtsBodyClick = null
+            }
+        }
+    }
 }
 
 /** Selection owns the viewport; otherwise unconfirmed exposure always permits explicit recovery. */
@@ -191,12 +210,14 @@ private fun shouldShowReaderResume(
 
 /** Reopening reveals the live paused/speaking cursor, but never submits text to the speech engine. */
 @Composable
+@Suppress("LongParameterList")
 private fun rememberReaderFollowPolicy(
     playback: TextAttachmentPlayback?,
     ownsPassage: Boolean,
     selecting: Boolean,
     dragging: Boolean,
     viewport: Rect?,
+    layouts: ConversationTtsSentenceLayoutRegistry,
 ): ConversationTtsFollowPolicy {
     val policy = rememberConversationTtsFollowPolicy(playback?.entry?.messageIdHex.orEmpty())
     LaunchedEffect(playback?.state, ownsPassage, dragging, selecting) {
@@ -210,9 +231,15 @@ private fun rememberReaderFollowPolicy(
         }
     }
     // Insets/transport or rotation can clip a measured sentence without changing its identity.
+    // Recheck without forcing anchorAtTop so an already-visible sentence stays still.
     LaunchedEffect(viewport) {
-        val directInteraction = selecting || dragging
-        if (viewport != null && !directInteraction && policy.isFollowEnabled) policy.requestExplicitReveal()
+        val visibleViewport = viewport ?: return@LaunchedEffect
+        val activeTarget = policy.currentTarget ?: return@LaunchedEffect
+        val canRecheck = !selecting && !dragging && policy.isFollowEnabled
+        val revealed = ttsSentenceWasRevealed(layouts.completeSentenceBounds(activeTarget), visibleViewport)
+        if (canRecheck && !revealed) {
+            policy.recheckViewport(allowPaused = true)
+        }
     }
     return policy
 }
@@ -320,5 +347,21 @@ private fun rememberReaderSentenceLayoutReporter(
                     )
                 }
             }
+        }
+    }
+
+/** Keeps accessibility sentence actions stable across sentence advances within one document and session. */
+@Composable
+private fun rememberReaderSentenceActions(
+    resolver: TtsHighlightProjectionResolver?,
+    interactions: ReaderSpeechInteractions,
+    target: ConversationTtsFollowTarget?,
+    selecting: Boolean,
+): TtsSentenceActions? =
+    remember(resolver, interactions, target?.sessionId, target?.messageIdHex, target?.projectionId, selecting) {
+        if (resolver == null || target == null || selecting) {
+            null
+        } else {
+            TtsSentenceActions(choices = resolver::sentenceChoices, select = interactions::choose)
         }
     }

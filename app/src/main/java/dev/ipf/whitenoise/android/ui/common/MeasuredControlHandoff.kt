@@ -35,6 +35,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.ceil
+import kotlin.math.floor
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 /**
  * Geometry only: no text, bitmap, input, focus or route state enters a handoff. Live registrations
@@ -46,6 +49,7 @@ internal class MeasuredControlHandoff(
     // Composer insets can move during entry; other controls retain the existing settle-on-movement policy.
     private val followMovingTarget: Boolean = false,
     private val closeDestination: Any? = null,
+    private val separateContentFade: Boolean = false,
 ) {
     private val live = mutableStateMapOf<Any, Pair<Any, Rect>>()
     private var previous = initialDestination
@@ -56,6 +60,7 @@ internal class MeasuredControlHandoff(
     private var originSurface: ControlMorphSurface? = null
     private var originRadius = 0f
     private var originDecorationAlpha = 0f
+    private var originContentAlpha = 1f
     private var boundsStartFraction by mutableStateOf(0f)
     private var request: Any? = null
     private var prepared = false
@@ -63,6 +68,7 @@ internal class MeasuredControlHandoff(
     private var enabled by mutableStateOf(true)
     private var awaitingFrame by mutableStateOf(false)
     private var retirement: ControlMorphRetirement? by mutableStateOf(null)
+    private var hiddenPressUptime = Long.MIN_VALUE
     private val fraction: Float get() = if (awaitingFrame) 0f else progress.value
 
     // Material chrome is selected in composition. Keep its final replacement until that
@@ -94,14 +100,26 @@ internal class MeasuredControlHandoff(
 
     /** Live endpoint content uses the existing clock, read only during drawing/layer placement. */
     val renderedContentAlpha: Float
-        get() = if (active) 1f - renderedDecorationAlpha else 1f
+        get() {
+            if (!active) return 1f
+            val targetDecoration = surfaces[previous]?.decorationAlpha ?: originDecorationAlpha
+            val targetContent = 1f - targetDecoration
+            return morphContentAlpha(originContentAlpha, targetContent, fraction, separateContentFade)
+        }
 
     val destination: Any? get() = previous
     val targetBounds: Rect? get() = previous?.let { live[it]?.second }
     val active: Boolean get() = morphSurface && enabled && start != null
     val entranceActive: Boolean get() = active && enteringFromLauncher
     val renderedSurface: ControlMorphSurface?
-        get() = surfaces[previous] ?: originSurface
+        get() =
+            interpolateControlMorphSurface(
+                from = originSurface,
+                to = surfaces[previous],
+                fraction = fraction,
+                radius = renderedRadius,
+                decorationAlpha = renderedDecorationAlpha,
+            )
     val renderedRadius: Float
         get() {
             val from = originRadius
@@ -113,7 +131,7 @@ internal class MeasuredControlHandoff(
     val renderedDecorationAlpha: Float
         get() {
             val to = surfaces[previous]?.decorationAlpha ?: originDecorationAlpha
-            return originDecorationAlpha + (to - originDecorationAlpha) * fraction
+            return morphDecorationAlpha(originDecorationAlpha, to, fraction, separateContentFade)
         }
 
     /** Retains geometry/artwork only, never an editor, draft or recording session. */
@@ -138,6 +156,16 @@ internal class MeasuredControlHandoff(
     }
 
     /**
+     * Settles the morph for the press at [uptimeMillis] and reports whether its content was still invisible.
+     * Every handler of the same press gets the same answer, even after an outer handler already settled it.
+     */
+    fun settlePress(uptimeMillis: Long): Boolean {
+        if (active && renderedContentAlpha <= 0f) hiddenPressUptime = uptimeMillis
+        finish()
+        return hiddenPressUptime == uptimeMillis
+    }
+
+    /**
      * Called before the new endpoint draws. An optional same-owner continuation captures only an
      * already-active motion; a settled owner never starts an animation merely because its route changes.
      */
@@ -151,18 +179,27 @@ internal class MeasuredControlHandoff(
         val token = Any()
         val continuingEntrance = continuesSameOwner && enteringFromLauncher
         val measuredOrigin = captureOrigin()
-        val launcher = initialLauncherOrigin(entranceOrigin, measuredOrigin)
+        val launcher = initialLauncherOrigin(entranceOrigin, measuredOrigin, prepared)
         prepared = true
         enteringFromLauncher = launcher != null || continuingEntrance
         val from = measuredOrigin ?: launcher
         val source = previous
-        val canMove = canPrepareMovement(destination, allowed, from, continuesSameOwner, launcher != null)
-        originRadius = if (active) renderedRadius else surfaces[source]?.radius ?: 0f
-        originDecorationAlpha =
-            if (active) renderedDecorationAlpha else surfaces[source]?.decorationAlpha ?: 0f
+        val canMove = canPrepareMovement(previous, destination, allowed, from, continuesSameOwner, launcher != null)
+        if (active) {
+            originSurface = renderedSurface
+            originRadius = renderedRadius
+            originDecorationAlpha = renderedDecorationAlpha
+            originContentAlpha = if (reopensFromClose(source, destination)) 0f else renderedContentAlpha
+        } else {
+            val settled = surfaces[source]
+            val sourceDecoration = settled?.decorationAlpha ?: 0f
+            originSurface = settled
+            originRadius = settled?.radius ?: launcher?.let { minOf(it.width, it.height) / 2f } ?: 0f
+            originDecorationAlpha = sourceDecoration
+            originContentAlpha = 1f - sourceDecoration
+        }
         retirement = null
         boundsStartFraction = 0f
-        originSurface = surfaces[source]
         previous = destination
         enabled = allowed
         request = token
@@ -177,35 +214,11 @@ internal class MeasuredControlHandoff(
         return token
     }
 
-    /** A first appearance accepts only a finite current launcher, never a late registration. */
-    private fun initialLauncherOrigin(
-        origin: Rect?,
-        measuredOrigin: Rect?,
-    ): Rect? =
-        origin?.takeIf {
-            !prepared &&
-                measuredOrigin == null &&
-                it.width > 0f &&
-                it.height > 0f &&
-                it.left.isFinite() &&
-                it.top.isFinite() &&
-                it.right.isFinite() &&
-                it.bottom.isFinite()
-        }
-
-    /** Reads the old endpoint before prepare replaces it; exclusions retain direct presentation. */
-    private fun canPrepareMovement(
+    /** Leaving the chat already removed the closing editor, so a reopen reveals the remounted content from zero. */
+    private fun reopensFromClose(
+        source: Any?,
         destination: Any?,
-        allowed: Boolean,
-        from: Rect?,
-        continuesSameOwner: Boolean,
-        hasLauncher: Boolean,
-    ): Boolean =
-        destination != null &&
-            (previous != null || hasLauncher) &&
-            allowed &&
-            (previous != destination || continuesSameOwner || hasLauncher) &&
-            from != null
+    ): Boolean = separateContentFade && closeDestination != null && source == closeDestination && destination != source
 
     private val motionDirection: SurfaceMotion
         get() = if (previous != null && previous == closeDestination) SurfaceMotion.Close else SurfaceMotion.Open
@@ -319,15 +332,17 @@ internal class MeasuredControlHandoff(
 
 /** Clears all retained geometry when the caller's account/runtime owner changes. */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberMeasuredControlHandoff(
     owner: Any?,
     destination: Any?,
     morphSurface: Boolean = false,
     followMovingTarget: Boolean = false,
     closeDestination: Any? = null,
+    separateContentFade: Boolean = false,
 ): MeasuredControlHandoff =
-    remember(owner, morphSurface, followMovingTarget, closeDestination) {
-        MeasuredControlHandoff(destination, morphSurface, followMovingTarget, closeDestination)
+    remember(owner, morphSurface, followMovingTarget, closeDestination, separateContentFade) {
+        MeasuredControlHandoff(destination, morphSurface, followMovingTarget, closeDestination, separateContentFade)
     }
 
 /** Measures the actual endpoint without changing its size, focus, hit target or semantics. */
@@ -376,7 +391,7 @@ internal fun MeasuredControlHandoffHost(
     }
     Box(
         modifier
-            .onPlaced { origin = it.boundsInWindow().topLeft }
+            .onPlaced { origin = it.positionInWindow() }
             .drawWithContent {
                 drawContent()
                 if (enabled && state.presentationActive) {
@@ -427,10 +442,10 @@ internal fun Modifier.controlMorphSurface(
     SideEffect {
         if (nativeChromeSettled) state?.acknowledgeRetirement(retirementToken, key)
     }
-    var bounds by remember(state, key) { mutableStateOf(Rect.Zero) }
+    var origin by remember(state, key) { mutableStateOf(Offset.Zero) }
     return controlHandoffEndpoint(state, key)
         .onPlaced {
-            bounds = it.boundsInWindow()
+            origin = it.positionInWindow()
             state?.reportSurface(key, artwork)
         }.onPreviewKeyEvent {
             state?.finish()
@@ -439,7 +454,7 @@ internal fun Modifier.controlMorphSurface(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.pressed }) state?.finish()
+                    event.changes.firstOrNull { it.pressed }?.let { state?.settlePress(it.uptimeMillis) }
                 }
             }
         }.drawWithContent {
@@ -450,11 +465,16 @@ internal fun Modifier.controlMorphSurface(
             }
             // Source content is never photographed or carried into another route.
             if (state.destination != key) return@drawWithContent
-            val shape = state.presentationBounds?.translate(-bounds.topLeft) ?: Rect(Offset.Zero, size)
+            val shape = state.presentationBounds?.translate(-origin) ?: Rect(Offset.Zero, size)
             val corner = state.presentationRadius
             val path = Path().apply { addRoundRect(RoundRect(shape, CornerRadius(corner))) }
             clipPath(path) {
-                drawRoundRect(fill, shape.topLeft, shape.size, CornerRadius(corner))
+                drawRoundRect(
+                    state.presentationSurface?.fill ?: fill,
+                    shape.topLeft,
+                    shape.size,
+                    CornerRadius(corner),
+                )
                 this@drawWithContent.drawContent()
             }
         }
@@ -471,55 +491,102 @@ private fun DrawScope.drawMorphBridge(
     state: MeasuredControlHandoff,
     origin: Offset,
 ) {
-    state.presentationBounds?.let { windowBounds ->
-        state.presentationSurface?.let { surface ->
-            val bounds = windowBounds.translate(-origin)
-            // The live destination paints inside its own bounds; only the bridge paints outside it.
-            val destinationBounds = state.targetBounds?.translate(-origin)
-            if (destinationBounds != null) {
-                clipRect(
-                    destinationBounds.left,
-                    destinationBounds.top,
-                    destinationBounds.right,
-                    destinationBounds.bottom,
-                    clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
-                ) {
-                    drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-                }
-            } else {
-                drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
-            }
-            surface.border?.let { border ->
-                drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
-            }
+    val windowBounds = state.presentationBounds
+    val surface = state.presentationSurface
+    if (windowBounds == null || surface == null) return
+    val bounds = windowBounds.translate(-origin)
+    // The live destination paints inside its own bounds; only the bridge paints outside it.
+    val cutout = state.targetBounds?.translate(-origin)?.let(::wholePixelCutout)
+    val corner = CornerRadius(state.presentationRadius)
+    if (cutout != null) {
+        clipRect(
+            cutout.left,
+            cutout.top,
+            cutout.right,
+            cutout.bottom,
+            clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+        ) {
+            drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
         }
+    } else {
+        drawRoundRect(surface.fill, bounds.topLeft, bounds.size, corner)
+    }
+    val border = surface.border
+    if (border != null) {
+        drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
     }
 }
 
-/**
- * The morph's hairline edge for outer [bounds] with corner [radius]. Material's border is wholly
- * inside the measured outer edge; matching its centerline and radius means handing chrome back
- * cannot shift half a stroke.
- */
-internal fun DrawScope.drawControlMorphOutline(
-    bounds: Rect,
-    radius: Float,
-    color: Color,
-    width: Float,
-    alpha: Float = 1f,
-) {
-    val stroke = width.coerceAtMost(minOf(bounds.width, bounds.height))
-    val inset = stroke / 2f
-    val strokeBounds = bounds.deflate(inset)
-    drawRoundRect(
-        color,
-        strokeBounds.topLeft,
-        strokeBounds.size,
-        CornerRadius((radius - inset).coerceAtLeast(0f)),
-        alpha = alpha,
-        style = Stroke(stroke),
-    )
+/** A first appearance accepts only a finite current launcher, never a late registration. */
+private fun initialLauncherOrigin(
+    origin: Rect?,
+    measuredOrigin: Rect?,
+    prepared: Boolean,
+): Rect? =
+    origin?.takeIf {
+        !prepared &&
+            measuredOrigin == null &&
+            it.width > 0f &&
+            it.height > 0f &&
+            it.left.isFinite() &&
+            it.top.isFinite() &&
+            it.right.isFinite() &&
+            it.bottom.isFinite()
+    }
+
+/** Reads the old endpoint before prepare replaces it; exclusions retain direct presentation. */
+private fun canPrepareMovement(
+    previous: Any?,
+    destination: Any?,
+    allowed: Boolean,
+    from: Rect?,
+    continuesSameOwner: Boolean,
+    hasLauncher: Boolean,
+): Boolean =
+    destination != null &&
+        (previous != null || hasLauncher) &&
+        allowed &&
+        (previous != destination || continuesSameOwner || hasLauncher) &&
+        from != null
+
+internal fun wholePixelCutout(rect: Rect): Rect? {
+    val cutLeft = ceil(rect.left)
+    val cutTop = ceil(rect.top)
+    val cutRight = floor(rect.right)
+    val cutBottom = floor(rect.bottom)
+    return if (cutLeft < cutRight && cutTop < cutBottom) Rect(cutLeft, cutTop, cutRight, cutBottom) else null
 }
+
+private fun interpolateControlMorphSurface(
+    from: ControlMorphSurface?,
+    to: ControlMorphSurface?,
+    fraction: Float,
+    radius: Float,
+    decorationAlpha: Float,
+): ControlMorphSurface? =
+    when {
+        from == null -> to
+        to == null -> from
+        else -> {
+            val t = fraction.coerceIn(0f, 1f)
+            val fromBorder = from.border
+            val toBorder = to.border
+            val border =
+                when {
+                    fromBorder == null && toBorder == null -> null
+                    fromBorder == null -> toBorder?.copy(alpha = toBorder.alpha * t)
+                    toBorder == null -> fromBorder.copy(alpha = fromBorder.alpha * (1f - t))
+                    else -> lerpColor(fromBorder, toBorder, t)
+                }
+            ControlMorphSurface(
+                fill = lerpColor(from.fill, to.fill, t),
+                border = border,
+                radius = radius,
+                stroke = from.stroke + (to.stroke - from.stroke) * t,
+                decorationAlpha = decorationAlpha,
+            )
+        }
+    }
 
 /** Pointer, keyboard and accessibility activation all finish the same decorative transition first. */
 @Composable

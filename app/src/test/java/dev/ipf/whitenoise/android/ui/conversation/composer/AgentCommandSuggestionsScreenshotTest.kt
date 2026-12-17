@@ -1,16 +1,22 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
+import android.window.OnBackInvokedCallback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,18 +26,23 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -85,6 +96,21 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
     }
 
+    /** A Commands tap leaves Emoji open when the addressed agent has no commands. */
+    @Test fun commandsWithoutRowsLeaveEmojiPickerOpen() {
+        val draft = "@npub1codex "
+        val commands = listOf(claude, codex.copy(commands = emptyList()))
+        render(commands, mentions = true, toolbar = withCommands, draft = draft, animationsEnabled = false)
+        val inlineEmojiSearch = composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG)
+        inlineEmojiSearch.assertDoesNotExist()
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Emoji.id}").performClick()
+        inlineEmojiSearch.assertIsDisplayed()
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        inlineEmojiSearch.assertIsDisplayed()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
+        assertEquals(draft, observed.text)
+    }
+
     /** On an empty draft the shortcut types `/` and opens the list; tapping it again clears `/` and closes it. */
     @Test fun toolbarShortcutInAgentChatLight() {
         render(listOf(claude), toolbar = withCommands)
@@ -102,12 +128,128 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
 
     /** Over existing text the shortcut opens the full list without editing, and the pick goes in front. */
     @Test fun toolbarShortcutOverDraftDark() {
-        render(listOf(claude), toolbar = withCommands, dark = true, draft = "keep it short")
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            dark = true,
+            draft = "keep it short",
+            animationsEnabled = false,
+        )
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
         composeRule.waitForIdle()
         assertEquals("keep it short", observed.text)
         capture("toolbar_open_dark")
         pick("compact", "/compact keep it short")
+    }
+
+    /** With the keyboard closed the toolbar shortcut types `/` and opens the list without raising the keyboard. */
+    @Test fun toolbarShortcutKeepsKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        assertEquals(0, keyboardShows)
+        // Back closes the list and takes out the `/` the shortcut typed.
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals("", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
+        assertEquals(0, keyboardShows)
+    }
+
+    /** A command pick requests the keyboard even if focus stays on the draft. */
+    @Test fun pickingACommandRequestsTheKeyboardWhenTheDraftAlreadyHasFocus() {
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
+        type("notes")
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        val initialShows = keyboardShows
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialShows, keyboardShows)
+        pick("compact", "/compact notes")
+        assertEquals(initialShows + 1, keyboardShows)
+    }
+
+    /** From the Plus menu, where Commands sits by default, it types `/` and opens the list with the keyboard closed. */
+    @Test fun plusMenuShortcutOpensListWithKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = ComposerToolbarSettings(),
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        assertEquals(0, keyboardShows)
+    }
+
+    /** Pressing Back while Plus is closing cancels a queued Commands tap so draft, keyboard and list stay closed. */
+    @Test fun plusMenuCommandsBackDuringExitCancelsOpenAndKeepsKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        var keyboardShows = 0
+        val keyboardController =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    keyboardShows++
+                }
+
+                override fun hide() = Unit
+            }
+        var overlayBack: OnBackInvokedCallback? = null
+        val registrar =
+            ComposerOverlayBackRegistrar { _, callback ->
+                overlayBack = callback
+                val unregister: () -> Unit = { if (overlayBack === callback) overlayBack = null }
+                unregister
+            }
+        render(
+            commands = listOf(claude),
+            toolbar = ComposerToolbarSettings(),
+            animationsEnabled = true,
+            overlayBackRegistrar = registrar,
+            softwareKeyboardController = keyboardController,
+        )
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu").assertIsDisplayed()
+        assertNotNull(overlayBack)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertEquals("", observed.text)
+            assertEquals(0, keyboardShows)
+            assertNotNull(overlayBack)
+            overlayBack!!.onBackInvoked()
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu").assertDoesNotExist()
+        assertNull(overlayBack)
+        assertEquals("", observed.text)
+        assertEquals(0, keyboardShows)
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
     }
 
     /** The toolbar editor offers the Agent commands row in light theme. */
@@ -139,6 +281,14 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         capture(name)
     }
 
+    /** Records keyboard show requests without opening a real IME in the screenshot fixture. */
+    private fun countingKeyboard(onShow: () -> Unit) =
+        object : SoftwareKeyboardController {
+            override fun show() = onShow()
+
+            override fun hide() = Unit
+        }
+
     private fun type(text: String) {
         composeRule.onNode(hasSetTextAction()).performClick().performTextInput(text)
         composeRule.waitForIdle()
@@ -163,6 +313,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
     }
 
     /** Renders the production composer with [commands], optional saved [toolbar] settings and a [draft]. */
+    @Suppress("LongParameterList")
     private fun render(
         commands: List<AgentCommandSet>,
         dark: Boolean = false,
@@ -171,6 +322,10 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         mentions: Boolean = false,
         toolbar: ComposerToolbarSettings? = null,
         draft: String = "",
+        animationsEnabled: Boolean = true,
+        overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
+        softwareKeyboardController: SoftwareKeyboardController? = null,
+        waitForIdle: Boolean = true,
     ) {
         observed = TextFieldValue(draft, TextRange(draft.length))
         val appState =
@@ -185,27 +340,32 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
             }
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
-                Surface(Modifier.width(360.dp).height(480.dp)) {
-                    Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
-                        ComposerBar(
-                            appState = appState,
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            onPickFromGallery = {},
-                            onPickDocument = {},
-                            initialDraft = observed,
-                            onDraftChange = { value, _ -> observed = value },
-                            mentionCandidates = if (mentions) members else emptyList(),
-                            mentionPickerEnabled = mentions,
-                            agentCommands = commands,
-                        )
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides animationsEnabled) {
+                    Surface(Modifier.width(360.dp).height(480.dp)) {
+                        Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
+                            ComposerBar(
+                                appState = appState,
+                                replyingTo = null,
+                                messageTextCopy = MessageTextCopy.Default,
+                                onCancelReply = {},
+                                onSend = { _, _ -> },
+                                onPickFromGallery = {},
+                                onPickDocument = {},
+                                initialDraft = observed,
+                                onDraftChange = { value, _ -> observed = value },
+                                mentionCandidates = if (mentions) members else emptyList(),
+                                mentionPickerEnabled = mentions,
+                                agentCommands = commands,
+                                overlayBackRegistrar = overlayBackRegistrar,
+                                softwareKeyboardController =
+                                    softwareKeyboardController ?: LocalSoftwareKeyboardController.current,
+                            )
+                        }
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
+        if (waitForIdle) composeRule.waitForIdle()
     }
 
     private companion object {

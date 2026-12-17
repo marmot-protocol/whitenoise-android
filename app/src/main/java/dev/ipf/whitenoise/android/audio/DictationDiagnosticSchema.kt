@@ -171,6 +171,8 @@ internal object DictationDiagnosticSchema {
             "speech",
             "pending",
             "caller_audio",
+            "continuous",
+            "context_edges",
             "active",
             "has_controller",
             "initialized",
@@ -318,13 +320,13 @@ internal object DictationDiagnosticSchema {
             "advance",
             "draft_only",
             "local",
-            "Done",
             "provider_microphone",
             "pcm16",
             "paste",
             "send",
             "10-30",
             "10-15",
+            "45-60",
         ) + ConversationDictationFailure.entries.map { it.name } +
             ConversationDictationMode.entries.map { it.name } +
             ConversationDictationDeliveryMode.entries.map { it.name } +
@@ -394,3 +396,53 @@ internal data class DictationDiagnosticEvent(
     val fields: Map<String, Any>,
     val filteredFields: Long,
 )
+
+/** These closed labels describe UI lifecycle state without serializing its private target or text. */
+internal fun ConversationDictationState.diagnosticPhase(): String =
+    when (this) {
+        ConversationDictationState.Idle -> "Idle"
+        is ConversationDictationState.ProviderSelectionRequired -> "ProviderSelectionRequired"
+        is ConversationDictationState.DisclosureRequired -> "DisclosureRequired"
+        is ConversationDictationState.PermissionRequired -> "PermissionRequired"
+        is ConversationDictationState.CheckingProvider -> "CheckingProvider"
+        is ConversationDictationState.Starting -> "Starting"
+        is ConversationDictationState.Listening -> "Listening"
+        is ConversationDictationState.Processing -> "Processing"
+        is ConversationDictationState.ProviderActivityRequired -> "ProviderActivityRequired"
+        is ConversationDictationState.ProviderActivityActive -> "ProviderActivityActive"
+        is ConversationDictationState.Failed -> "Failed"
+    }
+
+/** Observes visibility without storing the private conversation identity in the diagnostic trace. */
+internal class DictationDiagnosticLifecycle {
+    private var originVisible: Boolean? = null
+
+    /** Logs a change in whether the dictation target is visible, and forgets the last value outside a session. */
+    fun originVisibility(
+        controller: () -> ConversationDictationController,
+        visible: (ConversationDictationTarget) -> Boolean,
+    ) {
+        if (DictationDiagnostics.activeSession == 0L) {
+            originVisible = null
+            return
+        }
+        val active = controller()
+        val target = active.state.target ?: return
+        val next = visible(target)
+        if (next != originVisible) {
+            originVisible = next
+            conversationDictationDiagnostic(
+                "event=origin_visibility visible=$next session=${active.state.sessionId}",
+            )
+        }
+    }
+
+    /** Logs the app returning to the foreground during a diagnostic session. */
+    fun foreground(controller: () -> ConversationDictationController) {
+        if (DictationDiagnostics.activeSession != 0L) {
+            conversationDictationDiagnostic(
+                "event=app_visibility foreground=true durable=${controller().hasDurableSession}",
+            )
+        }
+    }
+}

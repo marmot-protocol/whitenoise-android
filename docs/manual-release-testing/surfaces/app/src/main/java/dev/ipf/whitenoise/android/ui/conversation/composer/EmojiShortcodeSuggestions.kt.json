@@ -16,7 +16,7 @@
       {
         "surface": "Suggestion viewport preserves composer input and actions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiShortcodeSuggestions.kt",
-        "anchor": "modifier\n                .fillMaxWidth()",
+        "anchor": "ComposerSuggestionReveal(present = present, modifier = modifier)",
         "test_ids": [
           "CON-005"
         ]

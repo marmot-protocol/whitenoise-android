@@ -14,11 +14,14 @@ GitHub/artifact work in #2126, Play in #2127, Zapstore in #2128, qualification i
 #2184, and final public receipts in #2387.
 
 Before distributing a release candidate, require a successful **Android
-Reproducible Release Verify** push/tag/manual run for that exact candidate SHA.
-An earlier nightly result or a source-only PR's intentionally deferred reproduction
-check is insufficient. Retain the run link and source SHA alongside the release
-manifest. **Android GitHub Release (Tag Promotion)** enforces a passing
-reproduction run automatically before publishing a `v*` GitHub Release.
+Reproducible Release Verify** `push` or `workflow_dispatch` run for that exact
+candidate SHA on `marmot-protocol/whitenoise-android`.
+An earlier nightly (`schedule`), `pull_request`, or `merge_group` result is
+insufficient. Retain the run link and source SHA alongside the release
+manifest. **Android Production Build** (`play-internal`), **Android Release -
+GitHub Draft or Play Internal** (`play-internal`), **Android GitHub Release (Tag
+Promotion)**, and fresh **Android Zapstore - PUBLIC Publication** submissions
+enforce a passing reproduction run automatically.
 
 Signed arm64 direct APKs must also pass the measured
 [APK size budgets](apk-size-budgets.md) before staging artifact upload or production
@@ -29,10 +32,10 @@ mandatory. Budget changes need a measured baseline and a documented allowance.
 
 | Workflow | Trigger & Effect | Approval boundary |
 | --- | --- | --- |
-| **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job then uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
-| **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). | Explicit dispatch; Play also requires `google-play-internal` approval |
-| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Maintainer/admin tag creation ruleset (`v*`); zero signing or store secrets |
-| **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
+| **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job verifies a passing **Android Reproducible Release Verify** run for the exact SHA and uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
+| **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). For `play-internal`, pins the candidate and verifies a passing **Android Reproducible Release Verify** run before approval and re-verifies it after approval. | Drafts use the `android-github-draft` environment on `master`. Play requires `google-play-internal` approval. |
+| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Release-tag-only `android-github-release` environment and maintainer/admin tag creation ruleset (`v*`) |
+| **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. Fresh submissions verify a passing **Android Reproducible Release Verify** run in `prepare` before retaining submission intent or writing publicly; already-public and retained-intent runs still allow verification-only readback. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
 | **Android Zapstore - PUBLIC Legacy App Deletion** | One-time NIP-09 deletion of the retired `org.parres.whitenoise` listing and its two releases/assets. It cannot target the current app. | Exact app-specific typed confirmation and `zapstore-production` approval |
 
 All production signing and store workflows run from `master`. Keep required reviewers and the
@@ -44,6 +47,40 @@ protection rulesets enabled on `staging/*`, `v*`, and `android-v*`. Never give a
 automatic build, tag, or internal distribution workflow access to the Zapstore
 signing environment. Do not add a `workflow_run`, push, or tag trigger to the
 Zapstore publication workflow.
+
+### GitHub environment setup
+
+Create these environments and apply **Selected branches and tags** policies
+before merging workflow changes that reference them.
+
+| Environment | Allowed ref | Environment secrets |
+| --- | --- | --- |
+| `marmotkit-rc-publish` | Branch `develop` | `MARMOTKIT_RC_BUMP_TOKEN` |
+| `android-background-fixture` | Branch `develop` | `ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64`, `WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX`, `WHITENOISE_DEV_PUSH_RELAY_HINT` |
+| `android-github-draft` | Branch `master` | None |
+| `android-github-release` | Tag pattern `v20[0-9][0-9].*.*` | None |
+
+Keep the RC schedule and tag promotion unattended with the ref restrictions in
+this table. Tag promotion also checks the exact tag format and `master` ancestry
+in the workflow. Protected Play and Zapstore jobs retain their existing approvals.
+Use the Firebase clients registered for the existing push gateways. The fixture
+uses the `dev.ipf.whitenoise.android.dev` client and the staging gateway. Signed
+staging uses the `dev.ipf.whitenoise.android.staging` client. Copy the fixture's
+`WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_DEV_PUSH_RELAY_HINT` values from the
+repository's `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_PUSH_RELAY_HINT`,
+which the fixture job read before this change.
+
+Before removing the repository-level `ANDROID_GOOGLE_SERVICES_JSON_BASE64`,
+verify the production value is available under that name in
+`android-release-signing` and provision the staging client as
+`ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64` in `android-staging-signing`.
+While the old staging workflow is active, it can read a temporary copy of the
+staging client as `ANDROID_GOOGLE_SERVICES_JSON_BASE64` in
+`android-staging-signing`. Remove that temporary copy after the updated staging
+workflow runs. Provision a replacement RC bot token in `marmotkit-rc-publish`
+and remove the repository-level `MARMOTKIT_BUMP_TOKEN` and revoke the old token
+at cutover. Keep the Firebase clients and replacement token scoped to their
+environments.
 
 ## Release identity and versions
 
@@ -100,7 +137,7 @@ reviewed copy and image compression cannot rewrite the reviewed assets.
 
 The protected `android-release-signing` environment contains:
 
-- `ANDROID_GOOGLE_SERVICES_JSON_BASE64` with the production Firebase client;
+- `ANDROID_GOOGLE_SERVICES_JSON_BASE64` with only the production Firebase client;
 - `WHITENOISE_PRODUCTION_KEYSTORE_BASE64`, `WHITENOISE_PRODUCTION_KEYSTORE_PASSWORD`,
   `WHITENOISE_PRODUCTION_KEY_ALIAS`, `WHITENOISE_PRODUCTION_KEY_PASSWORD`;
 - `WHITENOISE_PLAY_UPLOAD_KEYSTORE_BASE64`, `WHITENOISE_PLAY_UPLOAD_KEYSTORE_PASSWORD`,
@@ -221,10 +258,14 @@ to upgrade the publishing tool.
    and Zapstore R8 mappings for crash retracing. Both mappings are retained in
    the reviewed bundle.
 4. On a `master` push, the isolated `play-internal` job then waits for
-   `google-play-internal` approval to upload the exact reviewed AAB to Play
-   internal testing for the multi-day soak. Download the candidate artifact to
-   review its manifest, checksums, release notes, listing archive, APK and AAB,
-   and complete device qualification.
+   `google-play-internal` approval and verifies a passing **Android Reproducible
+   Release Verify** (`push` or `workflow_dispatch`) run for that exact candidate
+   SHA before uploading the reviewed AAB to Play internal testing for the
+   multi-day soak. Approving `google-play-internal` before reproducibility passes
+   fails the verification step without uploading; wait for reproducibility to
+   pass and then re-run failed jobs (or retry via `android-release-distribute.yml`).
+   Download the candidate artifact to review its manifest, checksums, release
+   notes, listing archive, APK and AAB, and complete device qualification.
 5. Record the **build run ID** and **manifest SHA-256** shown in the build summary.
    Retain the artifact for qualification. An expired artifact cannot be promoted;
    a new build is a new candidate requiring another review.
@@ -248,15 +289,39 @@ gh run list --workflow android-production-release.yml --branch master --limit 5
 ```
 
 Find the auto-started run for the intended `origin/master` SHA and record its numeric
-`build_run_id`. Approve `android-release-signing` for `prepare`, wait for the build to
-succeed, and then approve `google-play-internal` for the isolated `play-internal` job
-in the same workflow run.
+`build_run_id`. Approve `android-release-signing` for `prepare`, wait for both the build
+and **Android Reproducible Release Verify** (`push` or `workflow_dispatch` on that exact
+SHA) to succeed, and then approve `google-play-internal` for the isolated `play-internal`
+job in the same workflow run. If `google-play-internal` is approved before
+reproducibility passes, `play-internal` fails closed in its verification step without
+uploading; once reproducibility passes, re-run the failed job with
+`gh run rerun "$build_run_id" --failed` and re-approve `google-play-internal`.
 
 ```bash
 build_run_id='REPLACE_WITH_BUILD_RUN_ID'
 gh run view "$build_run_id" --json headSha,status,conclusion,url
 gh run watch "$build_run_id" --exit-status
 ```
+
+To verify or recover a qualifying **Android Reproducible Release Verify** run for an
+approved candidate's exact `source_sha` (only `push` and `workflow_dispatch` runs on
+`marmot-protocol/whitenoise-android` qualify):
+
+```bash
+source_sha='REPLACE_WITH_CANDIDATE_SHA'
+gh run list --workflow android-repro-verify.yml --commit "$source_sha" --limit 10
+```
+
+- If the `push` or `workflow_dispatch` run for `$source_sha` failed transiently or was
+  cancelled, wait until no `push` repro run for `master` is in progress before re-running
+  (or the re-run cancels it), then restart that exact run with `gh run rerun <repro-run-id>`
+  (it stays pinned to `$source_sha` even if `master` has moved).
+- If no qualifying run exists yet and `$source_sha` is still `origin/master` (or already
+  tagged `v<version>`), dispatch a fresh manual run on that ref:
+  `gh workflow run android-repro-verify.yml --ref master` (or `--ref "v$release_version"`).
+- If `master` has moved past `$source_sha`, no tag points to it, and no failed/cancelled
+  `push`/`workflow_dispatch` run exists to re-run, cut a fresh candidate on `master` rather
+  than bypassing reproducibility verification.
 
 Read the manifest digest from `prepare`'s summary. Fetch into a fresh directory for
 local inspection and device qualification; this command verifies the producer job,
@@ -452,11 +517,19 @@ This step makes the release public. Do not use it for a build rehearsal.
    reviewed local APK; external metadata enrichment and image compression are
    disabled. A read-only `zsp --json check` validates the APK, signer, C1 proof
    and monotonic version code. It is bounded to two minutes.
-5. A previously published version uses independent readback only. Otherwise,
-   the relay must finish both release/asset queries with EOSE and report no
-   existing events. CLOSED, disconnects, timeouts and partial releases stop
-   publication. Before public writes, the job retains a sanitized
-   `zapstore-submission-intent-<version>` artifact.
+5. A previously published version (or a rerun / `verify_only: true` dispatch
+   with a retained submission-intent artifact) uses independent readback only
+   and remains available even without reproduction evidence. For a fresh
+   submission, `prepare` first verifies a passing **Android Reproducible Release
+   Verify** (`push` or `workflow_dispatch`) run for the candidate's exact
+   `sourceCommit`; if qualifying repro evidence is missing, submission stops in
+   `prepare` before retaining intent or writing publicly. Otherwise, the relay
+   must finish both release/asset queries with EOSE and report no existing
+   events. CLOSED, disconnects, timeouts and partial releases stop publication.
+   Before public writes, the job retains a sanitized
+   `zapstore-submission-intent-<version>` artifact recording the verified
+   `repro_run_id` and evidence, which `publish` re-validates before invoking
+   `zsp`.
 6. The job invokes `zsp --json publish` **once**, with the exact APK hash/source
    commit and channel `main`, bounded to eight minutes. There are no overwrite
    flags or automatic publication retries. CLI output and signer errors remain

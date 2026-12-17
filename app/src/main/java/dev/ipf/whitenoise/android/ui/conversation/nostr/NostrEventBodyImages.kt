@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_BLOCK_DEPTH
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_INLINE_DEPTH
@@ -147,12 +148,14 @@ private class NostrBodyImageCollector {
         for (inline in values.take(MARKDOWN_MAX_CONTAINER_SIBLINGS)) {
             if (!visit()) return
             when (inline) {
-                is MarkdownInlineFfi.Image -> add(inline.dest, kind = NostrLinkedMediaKind.Image)
+                // Only destinations MDK labels `Web` may become a media request.
+                is MarkdownInlineFfi.Image ->
+                    inline.webDestinationOrNull()?.let { add(it, kind = NostrLinkedMediaKind.Image) }
                 is MarkdownInlineFfi.Link -> {
-                    add(inline.dest)
+                    inline.webDestinationOrNull()?.let { add(it) }
                     inlines(inline.children, depth + 1)
                 }
-                is MarkdownInlineFfi.Autolink -> add(inline.url)
+                is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let { add(it) }
                 is MarkdownInlineFfi.Emph -> inlines(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strong -> inlines(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strikethrough -> inlines(inline.children, depth + 1)

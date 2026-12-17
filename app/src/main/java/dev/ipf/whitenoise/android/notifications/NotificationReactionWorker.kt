@@ -2,31 +2,24 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.util.Log
-import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendNotificationReaction
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 internal enum class NotificationReactionSendOutcome {
     /** MDK published the reaction event. */
@@ -94,7 +87,14 @@ class NotificationReactionWorker(
         val retryKey = id.toString()
         return when (val input = decodeReactionInput(inputData)) {
             is NotificationReactionInput.Ready -> processReaction(application, input, retryStore, retryKey)
-            is NotificationReactionInput.CryptoFailure -> cryptoFailureResult(input.failure, retryStore, retryKey)
+            is NotificationReactionInput.CryptoFailure ->
+                notificationCryptoFailureResult(
+                    input.failure,
+                    retryStore,
+                    retryKey,
+                    TAG,
+                    "notification_reaction_decrypt_failed",
+                )
             NotificationReactionInput.Malformed -> terminalReactionResult(retryStore, retryKey, failureMessage = null)
         }
     }
@@ -104,27 +104,20 @@ class NotificationReactionWorker(
         input: NotificationReactionInput.Ready,
         retryStore: NotificationActionRetryStore,
         retryKey: String,
-    ): Result {
-        val actionsAllowed =
-            withContext(Dispatchers.Main.immediate) {
-                application.appState.appLock.notificationActionsAllowed
-            }
-        return when {
-            !actionsAllowed -> lockedReactionResult(retryStore, retryKey)
-            retryStore.operationFailureCount(retryKey) >= MAX_SEND_ATTEMPTS ->
+    ): Result =
+        when {
+            !notificationActionsAllowed(application) -> lockedReactionResult(retryStore, retryKey)
+            retryStore.operationFailureCount(retryKey) >= NOTIFICATION_ACTION_MAX_ATTEMPTS ->
                 terminalReactionResult(retryStore, retryKey, failureMessage = R.string.toast_reaction_failed)
             else -> sendReaction(application, input, retryStore, retryKey)
         }
-    }
 
     /** Gives an unlock instruction when the retry budget expires without App Lock authorization. */
     private suspend fun lockedReactionResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
     ): Result =
-        if (retryStore.shouldDeferForLock(retryKey, NotificationActionRetryStore.MAXIMUM_LOCK_WAIT_MILLIS)) {
-            Result.retry()
-        } else {
+        deferNotificationActionForLock(retryStore, retryKey) {
             terminalReactionResult(retryStore, retryKey, failureMessage = R.string.notification_action_unlock_required)
         }
 
@@ -135,18 +128,14 @@ class NotificationReactionWorker(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
     ): Result {
-        val runtimeFailure =
-            runCatching {
-                withContext(Dispatchers.Main.immediate) {
-                    application.appState.ensureNotificationRuntimeStarted()
-                }
-            }.exceptionOrNull()
-        if (runtimeFailure != null) {
-            if (runtimeFailure is CancellationException) throw runtimeFailure
+        val started =
+            runCatchingCancellable {
+                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+            }.isSuccess
+        if (!started) {
             Log.w(TAG, "notification_reaction_runtime_start_failed")
             return retryableReactionFailureResult(retryStore, retryKey)
         }
-
         val sendAttempt =
             withContext(Dispatchers.Main.immediate) {
                 attemptNotificationReactionSend(
@@ -198,7 +187,17 @@ class NotificationReactionWorker(
                 }
             }.onFailure { Log.w(TAG, "notification_reaction_recent_emoji_failed") }
             runCatching {
-                markReadAfterNotificationSend(applicationContext, application.appState, input.action)
+                if (
+                    !isStopped &&
+                    !markReadAfterNotificationSend(
+                        context = applicationContext,
+                        appState = application.appState,
+                        action = input.action,
+                        allowRetryEnqueue = { !isStopped },
+                    )
+                ) {
+                    Log.w(TAG, "notification_reaction_mark_read_failed")
+                }
             }.onFailure { Log.w(TAG, "notification_reaction_mark_read_failed") }
             runCatching {
                 // Receiver cleanup normally removes the card immediately. This
@@ -219,59 +218,30 @@ class NotificationReactionWorker(
     private suspend fun retryableReactionFailureResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
-    ): Result {
-        val attempt = retryStore.recordOperationFailureAttempt(retryKey)
-        return if (attempt != null && shouldRetryAfterFailure(attempt)) {
-            Result.retry()
-        } else {
+    ): Result =
+        retryOrFinalizeNotificationAction(retryStore, retryKey) {
             terminalReactionResult(retryStore, retryKey, failureMessage = R.string.toast_reaction_failed)
         }
-    }
 
-    private suspend fun cryptoFailureResult(
-        failure: Throwable,
-        retryStore: NotificationActionRetryStore,
-        retryKey: String,
-    ): Result {
-        Log.w(TAG, "notification_reaction_decrypt_failed")
-        val attempt = retryStore.recordOperationFailureAttempt(retryKey)
-        return if (attempt != null && NotificationReplyWorker.shouldRetryAfterCryptoFailure(failure, attempt)) {
-            Result.retry()
-        } else {
-            terminalReactionResult(retryStore, retryKey, failureMessage = null)
-        }
-    }
-
+    /** Clears retry state, surfaces [failureMessage] on the main thread when present, and fails the work. */
     private suspend fun terminalReactionResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
         @StringRes failureMessage: Int?,
     ): Result {
         retryStore.clear(retryKey)
-        if (failureMessage != null) surfaceReactionFailure(failureMessage)
+        if (failureMessage != null) {
+            withContext(NonCancellable) { showNotificationActionToast(applicationContext, failureMessage) }
+        }
         return Result.failure()
     }
 
-    /** Shows the failure reason on the main thread after the worker clears its retry state. */
-    private suspend fun surfaceReactionFailure(
-        @StringRes message: Int,
-    ) {
-        withContext(NonCancellable + Dispatchers.Main.immediate) {
-            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun decodeReactionInput(data: Data): NotificationReactionInput {
-        val action =
-            NotificationActionWorkData
-                .decode(data)
-                ?.takeIf { it.kind == NotificationActionKind.REACT }
+        val action = NotificationActionWorkData.decode(data)?.takeIf { it.kind == NotificationActionKind.REACT }
         val encryptedReaction = reactionFromInput(data)
         if (action == null || encryptedReaction == null) return NotificationReactionInput.Malformed
         val actionStartedAtMs = reactionActionStartedAtMs(data) ?: System.currentTimeMillis()
-        return runCatching {
-            NotificationReplyCipher.create().decrypt(encryptedReaction, id, action)
-        }.fold(
+        return runCatching { NotificationReplyCipher.create().decrypt(encryptedReaction, id, action) }.fold(
             onSuccess = { reaction ->
                 normalizeNotificationReaction(reaction)
                     ?.let { NotificationReactionInput.Ready(action, it, actionStartedAtMs) }
@@ -286,23 +256,16 @@ class NotificationReactionWorker(
         private const val KEY_REACTION_IV = "reaction_iv"
         private const val KEY_REACTION_CIPHERTEXT = "reaction_ciphertext"
         private const val KEY_ACTION_STARTED_AT_MS = "action_started_at_ms"
-        private const val MAX_SEND_ATTEMPTS = 3
-        private const val BACKOFF_DELAY_SECONDS = 30L
 
         suspend fun enqueue(
             context: Context,
             action: NotificationAction,
             reaction: String,
             actionStartedAtMs: Long,
-        ): Boolean =
-            enqueue(
-                context = context,
-                action = action,
-                reaction = reaction,
-                actionStartedAtMs = actionStartedAtMs,
-                requestId = UUID.randomUUID(),
-                cipherFactory = NotificationReplyCipher::create,
-            )
+        ): Boolean {
+            val id = UUID.randomUUID()
+            return enqueue(context, action, reaction, actionStartedAtMs, id, NotificationReplyCipher::create)
+        }
 
         internal suspend fun enqueue(
             context: Context,
@@ -311,23 +274,17 @@ class NotificationReactionWorker(
             actionStartedAtMs: Long,
             requestId: UUID,
             cipherFactory: () -> NotificationReplyCipher,
-        ): Boolean {
-            val enqueueResult =
-                runCatching {
-                    val normalizedReaction = requireNotNull(normalizeNotificationReaction(reaction))
-                    require(actionStartedAtMs > 0L)
-                    val encrypted = cipherFactory().encrypt(normalizedReaction, requestId, action)
-                    enqueueUniqueReactionWork(
-                        workManager = WorkManager.getInstance(context.applicationContext),
-                        workName = notificationReactionWorkName(action),
-                        request = notificationReactionRequest(action, requestId, encrypted, actionStartedAtMs),
-                    )
-                }
-            val failure = enqueueResult.exceptionOrNull()
-            if (failure is CancellationException) throw failure
-            if (failure != null) Log.w(TAG, "notification_reaction_enqueue_failed")
-            return enqueueResult.getOrDefault(false)
-        }
+        ): Boolean =
+            enqueueNotificationAction(TAG, "notification_reaction_enqueue_failed") {
+                val normalizedReaction = requireNotNull(normalizeNotificationReaction(reaction))
+                require(actionStartedAtMs > 0L)
+                val encrypted = cipherFactory().encrypt(normalizedReaction, requestId, action)
+                enqueueUniqueReactionWork(
+                    workManager = WorkManager.getInstance(context.applicationContext),
+                    workName = notificationReactionWorkName(action),
+                    request = notificationReactionRequest(action, requestId, encrypted, actionStartedAtMs),
+                )
+            }
 
         internal suspend fun enqueueUniqueReactionWork(
             workManager: WorkManager,
@@ -335,23 +292,14 @@ class NotificationReactionWorker(
             request: OneTimeWorkRequest,
         ): Boolean {
             workManager.enqueueUniqueWork(workName, ExistingWorkPolicy.KEEP, request).await()
-            return workManager
-                .getWorkInfosForUniqueWorkFlow(workName)
-                .first()
-                .any { it.id == request.id }
+            return workManager.getWorkInfosForUniqueWorkFlow(workName).first().any { it.id == request.id }
         }
 
-        internal fun shouldRetryAfterFailure(operationAttempt: Int): Boolean = operationAttempt < MAX_SEND_ATTEMPTS - 1
+        internal fun shouldRetryAfterFailure(operationAttempt: Int) = shouldRetryNotificationAction(operationAttempt)
 
         internal fun notificationReactionWorkName(action: NotificationAction): String {
-            val canonical =
-                listOf(
-                    action.target.accountRef,
-                    action.target.groupIdHex,
-                    action.target.messageIdHex.orEmpty(),
-                ).joinToString("\u0000")
-            val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
-            return "notification_reaction_" + digest.toLowercaseHexString()
+            val digest = notificationActionTargetDigest(action)
+            return "notification_reaction_$digest"
         }
 
         internal fun notificationReactionRequest(
@@ -359,39 +307,26 @@ class NotificationReactionWorker(
             requestId: UUID,
             encryptedReaction: EncryptedNotificationReply,
             actionStartedAtMs: Long,
-        ) = OneTimeWorkRequestBuilder<NotificationReactionWorker>()
-            .setId(requestId)
-            .addTag(notificationActionAccountTag(action.target.accountRef))
-            .setConstraints(
-                Constraints
-                    .Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            ).setInputData(reactionInputData(action, encryptedReaction, actionStartedAtMs))
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                BACKOFF_DELAY_SECONDS,
-                TimeUnit.SECONDS,
-            ).build()
+        ) = notificationActionWorkRequest<NotificationReactionWorker>(
+            action = action,
+            input = reactionInputData(action, encryptedReaction, actionStartedAtMs),
+            requestId = requestId,
+        )
 
         internal fun reactionInputData(
             action: NotificationAction,
             encryptedReaction: EncryptedNotificationReply,
             actionStartedAtMs: Long,
         ): Data =
-            Data
-                .Builder()
-                .putAll(NotificationActionWorkData.encode(action))
-                .putByteArray(KEY_REACTION_IV, encryptedReaction.initializationVector)
-                .putByteArray(KEY_REACTION_CIPHERTEXT, encryptedReaction.ciphertext)
-                .putLong(KEY_ACTION_STARTED_AT_MS, actionStartedAtMs)
-                .build()
+            NotificationActionWorkData.encodeEncrypted(
+                action = action,
+                ivKey = KEY_REACTION_IV,
+                ciphertextKey = KEY_REACTION_CIPHERTEXT,
+                encrypted = encryptedReaction,
+            ) { putLong(KEY_ACTION_STARTED_AT_MS, actionStartedAtMs) }
 
-        internal fun reactionFromInput(data: Data): EncryptedNotificationReply? {
-            val iv = data.getByteArray(KEY_REACTION_IV)
-            val ciphertext = data.getByteArray(KEY_REACTION_CIPHERTEXT)
-            return if (iv != null && ciphertext != null) EncryptedNotificationReply(iv, ciphertext) else null
-        }
+        internal fun reactionFromInput(data: Data): EncryptedNotificationReply? =
+            NotificationActionWorkData.decodeEncrypted(data, KEY_REACTION_IV, KEY_REACTION_CIPHERTEXT)
 
         internal fun reactionActionStartedAtMs(data: Data): Long? =
             data

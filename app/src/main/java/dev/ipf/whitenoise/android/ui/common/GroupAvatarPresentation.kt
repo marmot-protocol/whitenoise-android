@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -30,6 +31,10 @@ internal data class GroupAvatarPresentation(
     val readOriginalBytes: (suspend () -> ByteArray?)? = null,
     val animationKey: String? = null,
     val groupAnimation: GroupAvatarAnimation? = null,
+    /** Only a group's explicitly selected legacy URL can bypass profile attribution. */
+    val legacyPublicUrl: Boolean = false,
+    /** Peer who owns a fallback profile URL, independent of the group seed and follow badge. */
+    val profileOwner: String? = null,
     /**
      * The worker domain for loading [pictureUrl]: single-use for a group's URL picture, whose host chooses its bytes,
      * and the public profiles for a person's published picture. A private contact handle decodes in its own domain.
@@ -71,6 +76,7 @@ internal fun WhiteNoiseAppState.durableGroupAvatarPresentation(
                 if (ownsSource()) {
                     val classification =
                         AvatarImageLoader.cachedAnimationClassification(durableKey)
+                            ?: ChatRowAvatarPixels.cachedAnimationClassification(durableKey)
                             ?: animationClassification
                     val bytes =
                         AvatarImageLoader.peekAnimatedSource(durableKey)
@@ -158,6 +164,13 @@ internal fun durableGroupPictureDomain(
         group.groupIdHex,
     )
 
+/** Only use the peer's profile when neither the group URL nor a decrypted group picture takes priority. */
+internal fun fallbackProfileUrl(
+    fallback: String?,
+    legacyUrl: String?,
+    encryptedImage: ImageBitmap?,
+): String? = fallback?.takeIf { legacyUrl == null && encryptedImage == null }
+
 /**
  * The worker domain of a legacy presentation's URL: a group's URL picture has host-chosen bytes, so it decodes
  * single-use, and otherwise the URL is a person's published fallback.
@@ -210,6 +223,7 @@ internal fun rememberGroupAvatarClassification(
         }
     return remember(appState, appState.runtimeGeneration, accountRef, lifetime, key, image) {
         key?.let(AvatarImageLoader::cachedAnimationClassification)
+            ?: key?.let(ChatRowAvatarPixels::cachedAnimationClassification)
             ?: pins?.animationClassificationFor(asset)
             ?: seed?.takeIf { image != null && it.image === image }?.animationClassification
     }

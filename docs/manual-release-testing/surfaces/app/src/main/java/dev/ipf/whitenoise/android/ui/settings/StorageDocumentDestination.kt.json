@@ -1,0 +1,189 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "StorageDocumentDestinationDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "fun StorageDocumentDestinationDialog(",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Refresh saved document folder availability when Manage storage resumes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "LifecycleEventEffect(Lifecycle.Event.ON_RESUME)",
+        "test_ids": [
+          "SET-047"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:storage_saved_documents",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_saved_documents",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_title",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_downloads",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_downloads",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_downloads_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_downloads_subtitle",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_chosen_folder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_chosen_folder",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_choose_folder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_choose_folder",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_choose_folder_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_choose_folder_subtitle",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_current_folder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_current_folder",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_folder_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_folder_subtitle",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_ask",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_ask",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_ask_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_ask_subtitle",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_help",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_folder_unavailable_value",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_folder_unavailable_value",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_folder_unavailable_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_folder_unavailable_subtitle",
+        "test_ids": [
+          "SET-047",
+          "MED-080"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_saved",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_cancelled",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:storage_document_destination_folder_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.storage_document_destination_folder_failed",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:public_jpeg_preview_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.public_jpeg_preview_save_failed",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "string:explanation_privacy_storage_document_destination",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.explanation_privacy_storage_document_destination",
+        "test_ids": [
+          "SET-047"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

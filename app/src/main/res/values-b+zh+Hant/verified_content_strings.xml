@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_reason_label">連結文字與地址不符。</string>
+    <string name="link_reason_controls">連結文字包含隱藏字元。</string>
+    <string name="link_reason_international">網域名稱使用了國際字元。</string>
+    <string name="link_reason_address">連結指向 IP 位址。</string>
+    <string name="link_reason_private">目標可能位於私人網路中。</string>
+    <string name="link_reason_credentials">網址包含使用者名稱或密碼。</string>
+    <string name="link_reason_port">連結使用了非標準連接埠。</string>
+    <string name="verified_attachment_save_only">開啟此檔案可能不安全。你可以改為儲存檔案。</string>
+    <string name="media_external_open_confirm_title">在其他應用程式中開啟？</string>
+    <string name="media_external_open_confirm_message">White Noise 無法檢查其他應用程式會對此檔案做什麼。僅開啟你信任的檔案。</string>
+    <string name="media_external_open_confirm_type">檔案類型：%1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">檔案類型：%1$s（%2$s）</string>
+    <string name="media_external_open_confirm_action">開啟</string>
+</resources>

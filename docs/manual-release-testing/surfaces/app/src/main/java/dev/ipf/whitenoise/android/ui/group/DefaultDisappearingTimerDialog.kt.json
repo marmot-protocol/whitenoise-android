@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
         "anchor": "fun DefaultDisappearingTimerDialog(",
         "test_ids": [
-          "SET-087"
+          "SET-087",
+          "SET-121"
         ]
       },
       {
@@ -17,6 +18,14 @@
         "anchor": "remember(currentSecs, custom)",
         "test_ids": [
           "SET-087"
+        ]
+      },
+      {
+        "surface": "DefaultDisappearingIntro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun DefaultDisappearingIntro(",
+        "test_ids": [
+          "SET-121"
         ]
       }
     ],
@@ -67,6 +76,24 @@
         "anchor": "R.string.disappearing_set",
         "test_ids": [
           "SET-087"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "disappearingMessagesLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun disappearingMessagesLabel(",
+        "test_ids": [
+          "GRP-043"
+        ]
+      },
+      {
+        "surface": "disappearingMessagesLabel for protocol retention values",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun disappearingMessagesLabel(secs: ULong)",
+        "test_ids": [
+          "GRP-043"
         ]
       }
     ]

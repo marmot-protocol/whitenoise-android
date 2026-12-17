@@ -23,6 +23,8 @@ class TtsPreparedSpeechQueueTest {
         val prepared = prepareMessage(proseRun("Yes. No! OK. Done."), messageIdHex = MESSAGE_ID)
 
         harness.queue.start(listOf(queued(prepared)))
+        // Bounded 3-chunk lookahead submits the 4th sentence once the first completes.
+        harness.queue.onDone(harness.utteranceId(0))
 
         assertEquals(4, harness.queue.state.value.sentenceCountWithinMessage)
         assertEquals(

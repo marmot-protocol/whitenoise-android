@@ -331,7 +331,7 @@
     <string name="profile_name_from_profile">Nome (do perfil): %1$s</string>
     <string name="profile_nickname_and_notes">Apelido e notas</string>
     <string name="profile_add_nickname_and_notes">Adicionar apelido e notas</string>
-    <string name="profile_contact_name_hint">Nome</string>
+    <string name="profile_contact_name_hint">Apelido</string>
     <string name="profile_contact_notes_hint">Notas</string>
     <string name="profile_contact_editor_private_hint">Os apelidos são salvos para este perfil neste dispositivo. Eles podem aparecer nas notificações do Android, inclusive quando as notificações são espelhadas em dispositivos pareados. As notas ficam neste dispositivo e só você pode vê-las. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
     <string name="dismiss">Fechar</string>
@@ -458,11 +458,16 @@
     <string name="giphy_preview_loading">Carregando prévia</string>
     <string name="giphy_preview_unavailable">Prévia indisponível</string>
     <string name="giphy_send_result">Enviar GIF: %1$s</string>
+    <string name="giphy_browse_trending">Explorar GIFs em alta</string>
+    <string name="giphy_load_more">Carregar mais</string>
+    <string name="giphy_load_more_failed">Não foi possível carregar mais GIFs</string>
+    <string name="giphy_clear_search">Limpar busca</string>
     <string name="copy_text">Copiar texto</string>
     <string name="select_text">Selecionar texto</string>
     <string name="open_emoji_picker">Abrir seletor de emojis</string>
     <string name="show_keyboard">Mostrar teclado</string>
     <string name="emoji_backspace">Apagar emoji</string>
+    <string name="double_tap_reaction">Reação ao toque duplo</string>
     <string name="configure_reactions">Configurar reações</string>
     <string name="configure_reactions_guidance">Toque em um emoji para substituí-lo.</string>
     <string name="reset">Redefinir</string>
@@ -482,7 +487,7 @@
     <string name="forward_blocked_failed">Tente carregar o anexo novamente antes de encaminhar</string>
     <string name="forward_blocked_malformed">Este anexo não pode ser encaminhado</string>
     <string name="forward_blocked_expired">Este anexo expirou</string>
-    <string name="forward_blocked_unavailable">Baixe este anexo antes de encaminhar</string>
+    <string name="forward_blocked_unavailable">Baixe primeiro</string>
     <string name="forward_blocked_restricted">Não é permitido encaminhar este anexo</string>
     <string name="forward_blocked_unsupported">Esta mensagem não pode ser encaminhada</string>
     <string name="forward_blocked_too_long">Esta mensagem é longa demais para ser encaminhada</string>
@@ -657,7 +662,6 @@
     <string name="notification_categories_loading">Carregando categorias de notificações…</string>
     <string name="toast_notification_scope_update_failed">Não foi possível atualizar esta configuração de notificação</string>
     <string name="toast_notification_settings_unavailable">Não foi possível abrir as configurações de notificações</string>
-    <string name="switching_to_account">Mudando para %1$s</string>
     <string name="read_only">A chave privada está armazenada em um assinador externo</string>
     <string name="active">Ativo</string>
     <string name="copied">Copiado</string>
@@ -950,7 +954,8 @@
     <string name="sole_admin_transfer_hint">Você é o único admin. Transfira o admin para sair ou renunciar.</string>
     <string name="sole_admin_leave_blocked_title">Transfira o admin primeiro</string>
     <string name="sole_admin_leave_blocked_message">Você é o único admin deste grupo. Transfira o admin para outro membro antes de sair.</string>
-    <string name="transfer_admin_picker_subtitle">Escolha um membro para tornar admin. Você renuncia imediatamente.</string>
+    <string name="transfer_admin_picker_title">Escolher admin</string>
+    <string name="transfer_admin_picker_subtitle">Ao confirmar, você deixará de ser admin.</string>
     <string name="transfer_admin_no_candidates">Nenhum outro membro para transferir o admin.</string>
     <string name="toast_couldnt_load_mls_state">Não foi possível carregar o estado MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Não foi possível carregar as informações de entrega push</string>
@@ -1138,6 +1143,7 @@
     <string name="media_tap_to_retry">Toque para tentar novamente</string>
     <string name="media_too_large_to_preview">Grande demais para pré-visualizar</string>
     <string name="media_too_large_to_preview_hint">Salve ou compartilhe esta imagem para vê-la em outro aplicativo</string>
+    <string name="media_animation_preview_limit_hint">Excede o limite de pré-visualização automática. Reproduza uma vez aqui ou salve para ver em outro aplicativo.</string>
     <string name="media_tap_to_download">Toque para baixar</string>
     <string name="media_preparing_download">Preparando download</string>
     <string name="media_preparing_attachment">Preparando anexo</string>
@@ -1146,6 +1152,13 @@
     <string name="media_cancelling_download">Cancelando download</string>
     <string name="media_cancel_unconfirmed">Não foi possível confirmar o cancelamento</string>
     <string name="media_download_queued">Na fila para download</string>
+    <string name="media_queued_short">Na fila</string>
+    <string name="media_retrying_short">Tentando novamente</string>
+    <string name="media_paused_short">Pausado</string>
+    <string name="media_removed_short">Removido</string>
+    <string name="media_unavailable_short">Indisponível</string>
+    <string name="media_cancelling_short">Cancelando</string>
+    <string name="media_cancel_failed_short">Falha ao cancelar</string>
     <string name="media_download_body_known">%1$s de %2$s</string>
     <string name="media_download_body_unknown">%1$s recebidos</string>
     <string name="media_upload_preparing_body">Preparando %1$s de %2$s</string>
@@ -1207,6 +1220,10 @@
     <string name="media_apk_permission_unavailable">Não foi possível abrir a definição do sistema para instalar aplicações</string>
     <string name="media_apk_install_unsupported">Esta versão não pode instalar anexos APK. Guarde o ficheiro e abra-o com um instalador de confiança.</string>
     <string name="media_apk_invalid">Este ficheiro tem o nome de um APK, mas não é um pacote Android válido</string>
+    <string name="media_apk_install_confirm_title">Instalar uma app desta conversa?</string>
+    <string name="media_apk_install_confirm_message">%1$s enviou esta app Android. Depois de instalada, uma app pode aceder ao seu dispositivo e aos seus dados, e o White Noise não consegue verificar o que ela faz. Instale apenas apps de pessoas em quem confia.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Este ficheiro é uma app Android. Depois de instalada, uma app pode aceder ao seu dispositivo e aos seus dados, e o White Noise não consegue verificar o que ela faz. Instale apenas apps de pessoas em quem confia.</string>
+    <string name="media_apk_install_confirm_action">Continuar</string>
     <string name="media_open">Abrir</string>
     <string name="media_file_too_large">Arquivo muito grande para anexar</string>
     <string name="media_file_unreadable">Não foi possível ler este arquivo. Selecione-o novamente.</string>
@@ -1408,7 +1425,6 @@
     <string name="actions_for">Ações para %1$s</string>
     <string name="chat_folder_name">Nome da pasta</string>
     <string name="folder_manual_hint">As conversas adicionadas aqui permanecem, mesmo que não correspondam às regras.</string>
-    <string name="folder_rules">Regras automáticas</string>
     <string name="folder_keyword_hint">Corresponde a títulos de conversas ou descrições de grupos, além de conversas com qualquer pessoa selecionada.</string>
     <string name="folder_rule_hint">Uma conversa deve corresponder a qualquer pessoa ou palavra-chave e depois a todas as categorias selecionadas. Sem pessoas ou palavras-chave, valem só as categorias. Conversas removidas voltam se ainda corresponderem.</string>
     <string name="folder_preview">Pré-visualização</string>
@@ -1492,9 +1508,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Chaves de convite nos relays que permitem a outras pessoas adicionar você a grupos.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Você pode entrar de novo com a mesma chave, mas grupos, mensagens e mídia anteriores somem deste dispositivo. Voltar aos grupos exige novos convites.</string>
     <string name="sign_out_and_wipe_sheet_intro">Remove permanentemente esta conta deste dispositivo.</string>
-    <string name="sign_out_sheet_changes_body">As notificações param e os dados temporários são apagados. Opcionalmente, remova dos relays suas chaves de convite publicadas.</string>
+    <string name="sign_out_sheet_changes_body">As notificações param, os dados temporários são apagados e as mensagens de voz não enviadas são excluídas. Opcionalmente, remova dos relays suas chaves de convite publicadas.</string>
     <string name="sign_out_sheet_changes_heading">O que muda</string>
-    <string name="sign_out_sheet_stays_body">Grupos, histórico e rascunhos permanecem. A identidade fica no chaveiro do dispositivo, então você pode entrar de novo pelo seletor de contas.</string>
+    <string name="sign_out_sheet_stays_body">Grupos, histórico e rascunhos de texto permanecem. A identidade fica no chaveiro do dispositivo, então você pode entrar de novo pelo seletor de contas.</string>
     <string name="sign_out_sheet_stays_heading">Permanece neste dispositivo</string>
     <string name="toast_signed_out_and_wiped">Conta apagada deste dispositivo</string>
     <string name="toast_couldnt_wipe_account">Não foi possível apagar a conta</string>
@@ -1585,7 +1601,7 @@
     <string name="disappearing_1_hour">1 hora</string>
     <string name="disappearing_5_minutes">5 minutos</string>
     <string name="disappearing_30_seconds">30 segundos</string>
-    <string name="disappearing_explainer">As mensagens recebidas não lidas iniciam o temporizador quando você as lê. As outras mensagens novas são excluídas permanentemente para todos após o período escolhido.</string>
+    <string name="disappearing_offline_notice">Se alguém ficar offline desde o envio de uma mensagem até o fim do temporizador, poderá não recebê-la.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>
@@ -1634,7 +1650,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Personalizada nas definições do Android</string>
     <string name="vibration_pattern_android_override">%1$s · Definições do Android</string>
     <string name="chat_muted_badge">Silenciado</string>
-    <string name="collapse_long_messages_subtitle">Mostra uma prévia das mensagens longas neste chat.</string>
+    <string name="collapse_long_messages_subtitle">Mostra uma prévia das mensagens longas.</string>
     <string name="search_members">Pesquisar membros</string>
     <string name="member_list_sort_and_filter">Ordenar e filtrar</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1707,6 +1723,8 @@
     <string name="notification_channel_account_security_global_description">Comportamento de alertas do Android para entradas desconhecidas e avisos de segurança</string>
 
     <string name="chat_bubble_colors">Cores dos balões</string>
+    <string name="bubble_colors_theme">Cores do tema</string>
+    <string name="bubble_colors_custom">Cores personalizadas</string>
     <string name="custom_emoji">Emoji personalizados</string>
     <string name="emoji_sets_title">Conjuntos de emoji</string>
     <string name="emoji_sets_account_required">Escolha um perfil para explorar e instalar conjuntos de emoji.</string>
@@ -1783,12 +1801,9 @@
     <string name="color_hex">Cor hexadecimal</string>
     <string name="color_hex_error">Digite seis dígitos hexadecimais, como #1D4ED8.</string>
     <string name="action_color_detail">Destaque de ação para o tema %1$s. Fundos e superfícies permanecem neutros.</string>
-    <string name="chat_bubble_colors_global_detail">Cores padrão das mensagens para o tema %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Substitui esta conversa em todos os temas. Redefina para usar os padrões de %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Cores padrão de contorno para AMOLED. O interior dos balões permanece preto puro.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Substitui esta conversa em todos os temas: contornos no AMOLED, preenchimentos no Claro e Escuro. Redefina para usar os padrões AMOLED da conta.</string>
+    <string name="chat_bubble_colors_global_detail">Cores das mensagens para o tema %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Cores de contorno para AMOLED. O interior dos balões permanece preto puro.</string>
     <string name="more_options">Mais opções</string>
-    <string name="reset_to_global_colors">Redefinir para as cores globais</string>
 
     <string name="tts_warning_title">Motor de texto para fala externo</string>
     <string name="tts_warning_message">O motor de texto para fala selecionado é um app separado que pode enviar o texto descriptografado da mensagem aos servidores do desenvolvedor. Para fala no dispositivo, instale o RHVoice ou o eSpeak NG pelo F-Droid ou Zapstore e escolha-o nas definições.</string>
@@ -1821,6 +1836,7 @@
     <string name="tts_bar_preparing">Preparando a leitura…</string>
     <string name="tts_bar_pause">Pausar leitura</string>
     <string name="tts_bar_play">Retomar leitura</string>
+    <string name="tts_bar_retry">Tentar ler de novo</string>
     <string name="tts_bar_skip_previous">Frase anterior</string>
     <string name="tts_bar_skip_next">Próxima frase</string>
     <string name="tts_bar_previous_message">Mensagem anterior</string>
@@ -1854,15 +1870,14 @@
     <string name="tts_returning_to_passage">Voltando ao trecho lido…</string>
     <string name="tts_resume_follow">Retomar o acompanhamento da leitura em voz alta</string>
     <string name="tts_bar_error">Não foi possível ler em voz alta</string>
+    <string name="tts_bar_error_retry">Não foi possível ler em voz alta. Toque para tentar de novo.</string>
+    <string name="tts_bar_network_error_retry">Voz de rede indisponível. Toque para tentar de novo.</string>
+    <string name="tts_bar_focus_error_retry">Outra aplicação está a usar o áudio. Toque para tentar de novo.</string>
     <string name="tts_bar_history_loading">Carregando mais mensagens…</string>
     <string name="tts_bar_history_error">Não foi possível carregar mais mensagens. Toque novamente para tentar de novo.</string>
     <string name="tts_auto_read_title">Ler mensagens em voz alta</string>
     <string name="tts_auto_read_default_global_title">Ler mensagens em voz alta por padrão</string>
-    <string name="tts_auto_read_default_global_subtitle">Lê mensagens não lidas ao abrir uma conversa, a menos que a conversa tenha outra configuração</string>
-    <string name="tts_auto_read_use_default_off">Usar padrão (Desativado)</string>
-    <string name="tts_auto_read_use_default_on">Usar padrão (Ativado)</string>
-    <string name="tts_auto_read_override_on">Ativado</string>
-    <string name="tts_auto_read_override_off">Desativado</string>
+    <string name="tts_auto_read_default_global_subtitle">Lê mensagens não lidas ao abrir uma conversa.</string>
     <string name="tts_settings_rate_system">Sistema (seguir a configuração do dispositivo)</string>
     <string name="speech_discovering">Verificando mecanismos de voz…</string>
     <string name="speech_no_engine">Nenhum mecanismo de voz utilizável está disponível.</string>
@@ -1875,6 +1890,7 @@
     <string name="tts_rate_apply">Aplicar</string>
     <string name="connectivity_offline">Sem conexão</string>
     <string name="connectivity_connecting">Conectando…</string>
+    <string name="connectivity_catching_up">Atualizando mensagens…</string>
     <string name="connectivity_connected">Conectado</string>
     <string name="amber_signin_waiting_request">Aprove a solicitação de identidade no seu assinador (etapa 1 de 2)…</string>
     <string name="amber_signin_waiting_proof">Assine a prova de identidade no seu assinador (etapa 2 de 2)…</string>
@@ -2316,7 +2332,6 @@
     <string name="app_unlock">Desbloquear</string>
     <string name="app_unlock_checking">Verificando a proteção do aplicativo…</string>
     <string name="support_contact_title">Suporte do White Noise</string>
-    <string name="support_contact_subtitle">Perguntas, problemas e sugestões</string>
     <string name="support_contact_explainer">Faça uma pergunta, relate um problema ou envie sugestões para quem desenvolve o White Noise.</string>
     <string name="support_relays_attention">Os relés do perfil precisam de atenção</string>
     <string name="support_open_relays">Abrir relés</string>
@@ -2364,6 +2379,9 @@
     <string name="folder_move_down">Mover para baixo</string>
     <string name="folder_restore_defaults">Restaurar pastas padrão</string>
     <string name="folder_included_chats">Conversas incluídas</string>
+    <string name="folder_excluded_chats">Conversas excluídas</string>
+    <string name="folder_excluded_unavailable_chat">Conversa indisponível</string>
+    <string name="folder_excluded_hint">Conversas removidas desta pasta. Desmarque uma para trazê-la de volta.</string>
     <string name="chats">Conversas</string>
     <string name="manage_folders">Gerir pastas</string>
     <string name="new_message_name_or_npub">Nome ou npub</string>
@@ -2423,6 +2441,7 @@
         <item quantity="other">%1$d relays do chat</item>
     </plurals>
     <string name="profile_actions">Ações do perfil</string>
+    <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Ações do grupo</string>
     <string name="profile_last_message_section">Neste grupo</string>
     <string name="profile_last_message">Última mensagem</string>
@@ -2737,6 +2756,8 @@
     <string name="chat_batch_order_unconfirmed">Não foi possível confirmar a ordem das conversas fixadas. Confira a lista antes de mover conversas novamente.</string>
     <string name="public_jpeg_preview_image">Prévia de JPEG vinculado</string>
     <string name="public_jpeg_preview_save_failed">Não foi possível salvar esta configuração. Tente novamente.</string>
+    <string name="remote_giphy_auto_load_title">Carregar GIFs remotos automaticamente</string>
+    <string name="remote_giphy_auto_load_privacy">Desativado por padrão. Carregar GIFs compartilha seu IP e o GIF solicitado com o GIPHY. Usa suas regras de download de fotos. Quando desativado, toque em um GIF para carregá-lo.</string>
     <string name="appearance_accessibility_preview">Pré-visualização da legibilidade</string>
     <string name="appearance_preview_rtl">Pré-visualizar disposição da direita para a esquerda</string>
     <string name="appearance_preview_large_text">Pré-visualizar texto maior</string>
@@ -2944,23 +2965,99 @@
     <string name="first_run_account_failed">Não foi possível criar sua conta. Tente novamente ou entre em uma conta que você já tem.</string>
     <string name="first_run_search_people">Encontrar pessoas por nome ou npub</string>
     <string name="first_run_connect_agent">Conectar seu agente</string>
-    <string name="first_run_greeting">Olá, %1$s!</string>
-    <string name="first_run_ready_detail">Sua conta está pronta. Sem número de telefone, sem e-mail, sem espera.</string>
+    <string name="first_run_greeting">Olá, %1$s</string>
+    <string name="first_run_instant_setup">Já pode conversar. Foi rápido, né?</string>
+    <string name="first_run_quick_tour">Fazer um tour rápido</string>
+    <string name="first_run_learn_title">Mensagens privadas sem complicação</string>
+    <string name="learn_example_coffee">Vou guardar uma mesa pra gente.</string>
     <string name="first_run_change_name">Mudar nome</string>
-    <string name="first_run_change_name_detail">As pessoas veem esse nome quando você compartilha seu contato ou manda mensagem.</string>
     <string name="first_run_find_people">Encontrar pessoas</string>
     <string name="first_run_share_contact">Compartilhar seu contato</string>
-    <string name="first_run_say_hi_team">Diga oi para a equipe do White Noise</string>
-    <string name="first_run_sign_in_existing">Entrar com uma conta existente</string>
+    <string name="first_run_say_hi_team">Conversar com a equipe</string>
+    <string name="first_run_sign_in_existing">Usar uma conta existente</string>
     <string name="first_run_setting_up">Configurando sua conta…</string>
-    <string name="first_run_find_detail">Peça ao seu amigo o contato dele no White Noise. Cole aqui ou escaneie o código QR dele.</string>
-    <string name="first_run_contact_field">Link ou chave do contato</string>
-    <string name="first_run_contact_invalid">Isso não é um contato do White Noise. Confira o que você copiou e tente novamente.</string>
+    <string name="first_run_contact_field">Link do contato ou chave pública</string>
+    <string name="first_run_contact_invalid">Isso não é um contato do White Noise. Tente “Pesquisar por nome”.</string>
+    <string name="first_run_contact_blocked">Mantenha seus dados de acesso em sigilo. Use uma chave pública ou um link de contato.</string>
     <string name="first_run_search_by_name">Pesquisar por nome</string>
     <string name="low_data_mode_title">Modo de economia de dados</string>
     <string name="low_data_mode_subtitle">Pausar downloads automáticos, enviar mídia menor e ignorar pré-carregamento em segundo plano</string>
     <string name="low_data_mode_downloads_paused">Pausado enquanto o modo de economia de dados está ativado</string>
     <string name="low_data_mode_quality_capped">Limitado a Baixa enquanto o modo de economia de dados está ativado</string>
     <string name="explanation_privacy_data_low_data_mode">Reduz o uso de dados pausando downloads automáticos de mídia, limitando a qualidade de fotos, áudios e vídeos da câmera enviados para Baixa, desativando o pré-carregamento de avatares em segundo plano e adiando verificações automáticas de atualização. Suas configurações salvas retornam ao desativar.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Configurações da conversa</string>
+    <string name="group_management_title">Gerenciamento do grupo</string>
+    <string name="group_policy_section">Política do grupo</string>
+    <string name="group_policy_admin_only_hint">Somente administradores podem alterar a política do grupo.</string>
+    <string name="group_reset_device_only_subtitle">Limpa o histórico e o estado de criptografia somente neste dispositivo</string>
+    <string name="chat_abandon_device_only_subtitle">Remove esta conversa somente neste dispositivo; nada é enviado</string>
+    <string name="profile_mute_in_group_subtitle">Ocultar notificações desta pessoa neste grupo</string>
+    <string name="profile_muted_in_group_subtitle">As notificações desta pessoa estão ocultas neste grupo</string>
+    <string name="profile_notes_saved">Notas salvas</string>
+    <string name="chat_transcript_section">Transcrição</string>
+    <string name="group_members_pending_summary">%1$s, %2$d em espera</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="other">%1$d membros</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d grupo</item>
+        <item quantity="other">%1$d grupos</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Configurações do contato</string>
+    <string name="profile_contact_settings_subtitle">Notificações, apelido e notas</string>
+    <string name="document_save_cancelled">Salvamento cancelado</string>
+    <string name="document_save_folder_unavailable">A pasta salva não está mais disponível. Escolha outro destino.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Baixar uma vez</string>
+    <string name="media_download_untrusted_sender">Remetente não está em pessoas confiáveis. Baixar uma vez.</string>
+    <string name="download_sender_audience">Downloads automáticos de</string>
+    <string name="download_sender_audience_all">Todos os remetentes</string>
+    <string name="download_sender_audience_all_subtitle">Seguir suas regras de rede e mídia para todos que não estiverem bloqueados</string>
+    <string name="download_sender_audience_trusted">Apenas pessoas confiáveis</string>
+    <string name="download_sender_audience_trusted_subtitle">Apenas pessoas na sua lista confiável baixam automaticamente. Uma lista vazia bloqueia todos os remetentes remotos.</string>
+    <string name="download_sender_audience_help">Aplica-se aos downloads automáticos de mídia (fotos, vídeos, áudio, arquivos e avatares de origem confiável) para %1$s. Confiar em alguém permite o processamento automático de mídia conforme suas regras de rede — não verifica identidade nem impede vulnerabilidades de mídia. Pré-visualizações de links, GIFs remotos e cartões Nostr usam configurações separadas.</string>
+    <string name="download_manage_trusted_people">Gerenciar pessoas confiáveis</string>
+    <string name="download_trusted_people_empty_restricted">Ninguém confiável ainda — downloads automáticos bloqueados para todos</string>
+    <string name="download_trusted_people_subtitle">Lista privada para %1$s, armazenada apenas neste dispositivo</string>
+    <string name="download_trusted_people_loading">Carregando…</string>
+    <string name="download_trusted_people_unavailable">Indisponível — toque para tentar novamente</string>
+    <string name="download_trusted_people_save_failed">Não foi possível salvar a configuração de pessoas confiáveis</string>
+    <string name="explanation_privacy_data_sender_audience">Escolha se os downloads automáticos de anexos valem para todos os remetentes não bloqueados ou apenas para pessoas confiáveis desta conta.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Escolha quais remetentes podem acionar downloads automáticos de anexos para esta conta. Armazenado de forma privada neste dispositivo e nunca publicado no Nostr.</string>
+    <string name="trusted_people_title">Pessoas confiáveis</string>
+    <string name="trusted_people_account_scope">Aplica-se a %1$s. Armazenado de forma privada neste dispositivo e nunca publicado no Nostr. Confiar em alguém permite o processamento automático de mídia (fotos, vídeos, áudio, arquivos e avatares de origem confiável) segundo suas regras de rede — não verificação de identidade nem imunidade contra exploits. Pré-visualizações de links, GIFs remotos e cartões Nostr têm controles separados.</string>
+    <string name="trusted_people_restricted_empty_notice">Apenas pessoas confiáveis está ativado e esta lista está vazia. Todos os remetentes remotos estão bloqueados para downloads automáticos.</string>
+    <string name="trusted_people_loading">Carregando pessoas confiáveis…</string>
+    <string name="trusted_people_load_failed">Não foi possível carregar pessoas confiáveis para esta conta.</string>
+    <string name="trusted_people_empty">Nenhuma pessoa confiável ainda</string>
+    <string name="trusted_people_empty_detail">Adicione alguém pela chave pública ou confirme uma sugestão abaixo para permitir downloads automáticos de anexos.</string>
+    <string name="trusted_people_search_placeholder">Pesquisar nome ou chave pública</string>
+    <string name="trusted_people_add_action">Adicionar pessoa</string>
+    <string name="trusted_people_add_title">Adicionar pessoa confiável</string>
+    <string name="trusted_people_add_key_label">Chave pública (npub ou hex)</string>
+    <string name="trusted_people_add_invalid_key">Digite um npub válido ou uma chave hex de 64 caracteres</string>
+    <string name="trusted_people_add_self_error">Suas próprias mensagens não precisam ser adicionadas</string>
+    <string name="trusted_people_add_already_trusted">Já está em pessoas confiáveis</string>
+    <string name="trusted_people_confirm_title">Confiar para downloads automáticos?</string>
+    <string name="trusted_people_confirm_body">Permitir downloads automáticos de anexos e avatares de origem confiável de %1$s (%2$s) para %3$s conforme suas regras de rede. Isso permite processamento automático de mídia, não verificação de identidade nem imunidade a exploits.</string>
+    <string name="trusted_people_confirm_action">Confiar na pessoa</string>
+    <string name="trusted_people_remove_action">Remover</string>
+    <string name="trusted_people_remove_cd">Remover %1$s (%2$s) de pessoas confiáveis</string>
+    <string name="trusted_people_add_cd">Adicionar %1$s (%2$s) a pessoas confiáveis</string>
+    <string name="trusted_people_suggestions_section">Sugestões de conversas e seguidos</string>
+    <string name="trusted_people_suggestions_help">Conversas e perfis seguidos nunca são confiáveis automaticamente. Confirme uma pessoa para adicioná-la.</string>
+    <string name="trusted_people_clear_all">Limpar todas as pessoas confiáveis</string>
+    <string name="trusted_people_clear_all_confirm">Remover todas as pessoas confiáveis de %1$s? Com Apenas pessoas confiáveis selecionado, downloads automáticos pendentes serão interrompidos; arquivos já baixados permanecem no dispositivo.</string>
+    <string name="trusted_people_save_failed">Não foi possível atualizar pessoas confiáveis</string>
+    <string name="trusted_people_list_section">Remetentes confiáveis</string>
+    <string name="profile_trusted_auto_download_title">Baixar anexos automaticamente</string>
+    <string name="profile_trusted_auto_download_subtitle">Permitir downloads automáticos de anexos e avatares de origem confiável desta pessoa quando o modo apenas pessoas confiáveis estiver ativado</string>
+    <string name="profile_trusted_auto_download_unavailable">Não foi possível ler a configuração de pessoas confiáveis</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d pessoa</item>
+        <item quantity="other">%d pessoas</item>
+    </plurals>
 </resources>
 

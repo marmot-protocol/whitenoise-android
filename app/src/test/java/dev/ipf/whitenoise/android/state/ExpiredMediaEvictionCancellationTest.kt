@@ -16,13 +16,20 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.NotificationGroupChild
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,11 +38,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowSystem
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -45,6 +54,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Expiry eviction runs through the playback purge even when the sweep that started it is cancelled. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@LooperMode(LooperMode.Mode.PAUSED)
 class ExpiredMediaEvictionCancellationTest {
     private val context: Context by lazy { ApplicationProvider.getApplicationContext() }
     private val card =
@@ -88,14 +98,9 @@ class ExpiredMediaEvictionCancellationTest {
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
 
-                // Undispatched, eviction runs to its IO disk eviction; the cancel lands before the playback purge.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
-                    }
-                sweep.cancel()
-                sweep.join()
-                assertTrue(sweep.isCancelled)
+                cancelQueuedEviction {
+                    controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
+                }
                 assertFalse("the expired message's playback copy is purged despite cancellation", copy.exists())
             } finally {
                 copy.delete()
@@ -184,17 +189,13 @@ class ExpiredMediaEvictionCancellationTest {
             val secondGroupCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, "e2e2", "m4a", secondHash)
             val keptCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, PLAYING, "m4a", OTHER_HASH)
             try {
-                // Undispatched, the first group runs until its disk eviction on IO; the cancellation lands there.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        appState.applyRetentionSweepOutcomes(
-                            ConversationTimelineTestIds.ACCOUNT_REF,
-                            listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
-                            handledGroupIdHex = null,
-                        )
-                    }
-                sweep.cancel()
-                sweep.join()
+                cancelQueuedEviction {
+                    appState.applyRetentionSweepOutcomes(
+                        ConversationTimelineTestIds.ACCOUNT_REF,
+                        listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
+                        handledGroupIdHex = null,
+                    )
+                }
                 assertFalse("the first pruned group's copy is purged despite cancellation", firstGroupCopy.exists())
                 assertFalse("a later pruned group is not abandoned", secondGroupCopy.exists())
                 assertTrue("a copy of an attachment that did not expire stays", keptCopy.exists())
@@ -303,6 +304,21 @@ class ExpiredMediaEvictionCancellationTest {
                 io.close()
             }
         }
+
+    /** Queues eviction on the paused main looper, cancels its caller, then lets cleanup finish. */
+    private suspend fun CoroutineScope.cancelQueuedEviction(evict: suspend () -> Unit) {
+        val sweep =
+            withContext(Dispatchers.Default) {
+                val started =
+                    this@cancelQueuedEviction.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        evict()
+                    }
+                started.cancel()
+                started
+            }
+        awaitConversationCondition { sweep.isCompleted }
+        assertTrue("the sweep was cancelled before playback eviction completed", sweep.isCancelled)
+    }
 
     /** Pumps Robolectric's main looper across brief pauses so asynchronous coroutines settle. */
     private fun pumpMainLooper(steps: Int) {
@@ -425,21 +441,29 @@ class ExpiredMediaEvictionCancellationTest {
         val shadowNow = ShadowSystem.currentTimeMillis()
         val postedAtMillis = maxOf(System.currentTimeMillis(), shadowNow) + LATER_MESSAGE_MARGIN_MS
         ShadowSystemClock.advanceBy(Duration.ofMillis(postedAtMillis - shadowNow))
-        postConversationCard(notifications)
-        // As the app's publisher records it.
-        ConversationCardPostedRegistry.markPosted(card.tag, card.id, recordedAtMs = postedAtMillis)
+        postConversationCard(notifications, postedAtMillis)
     }
 
-    private fun postConversationCard(notifications: NotificationManager) {
+    /** Give each card its own generation so a delayed legacy reconciliation cannot republish the first card. */
+    private fun postConversationCard(
+        notifications: NotificationManager,
+        recordedAtMs: Long? = null,
+    ) {
         notifications.createNotificationChannel(
             NotificationChannel(TEST_CHANNEL, "Test", NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val notification =
-            NotificationCompat
-                .Builder(context, TEST_CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .build()
-        notifications.notify(card.tag, card.id, notification)
+        val child = NotificationGroupChild(card.tag, card.id, UUID.randomUUID().toString())
+        val builder = NotificationCompat.Builder(context, TEST_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification = UserEventNotificationGroup.decorateChild(context, builder, child, silent = true).build()
+        ConversationCardPostSynchronizer.withLock(card.tag, card.id, ConversationCardOp.SHOW_NOTIFY) {
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                notifications.notify(card.tag, card.id, notification)
+                // The original card is platform-only. Only the later card has a current-process write receipt.
+                if (recordedAtMs != null) {
+                    ConversationCardPostedRegistry.markPosted(card.tag, card.id, recordedAtMs, child.generation)
+                }
+            }
+        }
     }
 
     /** An engine whose sweep commits a prune on entry and hands back its report only once [reported] opens. */

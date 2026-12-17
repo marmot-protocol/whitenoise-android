@@ -33,6 +33,7 @@ internal const val NOTIFICATION_FIRST_FRAME_MAX_HOLD_MS = 6_000L
  * shell was disposed, retires the switch even where request identity alone could not.
  */
 internal class NotificationFirstFramePriority(
+    private val onReleased: (Long?) -> Unit = {},
     private val runtimeGeneration: () -> Int,
 ) {
     private var held by mutableStateOf<HeldGate?>(null)
@@ -47,6 +48,7 @@ internal class NotificationFirstFramePriority(
             val current = held ?: return null
             if (current.runtimeGeneration == runtimeGeneration()) return current.gate
             current.gate.release()
+            onReleased(current.gate.requestId)
             return null
         }
 
@@ -76,6 +78,7 @@ internal class NotificationFirstFramePriority(
      * callback cannot end the window a newer tap now owns.
      */
     fun release(requestId: Long? = null) {
+        onReleased(requestId)
         val current = held ?: return
         if (requestId != null && current.gate.requestId != requestId) return
         current.gate.release()
@@ -89,6 +92,7 @@ internal class NotificationFirstFramePriority(
      */
     fun releaseOwned(gate: NotificationRouteFirstFrameGate) {
         gate.release()
+        onReleased(gate.requestId)
         if (held?.gate === gate) held = null
     }
 

@@ -10,10 +10,12 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.AttachmentOpenIntentClaim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +27,20 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Saves through a chosen destination, checking ownership before and after the write. */
-internal typealias DocumentSaveFallback =
-    suspend (source: File, fileName: String, mediaType: String, beforePublish: () -> Unit) -> Unit
+@Stable
+internal fun interface DocumentSaveFallback {
+    suspend operator fun invoke(
+        source: File,
+        fileName: String,
+        mediaType: String,
+        beforePublish: () -> Unit,
+    )
+}
+
+/** Optional capability on [DocumentSaveFallback] to report a revoked or removed chosen folder before picking anew. */
+internal interface FolderAwareDocumentSaveFallback : DocumentSaveFallback {
+    fun reportFolderUnavailable()
+}
 private typealias ExternalAttachmentOpen = suspend (File, String, String) -> OpenAttachmentResult
 internal typealias AttachmentOpener =
     suspend (File, String, String, InstallerPermissionPersistence?, AttachmentDispatchGuard?) -> OpenAttachmentResult
@@ -39,58 +53,67 @@ internal data class InstallerPermissionPersistence(
     val abandon: () -> Unit,
 )
 
-/** Rechecks the originating UI at the exact platform-activity dispatch boundary. */
+/** Rechecks the originating UI and source message lifetime at the exact platform-activity dispatch boundary. */
 internal data class AttachmentDispatchGuard(
     val canDispatch: () -> Boolean,
     val onPlatformDispatchStarted: () -> Unit = {},
     val onPlatformDispatchResult: (OpenAttachmentResult) -> Unit = {},
-)
+    val removalFence: AttachmentRemovalFence? = null,
+) {
+    /** True only while both the originating surface and the source message remain current. */
+    fun allowsDispatch(): Boolean = canDispatch() && removalFence?.isCurrent() != false
+}
 
 /** User dismissed the destination picker; unlike parent cancellation, a batch may continue. */
 internal class DocumentDestinationCancelledException : CancellationException("document destination cancelled")
 
 /**
- * Opens an attachment and, for Zapstore APKs, resumes the same tap after the
- * per-source package-install permission screen returns.
+ * Opens an attachment after confirming ordinary non-installable handoffs with the verified file type, and for
+ * Zapstore APKs resumes the same tap after the per-source package-install permission screen returns.
  */
 @Composable
 internal fun rememberAttachmentOpener(): AttachmentOpener {
     val context = LocalContext.current
+    val confirmExternalOpen = rememberExternalAttachmentOpenConfirmation()
     val requestInstallPermission =
         rememberStartActivityForResult { _ ->
             runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         }
-    return remember(context, requestInstallPermission) {
+    return remember(context, confirmExternalOpen, requestInstallPermission) {
         { source, mediaType, fileName, persistence, dispatchGuard ->
-            val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
-                openAttachmentExternally(
-                    context,
-                    requestedSource,
-                    requestedMediaType,
-                    requestedFileName,
-                    dispatchGuard = dispatchGuard,
-                )
-            }
-            val requestPermission: InstallPermissionRequester = {
-                requestInstallPermission(androidPackageInstallPermissionIntent(context))
-            }
-            if (persistence == null) {
-                openAttachmentWithInstallerPermission(
-                    source = source,
-                    mediaType = mediaType,
-                    fileName = fileName,
-                    open = open,
-                    requestInstallPermission = requestPermission,
-                )
+            if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard)) {
+                OpenAttachmentResult.DestinationNotVisible
             } else {
-                openAttachmentWithPersistedInstallerPermission(
-                    source = source,
-                    mediaType = mediaType,
-                    fileName = fileName,
-                    open = open,
-                    requestInstallPermission = requestPermission,
-                    persistence = persistence,
-                )
+                val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
+                    openAttachmentExternally(
+                        context,
+                        requestedSource,
+                        requestedMediaType,
+                        requestedFileName,
+                        dispatchGuard = dispatchGuard,
+                    )
+                }
+                val requestPermission: InstallPermissionRequester = {
+                    requestInstallPermission(androidPackageInstallPermissionIntent(context))
+                }
+                if (persistence == null) {
+                    openAttachmentWithInstallerPermission(
+                        source = source,
+                        mediaType = mediaType,
+                        fileName = fileName,
+                        open = open,
+                        requestInstallPermission = requestPermission,
+                    )
+                } else {
+                    openAttachmentWithPersistedInstallerPermission(
+                        source = source,
+                        mediaType = mediaType,
+                        fileName = fileName,
+                        open = open,
+                        requestInstallPermission = requestPermission,
+                        persistence = persistence,
+                    )
+                }
             }
         }
     }
@@ -188,11 +211,70 @@ internal fun androidPackageInstallPermissionIntent(context: Context): Intent =
     )
 
 /**
- * Saves [source] to Downloads, or through [fallback]'s chosen destination when Downloads fails. [beforePublish]
- * throws once the save has lost its owner. It runs before Downloads publishes, before opening the picker, and
- * before and after writing a picked destination.
+ * Saves [source] according to the user's explicit document destination setting (#5166):
+ * - Default Downloads: writes to `Download/White Noise` via MediaStore and falls back to [fallback]
+ *   if MediaStore fails.
+ * - Chosen folder: writes directly into the persisted SAF folder; if access was revoked or the folder was removed,
+ *   reports the outcome and opens [fallback] without silently writing plaintext to Downloads.
+ * - Ask each time: opens [fallback] directly without attempting MediaStore Downloads.
+ *
+ * [beforePublish] throws once the save has lost its owner and runs at every publish and picker boundary.
  */
+@Suppress("LongParameterList")
 internal suspend fun saveDocumentWithFallback(
+    context: Context,
+    source: File,
+    fileName: String,
+    mediaType: String,
+    fallback: DocumentSaveFallback?,
+    beforePublish: () -> Unit,
+    destinationPreference: DocumentSaveDestinationPreference? = null,
+    onFolderUnavailable: (() -> Unit)? = null,
+    treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
+): Boolean {
+    val name = source.documentVerification?.fileName ?: fileName
+    val type = source.documentVerification?.verifiedMime ?: mediaType
+    val resolvedPreference =
+        destinationPreference ?: withContext(Dispatchers.IO) { DocumentSaveDestinationPreferences.read(context) }
+    val reportFolderUnavailable = {
+        onFolderUnavailable?.invoke()
+            ?: (fallback as? FolderAwareDocumentSaveFallback)?.reportFolderUnavailable()
+        Unit
+    }
+    return when (resolvedPreference.mode) {
+        DocumentSaveDestinationMode.DEFAULT_DOWNLOADS ->
+            saveDocumentToDefaultDownloadsOrFallback(
+                context = context,
+                source = source,
+                fileName = name,
+                mediaType = type,
+                fallback = fallback,
+                beforePublish = beforePublish,
+            )
+        DocumentSaveDestinationMode.ASK_EACH_TIME -> {
+            val selectDestination =
+                fallback ?: throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN)
+            beforePublish()
+            selectDestination(source, name, type, beforePublish)
+            true
+        }
+        DocumentSaveDestinationMode.CHOSEN_FOLDER ->
+            saveDocumentToChosenFolderOrPrompt(
+                context = context,
+                treeUri = resolvedPreference.parsedFolderTreeUri,
+                source = source,
+                fileName = name,
+                mediaType = type,
+                fallback = fallback,
+                beforePublish = beforePublish,
+                reportFolderUnavailable = reportFolderUnavailable,
+                treeAccess = treeAccess,
+            )
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun saveDocumentToDefaultDownloadsOrFallback(
     context: Context,
     source: File,
     fileName: String,
@@ -217,6 +299,73 @@ internal suspend fun saveDocumentWithFallback(
         selectDestination(source, fileName, mediaType, beforePublish)
         true
     }
+
+@Suppress("LongParameterList")
+private suspend fun saveDocumentToChosenFolderOrPrompt(
+    context: Context,
+    treeUri: Uri?,
+    source: File,
+    fileName: String,
+    mediaType: String,
+    fallback: DocumentSaveFallback?,
+    beforePublish: () -> Unit,
+    reportFolderUnavailable: () -> Unit,
+    treeAccess: DocumentTreeAccess,
+): Boolean {
+    if (treeUri == null) {
+        return promptAfterUnavailableFolder(
+            source = source,
+            fileName = fileName,
+            mediaType = mediaType,
+            fallback = fallback,
+            beforePublish = beforePublish,
+            reportFolderUnavailable = reportFolderUnavailable,
+            cause = DocumentFolderUnavailableException(),
+        )
+    }
+    return try {
+        withContext(Dispatchers.IO) {
+            saveDocumentToChosenFolder(
+                context = context,
+                treeUri = treeUri,
+                source = source,
+                fileName = fileName,
+                mediaType = mediaType,
+                beforePublish = beforePublish,
+                treeAccess = treeAccess,
+            )
+        }
+        true
+    } catch (unavailable: DocumentFolderUnavailableException) {
+        promptAfterUnavailableFolder(
+            source = source,
+            fileName = fileName,
+            mediaType = mediaType,
+            fallback = fallback,
+            beforePublish = beforePublish,
+            reportFolderUnavailable = reportFolderUnavailable,
+            cause = unavailable,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun promptAfterUnavailableFolder(
+    source: File,
+    fileName: String,
+    mediaType: String,
+    fallback: DocumentSaveFallback?,
+    beforePublish: () -> Unit,
+    reportFolderUnavailable: () -> Unit,
+    cause: DocumentFolderUnavailableException,
+): Boolean {
+    beforePublish()
+    reportFolderUnavailable()
+    val selectDestination = fallback ?: throw cause
+    beforePublish()
+    selectDestination(source, fileName, mediaType, beforePublish)
+    return true
+}
 
 @Composable
 private fun <T> rememberStartActivityForResult(mapResult: (ActivityResult) -> T): suspend (Intent) -> T {

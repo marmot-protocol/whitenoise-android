@@ -2,13 +2,13 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,11 +17,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
@@ -31,13 +33,11 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -114,7 +114,7 @@ internal fun SupportScreen(
     )
 }
 
-/** Prototype support identity, explainer, relay-recovery rows and scrolling action with truthful production status. */
+/** Keep the team introduction and start action together, with relay recovery when needed. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun SupportContent(
@@ -128,40 +128,34 @@ internal fun SupportContent(
     onRetry: () -> Unit,
 ) {
     val canStart = hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured)
-    SettingsScaffold(title = stringResource(R.string.chat_with_support), onBack = onBack) {
+    SettingsScaffold(title = stringResource(R.string.first_run_say_hi_team), onBack = onBack) {
         SettingsList {
             item(key = "search.SupportScreen.1") {
-                SettingsGroup(
-                    modifier = Modifier.padding(top = WhiteNoiseSpacing.Section),
-                    destination = SettingsDetail.Support,
-                    surface = "support-controls",
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = WhiteNoiseSpacing.Section)
+                        .padding(top = WhiteNoiseSpacing.Section),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
                 ) {
-                    row("support_identity") { context ->
-                        SettingsGroupPanel(context) {
-                            SettingsRichRow(
-                                hero = true,
-                                headlineContent = { Text(stringResource(R.string.support_contact_title)) },
-                                supportingContent = { Text(stringResource(R.string.support_contact_subtitle)) },
-                                leadingContent = {
-                                    Surface(
-                                        modifier = Modifier.size(48.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        border = amoledOutlineBorder(),
-                                        shape = CircleShape,
-                                    ) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_settings_chat_bubble_outline),
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(12.dp),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
+                    Icon(
+                        painterResource(R.drawable.ic_white_noise_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(72.dp, 56.dp),
+                    )
+                    Text(
+                        stringResource(R.string.support_contact_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        stringResource(R.string.support_contact_explainer),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                SettingsExplainer(stringResource(R.string.support_contact_explainer))
             }
             if (!hasAccount) {
                 item(key = "search.SupportScreen.2") {
@@ -186,31 +180,27 @@ internal fun SupportContent(
                 if (relayState != SupportRelayState.Loading) {
                     item(key = "search.SupportScreen.4") {
                         SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Related)) {
-                            row("relays") { context ->
-                                SettingsLink(
-                                    context = context,
-                                    title = stringResource(R.string.support_open_relays),
-                                    subtitle = stringResource(R.string.support_relays_review),
-                                    explanation = stringResource(R.string.explanation_organize_support_relays),
-                                    enabled = !busy,
-                                    routeKey = SettingsDetail.SupportRelays,
-                                    onClick = onRelays,
-                                    modifier = Modifier.testTag("support.relays"),
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
-                                )
-                            }
+                            linkRow(
+                                "relays",
+                                R.string.support_open_relays,
+                                onRelays,
+                                iconRes = R.drawable.ic_settings_cell_tower,
+                                explanationRes = R.string.explanation_organize_support_relays,
+                                subtitleRes = R.string.support_relays_review,
+                                modifier = Modifier.testTag("support.relays"),
+                                enabled = !busy,
+                                routeKey = SettingsDetail.SupportRelays,
+                            )
                             if (relayState == SupportRelayState.Unavailable) {
-                                row("retry") { context ->
-                                    SettingsLink(
-                                        context = context,
-                                        title = stringResource(R.string.retry),
-                                        explanation = stringResource(R.string.explanation_organize_support_retry),
-                                        onClick = onRetry,
-                                        enabled = !busy,
-                                        modifier = Modifier.testTag("support.retry"),
-                                        leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-                                    )
-                                }
+                                linkRow(
+                                    "retry",
+                                    R.string.retry,
+                                    onRetry,
+                                    iconRes = R.drawable.ic_replay,
+                                    explanationRes = R.string.explanation_organize_support_retry,
+                                    modifier = Modifier.testTag("support.retry"),
+                                    enabled = !busy,
+                                )
                             }
                         }
                     }
@@ -230,12 +220,7 @@ internal fun SupportContent(
                             ).fillMaxWidth()
                             .then(startModifier)
                             .testTag("support.start")
-                            .explainOnLongPress(
-                                Explanation(
-                                    startLabel,
-                                    stringResource(R.string.explanation_organize_support_start),
-                                ),
-                            ),
+                            .explainOnLongPress(startLabel, R.string.explanation_organize_support_start),
                 ) { Text(startLabel) }
             }
         }

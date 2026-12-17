@@ -14,6 +14,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.autolinkFixture
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +34,7 @@ class NostrEventMediaLinkTest {
     fun ordinaryNoteImageAutolinkOpensTheImageActionOnlyAfterTap() {
         val url = "https://cdn.example/photo.jpg"
         val opened = mutableListOf<String>()
-        render(MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB), opened)
+        render(autolinkFixture(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB), opened)
         composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
         composeRule.onNodeWithText(url).performTouchInput { click(Offset(10f, center.y)) }
         composeRule.runOnIdle { assertEquals(listOf("image:$url"), opened) }
@@ -43,7 +45,7 @@ class NostrEventMediaLinkTest {
         val url = "https://cdn.example/clip.mp4"
         val opened = mutableListOf<String>()
         render(
-            MarkdownInlineFfi.Link(
+            linkFixture(
                 dest = url,
                 title = null,
                 children = listOf(MarkdownInlineFfi.Text("another-video.example")),

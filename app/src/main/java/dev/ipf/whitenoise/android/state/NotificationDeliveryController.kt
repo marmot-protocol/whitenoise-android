@@ -13,14 +13,18 @@ import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.ForegroundStartTrigger
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
+import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicyRefresh
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.advanceNativePushRegistrationSyncGenerationAndResetAttempts
 import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
+import dev.ipf.whitenoise.android.notifications.recordRotatedTokenAndPendingSync
+import dev.ipf.whitenoise.android.notifications.resetNativePushRegistrationSyncAttempts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +103,7 @@ private const val FCM_TOKEN_READ_TIMEOUT_MS = 30_000L
  * continuation re-checks account, runtime and switch identity through [host] before committing.
  */
 internal class NotificationDeliveryController(
-    private val appContext: Context,
+    internal val appContext: Context,
     internal val marmotIoDispatcher: CoroutineDispatcher,
     internal val pushWakeStorageDispatcher: CoroutineDispatcher,
     internal val pushServerConfigProvider: () -> PushServerConfig?,
@@ -185,6 +189,10 @@ internal class NotificationDeliveryController(
     var notificationBatteryPolicy by mutableStateOf(NotificationBatteryPolicy.Unknown)
         internal set
 
+    internal var scheduleNativePushRegistrationSync: () -> Boolean = {
+        NativePushRegistrationSyncScheduler.schedule(appContext)
+    }
+
     internal val activeAccountRef get() = host.activeAccountRef
     internal val marmotRuntime get() = host.marmotRuntime
     internal val runtimeGeneration get() = host.runtimeGeneration
@@ -258,6 +266,9 @@ internal class NotificationDeliveryController(
      * Capability restoration never changes a settled persistent-delivery choice.
      */
     internal suspend fun reconcileNotificationDeliveryMode(): Boolean {
+        withContext(pushWakeStorageDispatcher) {
+            observePushState { pushTokenStore.resetNativePushRegistrationSyncAttempts() }
+        }
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
         if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
@@ -395,6 +406,15 @@ internal class NotificationDeliveryController(
     @Suppress("MaxLineLength")
     internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability = nativePushCapabilityResolver(config)
 
+    /** Atomically persists a rotated token and pending sync flag while advancing rotation order (#5384). */
+    internal fun recordRotatedTokenAndPendingSync(token: String): Boolean {
+        lastRotatedFcmToken.set(token)
+        val rotation = pushTokenRotationSequence.incrementAndGet()
+        return pushTokenStore.recordRotatedTokenAndPendingSync(token) {
+            pushTokenRotationSequence.get() == rotation
+        }
+    }
+
     /**
      * Persist the FCM token and trigger a re-sync against the runtime. Called
      * by [dev.ipf.whitenoise.android.notifications.MarmotFirebaseMessagingService] on
@@ -406,32 +426,15 @@ internal class NotificationDeliveryController(
         if (token.isBlank()) return null
         lastRotatedFcmToken.set(token)
         val rotation = pushTokenRotationSequence.incrementAndGet()
-        val runtime = marmotRuntime
-        val generation = runtimeGeneration
-        val account = activeAccountRef
-        val accountSwitch = accountSwitchHandoff.capture()
-        val ownerIsCurrent = {
-            pushTokenRotationSequence.get() == rotation &&
-                marmotRuntime === runtime &&
-                runtimeGeneration == generation &&
-                activeAccountRef == account &&
-                accountSwitchHandoff.isCurrent(accountSwitch) &&
-                !signOutInProgress &&
-                !wipeInProgress
-        }
-        val retained =
-            try {
-                pushTokenStore.setTokenIfCurrent(token) { pushTokenRotationSequence.get() == rotation }
-            } catch (_: PushTokenStorageException) {
-                android.util.Log.w("PushTokenStorage", "token_rotation_deferred")
-                false
-            }
+        val ownerIsCurrent = capturePushTokenRotationOwner(rotation)
+        val retained = retainRotatedToken(token, rotation)
         return if (retained) {
             notificationScope.launch {
                 val recorded =
                     withContext(pushWakeStorageDispatcher) {
                         observePushState {
                             pushTokenStore.recordPendingNativePushRegistrationSync()
+                            pushTokenStore.advanceNativePushRegistrationSyncGenerationAndResetAttempts()
                             true
                         }
                     }
@@ -441,11 +444,60 @@ internal class NotificationDeliveryController(
                         if (ownerIsCurrent()) syncNativePushRegistration(token, ownerIsCurrent)
                     }
                 }
+                scheduleDeferredNativePushSyncIfNeeded()
             }
         } else {
             null
         }
     }
+
+    /** Captures runtime, account, and switch ownership for one rotated FCM token callback. */
+    private fun capturePushTokenRotationOwner(rotation: Long): () -> Boolean {
+        val runtime = marmotRuntime
+        val generation = runtimeGeneration
+        val account = activeAccountRef
+        val accountSwitch = accountSwitchHandoff.capture()
+        return {
+            pushTokenRotationSequence.get() == rotation &&
+                marmotRuntime === runtime &&
+                runtimeGeneration == generation &&
+                activeAccountRef == account &&
+                accountSwitchHandoff.isCurrent(accountSwitch) &&
+                !signOutInProgress &&
+                !wipeInProgress
+        }
+    }
+
+    /** Retains [token] in [pushTokenStore] only while [rotation] remains the latest rotation. */
+    private fun retainRotatedToken(
+        token: String,
+        rotation: Long,
+    ): Boolean =
+        try {
+            pushTokenStore.setTokenIfCurrent(token) { pushTokenRotationSequence.get() == rotation }
+        } catch (_: PushTokenStorageException) {
+            android.util.Log.w("PushTokenStorage", "token_rotation_deferred")
+            false
+        }
+
+    /** Schedules durable WorkManager recovery when a warm sync or deferred drain left the marker pending. */
+    internal suspend fun scheduleDeferredNativePushSyncIfNeeded() {
+        if (!canScheduleDeferredNativePushSync()) return
+        val pending =
+            withContext(pushWakeStorageDispatcher) {
+                observePushState { pushTokenStore.nativePushRegistrationSyncPending() } == true
+            }
+        if (!pending || !canScheduleDeferredNativePushSync()) return
+        withContext(pushWakeStorageDispatcher) {
+            scheduleNativePushRegistrationSync()
+        }
+    }
+
+    /** True only when no delivery-mode transaction or account teardown currently owns push state. */
+    private fun canScheduleDeferredNativePushSync(): Boolean =
+        !notificationDeliveryModeBusy &&
+            activeDeliveryModeTransactions.get() == 0 &&
+            !(signOutInProgress || wipeInProgress)
 
     /**
      * Push the current FCM token to the runtime for every signed-in account

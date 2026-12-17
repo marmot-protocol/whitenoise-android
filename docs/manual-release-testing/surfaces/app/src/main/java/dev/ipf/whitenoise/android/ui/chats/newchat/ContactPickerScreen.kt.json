@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Checked people stay visible after pasting a key in Share user",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "val pinSelection =",
+        "test_ids": [
+          "MED-013"
+        ]
+      },
+      {
         "surface": "ContactPickerScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "fun ContactPickerScreen(",
@@ -12,6 +20,15 @@
           "NCH-001",
           "GRP-005",
           "NCH-012"
+        ]
+      },
+      {
+        "surface": "Official badge in Add members and Share user",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "RecipientPersonRow(",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
         ]
       }
     ],
@@ -79,6 +96,40 @@
           "NCH-002",
           "ACC-017"
         ]
+      },
+      {
+        "surface": "string:unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:add_member_already_in_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.add_member_already_in_group",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:user_search_result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.user_search_result",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
+        ]
+      },
+      {
+        "surface": "setting:user_search_you_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.user_search_you_follow",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
+        ]
       }
     ],
     "source_coverage": [
@@ -116,6 +167,22 @@
         "anchor": "navigation: WhiteNoiseTopBarNavigation",
         "test_ids": [
           "MED-013"
+        ]
+      },
+      {
+        "surface": "Heading above checked people when contacts remain below",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.selected",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "Checked group invitees appear above contacts with their review identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)",
+        "test_ids": [
+          "GRP-005"
         ]
       }
     ]

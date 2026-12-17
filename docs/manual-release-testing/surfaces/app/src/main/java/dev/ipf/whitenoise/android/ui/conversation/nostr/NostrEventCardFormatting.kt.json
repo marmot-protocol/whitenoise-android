@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+  "legacy_sha256": "04d83e4500086f5056179dc0e9746394ba6d6d93ec6b1df394989e1d95d0cd7c",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.nostr_event_expand",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "R.string.nostr_event_expand",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_type_generic",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "R.string.nostr_event_type_generic",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_type_image",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "R.string.nostr_event_type_image",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_type_highlight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "R.string.nostr_event_type_highlight",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "NostrEventCardKind.label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "fun NostrEventCardKind.label(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_read_article",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "R.string.nostr_event_read_article",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "NostrEventCardModel.openDescription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCardFormatting.kt",
+        "anchor": "fun NostrEventCardModel.openDescription(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -2,13 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HeaderShortcut
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
+import dev.ipf.whitenoise.android.state.toggleTtsAutoReadInChat
+import dev.ipf.whitenoise.android.state.ttsAutoReadInGroup
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
 import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
@@ -30,13 +28,7 @@ internal fun rememberConversationHeaderAccountActions(
     val headerSettingsOwner = controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)
     val readAloudOn =
         if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsCanOfferPlayback) {
-            val autoRead by appState.ttsAutoReadPreferences.state.collectAsState()
-            controller.boundAccountRef?.let {
-                resolveConversationAutoRead(
-                    autoRead.globalDefaultEnabled,
-                    appState.ttsAutoReadPreferences.overrideFor(it, controller.group.groupIdHex),
-                )
-            }
+            controller.boundAccountRef?.let { appState.ttsAutoReadInGroup(controller.group.groupIdHex, it) }
         } else {
             null
         }
@@ -57,8 +49,5 @@ internal fun toggleHeaderReadAloud(
     on: Boolean?,
 ) {
     if (!controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)) return
-    appState.setConversationAutoReadOverride(
-        controller.group.groupIdHex,
-        if (on == true) TtsAutoReadOverride.OFF else TtsAutoReadOverride.ON,
-    )
+    appState.toggleTtsAutoReadInChat(controller.group.groupIdHex, on == true, controller.boundAccountRef)
 }

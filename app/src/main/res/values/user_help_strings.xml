@@ -1,21 +1,84 @@
 <resources>
     <string name="learn_white_noise">Learn White Noise</string>
-    <string name="learn_find_title">Find someone</string>
-    <string name="learn_find_body">Have a friend’s link or QR code? Open New chat and paste the link or scan the code to find them. If a name search comes up empty, ask them to share their profile.</string>
-    <string name="learn_share_title">Share your profile</string>
-    <string name="learn_share_body">Give someone your public profile link or show them your QR code so they can find you on White Noise. Keep your private sign-in key to yourself.</string>
-    <string name="learn_actions_title">Reply or react</string>
-    <string name="learn_actions_body">By default, swipe a message toward the middle to reply. Change swipes in Settings → Chats → Swipe actions. Touch and hold for reactions and more.</string>
-    <string name="learn_example_question">See you tomorrow?</string>
+    <string name="learn_example_question">Coffee at ten?</string>
     <string name="learn_example_message">See you tomorrow!</string>
     <string name="learn_show_actions">Show message actions</string>
-    <string name="learn_open_share">Open Share &amp; connect</string>
-    <string name="learn_group_title">Make a private group</string>
-    <string name="learn_group_body">Bring the right people into one conversation. Start a group from New chat and choose who to invite. Your messages are end-to-end encrypted.</string>
     <string name="learn_demo_label">Practice chat · nothing is sent</string>
     <string name="learn_demo_sender">Demo contact</string>
-    <string name="learn_marmot_title">Chat across apps</string>
-    <string name="learn_marmot_body">Your friends can join the conversation from another compatible app. White Noise uses Marmot, an open protocol that lets different teams build apps that work together.</string>
-    <string name="learn_marmot_link">Explore Marmot apps</string>
-    <string name="learn_marmot_link_failed">Couldn’t open the app directory. Visit marmot.build/apps.html in your browser.</string>
+    <string name="learn_close_tour">Close tour</string>
+    <string name="learn_all_topics">All topics</string>
+    <!-- Button naming the tour screen that follows. Example: "Next: Talk in groups". -->
+    <string name="learn_next_chapter">Next: %1$s</string>
+    <string name="learn_open_setting">Open in Settings</string>
+    <!-- Accessibility action on a tour row that opens a web page. -->
+    <string name="learn_open_link_failed">Couldn’t open the link.</string>
+    <string name="learn_open_link">Open link</string>
+    <!-- Accessibility action on a tour row that opens the practice chat. -->
+    <string name="learn_try_it">Try it</string>
+    <!-- Tour position: the screen's number and the number of screens. Example: "3 of 12". -->
+    <string name="learn_screen_position">%1$d of %2$d</string>
+    <!-- Accessibility state of a topic the reader already opened in this tour. -->
+    <string name="learn_topic_seen">Seen</string>
+    <!-- Accessibility state of the topic the tour is showing. -->
+    <string name="learn_topic_current">Current topic</string>
+    <!-- Tour screens. <b> marks the words shown in bold; keep the markup around the translated key words. -->
+    <string name="learn_screen_welcome_lead">Chat with friends or start a group. Your messages are &lt;b&gt;end-to-end encrypted&lt;/b&gt;, and you need &lt;b&gt;no phone number or email&lt;/b&gt;.</string>
+    <string name="learn_screen_people_title">Find your people</string>
+    <string name="learn_screen_people_share">&lt;b&gt;Show your QR code or copy your profile link&lt;/b&gt; so friends can add you.</string>
+    <string name="learn_screen_people_find">Tap the pencil to &lt;b&gt;find someone&lt;/b&gt; by scanning their code, pasting their link or searching by name.</string>
+    <string name="learn_screen_people_invite">If a friend isn’t on White Noise yet, tap the pencil and &lt;b&gt;invite them&lt;/b&gt;.</string>
+    <string name="learn_screen_people_profile">Your &lt;b&gt;name and photo&lt;/b&gt; are public, while your messages stay private.</string>
+    <string name="learn_screen_groups_title">Talk in groups</string>
+    <string name="learn_screen_groups_start">Tap the pencil, then New group, to &lt;b&gt;start a private group&lt;/b&gt; that only its members can read.</string>
+    <string name="learn_screen_groups_add">Admins can &lt;b&gt;add people&lt;/b&gt; by tapping the group’s name, then Add members.</string>
+    <string name="learn_screen_groups_mention">Type @ to &lt;b&gt;mention someone&lt;/b&gt; and make sure they see it.</string>
+    <string name="learn_screen_groups_poll">Tap + and choose Create poll to &lt;b&gt;ask the group&lt;/b&gt; a question.</string>
+    <string name="learn_screen_reply_title">Reply, react and more</string>
+    <!-- %1$s is the localized Swipe right or Swipe left instruction, matching the layout direction. -->
+    <!-- %2$s is the path through Settings, Chats and Swipe actions, using the labels already shown in the app. -->
+    <string name="learn_screen_reply_swipe">%1$s on a message to &lt;b&gt;reply&lt;/b&gt; by default, or change the gesture in %2$s.</string>
+    <string name="learn_screen_reply_react">Touch and hold a message to &lt;b&gt;react&lt;/b&gt; and see what else you can do with it.</string>
+    <string name="learn_screen_reply_more">From there, &lt;b&gt;edit or delete&lt;/b&gt; your own messages, &lt;b&gt;forward&lt;/b&gt; them or &lt;b&gt;select several&lt;/b&gt; at once.</string>
+    <string name="learn_screen_send_title">Send more than text</string>
+    <string name="learn_screen_send_attach">Tap + to &lt;b&gt;send photos, videos, files, your location, a contact, stickers or GIFs&lt;/b&gt;.</string>
+    <string name="learn_screen_send_voice">Touch and hold the mic to &lt;b&gt;record a voice message&lt;/b&gt;, and slide up to keep recording hands-free.</string>
+    <string name="learn_screen_send_edit">After adding a photo, tap Edit photo to &lt;b&gt;crop, rotate or draw&lt;/b&gt; on it.</string>
+    <string name="learn_screen_send_shared">Tap a chat’s name, then Shared in chat, to &lt;b&gt;find everything that was shared&lt;/b&gt;.</string>
+    <string name="learn_screen_voice_title">Voice and language</string>
+    <string name="learn_screen_listen_transcribe">Turn &lt;b&gt;voice messages into text&lt;/b&gt; with the Offline Speech to Text app.</string>
+    <string name="learn_screen_listen_dictate">Tap + and choose Dictate text to &lt;b&gt;speak instead of typing&lt;/b&gt;.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Hear messages read aloud&lt;/b&gt; from a message’s menu.</string>
+    <string name="learn_screen_language_translate">&lt;b&gt;Translate messages on your device&lt;/b&gt; from a message’s menu, with the Offline Translator app.</string>
+    <string name="learn_screen_language_write">Tap + and turn on Translate to &lt;b&gt;write in your own language&lt;/b&gt;.</string>
+    <string name="learn_screen_organized_title">Stay organized</string>
+    <string name="learn_screen_organized_search">Tap search above your chats to &lt;b&gt;search all your chats at once&lt;/b&gt;, or a chat’s name to search just that one.</string>
+    <string name="learn_screen_organized_folders">&lt;b&gt;Sort chats into folders&lt;/b&gt; by hand or with rules.</string>
+    <string name="learn_screen_organized_pin">Touch and hold a chat to &lt;b&gt;pin, mute or archive&lt;/b&gt; it.</string>
+    <string name="learn_screen_organized_home">Tap a chat’s name to &lt;b&gt;add it to your home screen&lt;/b&gt;.</string>
+    <string name="learn_screen_privacy_title">Privacy</string>
+    <string name="learn_screen_privacy_lock">&lt;b&gt;Lock White Noise&lt;/b&gt; with your screen lock.</string>
+    <string name="learn_screen_privacy_screenshots">Turn on Screen security to &lt;b&gt;block screenshots&lt;/b&gt; of your chats.</string>
+    <string name="learn_screen_privacy_disappearing">Tap a chat’s name, then Disappearing, to &lt;b&gt;delete new messages after a set time&lt;/b&gt;.</string>
+    <string name="learn_screen_privacy_notifications">&lt;b&gt;Choose what notifications show&lt;/b&gt; on your lock screen.</string>
+    <string name="learn_screen_privacy_block">&lt;b&gt;Block someone&lt;/b&gt; from their profile, or &lt;b&gt;report a message&lt;/b&gt; from its menu.</string>
+    <string name="learn_screen_account_title">Your account</string>
+    <string name="learn_screen_account_key">If White Noise holds your key, &lt;b&gt;save an encrypted copy&lt;/b&gt; and never share it.</string>
+    <string name="learn_screen_account_history">&lt;b&gt;Back up your chat history&lt;/b&gt; and restore it later with 12 recovery words.</string>
+    <string name="learn_screen_account_device">To &lt;b&gt;use another phone&lt;/b&gt;, sign in on it, choose Link this device and check that the emojis match on both phones.</string>
+    <string name="learn_screen_account_profiles">&lt;b&gt;Add another profile&lt;/b&gt; to keep work and personal chats apart, each with its own name and photo.</string>
+    <string name="learn_screen_yours_title">Make it yours</string>
+    <string name="learn_screen_yours_search">Search at the top of Settings to &lt;b&gt;find any setting by name&lt;/b&gt;.</string>
+    <string name="learn_screen_yours_look">&lt;b&gt;Change the theme&lt;/b&gt;, colors, font and text size.</string>
+    <string name="learn_screen_yours_language">&lt;b&gt;Pick the app language&lt;/b&gt;, even if your phone uses another.</string>
+    <string name="learn_screen_yours_chats">&lt;b&gt;Choose what swipes do&lt;/b&gt; and which buttons show where you type.</string>
+    <string name="learn_screen_yours_notifications">&lt;b&gt;Set sounds&lt;/b&gt; and notification profiles like Sleep.</string>
+    <string name="learn_screen_agents_title">Chat with AI agents</string>
+    <string name="learn_screen_agents_connect">&lt;b&gt;Connect your AI agent&lt;/b&gt; by pasting one setup prompt into it on your computer.</string>
+    <string name="learn_screen_agents_message">&lt;b&gt;Message it like a contact&lt;/b&gt;, or mention it in a group to bring it in.</string>
+    <string name="learn_screen_agents_follow">&lt;b&gt;Follow its work&lt;/b&gt; step by step, answer its questions and stop it at any time.</string>
+    <string name="learn_screen_marmot_title">Built on Marmot</string>
+    <string name="learn_screen_marmot_protocol">White Noise runs on &lt;b&gt;Marmot&lt;/b&gt;, an open protocol for private group chat that anyone can build on.</string>
+    <string name="learn_screen_marmot_apps">Find &lt;b&gt;compatible Marmot apps&lt;/b&gt; that friends can use to chat with you.</string>
+    <string name="learn_screen_marmot_build">Developers can &lt;b&gt;build their own Marmot app&lt;/b&gt; with the tools and examples in Awesome Marmot.</string>
+    <string name="learn_screen_marmot_help">&lt;b&gt;Report a bug&lt;/b&gt; or find app details under Help.</string>
 </resources>

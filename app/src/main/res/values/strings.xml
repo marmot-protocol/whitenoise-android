@@ -172,7 +172,6 @@
     <string name="actions_for">Actions for %1$s</string>
     <string name="chat_folder_name">Folder name</string>
     <string name="folder_manual_hint">Chats added here stay, even if they don’t match the rules.</string>
-    <string name="folder_rules">Automatic rules</string>
     <string name="folder_keyword_hint">Matches chat titles or group descriptions, plus chats with any selected person.</string>
     <string name="folder_rule_hint">A chat must match any person or keyword, then all selected categories. Without people or keywords, categories alone apply. Removed chats return if they still match.</string>
     <string name="folder_preview">Preview</string>
@@ -408,7 +407,7 @@
     <string name="profile_name_from_profile">Name (from profile): %1$s</string>
     <string name="profile_nickname_and_notes">Nickname &amp; notes</string>
     <string name="profile_add_nickname_and_notes">Add nickname &amp; notes</string>
-    <string name="profile_contact_name_hint">Name</string>
+    <string name="profile_contact_name_hint">Nickname</string>
     <string name="profile_contact_notes_hint">Notes</string>
     <string name="profile_contact_editor_private_hint">Nicknames are saved for this profile on this device. They can appear in Android notifications, including those mirrored to paired devices. Notes stay on this device and are visible only to you. Clear the nickname to show the profile name again. Nicknames can be up to 80 characters.</string>
     <string name="dismiss">Dismiss</string>
@@ -585,6 +584,7 @@
     <string name="open_emoji_picker">Open emoji picker</string>
     <string name="show_keyboard">Show keyboard</string>
     <string name="emoji_backspace">Delete emoji</string>
+    <string name="double_tap_reaction">Double-tap reaction</string>
     <string name="configure_reactions">Configure reactions</string>
     <string name="configure_reactions_guidance">Tap an emoji to replace it.</string>
     <string name="reset">Reset</string>
@@ -616,7 +616,7 @@
     <string name="forward_blocked_failed">Retry the attachment upload before forwarding</string>
     <string name="forward_blocked_malformed">This attachment can’t be forwarded</string>
     <string name="forward_blocked_expired">This attachment has expired</string>
-    <string name="forward_blocked_unavailable">Download this attachment before forwarding</string>
+    <string name="forward_blocked_unavailable">Download first</string>
     <string name="forward_blocked_restricted">Forwarding isn’t allowed for this attachment</string>
     <string name="forward_blocked_unsupported">This message can’t be forwarded</string>
     <string name="forward_blocked_too_long">This message is too long to forward</string>
@@ -902,7 +902,6 @@
     <string name="notification_categories_loading">Loading notification categories…</string>
     <string name="toast_notification_scope_update_failed">Couldn\'t update this notification setting</string>
     <string name="toast_notification_settings_unavailable">Couldn\'t open notification settings</string>
-    <string name="switching_to_account">Switching to %1$s</string>
     <string name="read_only">Read-only</string>
     <string name="active">Active</string>
     <string name="copied">Copied</string>
@@ -968,9 +967,9 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_and_wipe">Sign out &amp; wipe</string>
     <string name="sign_out_sheet_stays_heading">Stays on this device</string>
-    <string name="sign_out_sheet_stays_body">Groups, history and drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
+    <string name="sign_out_sheet_stays_body">Groups, history and text drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
     <string name="sign_out_sheet_changes_heading">What changes</string>
-    <string name="sign_out_sheet_changes_body">Notifications stop and temporary data is cleared. Optionally remove your published invitation keys from relays.</string>
+    <string name="sign_out_sheet_changes_body">Notifications stop, temporary data is cleared and unsent voice messages are deleted. Optionally remove your published invitation keys from relays.</string>
     <string name="sign_out_and_wipe_sheet_intro">Permanently removes this account from this device.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">What gets destroyed</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Messages and group encryption data.</string>
@@ -1285,7 +1284,8 @@
     <string name="sole_admin_transfer_hint">You\'re the only admin. Transfer admin to leave or step down.</string>
     <string name="sole_admin_leave_blocked_title">Transfer admin first</string>
     <string name="sole_admin_leave_blocked_message">You\'re the only admin of this group. Transfer admin to another member before you leave.</string>
-    <string name="transfer_admin_picker_subtitle">Pick a member to make admin. You\'ll step down right away.</string>
+    <string name="transfer_admin_picker_title">Choose an admin</string>
+    <string name="transfer_admin_picker_subtitle">You’ll step down when you confirm.</string>
     <string name="transfer_admin_no_candidates">No other members to transfer admin to.</string>
     <string name="toast_couldnt_load_mls_state">Couldn\'t load MLS state</string>
     <string name="toast_couldnt_load_push_debug_info">Couldn\'t load push delivery info</string>
@@ -1533,6 +1533,7 @@
     <string name="media_tap_to_retry">Tap to retry</string>
     <string name="media_too_large_to_preview">Too large to preview</string>
     <string name="media_too_large_to_preview_hint">Save or share this image to view it with another app</string>
+    <string name="media_animation_preview_limit_hint">Exceeds the automatic preview limit. Play once here, or save to view it with another app.</string>
     <string name="media_tap_to_download">Tap to download</string>
     <string name="media_preparing_download">Preparing download</string>
     <string name="media_preparing_attachment">Preparing attachment</string>
@@ -1541,6 +1542,13 @@
     <string name="media_cancelling_download">Cancelling download</string>
     <string name="media_cancel_unconfirmed">Could not confirm cancellation</string>
     <string name="media_download_queued">Queued for download</string>
+    <string name="media_queued_short">Queued</string>
+    <string name="media_retrying_short">Retrying</string>
+    <string name="media_paused_short">Paused</string>
+    <string name="media_removed_short">Removed</string>
+    <string name="media_unavailable_short">Unavailable</string>
+    <string name="media_cancelling_short">Cancelling</string>
+    <string name="media_cancel_failed_short">Cancel failed</string>
     <string name="media_download_body_known">%1$s of %2$s</string>
     <string name="media_download_body_unknown">%1$s received</string>
     <string name="media_upload_preparing_body">Preparing %1$s of %2$s</string>
@@ -1602,6 +1610,10 @@
     <string name="media_apk_permission_unavailable">Couldn\'t open the system setting for installing apps</string>
     <string name="media_apk_install_unsupported">This build can\'t install APK attachments. Save the file and open it from a trusted installer.</string>
     <string name="media_apk_invalid">This file is named as an APK but isn\'t a valid Android package</string>
+    <string name="media_apk_install_confirm_title">Install an app from this chat?</string>
+    <string name="media_apk_install_confirm_message">%1$s sent this Android app. Once installed, an app can reach your device and data, and White Noise can\'t check what it does. Only install apps from people you trust.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">This file is an Android app. Once installed, an app can reach your device and data, and White Noise can\'t check what it does. Only install apps from people you trust.</string>
+    <string name="media_apk_install_confirm_action">Continue</string>
     <string name="media_open">Open</string>
     <string name="attachment_type_android_package">APK</string>
     <string name="attachment_type_android_package_description">Android app package</string>
@@ -1818,6 +1830,8 @@
     <string name="shared_media_share">Share</string>
     <string name="shared_media_saved">Saved</string>
     <string name="document_save_interrupted">Authentication interrupted this save. Choose Save again to select a destination.</string>
+    <string name="document_save_cancelled">Save cancelled</string>
+    <string name="document_save_folder_unavailable">Saved folder is no longer available. Choose another destination.</string>
     <string name="shared_media_save_failed">Couldn\'t save file</string>
     <string name="shared_media_voice_failed">Couldn\'t play voice message</string>
     <string name="disappearing_messages">Disappearing messages</string>
@@ -1878,7 +1892,7 @@
     <string name="disappearing_1_hour">1 hour</string>
     <string name="disappearing_5_minutes">5 minutes</string>
     <string name="disappearing_30_seconds">30 seconds</string>
-    <string name="disappearing_explainer">New messages are deleted for everyone after this time. Unread messages start counting once read.</string>
+    <string name="disappearing_offline_notice">If someone stays offline from the time a message is sent until its timer runs out, they may miss it.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
@@ -1913,7 +1927,7 @@
     <string name="add_group_description">Add group description</string>
     <string name="see_all_members">See all</string>
     <string name="collapse_long_messages">Collapse long messages</string>
-    <string name="collapse_long_messages_subtitle">Show a preview of long messages in this chat.</string>
+    <string name="collapse_long_messages_subtitle">Show a preview of long messages.</string>
     <string name="sounds_and_notifications">Sounds &amp; notifications</string>
     <string name="notify_all_messages">All messages</string>
     <string name="notify_only_mentions">Only mentions</string>
@@ -2005,6 +2019,8 @@
     <string name="notification_channel_account_security_global_description">Android alert behavior for unknown sign-ins and security warnings</string>
 
     <string name="chat_bubble_colors">Chat bubble colors</string>
+    <string name="bubble_colors_theme">Theme colors</string>
+    <string name="bubble_colors_custom">Custom colors</string>
     <string name="custom_emoji">Custom emoji</string>
     <string name="emoji_sets_title">Emoji sets</string>
     <string name="emoji_sets_account_required">Choose a profile to browse and install emoji sets.</string>
@@ -2088,12 +2104,9 @@
     <string name="color_hex">Hex color</string>
     <string name="color_hex_error">Enter six hexadecimal digits, such as #1D4ED8.</string>
     <string name="action_color_detail">Action accent for the %1$s theme. Backgrounds and surfaces stay neutral.</string>
-    <string name="chat_bubble_colors_global_detail">Default message colors for the %1$s theme.</string>
-    <string name="chat_bubble_colors_chat_detail">Overrides this chat in every theme. Reset to use %1$s defaults.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Default outline colors for AMOLED. Bubbles stay pure black inside.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Overrides this chat in every theme: outlines in AMOLED, fills in Light and Dark. Reset to use AMOLED account defaults.</string>
+    <string name="chat_bubble_colors_global_detail">Message colors for the %1$s theme.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Outline colors for AMOLED. Bubbles stay pure black inside.</string>
     <string name="more_options">More options</string>
-    <string name="reset_to_global_colors">Reset to global colors</string>
 
     <string name="tts_warning_title">External text-to-speech engine</string>
     <string name="tts_warning_message">The selected text-to-speech engine is a separate app that may send decrypted message text to its developer\'s servers. For on-device speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
@@ -2123,6 +2136,7 @@
     <string name="read_code_literally">Read code literally</string>
     <string name="tts_bar_pause">Pause reading</string>
     <string name="tts_bar_play">Resume reading</string>
+    <string name="tts_bar_retry">Retry reading</string>
     <string name="tts_bar_skip_previous">Previous sentence</string>
     <string name="tts_bar_skip_next">Next sentence</string>
     <string name="tts_bar_previous_message">Previous message</string>
@@ -2153,15 +2167,14 @@
     <string name="tts_returning_to_passage">Returning to the spoken passage…</string>
     <string name="tts_resume_follow">Resume following read-aloud</string>
     <string name="tts_bar_error">Couldn\'t read aloud</string>
+    <string name="tts_bar_error_retry">Couldn\'t read aloud. Tap to retry.</string>
+    <string name="tts_bar_network_error_retry">Network speech unavailable. Tap to retry.</string>
+    <string name="tts_bar_focus_error_retry">Another app is using audio. Tap to retry.</string>
     <string name="tts_bar_history_loading">Loading more messages…</string>
     <string name="tts_bar_history_error">Couldn\'t load more messages. Tap again to retry.</string>
     <string name="tts_auto_read_title">Read messages aloud</string>
     <string name="tts_auto_read_default_global_title">Read messages aloud by default</string>
-    <string name="tts_auto_read_default_global_subtitle">Reads unread messages when a chat opens, unless the chat overrides it</string>
-    <string name="tts_auto_read_use_default_off">Use default (Off)</string>
-    <string name="tts_auto_read_use_default_on">Use default (On)</string>
-    <string name="tts_auto_read_override_on">On</string>
-    <string name="tts_auto_read_override_off">Off</string>
+    <string name="tts_auto_read_default_global_subtitle">Reads unread messages aloud when a chat opens.</string>
     <string name="tts_settings_rate_system">System (follow device setting)</string>
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>
@@ -2174,6 +2187,7 @@
     <string name="tts_rate_apply">Apply</string>
     <string name="connectivity_offline">Offline</string>
     <string name="connectivity_connecting">Connecting…</string>
+    <string name="connectivity_catching_up">Catching up…</string>
     <string name="connectivity_connected">Connected</string>
     <string name="amber_signin_waiting_request">Approve the identity request in your signer (step 1 of 2)…</string>
     <string name="amber_signin_waiting_proof">Sign the identity proof in your signer (step 2 of 2)…</string>
@@ -2515,7 +2529,6 @@
     <string name="app_unlock">Unlock</string>
     <string name="app_unlock_checking">Checking app protection…</string>
     <string name="support_contact_title">White Noise support</string>
-    <string name="support_contact_subtitle">Questions, problems, and suggestions</string>
     <string name="support_contact_explainer">Ask a question, report a problem or share feedback with the people building White Noise.</string>
     <string name="support_relays_attention">Profile relays need attention</string>
     <string name="support_open_relays">Open relays</string>
@@ -2563,6 +2576,9 @@
     <string name="folder_move_down">Move down</string>
     <string name="folder_restore_defaults">Restore default folders</string>
     <string name="folder_included_chats">Included chats</string>
+    <string name="folder_excluded_chats">Excluded chats</string>
+    <string name="folder_excluded_unavailable_chat">Unavailable chat</string>
+    <string name="folder_excluded_hint">Chats removed from this folder. Uncheck one to bring it back.</string>
     <string name="chats">Chats</string>
     <string name="manage_folders">Manage folders</string>
     <string name="new_message_name_or_npub">Name or npub</string>
@@ -2619,6 +2635,7 @@
         <item quantity="other">%1$d chat relays</item>
     </plurals>
     <string name="profile_actions">Profile actions</string>
+    <string name="profile_groups_section">Groups</string>
     <string name="group_actions">Group actions</string>
     <string name="profile_last_message_section">In this group</string>
     <string name="profile_last_message">Last message</string>
@@ -2663,6 +2680,10 @@
     <string name="giphy_preview_loading">Loading preview</string>
     <string name="giphy_preview_unavailable">Preview unavailable</string>
     <string name="giphy_send_result">Send GIF: %1$s</string>
+    <string name="giphy_browse_trending">Browse trending GIFs</string>
+    <string name="giphy_load_more">Load more</string>
+    <string name="giphy_load_more_failed">Couldn’t load more GIFs</string>
+    <string name="giphy_clear_search">Clear search</string>
     <string name="preview_media">Preview</string>
     <string name="cancel_media_changes">Cancel media changes</string>
     <string name="media_included">Included</string>
@@ -2937,6 +2958,8 @@
     <string name="public_jpeg_previews_privacy">Off by default. Blossom JPEG links may reveal your IP to the host. Uses unmetered Wi-Fi and your photo download rules. Links still work when off.</string>
     <string name="public_jpeg_preview_image">Linked JPEG preview</string>
     <string name="public_jpeg_preview_save_failed">Couldn’t save this setting. Try again.</string>
+    <string name="remote_giphy_auto_load_title">Automatically load remote GIFs</string>
+    <string name="remote_giphy_auto_load_privacy">Off by default. Loading GIFs shares your IP and the requested GIF with GIPHY. Uses your photo download rules. Tap a GIF to load it when off.</string>
     <string name="appearance_accessibility_preview">Readability preview</string>
     <string name="appearance_preview_rtl">Preview right-to-left layout</string>
     <string name="appearance_preview_large_text">Preview larger text</string>
@@ -3145,23 +3168,104 @@
     <string name="first_run_account_failed">Couldn’t create your account. Try again, or sign in to an account you already have.</string>
     <string name="first_run_search_people">Find people by name or npub</string>
     <string name="first_run_connect_agent">Connect your agent</string>
-    <string name="first_run_greeting">Hi, %1$s!</string>
-    <string name="first_run_ready_detail">Your account is ready. No phone number, no email, no waiting.</string>
+    <!-- %1$s is the editable display name suggested on the first screen. -->
+    <string name="first_run_greeting">Hello, %1$s</string>
+    <string name="first_run_instant_setup">You’re ready to chat. Yes, already.</string>
+    <string name="first_run_quick_tour">Take a quick tour</string>
+    <string name="first_run_learn_title">Private messaging, made simple</string>
+    <string name="learn_example_coffee">I’ll save us a table.</string>
     <string name="first_run_change_name">Change name</string>
-    <string name="first_run_change_name_detail">People see this name when you share your contact or message them.</string>
     <string name="first_run_find_people">Find people</string>
     <string name="first_run_share_contact">Share your contact</string>
-    <string name="first_run_say_hi_team">Say hi to the White Noise team</string>
-    <string name="first_run_sign_in_existing">Sign in with an existing account</string>
+    <string name="first_run_say_hi_team">Chat with the team</string>
+    <string name="first_run_sign_in_existing">Use an existing account</string>
     <string name="first_run_setting_up">Setting up your account…</string>
-    <string name="first_run_find_detail">Ask your friend for their White Noise contact. Paste it here or scan their QR code.</string>
-    <string name="first_run_contact_field">Contact link or key</string>
-    <string name="first_run_contact_invalid">That isn’t a White Noise contact. Check what you copied and try again.</string>
+    <string name="first_run_contact_example" translatable="false">npub1…</string>
+    <string name="first_run_contact_field">Contact link or public key</string>
+    <string name="first_run_contact_invalid">That isn’t a White Noise contact. Try Search by name.</string>
+    <string name="first_run_contact_blocked">Keep sign-in details private. Use a public key or contact link.</string>
     <string name="first_run_search_by_name">Search by name</string>
     <string name="low_data_mode_title">Low-data mode</string>
     <string name="low_data_mode_subtitle">Pause auto-downloads, send smaller media, and skip background pre-loading</string>
     <string name="low_data_mode_downloads_paused">Paused while low-data mode is on</string>
     <string name="low_data_mode_quality_capped">Capped to low quality while low-data mode is on</string>
     <string name="explanation_privacy_data_low_data_mode">Reduces data usage by pausing automatic media downloads, capping sent photo, voice, and camera video quality to low, disabling background avatar pre-loading, and deferring automatic app update checks. Your saved download and quality settings return when turned off.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Chat settings</string>
+    <string name="group_management_title">Group management</string>
+    <string name="group_policy_section">Group policy</string>
+    <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>
+    <!-- Summary on Group management hub row for an admin when disappearing messages is active; %1$s is the timer duration. -->
+    <!-- Summary on Group management hub row for a member when disappearing messages is active; %1$s is the timer duration. -->
+    <string name="group_reset_device_only_subtitle">Clears history and encryption state on this device only</string>
+    <string name="chat_abandon_device_only_subtitle">Removes this chat on this device only; nothing is sent</string>
+    <string name="profile_mute_in_group_subtitle">Hide notifications from them in this group</string>
+    <string name="profile_muted_in_group_subtitle">Notifications from them are hidden in this group</string>
+    <string name="profile_notes_saved">Notes saved</string>
+    <string name="chat_transcript_section">Transcript</string>
+    <!-- Summary on the Members hub row when a group also has pending invites; %1$s is the member count label, %2$d is the pending invite count. -->
+    <string name="group_members_pending_summary">%1$s, %2$d pending</string>
+    <!-- Member count shown on the Members hub row in Group Details. -->
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <!-- Shared group count shown on the Groups in common row on User Profile. -->
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Contact settings</string>
+    <string name="profile_contact_settings_subtitle">Notifications, nickname &amp; notes</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Download once</string>
+    <string name="media_download_untrusted_sender">Sender not in trusted people. Download once.</string>
+    <string name="download_sender_audience">Automatic downloads from</string>
+    <string name="download_sender_audience_all">All senders</string>
+    <string name="download_sender_audience_all_subtitle">Follow your network and media rules for everyone who is not blocked</string>
+    <string name="download_sender_audience_trusted">Trusted people only</string>
+    <string name="download_sender_audience_trusted_subtitle">Only people in your trusted list download automatically. An empty list blocks all remote senders.</string>
+    <string name="download_sender_audience_help">Applies to automatic media downloads (photos, videos, audio, files, and trusted-origin profile avatars) for %1$s. Trusting someone allows automatic media processing under your network rules — it does not verify identity or prevent media exploits. Inline link previews, remote GIFs, and Nostr cards use separate settings.</string>
+    <string name="download_manage_trusted_people">Manage trusted people</string>
+    <string name="download_trusted_people_empty_restricted">No one trusted yet — automatic downloads blocked for everyone</string>
+    <string name="download_trusted_people_subtitle">Private list for %1$s, stored only on this device</string>
+    <string name="download_trusted_people_loading">Loading…</string>
+    <string name="download_trusted_people_unavailable">Unavailable — tap to retry</string>
+    <string name="download_trusted_people_save_failed">Could not save trusted-people setting</string>
+    <string name="explanation_privacy_data_sender_audience">Choose whether automatic attachment downloads run for all unblocked senders or only people you explicitly trust for this account.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Choose which senders may trigger automatic attachment downloads for this account. Stored privately on this device and never published to Nostr.</string>
+    <string name="trusted_people_title">Trusted people</string>
+    <string name="trusted_people_account_scope">Applies to %1$s. Stored privately on this device and never published to Nostr. Trusting someone allows automatic media processing (photos, videos, audio, files, and trusted-origin profile avatars) under your network rules — not identity verification or exploit immunity. Inline link previews, remote GIFs, and Nostr cards use separate controls.</string>
+    <string name="trusted_people_restricted_empty_notice">Trusted people only is on, and this list is empty. All remote senders are currently blocked from automatic attachment downloads.</string>
+    <string name="trusted_people_loading">Loading trusted people…</string>
+    <string name="trusted_people_load_failed">Could not load trusted people for this account.</string>
+    <string name="trusted_people_empty">No trusted people yet</string>
+    <string name="trusted_people_empty_detail">Add someone by public key or confirm a suggestion below to allow automatic attachment downloads from them.</string>
+    <string name="trusted_people_search_placeholder">Search name or public key</string>
+    <string name="trusted_people_add_action">Add person</string>
+    <string name="trusted_people_add_title">Add trusted person</string>
+    <string name="trusted_people_add_key_label">Public key (npub or hex)</string>
+    <string name="trusted_people_add_invalid_key">Enter a valid npub or 64-character hex public key</string>
+    <string name="trusted_people_add_self_error">Your own messages do not need to be added</string>
+    <string name="trusted_people_add_already_trusted">Already in trusted people</string>
+    <string name="trusted_people_confirm_title">Trust for automatic downloads?</string>
+    <string name="trusted_people_confirm_body">Allow automatic attachment and trusted-origin profile avatar downloads from %1$s (%2$s) for %3$s under your network rules. This allows automatic media processing, not identity verification or exploit immunity.</string>
+    <string name="trusted_people_confirm_action">Trust person</string>
+    <string name="trusted_people_remove_action">Remove</string>
+    <string name="trusted_people_remove_cd">Remove %1$s (%2$s) from trusted people</string>
+    <string name="trusted_people_add_cd">Add %1$s (%2$s) to trusted people</string>
+    <string name="trusted_people_suggestions_section">Suggestions from chats and follows</string>
+    <string name="trusted_people_suggestions_help">Chats and follows are never trusted automatically. Confirm a person to add them.</string>
+    <string name="trusted_people_clear_all">Clear all trusted people</string>
+    <string name="trusted_people_clear_all_confirm">Remove all trusted people for %1$s? With Trusted people only selected, pending automatic downloads from them stop; already downloaded files stay on your device.</string>
+    <string name="trusted_people_save_failed">Could not update trusted people</string>
+    <string name="trusted_people_list_section">Trusted senders</string>
+    <string name="profile_trusted_auto_download_title">Auto-download attachments</string>
+    <string name="profile_trusted_auto_download_subtitle">Allow automatic attachment and trusted-origin avatar downloads from this person when trusted-people-only mode is on</string>
+    <string name="profile_trusted_auto_download_unavailable">Could not read trusted-people setting</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
 </resources>
 

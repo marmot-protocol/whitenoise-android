@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -141,18 +140,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     /** Captures the privacy-preserving dictation defaults on the light settings surface. */
     @Test fun dictationSettingsDefaultLight() {
-        val appState = dictationAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    DictationSettingsScreen(
-                        appState = appState,
-                        onBack = {},
-                        resolveOfflineProvider = { _, _ -> null },
-                    )
-                }
-            }
-        }
+        renderDictationSettings(dictationAppState())
         composeRule
             .onNodeWithText("Your device’s speech service processes audio", substring = true)
             .assertExists()
@@ -161,19 +149,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     /** Installed Offline Speech to Text needs no recommendation or marketplace detour. */
     @Test fun dictationSettingsHidesRecommendationWhenOsttIsInstalled() {
-        val appState = dictationAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    DictationSettingsScreen(
-                        appState = appState,
-                        onBack = {},
-                        isOfflineSpeechToTextInstalled = { true },
-                        resolveOfflineProvider = { _, _ -> true },
-                    )
-                }
-            }
-        }
+        renderDictationSettings(dictationAppState(), osttInstalled = true, offlineProvider = true)
         composeRule.onNodeWithText("Get Offline Speech to Text").assertDoesNotExist()
         composeRule
             .onNodeWithText("Offline Speech to Text runs on this device.", substring = true)
@@ -202,18 +178,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
     /** The external-media switch is accessible and does not clip in the large-font RTL layout. */
     @Test fun dictationPauseOtherAudioSwitchRtlLargeFont() {
         val appState = dictationAppState()
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    DictationSettingsScreen(
-                        appState = appState,
-                        onBack = {},
-                        isOfflineSpeechToTextInstalled = { true },
-                        resolveOfflineProvider = { _, _ -> null },
-                    )
-                }
-            }
-        }
+        renderDictationSettings(appState, look = ShotsLook(fontScale = 2f, rtl = true), osttInstalled = true)
 
         // Resolve the provider before scrolling: its explainer changes the height of the first item.
         composeRule
@@ -372,6 +337,30 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(SETTINGS_HOME_CONTENT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    private fun renderDictationSettings(
+        appState: WhiteNoiseAppState,
+        look: ShotsLook = ShotsLook(),
+        osttInstalled: Boolean? = null,
+        offlineProvider: Boolean? = null,
+    ) {
+        composeRule.setScaledSurface(look, modifier = Modifier.fillMaxSize()) {
+            if (osttInstalled != null) {
+                DictationSettingsScreen(
+                    appState = appState,
+                    onBack = {},
+                    isOfflineSpeechToTextInstalled = { osttInstalled },
+                    resolveOfflineProvider = { _, _ -> offlineProvider },
+                )
+            } else {
+                DictationSettingsScreen(
+                    appState = appState,
+                    onBack = {},
+                    resolveOfflineProvider = { _, _ -> offlineProvider },
+                )
+            }
+        }
+    }
+
     private fun dictationAppState(): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
@@ -379,12 +368,11 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
             .edit()
             .clear()
             .commit()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
+        return ShotsFixtures.appState(
             accounts = emptyList(),
             activeAccountRef = "missing-account",
+            context = context,
+            draftStore = DraftStore.forContext(context),
         )
     }
 

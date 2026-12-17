@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberAvatarUrl
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
@@ -215,12 +216,14 @@ class ProfileParityTest {
     }
 
     @Test fun nestedPickerBackReturnsTowardGroupsInsteadOfAdvancingAgain() {
+        val hub = ProfileSheetPage.GROUPS_HUB
         val groups = ProfileSheetPage.GROUPS_IN_COMMON
         val picker = ProfileSheetPage.ADD_TO_GROUPS
         val root = ProfileSheetPage.PROFILE
         assertEquals(0, profileSheetPageDepth(root, root))
-        assertEquals(1, profileSheetPageDepth(groups, root))
-        assertEquals(2, profileSheetPageDepth(picker, groups))
+        assertEquals(1, profileSheetPageDepth(hub, root))
+        assertEquals(2, profileSheetPageDepth(groups, hub))
+        assertEquals(3, profileSheetPageDepth(picker, groups))
         assertEquals(
             1,
             settingsRouteDirection(profileSheetPageDepth(groups, groups), profileSheetPageDepth(picker, groups)),
@@ -229,8 +232,8 @@ class ProfileParityTest {
             -1,
             settingsRouteDirection(profileSheetPageDepth(picker, groups), profileSheetPageDepth(groups, groups)),
         )
-        assertEquals(1, profileSheetPageDepth(picker, root))
-        assertEquals(-1, settingsRouteDirection(profileSheetPageDepth(picker, root), profileSheetPageDepth(root, root)))
+        assertEquals(2, profileSheetPageDepth(picker, hub))
+        assertEquals(-1, settingsRouteDirection(profileSheetPageDepth(picker, hub), profileSheetPageDepth(hub, root)))
     }
 
     @Test fun profileBannerUsesDedicatedPickerUploadAndStaleResultState() {
@@ -267,15 +270,7 @@ class ProfileParityTest {
         )
     }
 
-    private fun profileEditSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing ProfileEditScreen.kt")
+    private fun profileEditSource(): File = mainSourceFile("ui/profile/ProfileEditScreen.kt")
 
-    private fun groupImageSearchSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing GroupImageSearch.kt")
+    private fun groupImageSearchSource(): File = mainSourceFile("ui/group/GroupImageSearch.kt")
 }

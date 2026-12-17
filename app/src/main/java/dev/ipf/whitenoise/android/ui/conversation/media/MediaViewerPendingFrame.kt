@@ -16,7 +16,7 @@ import androidx.compose.ui.layout.ContentScale
  * that is [tooLarge] to preview keeps its thumbnail or thumbhash underneath the explanation and offers no Retry.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun BoxScope.MediaViewerPendingFrame(
     cachedThumbnail: ImageBitmap?,
     thumbhashImage: ImageBitmap?,
@@ -24,39 +24,63 @@ internal fun BoxScope.MediaViewerPendingFrame(
     failed: Boolean,
     onRetry: () -> Unit,
     tooLarge: Boolean = false,
+    onPlayAnimation: (() -> Unit)? = null,
+    animationPlayLoading: Boolean = false,
+    animationPlayFailed: Boolean = false,
+    transfer: TileTransfer? = null,
 ) {
+    val activeTransfer = transfer?.takeIf { it.visible }
     when {
         failed -> MediaViewerLoadFailed(onRetry, Modifier.align(Alignment.Center))
-        tooLarge -> {
-            val underlay = cachedThumbnail ?: thumbhashImage
-            if (underlay != null) {
-                Image(
-                    bitmap = underlay,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-            }
-            MediaViewerTooLargeToPreview(Modifier.align(Alignment.Center))
-        }
-        cachedThumbnail != null ->
-            Image(
-                bitmap = cachedThumbnail,
-                contentDescription = displayName,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-        thumbhashImage != null ->
-            Image(
-                bitmap = thumbhashImage,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-        else ->
+        animationPlayLoading -> {
+            MediaViewerUnderlayImage(cachedThumbnail ?: thumbhashImage, contentDescription = null)
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
                 color = MaterialTheme.colorScheme.onBackground,
             )
+        }
+        tooLarge -> {
+            MediaViewerUnderlayImage(cachedThumbnail ?: thumbhashImage, contentDescription = null)
+            MediaViewerTooLargeToPreview(
+                modifier = Modifier.align(Alignment.Center),
+                onPlay = onPlayAnimation,
+                playFailed = animationPlayFailed,
+            )
+        }
+        else -> {
+            MediaViewerUnderlayImage(
+                image = cachedThumbnail ?: thumbhashImage,
+                contentDescription = if (cachedThumbnail != null) displayName else null,
+            )
+            if (activeTransfer != null) {
+                TileTransferControl(
+                    transfer = activeTransfer,
+                    onRetry = onRetry,
+                    modifier = Modifier.align(Alignment.Center),
+                    showCaption = true,
+                )
+            } else if (cachedThumbnail == null && thumbhashImage == null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionNaming")
+private fun MediaViewerUnderlayImage(
+    image: ImageBitmap?,
+    contentDescription: String?,
+) {
+    if (image != null) {
+        Image(
+            bitmap = image,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
     }
 }

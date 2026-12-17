@@ -29,6 +29,9 @@ internal interface SignInAlertStore {
     )
 
     fun clear(accountIdHex: String) = write(accountIdHex, SignInAlertRecord())
+
+    /** Durably removes records for every account id [removeAccountId] selects. */
+    fun removeAccounts(removeAccountId: (String) -> Boolean) = Unit
 }
 
 /** [SignInAlertStore] on this device's shared preferences. */
@@ -63,7 +66,19 @@ internal class PreferencesSignInAlertStore(
             .remove(key(accountIdHex, ANNOUNCED_SIGN_INS))
             .remove(key(accountIdHex, ANNOUNCED_WARNING))
             .remove(key(accountIdHex, ALERTED_WARNING))
-            .apply()
+            .commit()
+    }
+
+    override fun removeAccounts(removeAccountId: (String) -> Boolean) {
+        val stale =
+            preferences.all.keys.filter { storedKey ->
+                val accountId = storedKey.substringBeforeLast('.', "")
+                accountId.isNotEmpty() && removeAccountId(accountId)
+            }
+        if (stale.isEmpty()) return
+        val editor = preferences.edit()
+        stale.forEach(editor::remove)
+        check(editor.commit()) { "sign-in alert cleanup not saved" }
     }
 
     // The returned set must not be modified, so it is copied.

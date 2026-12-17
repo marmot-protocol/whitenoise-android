@@ -2,13 +2,15 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -30,10 +32,8 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -77,12 +77,12 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val renderedTimelineNewestFirst = list.renderedTimelineNewestFirst
-    val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
-    val selectionMode = rows.selectionMode
+    val timelineContentTypes = rememberTimelineContentTypes(controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
+    val readingPadding = rememberTranscriptReadingPadding(overlayPadding)
+    val collectionDetails = rememberCollectionDetails(transcript.attachments.sender)
     Box(
         modifier =
             Modifier
@@ -99,7 +99,7 @@ internal fun ConversationMessageList(
                         ),
                     enabled =
                         transcriptReadyToReveal &&
-                            !selectionMode &&
+                            !rows.selectionMode &&
                             textSelectionMessageId == null &&
                             openActionMenuId == null,
                 ),
@@ -132,7 +132,7 @@ internal fun ConversationMessageList(
                         overlayPadding,
                         timelinePublication,
                     ).trackWhiteNoiseHeader(listState)
-                    .padding(horizontal = TRANSCRIPT_SIDE_GUTTER)
+                    .transcriptReadingColumn(TRANSCRIPT_SIDE_GUTTER, readingPadding)
                     // Paint reads the reveal gate after this frame's measure, so
                     // settled rows paint a frame before TalkBack exposure and
                     // first-useful-frame reporting. An oversized cached final row
@@ -177,13 +177,13 @@ internal fun ConversationMessageList(
             // notices sit in the top row, so no bottom clearance is added.
             // Keeping spacing out of a lazy sentinel leaves the real last
             // row as the stable tail anchor.
-            contentPadding =
-                remember(overlayPadding) { conversationTimelineContentPadding(overlayPadding) },
+            contentPadding = readingPadding,
         ) {
             // The list is reversed, so the first item emitted
             // is laid out against the composer. Emit the newest
             // edge first and walk back through history, which
             // puts the structural rows last.
+            conversationPendingCollectionRows(transcript, collectionDetails)
             conversationLoadErrorItem(
                 key = "conversation-load-error-bottom",
                 error = controller.error,
@@ -220,11 +220,11 @@ internal fun ConversationMessageList(
                 }
             }
             itemsIndexed(
-                renderedTimelineNewestFirst,
+                list.renderedTimelineNewestFirst,
                 key = { _, item -> item.presentationId },
-                contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
+                contentType = { _, item -> timelineContentTypes.typeOf(item) },
             ) { index, item ->
-                ConversationTimelineListRow(index, item, list, appState, controller)
+                ConversationTimelineListRow(index, item, transcript, collectionDetails)
             }
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
@@ -304,21 +304,70 @@ internal fun ConversationMessageList(
 private fun ConversationTimelineListRow(
     index: Int,
     item: TimelineMessage,
-    list: ConversationMessageListInputs,
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
+    transcript: ConversationTranscriptInputs,
+    details: CollectionDetailsState,
 ) {
+    val list = transcript.list
+    val appState = transcript.appState
+    val controller = transcript.controller
+    val collectionControl =
+        list.collectionTimeline.controlsByRow[item.presentationId]?.takeUnless { list.rows.selectionMode }
     val newestFirst = list.renderedTimelineNewestFirst
-    ConversationTimelineItem(
-        item = item,
-        // The next row in the newest-first list is the older neighbor.
-        older = newestFirst.getOrNull(index + 1),
-        newer = newestFirst.getOrNull(index - 1),
-        selectable = item.record.messageIdHex in list.selectableMessages,
-        appState = appState,
-        controller = controller,
-        rows = list.rows,
-    )
+    val bubble: @Composable () -> Unit = {
+        ConversationTimelineItem(
+            item = item,
+            // The next row in the newest-first list is the older neighbor.
+            older = newestFirst.getOrNull(index + 1),
+            newer = newestFirst.getOrNull(index - 1),
+            selectable = item.canJoinMessageBatch(controller),
+            appState = appState,
+            controller = controller,
+            rows = list.rows,
+        )
+    }
+    if (collectionControl == null) {
+        bubble()
+    } else {
+        // A confirmed collection bubble keeps its Details control beneath it while chunks are still pending.
+        Column {
+            bubble()
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                CollectionTimelineDetailsButton { details.toggle(collectionControl) }
+            }
+            if (details.openId == collectionControl.id) {
+                CollectionTimelineDetails(collectionControl, controller, details)
+            }
+        }
+    }
+}
+
+/** Emits the local placeholder rows against the composer, ahead of the confirmed timeline. */
+private fun LazyListScope.conversationPendingCollectionRows(
+    transcript: ConversationTranscriptInputs,
+    details: CollectionDetailsState,
+) {
+    val appState = transcript.appState
+    val controller = transcript.controller
+    // The first row in a reversed list sits against the composer.
+    items(
+        transcript.list.collectionTimeline.pendingRows
+            .asReversed(),
+        key = { it.key },
+        contentType = { TimelineContentType.PendingAttachment },
+    ) { row ->
+        Column {
+            PendingCollectionTimelineRow(
+                row,
+                onDetails = { details.toggle(row.operation) },
+                onRetry = {
+                    appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
+                },
+            )
+            if (row.isHead && details.openId == row.operation.id) {
+                CollectionTimelineDetails(row.operation, controller, details)
+            }
+        }
+    }
 }
 
 /** The resume, retry, mention and newest jump controls stacked over the bottom of the message list. */

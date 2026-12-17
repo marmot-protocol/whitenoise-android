@@ -28,10 +28,6 @@ internal object AttachmentPlaintextCache {
     // before deleting shared files, and a size trim does not evict the newest of them sooner.
     internal const val SHARED_READER_WINDOW_MILLIS: Long = 10L * 60L * 1000L
 
-    // Path refcounts of files being published or held in use. Concurrent, so a hold taken on the main thread never
-    // waits for a trim deleting large files, and a trim reads it again just before each deletion.
-    private val activePublicationPathCounts = ConcurrentHashMap<String, Int>()
-
     /** Refuses one entry larger than [ENTRY_MAX_BYTES] for any of the bounded attachment cache directories. */
     @Throws(IOException::class)
     fun requireEntryWithinLimit(
@@ -193,6 +189,16 @@ internal object AttachmentPlaintextCache {
             evictInOrder(ordered, totalBytes, cap) { entry -> !pinned(entry) }
         }
 }
+
+// Path refcounts of files being published or held in use. Concurrent, so a hold taken on the main thread never
+// waits for a trim deleting large files, and a trim reads it again just before each deletion.
+private val activePublicationPathCounts = ConcurrentHashMap<String, Int>()
+
+/** A pending stream starts its reader window at handoff. Never queue an age purge against its hold. */
+internal fun sharedMediaReaderStart(file: File): Long? =
+    synchronized(trimLock(file.parentFile)) {
+        if (activePublicationPathCounts.containsKey(file.absolutePath)) null else file.lastModified()
+    }
 
 private val voiceTrimLock = Any()
 private val videoTrimLock = Any()

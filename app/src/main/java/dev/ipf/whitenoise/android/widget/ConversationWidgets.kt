@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSubscription
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
@@ -37,6 +38,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Suppress("TooManyFunctions")
 internal object ConversationWidgets {
     private val refreshEpoch = AtomicLong()
+    private val screenStateGeneration = AtomicLong()
     private val observerEpoch = AtomicLong()
     private val pendingInteractiveRefresh = AtomicBoolean(false)
     private val observerErrorHandler =
@@ -182,10 +184,7 @@ internal object ConversationWidgets {
                         intent: Intent,
                     ) {
                         when (intent.action) {
-                            Intent.ACTION_SCREEN_OFF -> {
-                                pendingInteractiveRefresh.set(true)
-                                redact(context)
-                            }
+                            Intent.ACTION_SCREEN_OFF -> onScreenOff(context)
                             Intent.ACTION_SCREEN_ON -> {
                                 val keyguard = context.getSystemService(KeyguardManager::class.java)
                                 val unlocked = keyguard?.isKeyguardLocked != true
@@ -226,6 +225,15 @@ internal object ConversationWidgets {
         releaseDetachedObservers(Triple(oldApp, oldReceiver, oldJob))
     }
 
+    /** Advances the screen-state generation, marks wake refresh pending, and blanks every placed widget. */
+    internal fun onScreenOff(context: Context) {
+        synchronized(drawLock) {
+            screenStateGeneration.incrementAndGet()
+            pendingInteractiveRefresh.set(true)
+        }
+        redact(context)
+    }
+
     /** Blanks every placed widget at once and supersedes any refresh still in flight. */
     fun redact(context: Context) {
         val ids = placedWidgetIds(context)
@@ -246,24 +254,31 @@ internal object ConversationWidgets {
         state: WhiteNoiseAppState?,
         redactFirst: Boolean = true,
     ) = withContext(Dispatchers.IO) {
+        val screenGeneration = screenStateGeneration.get()
         if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {
             handleNonInteractiveRefresh(context, state, redactFirst)
             return@withContext
         }
-        pendingInteractiveRefresh.set(false)
+        val powerManager = context.getSystemService(PowerManager::class.java)
         val ids = placedWidgetIds(context)
         if (ids.isEmpty()) {
             synchronized(drawLock) { shown.clear() }
             return@withContext
         }
         val manager = AppWidgetManager.getInstance(context)
-        // Refreshes overlap off Main, so taking the epoch and blanking are one step: a later refresh's draw always
-        // lands after this blanking, never before it.
+        // Refreshes overlap off Main, so revalidating screen state, taking the epoch, and blanking are one step:
+        // a screen-off redaction that raced with placedWidgetIds rejects admission and keeps wake refresh pending.
         val epoch =
             synchronized(drawLock) {
-                shown.keys.retainAll(ids.toSet())
-                refreshEpoch.incrementAndGet().also { if (redactFirst) redactWidgets(context, manager, ids) }
-            }
+                if (screenStateGeneration.get() != screenGeneration || !widgetInteractive(powerManager)) {
+                    pendingInteractiveRefresh.set(true)
+                    null
+                } else {
+                    pendingInteractiveRefresh.set(false)
+                    shown.keys.retainAll(ids.toSet())
+                    refreshEpoch.incrementAndGet().also { if (redactFirst) redactWidgets(context, manager, ids) }
+                }
+            } ?: return@withContext
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val generation = state?.runtimeGeneration
         val accounts = availableAccounts(state, keyguard)
@@ -274,13 +289,15 @@ internal object ConversationWidgets {
         }
         val refresh =
             WidgetRefresh(
-                manager,
-                ConversationWidgetConfiguration(context),
-                keyguard,
-                state,
-                accounts,
-                epoch,
-                generation,
+                manager = manager,
+                store = ConversationWidgetConfiguration(context),
+                keyguard = keyguard,
+                state = state,
+                accounts = accounts,
+                epoch = epoch,
+                generation = generation,
+                screenGeneration = screenGeneration,
+                powerManager = powerManager,
             )
         ids.forEach { id -> refreshWidget(context, id, refresh) }
     }
@@ -299,6 +316,7 @@ internal object ConversationWidgets {
         val ids = placedWidgetIds(context)
         synchronized(drawLock) {
             if (refreshEpoch.get() == screenEpoch) {
+                screenStateGeneration.incrementAndGet()
                 refreshEpoch.incrementAndGet()
                 redactWidgets(context, AppWidgetManager.getInstance(context), ids)
             }
@@ -359,7 +377,8 @@ internal object ConversationWidgets {
             return
         }
         val accounts = refresh.accounts
-        val result = readWidgetRows(refresh.state, choice, accounts)
+        val profileFallback = context.getString(R.string.profile)
+        val result = readWidgetRows(refresh.state, choice, accounts, profileFallback)
         currentCoroutineContext().ensureActive()
         if (result == null) {
             synchronized(drawLock) {
@@ -392,6 +411,11 @@ internal object ConversationWidgets {
         content: ShownWidget,
         refresh: WidgetRefresh,
     ) = synchronized(drawLock) {
+        val powerManager = refresh.powerManager ?: context.getSystemService(PowerManager::class.java)
+        if (!widgetInteractive(powerManager)) {
+            pendingInteractiveRefresh.set(true)
+            return@synchronized
+        }
         if (!refreshContextCurrent(refresh) || !widgetUnlocked(refresh.state, refresh.keyguard)) return@synchronized
         val configuration = context.resources.configuration
         val drawn = content.copy(appearance = "${configuration.locales.toLanguageTags()}/${configuration.uiMode}")
@@ -417,12 +441,15 @@ internal object ConversationWidgets {
         val sameChoice =
             ((capturedVersion and 1L) == 0L && refresh.store.currentMutationVersion() == capturedVersion) ||
                 refresh.store.read(id) == choice
-        return refreshContextCurrent(refresh) && sameChoice && widgetUnlocked(refresh.state, refresh.keyguard)
+        val ready = refreshContextCurrent(refresh) && sameChoice && widgetInteractive(refresh.powerManager)
+        return ready && widgetUnlocked(refresh.state, refresh.keyguard)
     }
 
-    /** True while no newer refresh, runtime or account list has replaced the one [refresh] was built for. */
+    /** True while no newer refresh, screen-state change, runtime, or account list replaced [refresh]. */
     private fun refreshContextCurrent(refresh: WidgetRefresh): Boolean {
-        val sameRuntime = refreshEpoch.get() == refresh.epoch && refresh.state.runtimeGeneration == refresh.generation
+        val sameScreen = screenStateGeneration.get() == refresh.screenGeneration
+        val sameRuntime =
+            sameScreen && refreshEpoch.get() == refresh.epoch && refresh.state.runtimeGeneration == refresh.generation
         val sameAccounts =
             refresh.state.accounts
                 .map { it.label }
@@ -439,6 +466,8 @@ internal object ConversationWidgets {
         val accounts: Set<String>,
         val epoch: Long,
         val generation: Int,
+        val screenGeneration: Long = screenStateGeneration.get(),
+        val powerManager: PowerManager? = null,
     )
 
     /** Reads [choice]'s rows from native chat-list windows, closing every window it opens. */
@@ -446,18 +475,31 @@ internal object ConversationWidgets {
         state: WhiteNoiseAppState,
         choice: ConversationWidgetChoice,
         accounts: Set<String>,
-    ): List<ConversationWidgetRow> =
-        widgetAccountRows(choice, accounts) { account ->
+        profileFallback: String = "Profile",
+    ): List<ConversationWidgetRow> {
+        val accountDisplayTitles =
+            if (choice.allAccounts) {
+                loadWidgetAccountDisplayTitles(state, accounts, profileFallback)
+            } else {
+                emptyMap()
+            }
+        return widgetAccountRows(choice, accounts) { account ->
             var handle: ChatListWindowSubscription? = null
             try {
                 state.marmotIo {
                     handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
-                    widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
+                    widgetWindowRows(
+                        account,
+                        choice.unreadOnly,
+                        FfiChatListWindowHandle(checkNotNull(handle)),
+                        accountDisplayTitle = accountDisplayTitles[account],
+                    )
                 }
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
             }
         }
+    }
 }
 
 /**
@@ -479,9 +521,10 @@ private suspend fun readWidgetRows(
     state: WhiteNoiseAppState,
     choice: ConversationWidgetChoice,
     accounts: Set<String>,
+    profileFallback: String,
 ): List<ConversationWidgetRow>? =
     try {
-        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts) }
+        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts, profileFallback) }
     } catch (_: TimeoutCancellationException) {
         null
     } catch (cancelled: CancellationException) {
@@ -495,6 +538,8 @@ internal fun placedWidgetIds(context: Context): IntArray =
     AppWidgetManager
         .getInstance(context)
         .getAppWidgetIds(ComponentName(context, ConversationWidgetProvider::class.java))
+
+internal fun widgetInteractive(powerManager: PowerManager?): Boolean = powerManager?.isInteractive != false
 
 internal fun widgetUnlocked(
     state: WhiteNoiseAppState?,

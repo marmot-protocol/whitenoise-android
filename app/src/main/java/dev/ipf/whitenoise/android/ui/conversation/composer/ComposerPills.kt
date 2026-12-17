@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,7 +70,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
@@ -99,7 +97,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -115,7 +112,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -149,6 +145,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSettingsMotio
 import dev.ipf.whitenoise.android.ui.conversation.composerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsGrip
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsOutline
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberEditEditorViewportModifier
 import dev.ipf.whitenoise.android.ui.design.platformBackCallbacksEnabled
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.Send
 import dev.ipf.whitenoise.android.ui.icons.filled.Key
@@ -161,7 +158,6 @@ import dev.ipf.whitenoise.android.ui.navigation.dictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -260,7 +256,7 @@ internal fun ComposerPill(
     toolbarPreview: Boolean = false,
     // Sits in the bottom action row directly before the trailing Send slot.
     sendAccessoryContent: (@Composable () -> Unit)? = null,
-    voiceReviewContent: (@Composable () -> Unit)? = null,
+    voiceReviewContent: (@Composable (Dp) -> Unit)? = null,
     recordingContent: (@Composable BoxScope.() -> Unit)? = null,
     inputContentVisible: Boolean = true,
     inputFocusEnabled: Boolean = true,
@@ -322,7 +318,7 @@ internal fun ComposerPill(
     }
     val allowKeyboardInput = !selectingWithoutKeyboard
     val observeSelectionTouch = !composerFocused || selectingWithoutKeyboard
-    val latestReadAcceptedValue by rememberUpdatedState(readAcceptedValue)
+    val imeSelection = rememberComposerImeSelection(readAcceptedValue)
     val defaultActionFocus = remember { FocusRequester() }
     var showKeyboardAfterTouchTap by remember { mutableStateOf(false) }
     LaunchedEffect(composerFocused, showKeyboardAfterTouchTap) {
@@ -364,20 +360,17 @@ internal fun ComposerPill(
                 }
             }
         }
-    val emojiCodes = emojiPainters.keys.toSet()
-    val emojiRanges = remember(textFieldValue, emojiCodes) { activeComposerEmojiRanges(textFieldValue, emojiCodes) }
-    val mentionVisualTransformation =
-        rememberComposerVisualTransformation(
+    val pillText =
+        rememberComposerPillText(
+            textFieldValue,
             highlightMentionChips,
             mentionCandidates,
             actionColors,
-            textFieldValue.composition,
-            emojiRanges,
+            emojiPainters,
+            imeSelection,
         )
-    val transformedText =
-        remember(textFieldValue.text, mentionVisualTransformation) {
-            mentionVisualTransformation.filter(AnnotatedString(textFieldValue.text))
-        }
+    val mentionVisualTransformation = pillText.visualTransformation
+    val transformedText = pillText.transformedText
     val composerScrollState = key(scrollOwnerKey) { rememberScrollState() }
     val editorScrollScope = rememberCoroutineScope()
     val editorFlingBehavior = ScrollableDefaults.flingBehavior()
@@ -412,7 +405,7 @@ internal fun ComposerPill(
                 // Text only; image receive-content and attachment import keep their own routes.
                 val pastedText = if (clip.description.hasMimeType("text/*")) clip.plainText(context) else null
                 if (!pastedText.isNullOrEmpty()) {
-                    val value = latestReadAcceptedValue()
+                    val value = imeSelection.readAcceptedValue()
                     val start = value.selection.min.coerceIn(0, value.text.length)
                     val end = value.selection.max.coerceIn(start, value.text.length)
                     latestOnValueChange(
@@ -488,9 +481,20 @@ internal fun ComposerPill(
                     .toDp()
             } * 6,
         )
-    // While recording hides input, end shortcuts are neither drawn nor announced, like the leading actions.
+    val inputContentAlpha =
+        animateFloatAsState(
+            targetValue = if (inputContentVisible) 1f else 0f,
+            animationSpec = voiceTween(open = inputContentVisible),
+            label = "composer input visibility",
+        )
+    val inputAlphaModifier = Modifier.graphicsLayer { alpha = inputContentAlpha.value }
+    // While recording hides input, end shortcuts fade in the draw layer and clear semantics at once.
     val hiddenWithInput =
-        if (recordingContent != null && !inputContentVisible) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
+        if (recordingContent != null || !inputContentVisible) {
+            inputAlphaModifier.then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {})
+        } else {
+            Modifier
+        }
     // Recording replaces the hidden toolbar, but retains its idle row floor. The strip separately
     // reserves the full live Stop/Cancel width. Group allocation and hidden row counts use the same
     // idle width so neither the fit threshold nor wrapping can add height for invisible shortcuts.
@@ -597,14 +601,13 @@ internal fun ComposerPill(
             animationSpec = if (dictationMotionEnabled) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
             label = "composer dictation control morph",
         )
-    val dictationControlWidth by dictationControlWidthState
     // What the compact trailing reserve leaves over once the control row has taken its share: the 4dp
     // gap before the controls when nothing sits between them, and nothing at all when it does.
     val compactFreeTrailingGutter = if (expandedTrailingActionInset > 0.dp) 0.dp else 4.dp
     // The optional navigation control must not change the measurement that decides its own height.
     val compactMeasurementTrailingReserve =
         4.dp +
-            dictationControlWidth +
+            targetDictationControlWidth +
             restingRightWidth +
             expandedTrailingActionInset +
             (if (compactMeasurementReservesTrailingAction) ComposerToolbarSlotWidth else 0.dp)
@@ -697,7 +700,7 @@ internal fun ComposerPill(
             animateIntAsState(
                 targetValue = renderedTextHeightTarget,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -774,7 +777,7 @@ internal fun ComposerPill(
             animateFloatAsState(
                 targetValue = if (editingLayout) 1f else 0f,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -804,7 +807,7 @@ internal fun ComposerPill(
             animateFloatAsState(
                 targetValue = if (expandedLayout) 1f else 0f,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -889,70 +892,55 @@ internal fun ComposerPill(
     val toolbarExtraHeight = if (toolbar != null) (toolbarPlan?.extraHeight ?: 0f).dp else 0.dp
     val extraControlsHeight = (if (topOnSeparateRow) 48.dp else 0.dp) + toolbarExtraHeight
     val reservedTrailingWidth = primaryTrailingWidth + if (topOnSeparateRow) 0.dp else draftTopWidth
+    val actionRoom = navigationSurfaceWidth - leadingControlsWidth - rightConfiguredWidth - reservedTrailingWidth
+    // Dictation can scroll. Reserve the full edit Cancel target before measuring its viewport.
+    val dictationLimit =
+        if (sendAccessoryContent != null && dictationControls != null) {
+            minOf(availableDictationWidth, (actionRoom - ComposerActionRowHeight).coerceAtLeast(0.dp))
+        } else {
+            availableDictationWidth
+        }
     SideEffect { onToolbarSlotPitch(toolbarSlotPitch) }
     SideEffect { onExtraControlsHeightChanged(extraControlsHeight) }
     SideEffect { if (accessoryContent == null) onAccessoryHeightChanged(0.dp) }
-    val compactTrailingReserve =
-        4.dp + (if (topOnSeparateRow) 0.dp else draftTopWidth) + dictationControlWidth +
+    val compactTrailingReserveBase =
+        4.dp + (if (topOnSeparateRow) 0.dp else draftTopWidth) +
             restingRightWidth + expandedTrailingActionInset +
             (if (trailingAction != null) ComposerToolbarSlotWidth else 0.dp)
+    val compactTrailingReserve = { compactTrailingReserveBase + dictationControlWidthState.value }
+    val firstLineHeightPx =
+        compactTextLayout
+            ?.takeIf { it.lineCount > 0 }
+            ?.let { (it.getLineBottom(0) - it.getLineTop(0)).roundToInt() }
+            ?: 1
+    val editorReveal =
+        rememberComposerEditorExpansionReveal(
+            scrollOwnerKey,
+            textFieldValue.text,
+            editingLayout,
+            usesAnimatedTextHeight,
+            editingProgress,
+            animatedTextHeight,
+            textHeightBounds,
+            firstLineHeightPx,
+            CompactEditorTopInset,
+            12.dp,
+            ExpandedEditorBottomInset,
+            extraControlsHeight,
+            inputContentAlpha,
+        )
     val automaticTextHeight =
-        if (usesAnimatedTextHeight) {
-            Modifier.layout { measurable, constraints ->
-                textHeightBounds.value = constraints.minHeight..constraints.maxHeight
-                val height = animatedTextHeight.value.coerceIn(constraints.minHeight, constraints.maxHeight)
-                val progress = editingProgress.value
-                val topInset = CompactEditorTopInset.roundToPx()
-                val bottomInset =
-                    interpolateDp(12.dp, ExpandedEditorBottomInset + extraControlsHeight, progress).roundToPx()
-                val rowHeight = ComposerActionRowHeight.roundToPx()
-                val boxHeight = maxOf(rowHeight, height + topInset + bottomInset)
-                val actionRowTop = composerActionRowTop(boxHeight, rowHeight, progress)
-                val heightAboveActions = actionRowTop - extraControlsHeight.roundToPx() - topInset
-                val lineHeight =
-                    compactTextLayout?.let { layout ->
-                        if (layout.lineCount > 0) (layout.getLineBottom(0) - layout.getLineTop(0)).roundToInt() else 1
-                    } ?: 1
-                val viewportHeight = composerEditorViewportHeight(height, heightAboveActions, lineHeight)
-                // At the start there is no separate text row yet. Keep one usable inline field outside
-                // both action columns, then expose the full width once a complete line fits above them.
-                val inline = heightAboveActions < lineHeight
-                val startClearance =
-                    if (inline) {
-                        (
-                            leadingControlsWidth -
-                                interpolateDp(compactEditorStartInset, EditingEditorStartInset, progress)
-                        ).roundToPx()
-                            .coerceIn(0, constraints.maxWidth)
-                    } else {
-                        0
-                    }
-                val endClearance =
-                    if (inline) {
-                        (
-                            compactTrailingReserve -
-                                interpolateDp(compactTrailingReserve, ExpandedEditorEndInset, progress)
-                        ).roundToPx()
-                            .coerceIn(0, constraints.maxWidth - startClearance)
-                    } else {
-                        0
-                    }
-                val child =
-                    measurable.measure(
-                        constraints.copy(
-                            minWidth = (constraints.minWidth - startClearance - endClearance).coerceAtLeast(0),
-                            maxWidth = constraints.maxWidth - startClearance - endClearance,
-                            minHeight = viewportHeight,
-                            maxHeight = viewportHeight,
-                        ),
-                    )
-                // Retain the animated outer reservation: reducing the actual scroll viewport must not
-                // change the parent height that places these same controls, or create a feedback loop.
-                layout(constraints.maxWidth, height) { child.placeRelative(startClearance, 0) }
-            }
-        } else {
-            Modifier
-        }
+        Modifier.composerAutomaticTextHeight(
+            enabled = usesAnimatedTextHeight,
+            animatedTextHeight = { animatedTextHeight.value },
+            editingProgress = { editingProgress.value },
+            topInset = CompactEditorTopInset,
+            compactBottomInset = 12.dp,
+            expandedBottomInset = ExpandedEditorBottomInset,
+            extraControlsHeight = extraControlsHeight,
+            firstLineHeightPx = firstLineHeightPx,
+            onHeightBounds = { textHeightBounds.value = it },
+        )
     LaunchedEffect(collapsedBySend, forceSendGeometrySnap) {
         if (!collapsedBySend) return@LaunchedEffect
         snapshotFlow {
@@ -1173,7 +1161,7 @@ internal fun ComposerPill(
                     .fillMaxWidth()
                     .then(expandedHeightModifier)
                     .then(nativePreview)
-                    .testTag(COMPOSER_PILL_SURFACE_TAG)
+                    .composerEditSurfaceHandoff(COMPOSER_PILL_SURFACE_TAG)
                     .floatingDictationAnchor(followsComposerFab = true)
                     .composerFabSurface(
                         ComposerFabEndpoint.Composer,
@@ -1233,13 +1221,15 @@ internal fun ComposerPill(
                             accessoryContent()
                         }
                     }
-                    val minimumPillHeight = if (voiceReviewContent == null) ComposerRestingPillMinimumHeight else 96.dp
+                    val animatedMinimumPillHeight = rememberComposerPillMinHeight(voiceReviewContent != null)
+                    val settledPillMaxHeight = remember { mutableStateOf(Dp.Unspecified) }
                     Box(
                         modifier =
                             Modifier
                                 .weight(1f, fill = expansionMode != ComposerExpansionMode.Automatic)
-                                .heightIn(min = minimumPillHeight)
-                                .then(expandedHeightModifier),
+                                .deferredMinHeight({ animatedMinimumPillHeight.value }) {
+                                    settledPillMaxHeight.value = it
+                                }.then(expandedHeightModifier),
                     ) {
                         Box(
                             contentAlignment = Alignment.TopStart,
@@ -1290,18 +1280,15 @@ internal fun ComposerPill(
                                             interpolateDp(
                                                 compactEditorStartInset,
                                                 EditingEditorStartInset,
-                                                editingProgress.value,
+                                                editorReveal.horizontalInsetProgress(),
                                             )
                                         },
-                                        // The resting row keeps the editing inset: an extra 12 dp above one line
-                                        // read as dead space and pushed the text and placeholder below the
-                                        // vertical center of the controls beside them.
                                         top = { CompactEditorTopInset },
                                         end = {
                                             interpolateDp(
-                                                compactTrailingReserve,
+                                                compactTrailingReserve(),
                                                 ExpandedEditorEndInset,
-                                                editingProgress.value,
+                                                editorReveal.horizontalInsetProgress(),
                                             )
                                         },
                                         bottom = {
@@ -1311,27 +1298,20 @@ internal fun ComposerPill(
                                                 editingProgress.value,
                                             )
                                         },
-                                    ).alpha(if (inputContentVisible) 1f else 0f)
+                                    ).then(editorReveal.editorAlphaModifier)
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
                             val editorOverflowColor = composerOverflowIndicatorColor()
-                            InterceptPlatformTextInput(
-                                interceptor = { request, nextHandler ->
-                                    if (!allowKeyboardInput) awaitCancellation()
-                                    nextHandler.startInputMethod(
-                                        composerInputMethodRequest(request) { latestReadAcceptedValue() },
-                                    )
-                                },
-                            ) {
+                            ComposerEditorInputHost(allowKeyboardInput, imeSelection) {
                                 BasicTextField(
                                     value = textFieldValue,
-                                    onValueChange = onValueChange,
+                                    onValueChange = editTextChange(imeSelection, highlightMentionChips, onValueChange),
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
                                             .then(expandedHeightModifier)
                                             .then(automaticTextHeight)
-                                            .testTag(COMPOSER_EDITOR_VIEWPORT_TAG)
+                                            .composerEditTextHandoff(COMPOSER_EDITOR_VIEWPORT_TAG)
                                             // Drawn outside the scroll modifier so the thumb
                                             // paints in viewport coordinates over the clipped
                                             // editor, only while the draft overflows it.
@@ -1352,7 +1332,7 @@ internal fun ComposerPill(
                                                         interpolateDp(
                                                             compactFreeTrailingGutter,
                                                             ExpandedEditorEndInset,
-                                                            editingProgress.value,
+                                                            editorReveal.horizontalInsetProgress(),
                                                         ).toPx(),
                                                 )
                                             }.keepComposerSelectionVisibleDuringLayout(
@@ -1383,16 +1363,11 @@ internal fun ComposerPill(
                                                     }
                                                     moved
                                                 }
-                                            }
-                                            // The automatic composer has a hard viewport ceiling.
-                                            // Measure the editor at its natural height and own the
-                                            // resulting scroll state here so programmatic bulk
-                                            // commits can follow the real selection, not merely
-                                            // the final text line or the conversation tail.
-                                            .scrollEdgeFade(
+                                            }.scrollEdgeFade(
                                                 composerScrollState,
                                                 fadeEnabled = !composerFocused && textFieldValue.selection.collapsed,
-                                            ).verticalScroll(composerScrollState)
+                                            ).then(rememberEditEditorViewportModifier())
+                                            .verticalScroll(composerScrollState)
                                             .onGloballyPositioned {
                                                 editorBounds = it.boundsInWindow()
                                                 sendMotion?.sourceEditor = it
@@ -1516,7 +1491,9 @@ internal fun ComposerPill(
                                                 } else {
                                                     false
                                                 }
-                                            }.composerEmojiArtwork(emojiPainters) { textLayoutSnapshot?.result },
+                                            }.composerEmojiArtwork(pillText.drawnPainters) {
+                                                textLayoutSnapshot?.result
+                                            },
                                     textStyle = composerTextStyle,
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     visualTransformation = mentionVisualTransformation,
@@ -1561,7 +1538,7 @@ internal fun ComposerPill(
                                 )
                             if (placeholderShown) {
                                 Text(
-                                    stringResource(R.string.message),
+                                    composerPlaceholder(),
                                     modifier = Modifier.graphicsLayer { alpha = placeholderAlpha },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1612,9 +1589,8 @@ internal fun ComposerPill(
                             modifier =
                                 Modifier
                                     .align(leadingActionsAlignment)
-                                    .deferredPadding(
-                                        start = { 0.dp },
-                                    ).alpha(if (inputContentVisible) 1f else 0f)
+                                    .deferredPadding(start = { 0.dp })
+                                    .then(inputAlphaModifier)
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
                             if (toolbar != null && !configuredActionsSuppressed && leadingCount > 0) {
@@ -1661,7 +1637,6 @@ internal fun ComposerPill(
                                                         Modifier
                                                             .width(ComposerToolbarSlotWidth)
                                                             .height(48.dp)
-                                                            .alpha(if (inputContentVisible) 1f else 0f)
                                                             .then(
                                                                 if (inputContentVisible) {
                                                                     Modifier
@@ -1779,7 +1754,7 @@ internal fun ComposerPill(
                                             val maximum =
                                                 minOf(
                                                     dictationControlsWidth.roundToPx(),
-                                                    availableDictationWidth.roundToPx(),
+                                                    dictationLimit.roundToPx(),
                                                     constraints.maxWidth,
                                                 )
                                             val child =
@@ -1797,7 +1772,7 @@ internal fun ComposerPill(
                                                     .dictationLauncherOrigin()
                                                     .width(ComposerToolbarSlotWidth)
                                                     .height(48.dp)
-                                                    .alpha(if (inputContentVisible) 1f else 0f)
+                                                    .then(inputAlphaModifier)
                                                     .then(
                                                         if (inputContentVisible) {
                                                             Modifier
@@ -1819,20 +1794,11 @@ internal fun ComposerPill(
                                 if (sendAccessoryContent != null && inputContentVisible) {
                                     Box(
                                         Modifier.layout { measurable, constraints ->
-                                            // Stays clear of both toolbar sides; the label ellipsizes first.
-                                            val available =
-                                                (
-                                                    navigationSurfaceWidth - leadingControlsWidth -
-                                                        rightConfiguredWidth - reservedTrailingWidth -
-                                                        dictationControlWidth
-                                                ).coerceAtLeast(0.dp).roundToPx()
+                                            val occupied = minOf(dictationControlWidthState.value, dictationLimit)
+                                            val available = (actionRoom - occupied).coerceAtLeast(0.dp).roundToPx()
+                                            val width = minOf(constraints.maxWidth, available)
                                             val child =
-                                                measurable.measure(
-                                                    constraints.copy(
-                                                        minWidth = 0,
-                                                        maxWidth = minOf(constraints.maxWidth, available),
-                                                    ),
-                                                )
+                                                measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
                                             layout(child.width, child.height) { child.placeRelative(0, 0) }
                                         },
                                     ) { sendAccessoryContent() }
@@ -1846,7 +1812,9 @@ internal fun ComposerPill(
                             }
                         }
                         if (voiceReviewContent != null) {
-                            Box(Modifier.matchParentSize()) { voiceReviewContent() }
+                            val settledHeight =
+                                resolveVoiceReviewSettledHeight(settledPillMaxHeight.value, geometryAvailableHeight)
+                            Box(Modifier.matchParentSize()) { voiceReviewContent(settledHeight) }
                         }
                         if (topOnSeparateRow) {
                             Box(

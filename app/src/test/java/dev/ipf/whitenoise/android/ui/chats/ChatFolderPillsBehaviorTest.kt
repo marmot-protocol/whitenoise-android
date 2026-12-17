@@ -209,6 +209,21 @@ class ChatFolderPillsBehaviorTest {
         assertEquals("folder-0", selected)
     }
 
+    /** With exclusions the Chats folder is a separate pill; long-pressing All chats still opens its editor. */
+    @Test fun allChatsPillOpensTheChatsFolderEditorWhenExclusionsSplitTheRow() {
+        val edits = mutableListOf<String>()
+        val chats = ChatFolderChipModel("chats", SystemFolderKind.CHATS, "", 0)
+        composeRule.setUiOtherContent {
+            Surface {
+                ChatFolderPills(listOf(chats), null, {}, onEditFolder = { edits += it }, onFolders = null)
+            }
+        }
+        composeRule
+            .onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG)
+            .performSemanticsAction(SemanticsActions.OnLongClick)
+        assertEquals(listOf("chats"), edits)
+    }
+
     /** Builds the folder fixtures. */
     private fun folders() = (0..9).map { ChatFolderChipModel("folder-$it", null, "Folder $it long label", it) }
 }

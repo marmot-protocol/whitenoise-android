@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.ui.markdownDepthExceeded
 import dev.ipf.whitenoise.android.ui.markdownInlineDepthExceeded
 import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
@@ -23,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
  */
 object MediaInventory {
     private const val RECORD_CACHE_MAX_ENTRIES = 512
+    private const val RECORD_CACHE_LOAD_FACTOR = 0.75f
 
     enum class Kind { IMAGE, VIDEO, VOICE, FILE }
 
@@ -63,22 +65,22 @@ object MediaInventory {
         val urls: List<UrlEntry>,
     )
 
-    private val recordCache =
-        object : LinkedHashMap<RecordCacheKey, RecordInventory>(RECORD_CACHE_MAX_ENTRIES + 1, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, RecordInventory>?): Boolean = size > RECORD_CACHE_MAX_ENTRIES
-        }
-    private val recordUrlCache =
-        object : LinkedHashMap<RecordCacheKey, List<UrlEntry>>(RECORD_CACHE_MAX_ENTRIES + 1, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, List<UrlEntry>>?): Boolean = size > RECORD_CACHE_MAX_ENTRIES
+    private val recordCache = lruCache<RecordInventory>()
+    private val recordUrlCache = lruCache<List<UrlEntry>>()
+
+    /** An access-ordered map that evicts its eldest entry past the record cache limit. */
+    private fun <V> lruCache(): LinkedHashMap<RecordCacheKey, V> =
+        object : LinkedHashMap<RecordCacheKey, V>(RECORD_CACHE_MAX_ENTRIES + 1, RECORD_CACHE_LOAD_FACTOR, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, V>?): Boolean {
+                val maxEntries = RECORD_CACHE_MAX_ENTRIES
+                return size > maxEntries
+            }
         }
 
+    /** Drops the cached per-record inventories and URL lists. */
     fun clear() {
-        synchronized(recordCache) {
-            recordCache.clear()
-        }
-        synchronized(recordUrlCache) {
-            recordUrlCache.clear()
-        }
+        synchronized(recordCache) { recordCache.clear() }
+        synchronized(recordUrlCache) { recordUrlCache.clear() }
     }
 
     /**
@@ -108,101 +110,89 @@ object MediaInventory {
     // known image extension. Unparseable or path-less URLs are not images.
     private fun isLoadableImageUrl(url: String): Boolean {
         val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
-        if (!uri.scheme.equals("https", ignoreCase = true)) return false
         val path = uri.path
-        if (path.isNullOrEmpty()) return false
-        return IMAGE_URL_EXTENSION.containsMatchIn(path)
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            !path.isNullOrEmpty() &&
+            IMAGE_URL_EXTENSION.containsMatchIn(path)
     }
 
+    /** Builds the media and URL inventory for [records], adding projected attachments by message ID. */
     fun build(
         records: List<AppMessageRecordFfi>,
         projectedMediaByMessageId: Map<String, List<MediaAttachmentReferenceFfi>> = emptyMap(),
     ): Inventory {
-        val images = ArrayList<MediaEntry>()
-        val videos = ArrayList<MediaEntry>()
-        val voice = ArrayList<MediaEntry>()
-        val files = ArrayList<MediaEntry>()
+        val buckets = Kind.entries.associateWith { ArrayList<MediaEntry>() }
         val urls = ArrayList<UrlEntry>()
         for (record in records) {
             val recordInventory =
-                if (projectedMediaByMessageId.containsKey(record.messageIdHex)) {
-                    buildRecordInventory(record, projectedMediaByMessageId.getValue(record.messageIdHex))
-                } else {
-                    cachedRecordInventory(record)
-                }
-            for (entry in recordInventory.media) {
-                val kind = entry.kind
-                bucketFor(kind, images, videos, voice, files).add(entry)
-            }
+                projectedMediaByMessageId[record.messageIdHex]?.let { buildRecordInventory(record, it) }
+                    ?: cachedRecordInventory(record)
+            recordInventory.media.forEach { buckets.getValue(it.kind).add(it) }
             urls.addAll(recordInventory.urls)
         }
-        return Inventory(images, videos, voice, files, urls)
+        return Inventory(
+            images = buckets.getValue(Kind.IMAGE),
+            videos = buckets.getValue(Kind.VIDEO),
+            voice = buckets.getValue(Kind.VOICE),
+            files = buckets.getValue(Kind.FILE),
+            urls = urls,
+        )
     }
 
-    fun urls(records: List<AppMessageRecordFfi>): List<UrlEntry> {
-        val urls = ArrayList<UrlEntry>()
-        for (record in records) {
-            urls.addAll(cachedRecordUrls(record))
-        }
-        return urls
-    }
+    /** The URLs in [records], read through the per-record caches. */
+    fun urls(records: List<AppMessageRecordFfi>): List<UrlEntry> = records.flatMap(::cachedRecordUrls)
 
+    /** The inventory for [record], built and cached on a miss. */
     private fun cachedRecordInventory(record: AppMessageRecordFfi): RecordInventory {
         val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
-        synchronized(recordCache) {
-            recordCache[key]?.let { return it }
-        }
+        synchronized(recordCache) { recordCache[key]?.let { return it } }
         val computed =
             buildRecordInventory(
                 record,
-                MediaReferenceSupport.parseAllImetaTags(
-                    tags = record.tags,
-                    sourceEpoch = record.sourceEpoch ?: 0uL,
-                ),
+                MediaReferenceSupport.parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL),
             )
-        synchronized(recordCache) {
-            recordCache[key] = computed
-        }
+        synchronized(recordCache) { recordCache[key] = computed }
         return computed
     }
 
+    /** The URLs in [record], read from either cache or built and cached on a miss. */
     private fun cachedRecordUrls(record: AppMessageRecordFfi): List<UrlEntry> {
         val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
-        synchronized(recordCache) {
-            recordCache[key]?.let { return it.urls }
-        }
-        synchronized(recordUrlCache) {
-            recordUrlCache[key]?.let { return it }
-        }
-        val computed = buildRecordUrls(record)
-        synchronized(recordUrlCache) {
-            recordUrlCache[key] = computed
-        }
+        synchronized(recordCache) { recordCache[key]?.let { return it.urls } }
+        synchronized(recordUrlCache) { recordUrlCache[key]?.let { return it } }
+        val computed = buildRecordBodyInventory(record).urls
+        synchronized(recordUrlCache) { recordUrlCache[key] = computed }
         return computed
     }
 
+    /** Builds [record]'s body inventory and adds its [attachmentReferences]. */
     private fun buildRecordInventory(
         record: AppMessageRecordFfi,
         attachmentReferences: List<MediaAttachmentReferenceFfi>,
     ): RecordInventory {
-        val media = ArrayList<MediaEntry>()
-        for (reference in attachmentReferences) {
-            val kind = classify(reference)
-            media.add(MediaEntry(record.messageIdHex, record.sender, record.recordedAt, kind, Source.Attachment(reference)))
-        }
-        val bodyInventory = buildRecordBodyInventory(record)
-        media.addAll(bodyInventory.media)
-        return RecordInventory(media, bodyInventory.urls)
+        val body = buildRecordBodyInventory(record)
+        val media =
+            attachmentReferences.map { ref ->
+                MediaEntry(record.messageIdHex, record.sender, record.recordedAt, classify(ref), Source.Attachment(ref))
+            } + body.media
+        return RecordInventory(media, body.urls)
     }
 
-    private fun buildRecordUrls(record: AppMessageRecordFfi): List<UrlEntry> = buildRecordBodyInventory(record).urls
-
+    /** Builds the inline images and URLs found in [record]'s content. */
     private fun buildRecordBodyInventory(record: AppMessageRecordFfi): RecordInventory {
         val media = ArrayList<MediaEntry>()
         val urls = ArrayList<UrlEntry>()
         for (url in collectHttpUrls(record.contentTokens)) {
             if (isLoadableImageUrl(url)) {
-                media.add(MediaEntry(record.messageIdHex, record.sender, record.recordedAt, Kind.IMAGE, Source.LinkedUrl(url)))
+                media.add(
+                    MediaEntry(
+                        record.messageIdHex,
+                        record.sender,
+                        record.recordedAt,
+                        Kind.IMAGE,
+                        Source.LinkedUrl(url),
+                    ),
+                )
             } else {
                 urls.add(UrlEntry(record.messageIdHex, record.sender, record.recordedAt, url))
             }
@@ -216,20 +206,6 @@ object MediaInventory {
             MediaReferenceSupport.isVideoMedia(reference) -> Kind.VIDEO
             MediaReferenceSupport.isAudioMedia(reference) -> Kind.VOICE
             else -> Kind.FILE
-        }
-
-    private fun bucketFor(
-        kind: Kind,
-        images: MutableList<MediaEntry>,
-        videos: MutableList<MediaEntry>,
-        voice: MutableList<MediaEntry>,
-        files: MutableList<MediaEntry>,
-    ): MutableList<MediaEntry> =
-        when (kind) {
-            Kind.IMAGE -> images
-            Kind.VIDEO -> videos
-            Kind.VOICE -> voice
-            Kind.FILE -> files
         }
 
     // Walk the parsed markdown for absolute http(s) links (inline Link dests and
@@ -248,6 +224,7 @@ object MediaInventory {
         return out
     }
 
+    /** Collects URLs from [block] into [out], stopping past the markdown depth limit. */
     private fun collectFromBlock(
         block: MarkdownBlockFfi,
         out: MutableList<String>,
@@ -255,27 +232,32 @@ object MediaInventory {
     ) {
         if (markdownDepthExceeded(depth)) return
         when (block) {
-            is MarkdownBlockFfi.Paragraph -> markdownVisibleSiblings(block.inlines).forEach { collectFromInline(it, out, depth = 0) }
-            is MarkdownBlockFfi.Heading -> markdownVisibleSiblings(block.inlines).forEach { collectFromInline(it, out, depth = 0) }
-            is MarkdownBlockFfi.BlockQuote -> markdownVisibleSiblings(block.blocks).forEach { collectFromBlock(it, out, depth + 1) }
+            is MarkdownBlockFfi.Paragraph -> collectInlines(block.inlines, out, 0)
+            is MarkdownBlockFfi.Heading -> collectInlines(block.inlines, out, 0)
+            is MarkdownBlockFfi.BlockQuote ->
+                markdownVisibleSiblings(block.blocks).forEach { collectFromBlock(it, out, depth + 1) }
             is MarkdownBlockFfi.ListBlock ->
                 markdownVisibleSiblings(block.items).forEach { item ->
                     markdownVisibleSiblings(item.blocks).forEach { collectFromBlock(it, out, depth + 1) }
                 }
             is MarkdownBlockFfi.Table -> {
-                markdownVisibleSiblings(block.header).forEach { cell ->
-                    markdownVisibleSiblings(cell.inlines).forEach { collectFromInline(it, out, depth = 0) }
-                }
+                markdownVisibleSiblings(block.header).forEach { collectInlines(it.inlines, out, 0) }
                 markdownVisibleSiblings(block.rows).forEach { row ->
-                    markdownVisibleSiblings(row).forEach { cell ->
-                        markdownVisibleSiblings(cell.inlines).forEach { collectFromInline(it, out, depth = 0) }
-                    }
+                    markdownVisibleSiblings(row).forEach { collectInlines(it.inlines, out, 0) }
                 }
             }
             else -> Unit
         }
     }
 
+    /** Collects media from the visible siblings of [inlines]. */
+    private fun collectInlines(
+        inlines: List<MarkdownInlineFfi>,
+        out: MutableList<String>,
+        depth: Int,
+    ) = markdownVisibleSiblings(inlines).forEach { collectFromInline(it, out, depth) }
+
+    /** Collects URLs from [inline] into [out], stopping past the inline depth limit. */
     private fun collectFromInline(
         inline: MarkdownInlineFfi,
         out: MutableList<String>,
@@ -283,14 +265,15 @@ object MediaInventory {
     ) {
         if (markdownInlineDepthExceeded(depth)) return
         when (inline) {
+            // Only destinations MDK labels `Web` are listed as openable links.
             is MarkdownInlineFfi.Link -> {
-                addIfHttp(inline.dest, out)
-                markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
+                inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
+                collectInlines(inline.children, out, depth + 1)
             }
-            is MarkdownInlineFfi.Autolink -> addIfHttp(inline.url, out)
-            is MarkdownInlineFfi.Emph -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
-            is MarkdownInlineFfi.Strong -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
-            is MarkdownInlineFfi.Strikethrough -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
+            is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
+            is MarkdownInlineFfi.Emph -> collectInlines(inline.children, out, depth + 1)
+            is MarkdownInlineFfi.Strong -> collectInlines(inline.children, out, depth + 1)
+            is MarkdownInlineFfi.Strikethrough -> collectInlines(inline.children, out, depth + 1)
             else -> Unit
         }
     }

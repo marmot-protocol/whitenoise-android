@@ -29,11 +29,16 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.media.publicJpegDigest
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.MarkdownRenderGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
+import dev.ipf.whitenoise.android.ui.groupMarkdownDetailsBlocks
+import dev.ipf.whitenoise.android.ui.markdownDetailsSection
+import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -73,27 +78,34 @@ private fun cachedPublicJpegPreviews(
     return urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached("$generation:$accountId", url, allowed) }
 }
 
-/** Only top-level prose destinations; quotes/code/spoiler blocks never initiate automatic requests. */
+/**
+ * Only visible top-level prose destinations; quotes, code, collapsed disclosures, and siblings beyond the
+ * renderer's visible window never initiate automatic requests.
+ */
 @Suppress("CyclomaticComplexMethod") // Bounded typed-inline traversal; quotes/code/spoilers are never visited.
 internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String> {
     val urls = linkedSetOf<String>()
     var inspected = 0
 
+    /** Records up to two eligible public JPEG destinations while rejecting non-public URLs. */
     fun add(url: String) {
         if (urls.size < 2 && publicJpegDigest(url) != null) urls.add(url)
     }
 
+    /** Recursively visits visible inline prose up to [MAX_PREVIEW_DEPTH] and [MAX_PREVIEW_INLINES]. */
     fun walk(
         nodes: List<MarkdownInlineFfi>,
         depth: Int,
     ) {
         if (depth > MAX_PREVIEW_DEPTH) return
-        for (inline in nodes) {
+        for (inline in markdownVisibleSiblings(nodes)) {
             if (urls.size == 2 || inspected++ >= MAX_PREVIEW_INLINES) return
             when (inline) {
-                is MarkdownInlineFfi.Autolink -> add(inline.url)
-                is MarkdownInlineFfi.Image -> add(inline.dest)
-                is MarkdownInlineFfi.Link -> add(inline.dest)
+                // MDK must label a destination `Web` before a sender-chosen URL is fetched.
+                is MarkdownInlineFfi.Autolink,
+                is MarkdownInlineFfi.Image,
+                is MarkdownInlineFfi.Link,
+                -> inline.webDestinationOrNull()?.let { add(it) }
                 is MarkdownInlineFfi.Emph -> walk(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strong -> walk(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strikethrough -> walk(inline.children, depth + 1)
@@ -101,10 +113,13 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
             }
         }
     }
-    document
-        ?.blocks
-        .orEmpty()
+    val visibleBlocks = markdownVisibleSiblings(document?.blocks.orEmpty())
+    groupMarkdownDetailsBlocks(visibleBlocks)
+        .asSequence()
+        .filterIsInstance<MarkdownRenderGroup.Plain>()
+        .map { it.block }
         .filterIsInstance<MarkdownBlockFfi.Paragraph>()
+        .filter { markdownDetailsSection(it.inlines) == null }
         .forEach { walk(it.inlines, 0) }
     return urls.toList()
 }
@@ -169,8 +184,7 @@ private fun PublicJpegLinkedPreviews(
     controller: ConversationController?,
     senderPubkeyHex: String?,
 ) {
-    val preferences = appState.publicJpegPreviewPreferences
-    val choices by preferences.state.collectAsStateWithLifecycle()
+    val choices by appState.publicJpegPreviewPreferences.state.collectAsStateWithLifecycle()
     val networkTypes by appState.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
     val connectivity by appState.connectivitySignals.collectAsStateWithLifecycle()
     val automaticDownloadsPaused = publicJpegAutomaticDownloadsPaused(appState, controller, senderPubkeyHex)
@@ -187,7 +201,7 @@ private fun PublicJpegLinkedPreviews(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
     // a miss waits for the effect below.
-    var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
+    var images by remember(accountRef, messageId, senderPubkeyHex, urls, enabled, generation, accountId, policy) {
         val initial =
             if (enabled) {
                 cachedPublicJpegPreviews(appState, accountRef, accountId, urls, automaticDownloadsPaused)
@@ -197,8 +211,9 @@ private fun PublicJpegLinkedPreviews(
         mutableStateOf(initial)
     }
     val canStartEffect = enabled && !automaticDownloadsPaused && urls.isNotEmpty()
-    LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
-        if (!canStartEffect || accountRef == null || accountId == null) return@LaunchedEffect
+    LaunchedEffect(accountRef, messageId, senderPubkeyHex, urls, enabled, generation, accountId, lifecycle, policy) {
+        if (!canStartEffect || accountRef == null) return@LaunchedEffect
+        val sender = senderPubkeyHex?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val jobContext = currentCoroutineContext()
             val allowed = {
@@ -222,7 +237,7 @@ private fun PublicJpegLinkedPreviews(
                                 allowed = allowed,
                                 domain = domain,
                                 fetch = { target, maxBytes ->
-                                    appState.marmot().downloadProfileImage(target, maxBytes)
+                                    appState.marmot().downloadProfileImage(accountRef, sender, target, maxBytes)
                                 },
                             )
                     }

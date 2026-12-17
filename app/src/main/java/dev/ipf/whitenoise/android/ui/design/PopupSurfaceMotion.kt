@@ -179,10 +179,8 @@ internal fun rememberPopupSurfaceMotion(
         },
         requestClose = close,
         cancelClose = { completion?.consumed = true },
-        restoreAfterSourceInvalidation = {
-            completion?.consumed = true
-            completion = null
-        },
+        // Source geometry loss during an active close must never drop the accepted action or reopen the surface.
+        restoreAfterSourceInvalidation = {},
     )
 }
 

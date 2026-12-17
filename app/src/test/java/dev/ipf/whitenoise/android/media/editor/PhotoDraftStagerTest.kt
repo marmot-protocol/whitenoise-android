@@ -12,7 +12,6 @@ import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -492,15 +491,15 @@ class PhotoDraftStagerTest {
         onEncode: () -> Unit = {},
         outgoingDomain: (String) -> MediaTrustDomain = { MediaTrustDomain.Unique },
     ): Fixture {
-        val payloads = StagerPayloadStore()
+        val payloads = InMemoryEditorPayloads()
         val sources =
             EditorSourceStore(
                 payloads = payloads,
-                records = StagerStringStore(),
+                records = InMemoryEditorStrings(),
                 newId = { "lease-${payloads.values.size}" },
             )
-        val sessions = EditorSessionStore(StagerStringStore())
-        val gateway = StagerDraftGateway()
+        val sessions = EditorSessionStore(InMemoryEditorStrings())
+        val gateway = InMemoryMessageDraftGateway()
         val dispatcher = UnconfinedTestDispatcher()
         val drafts = MessageDraftRepository(gateway, sessions, dispatcher)
         val renderer =
@@ -580,7 +579,7 @@ class PhotoDraftStagerTest {
     private data class Fixture(
         val sources: EditorSourceStore,
         val sessions: EditorSessionStore,
-        val gateway: StagerDraftGateway,
+        val gateway: InMemoryMessageDraftGateway,
         val stager: PhotoDraftStager,
     )
 
@@ -654,80 +653,4 @@ private class DisplayNameProvider(
     private companion object {
         const val AUTHORITY = "photo-draft-stager-test"
     }
-}
-
-private class StagerDraftGateway : MessageDraftGateway {
-    var current: MessageDraftFfi? = null
-    var failSave = false
-    var failDelete = false
-
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current
-
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi {
-        if (failSave) error("save failed")
-        return MessageDraftFfi(
-            groupIdHex = groupIdHex,
-            content = content,
-            replyToMessageIdHex = replyToMessageIdHex,
-            mediaAttachments = mediaAttachments,
-            createdAtMs = current?.createdAtMs ?: 1,
-            updatedAtMs = (current?.updatedAtMs ?: 0) + 1,
-        ).also { current = it }
-    }
-
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        if (failDelete) error("delete failed")
-        current = null
-    }
-
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private class StagerPayloadStore : EditorEncryptedPayloadStore {
-    val values = linkedMapOf<String, ByteArray>()
-
-    override fun prepare() = Unit
-
-    override fun contains(key: String): Boolean = key in values
-
-    override fun get(key: String): ByteArray? = values[key]?.copyOf()
-
-    override fun put(
-        key: String,
-        bytes: ByteArray,
-    ): Boolean {
-        values[key] = bytes.copyOf()
-        return true
-    }
-
-    override fun remove(key: String) {
-        values.remove(key)
-    }
-
-    override fun clear() = values.clear()
-}
-
-private class StagerStringStore : EditorStringStore {
-    private var values = linkedMapOf<String, String>()
-
-    override fun readAll(): Map<String, String> = values.toMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() = values.clear()
 }

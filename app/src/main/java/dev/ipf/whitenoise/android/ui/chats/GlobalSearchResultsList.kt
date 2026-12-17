@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.diagnostics.PerformancePerceivedLoading
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
@@ -60,6 +61,8 @@ internal data class GlobalSearchResultsContent(
     val filterCount: Int = 0,
     val selected: (GlobalSearchResult) -> Boolean = { false },
     val actions: GlobalSearchResultsActions = GlobalSearchResultsActions(),
+    val appState: WhiteNoiseAppState? = null,
+    val accountRef: String? = appState?.activeAccountRef,
 )
 
 /** The lazy-list key of one result row, distinct from chat-row keys. */
@@ -98,6 +101,8 @@ internal fun LazyListScope.globalSearchResultItems(
             onOpen = { content.actions.onOpen(row.result) },
             modifier = rowModifier(row.result),
             selected = content.selected(row.result),
+            appState = content.appState,
+            accountRef = content.accountRef,
         )
     }
     item(key = GLOBAL_SEARCH_RESULTS_FOOTER_TAG, contentType = GLOBAL_SEARCH_RESULTS_FOOTER_TAG) {

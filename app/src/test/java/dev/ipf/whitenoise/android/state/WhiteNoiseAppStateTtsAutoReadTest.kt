@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,31 +42,33 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appPreferences.edit().clear().commit()
     }
 
+    /** A chat follows the device default until it has its own choice, and again once that choice is cleared. */
     @Test
     fun isConversationAutoReadUsesResolvedPreferenceState() {
         val appState = testAppState()
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(appState.isConversationAutoRead(groupA))
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertFalse(appState.isConversationAutoRead(groupA))
-        appState.setConversationAutoReadOverride(groupA, null)
+        appState.saveTtsAutoReadInChat(groupA, null)
         assertTrue(appState.isConversationAutoRead(groupA))
     }
 
+    /** Turning a chat Off stops only the auto-read session that chat owns. */
     @Test
     fun disablingOwnedAutoReadSessionStopsOnlyThatSession() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
-        appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupB, false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -87,6 +90,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
     }
 
+    /** Turning a chat Off leaves speech the person started by hand playing. */
     @Test
     fun disablingAutoReadDoesNotStopManualSpeech() {
         val appState = testAppState()
@@ -94,7 +98,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.ttsController.attachEngine(engine)
         assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Manual playback.")), Locale.US))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
 
@@ -284,39 +288,42 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         assertEquals(null, appState.appLock.unlockError)
     }
 
+    /** Turning another chat Off keeps this chat's auto-read session. */
     @Test
     fun disablingAnotherChatDoesNotStopOwnedAutoReadSession() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
-        appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupB, false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
     }
 
+    /** A device default of Off keeps reading a chat that is On by its own choice. */
     @Test
     fun globalDefaultOffKeepsExplicitOnOwnedSession() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Explicitly on.")), Locale.US),
         )
-        appState.setTtsAutoReadGlobalDefault(false)
+        appState.saveTtsAutoReadDeviceDefault(false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
 
+    /** Clearing a chat's On choice under a device default of Off stops its session. */
     @Test
     fun clearingOverrideStopsOwnedSessionWhenGlobalDefaultIsOff() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -324,39 +331,42 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 Locale.US,
             ),
         )
-        appState.setConversationAutoReadOverride(groupA, null)
+        appState.saveTtsAutoReadInChat(groupA, null)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
 
+    /** Turning the device default On without a speech engine starts nothing. */
     @Test
     fun enablingGlobalDefaultWithoutEngineDoesNotStartSpeech() {
         val appState = testAppState()
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(appState.isConversationAutoRead(groupA))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
 
+    /** Turning the device default Off stops a session that inherited On. */
     @Test
     fun globalDefaultOffStopsInheritedOwnedSession() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Inherited on.")), Locale.US),
         )
-        appState.setTtsAutoReadGlobalDefault(false)
+        appState.saveTtsAutoReadDeviceDefault(false)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
     }
 
+    /** After an account switch, the new account does not own the previous account's session. */
     @Test
     fun switchedAccountDoesNotOwnPreviousAccountsAutoReadSession() {
         val appState = testAppStateWithTwoAccounts(activeAccountRef = accountRef)
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -369,12 +379,13 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
     }
 
+    /** Manual playback takes the session from auto-read, and the next auto-read takes it back. */
     @Test
     fun speakAloudClearsAutoReadOwnershipWhileSpeakAloudAutoReadClaimsIt() {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("auto", "Sender", "Auto-read.")), Locale.US),
         )
@@ -443,6 +454,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 listOf(stateBAccount(accountRef, "id-a")),
             activeAccountRef = accountRef,
             preferences = appPreferences,
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
         )
 
     private fun enableDeviceCredential() {

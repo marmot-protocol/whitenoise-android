@@ -52,15 +52,12 @@ class OfflineTranslatorAcquisitionCoverageTest {
         assertEquals(OFFLINE_TRANSLATOR_SIGNER, offlineTranslatorZapstoreRelease.signer)
     }
 
-    /** Settings and chat settings both hand off through the shared action and helper. */
+    /** Translation settings hand off through the shared action and helper, and nothing else opens its own route. */
     @Test
     fun everyEntryPointUsesTheSharedAcquisitionRoute() {
-        val settings = source("TranslationSettings.kt")
-        for (entry in listOf("TranslationGlobalSettingsContent", "TranslationChatSettingsDialog")) {
-            val body = settings.functionBody(entry)
-            val call = "OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })"
-            assertTrue(entry, body.mentions(call))
-        }
+        val body = source("TranslationSettings.kt").functionBody("TranslationGlobalSettingsContent")
+        val call = "OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })"
+        assertTrue(body.mentions(call))
         for (file in translationSources().filter { it.name != "OfflineTranslatorAcquisition.kt" }) {
             val text = file.readText()
             assertFalse("${file.name} opens its own route", "ACTION_VIEW" in text || "startActivity(" in text)

@@ -327,6 +327,30 @@ class ConversationTailEntranceTest {
         assertEquals("the next entering and older row move together", rowHeightPx, seenTop("m5") - seenTop("m4"), 1f)
     }
 
+    /** An overlapping tail arrival accumulates the in-flight shift instead of teleporting older rows upward. */
+    @Test
+    fun overlappingTailArrivalAccumulatesInFlightShiftWithoutTeleportingOlderRows() {
+        val harness = TailHarness()
+        setTailContent(harness)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+        appendTailRow(harness, "m4", claimed = false)
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        val inFlightShift = harness.entrance.shiftPx
+        assertTrue("first entrance must still be shifting: $inFlightShift", inFlightShift > 10f)
+        val olderTopBeforeSecond = seenTop("m3")
+
+        appendTailRow(harness, "m5", claimed = false)
+        assertTrue(
+            "accumulated shift must exceed a single row height: ${harness.entrance.shiftPx}",
+            harness.entrance.shiftPx > rowHeightPx,
+        )
+        assertTrue(
+            "older row must not teleport upward by the prior shift on overlap",
+            seenTop("m3") >= olderTopBeforeSecond - 25f,
+        )
+    }
+
     /** A flight accepted a frame before its row publishes still claims that row, so the row never rises under it. */
     @Test
     fun flightAcceptedBeforeItsRowPublishesStillClaimsTheEnteringRow() {

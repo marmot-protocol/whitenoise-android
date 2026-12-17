@@ -24,6 +24,7 @@ internal fun chatFolderAccountFromKey(key: String): String? {
 /** Per-account wipe fence attached to an in-flight `ChatFolderPreferences.warm()` call. */
 internal class ChatFolderWarmFence {
     val wipePredicates = mutableListOf<(String) -> Boolean>()
+    val supersededKeys = mutableSetOf<String>()
 }
 
 /** Filters an in-flight warm snapshot down to entries and plans belonging to accounts not wiped concurrently. */
@@ -54,14 +55,12 @@ internal fun ChatFolderPreferences.enqueueFencedWriteLocked(changes: Map<String,
     secureStore.enqueueWrite {
         try {
             synchronized(diskWriteLock) {
-                val wipes = synchronized(mutationLock) { fence.wipePredicates.toList() }
                 val filtered =
-                    if (wipes.isEmpty()) {
-                        changes
-                    } else {
+                    synchronized(mutationLock) {
                         changes.filterKeys { key ->
                             val account = chatFolderAccountFromKey(key)
-                            account == null || wipes.none { it(account) }
+                            val wiped = account != null && fence.wipePredicates.any { it(account) }
+                            !wiped && key !in fence.supersededKeys
                         }
                     }
                 if (filtered.isNotEmpty()) secureStore.writeAllLocked(filtered)

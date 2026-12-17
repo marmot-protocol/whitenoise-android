@@ -178,16 +178,12 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
                         if (page.version.changeSince(baseline) != AttachmentHistoryChangeFfi.UNCHANGED) {
                             return NativeAttachmentHistoryRead.Restart
                         }
-                        visit(page.entries)?.let { value ->
+                        val terminal: NativeAttachmentHistoryRead<T>? =
+                            visit(page.entries)?.let { NativeAttachmentHistoryRead.Found(it) }
+                                ?: NativeAttachmentHistoryRead.Complete.takeIf { !page.hasMore }
+                        if (terminal != null) {
                             return if (attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline)) {
-                                NativeAttachmentHistoryRead.Found(value)
-                            } else {
-                                NativeAttachmentHistoryRead.Restart
-                            }
-                        }
-                        if (!page.hasMore) {
-                            return if (attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline)) {
-                                NativeAttachmentHistoryRead.Complete
+                                terminal
                             } else {
                                 NativeAttachmentHistoryRead.Restart
                             }
@@ -227,10 +223,8 @@ private suspend fun WhiteNoiseAppState.attachmentHistoryStillUnchanged(
 private suspend fun WhiteNoiseAppState.openAttachmentHistoryVersion(
     accountRef: String,
     groupIdHex: String,
-): AttachmentHistoryVersion {
-    val version = marmotIoOwned(AttachmentHistoryVersion::close) { attachmentHistoryVersion(accountRef, groupIdHex) }
-    return version
-}
+): AttachmentHistoryVersion =
+    marmotIoOwned(AttachmentHistoryVersion::close) { attachmentHistoryVersion(accountRef, groupIdHex) }
 
 /** Closes the native version and cursor of a page read that never reached its caller. */
 private fun closePageRead(read: AttachmentPageReadFfi) {

@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Editor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "override fun Editor(",
+        "test_ids": [
+          "SET-111"
+        ]
+      },
+      {
+        "surface": "ChatComposerToolbarPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "fun ChatComposerToolbarPage(",
+        "test_ids": [
+          "SET-111"
+        ]
+      },
+      {
+        "surface": "ComposerToolbarLevelPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "fun ComposerToolbarLevelPage(",
+        "test_ids": [
+          "SET-111"
+        ]
+      },
+      {
+        "surface": "ComposerToolbarDefaultRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "fun ComposerToolbarDefaultRow(",
+        "test_ids": [
+          "SET-111"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "R.plurals.composer_toolbar_buttons_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "R.plurals.composer_toolbar_buttons_count",
+        "test_ids": [
+          "SET-111"
+        ]
+      },
+      {
+        "surface": "R.string.setting_default_value",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+        "anchor": "R.string.setting_default_value",
+        "test_ids": [
+          "SET-111"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

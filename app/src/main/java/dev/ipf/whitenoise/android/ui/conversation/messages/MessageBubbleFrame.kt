@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -17,12 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +35,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 internal const val MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS = 300
@@ -50,10 +55,11 @@ internal fun MessageBubbleFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val amoled = isAmoledSurfaceTheme()
+    val motionEnabled = rememberSystemAnimationsEnabled()
     val highlightProgress =
         animateFloatAsState(
             targetValue = if (highlighted) 1f else 0f,
-            animationSpec = tween(durationMillis = MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS),
+            animationSpec = if (motionEnabled) tween(durationMillis = MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS) else snap(),
             label = "messageTargetHighlight",
         )
     val highlightColor =
@@ -66,6 +72,7 @@ internal fun MessageBubbleFrame(
             progress = highlightProgress,
             customBorderArgb = presentation.borderOverrideArgb,
             color = highlightColor,
+            shape = shape,
             enabled = !presentation.suppressBorder,
         )
     val mentionModifier =
@@ -114,10 +121,11 @@ internal fun MediaCaptionFrame(
     caption: @Composable ColumnScope.() -> Unit,
 ) {
     val amoled = isAmoledSurfaceTheme()
+    val motionEnabled = rememberSystemAnimationsEnabled()
     val highlightProgress =
         animateFloatAsState(
             targetValue = if (highlighted) 1f else 0f,
-            animationSpec = tween(durationMillis = MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS),
+            animationSpec = if (motionEnabled) tween(durationMillis = MESSAGE_TARGET_HIGHLIGHT_FADE_MILLIS) else snap(),
             label = "mediaTargetHighlight",
         )
     val highlightColor =
@@ -130,6 +138,7 @@ internal fun MediaCaptionFrame(
             progress = highlightProgress,
             customBorderArgb = presentation.borderOverrideArgb,
             color = highlightColor,
+            shape = shape,
             enabled = !presentation.suppressBorder,
         )
     val mentionModifier =
@@ -266,6 +275,7 @@ private fun messageTargetHighlightModifier(
     progress: State<Float>,
     customBorderArgb: Long?,
     color: Color,
+    shape: Shape,
     enabled: Boolean,
 ): Modifier =
     if (enabled) {
@@ -274,20 +284,30 @@ private fun messageTargetHighlightModifier(
             val alpha = progress.value.coerceIn(0f, 1f)
             if (alpha <= 0f) return@drawWithContent
             val inset = if (customBorderArgb != null) 4.dp.toPx() else 1.dp.toPx()
-            drawRoundRect(
-                color = color.copy(alpha = alpha),
-                topLeft = Offset(inset, inset),
-                size = Size((size.width - inset * 2).coerceAtLeast(0f), (size.height - inset * 2).coerceAtLeast(0f)),
-                cornerRadius =
-                    if (customBorderArgb != null) {
-                        CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                    } else {
-                        CornerRadius(15.dp.toPx(), 15.dp.toPx())
-                    },
-                // A hairline outline is easy to miss on a pale bubble, which is where a jumped-to
-                // search result usually lands. A custom border keeps its own weight.
-                style = Stroke(width = if (customBorderArgb != null) 2.dp.toPx() else 3.dp.toPx()),
-            )
+            val insetSize =
+                Size((size.width - inset * 2).coerceAtLeast(0f), (size.height - inset * 2).coerceAtLeast(0f))
+            if (insetSize.width <= 0f || insetSize.height <= 0f) return@drawWithContent
+            val insetShape =
+                if (shape is CornerBasedShape) {
+                    RoundedCornerShape(
+                        topStart = (shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f),
+                        topEnd = (shape.topEnd.toPx(size, this) - inset).coerceAtLeast(0f),
+                        bottomEnd = (shape.bottomEnd.toPx(size, this) - inset).coerceAtLeast(0f),
+                        bottomStart = (shape.bottomStart.toPx(size, this) - inset).coerceAtLeast(0f),
+                    )
+                } else {
+                    shape
+                }
+            val outline = insetShape.createOutline(insetSize, layoutDirection, this)
+            translate(left = inset, top = inset) {
+                drawOutline(
+                    outline = outline,
+                    color = color.copy(alpha = alpha),
+                    // A hairline outline is easy to miss on a pale bubble, which is where a jumped-to
+                    // search result usually lands. A custom border keeps its own weight.
+                    style = Stroke(width = if (customBorderArgb != null) 2.dp.toPx() else 3.dp.toPx()),
+                )
+            }
         }
     } else {
         Modifier

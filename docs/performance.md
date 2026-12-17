@@ -767,12 +767,16 @@ comparison only, no fleet-wide threshold until representative baselines exist.
 
 ### Hosted qualification artifacts
 
-Agent builds run on GitHub under [CI request policy](ci-request-policy.md).
-Dispatch `android-staging-apk.yml` on the reviewed candidate with
-`background_fixture=true` for configured Dev debug, benchmark target and test
-APKs. This explicit fixture path uses the staging push gateway; ordinary PR
-previews disable push and cannot prove FCM delivery. The artifact records source
-SHA, workflow run/attempt, MDK revision, package identities and SHA-256 hashes.
+Run `just precommit` and affected local tests under the
+[CI request policy](ci-request-policy.md#local-precommit-gate). Build device
+qualification artifacts on GitHub.
+
+Dispatch `android-staging-apk.yml` on `develop` after the reviewed candidate
+lands, with `background_fixture=true` for configured Dev debug, benchmark target
+and test APKs. The `android-background-fixture` environment supplies the Dev
+Firebase client and staging push gateway configuration. Ordinary PR previews
+disable push. The artifact records the source SHA, workflow run and attempt,
+MDK revision, package identities and SHA-256 hashes.
 Keep downloaded artifacts and raw device traces in private qualification storage.
 
 Android shares a package's APK across user profiles. Before updating a configured
@@ -1590,7 +1594,9 @@ writes placeholder row-frame counts to `app/build/avatar-eval/`.
 
 `WhiteNoiseApplication.onTrimMemory` handles Android's supported visibility
 signals without initializing an unused app state. UI_HIDDEN (20 and intermediate
-levels below 40) trims each image-cache tier to half its configured capacity.
+levels below 40) trims each image-cache tier to half its configured capacity,
+decoded attachment thumbnails to half their floor, and drops in-memory attachment
+bytes, which the encrypted disk cache or MarmotKit's retained copy still holds.
 BACKGROUND (40+) releases its expendable references. On API 33 and earlier,
 running pressure at 5–14 uses the half-budget target and 15–19 uses zero.
 On API 34+, those retired running-pressure signals are ignored. This follows

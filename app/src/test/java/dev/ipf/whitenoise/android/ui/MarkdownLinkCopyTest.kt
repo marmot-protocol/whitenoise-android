@@ -20,19 +20,23 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.consumePointerInputUntilReleased
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleLongPressPositionInWindow
@@ -42,9 +46,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MarkdownLinkCopyTest {
     @get:Rule
@@ -72,7 +78,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://example.com/destination"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("visible label")),
@@ -108,7 +114,7 @@ class MarkdownLinkCopyTest {
         val label = "other.example"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text(label)),
@@ -126,7 +132,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://example.com/tap-target"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("your-bank.example")),
@@ -136,6 +142,83 @@ class MarkdownLinkCopyTest {
         composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
         composeRule.onNodeWithText("your-bank.example").performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
+    }
+
+    @Test fun tappingPlainWordLabeledLinkOpensConfirmationDialog() {
+        val destination = "https://phish.example/verify"
+        val document =
+            paragraphDocument(
+                linkFixture(
+                    dest = destination,
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text("Verify your device")),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
+        composeRule.onNodeWithText("Verify your device").performClick()
+        composeRule.onNodeWithText(destination).assertIsDisplayed()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun tappingPlainWordLinkToLongDestinationShowsAndScrollsWholeUrl() {
+        val tail = "tail-marker-end"
+        val destination = "https://phish.example/" + "segment/".repeat(120) + tail
+        val document =
+            paragraphDocument(
+                linkFixture(
+                    dest = destination,
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text("Read details")),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
+        composeRule.onNodeWithText("Read details").performClick()
+        val urlNode = composeRule.onNodeWithText(destination)
+        urlNode.assertIsDisplayed()
+        val before = urlNode.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("long destination must scroll instead of clipping", before.maxValue() > 0f)
+        urlNode.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+            assertTrue("destination scrolls to its end", action(0f, before.maxValue()))
+        }
+        composeRule.waitForIdle()
+        val after = urlNode.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals(after.maxValue(), after.value(), 0.5f)
+    }
+
+    /** Both spellings and all applicable reasons reach the user before the native URL can be opened. */
+    @Test
+    fun internationalHostShowsUnicodeAndAsciiWithAllWarnings() {
+        val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
+        val reasons =
+            listOf(
+                MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL,
+                MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST,
+            )
+        val destination = "https://xn--bcher-kva.example/details"
+        val verdict = MarkdownLinkVerdictFfi.External(destination, host, reasons)
+        val label = "Read details"
+        val document =
+            paragraphDocument(
+                linkFixture(
+                    dest = "https://bücher.example/details",
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text(label)),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                    verdict = verdict,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document) }
+        composeRule.onNodeWithText(label).performClick()
+        composeRule.onNodeWithText(host.ascii).assertIsDisplayed()
+        composeRule.onNodeWithText(host.unicode).assertIsDisplayed()
+        reasons.forEach { composeRule.onNodeWithText(string(it.disclosure())).assertExists() }
+        composeRule.onNodeWithText(destination).assertExists()
+        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
+        composeRule.onNodeWithText(destination).assertDoesNotExist()
     }
 
     @Test fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
@@ -182,7 +265,11 @@ class MarkdownLinkCopyTest {
         composeRule.setUiOtherContent {
             CompositionLocalProvider(LocalInAppLinkHandler provides handler) {
                 MarkdownMessageBody(
-                    document = autolinkDocument("marmot://chat/00112233AABBCCDD"),
+                    document =
+                        autolinkDocument(
+                            "marmot://chat/00112233AABBCCDD",
+                            classification = MarkdownLinkDestinationKindFfi.APP,
+                        ),
                     onCopyLink = { copiedUrl = it },
                 )
             }
@@ -297,7 +384,8 @@ class MarkdownLinkCopyTest {
     private fun autolinkDocument(
         url: String,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
-    ) = paragraphDocument(MarkdownInlineFfi.Autolink(url, kind, MarkdownLinkDestinationKindFfi.WEB))
+        classification: MarkdownLinkDestinationKindFfi = MarkdownLinkDestinationKindFfi.WEB,
+    ) = paragraphDocument(autolinkFixture(url, kind, classification))
 
     /** Wraps a single [inline] in a one-paragraph document. */
     private fun paragraphDocument(inline: MarkdownInlineFfi) =

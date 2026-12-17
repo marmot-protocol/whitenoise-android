@@ -15,14 +15,6 @@
           "SEC-012",
           "SET-039"
         ]
-      },
-      {
-        "surface": "Opening conversation source-group identity handoff",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
-        "anchor": "initialGroup = appState.conversationSourceGroup(openChat, accountRef)",
-        "test_ids": [
-          "CHL-017"
-        ]
       }
     ],
     "source_coverage": [
@@ -117,19 +109,11 @@
         ]
       },
       {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
-        "surface": "A reopened conversation starts from the account's current chat-list row, not a stale list copy",
-        "anchor": "initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
-        "test_ids": [
-          "CON-002"
-        ]
-      },
-      {
         "surface": "Profile-sheet conversation open action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
         "anchor": "profileOpenGroupAction(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

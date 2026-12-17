@@ -19,12 +19,16 @@ import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.share.ImportedShareShelf
 import dev.ipf.whitenoise.android.share.ImportedShareShelfProjection
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
+import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -147,8 +151,9 @@ internal class ConversationStagedAttachments(
     fun sendWithCaption(
         caption: String,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
+        onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
+        releasedModelChoices: AgentModelPromptChoices? = null,
     ) {
         states.sendClaim.send(
             onResult = onResult,
@@ -159,6 +164,7 @@ internal class ConversationStagedAttachments(
             val sendingMedia = pendingMediaSlots
             val sendingDocuments = pendingDocumentUris
             val canSettle = mediaDraftState.captureSendSettlement()
+            val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
             owner.mediaSender.sendStagedAttachments(
                 sendingMedia,
                 sendingDocuments,
@@ -166,10 +172,20 @@ internal class ConversationStagedAttachments(
                 preparedImageAttachments = mediaDraftState.preparedAttachments(),
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
-                onSettled = {
-                    onCaptionSettled()
-                    if (canSettle() && pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments) {
-                        forgetSent(sendingMedia, sendingDocuments)
+                releasedModelChoices = releasedModelChoices,
+                onSettled = { lateSettlement ->
+                    val sameShelf =
+                        pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
+                    if (lateSettlement) {
+                        val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
+                        if (canSettleLate && onCaptionSettled()) {
+                            forgetSent(sendingMedia, sendingDocuments)
+                        }
+                    } else {
+                        onCaptionSettled()
+                        if (canSettle(false) && sameShelf) {
+                            forgetSent(sendingMedia, sendingDocuments)
+                        }
                     }
                 },
                 onAccepted = onAccepted,
@@ -209,23 +225,68 @@ internal class ConversationStagedAttachments(
             removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
     }
 
-    // Dictation's Send never sees the composer's staged attachments, so it asks the controller for this
-    // same send. The updated reference keeps the registered sender on the newest media owner.
+    /**
+     * The one attachment send for keyboard Send and dictation Send alike. Dictation's Send never sees the composer's
+     * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
+     * sender on the newest media owner. After any PDF consent, the caption is addressed to the chat's targeted agent,
+     * like a typed text send. Consent and the staged picks are rechecked after the agent model gate, just before
+     * the send claim.
+     */
     fun confirmAndSend(
-        caption: String,
+        caption: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
+        onCaptionSettled: () -> Boolean = { true },
     ) {
+        val media = pendingMediaSlots
         val documents = pendingDocumentUris
+        val sameRoute = owner.appState.captureAgentPromptRoute(owner.controller)
+        val sameShelf = mediaDraftState.captureSendSettlement()
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, { onResult(false) }) { consent ->
-            val consentIsCurrent = choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
-            if (pendingDocumentUris != documents || !consentIsCurrent) {
+            if (!sameRoute() || !sameShelf() || !caption.isCurrent()) {
                 onResult(false)
-            } else {
-                sendWithCaption(caption, onResult, onCaptionSettled, consent)
+                return@confirmThen
+            }
+            owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
+                val consentIsCurrent =
+                    choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
+                val samePicks = pendingMediaSlots === media && pendingDocumentUris === documents
+                val stillApproved = consentIsCurrent && samePicks
+                if (!sameRoute() || !sameShelf() || !stillApproved) {
+                    onResult(false)
+                } else {
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, caption.released?.choices)
+                }
             }
         }
+    }
+}
+
+/**
+ * Captures the composer's draft text generation and reply selection when a staged send starts, so a later
+ * durable completion (such as bubble Retry) only clears composer state that still belongs to this send.
+ */
+internal fun captureDraftAndReplySettlement(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): () -> Boolean {
+    val account = controller.boundAccountRef
+    val group = controller.group.groupIdHex
+    val draftGeneration = account?.let { appState.messageDraftRepository.coordinated.generation(it, group) }
+    val replyVersion = controller.replySelectionVersion
+    val replyTarget = controller.replyingTo?.messageIdHex
+    return {
+        val draftCurrent =
+            account == null ||
+                draftGeneration == null ||
+                (
+                    account == controller.boundAccountRef &&
+                        appState.messageDraftRepository.coordinated.isTextCurrent(account, group, draftGeneration)
+                )
+        val replyCurrent =
+            controller.replySelectionVersion == replyVersion &&
+                controller.replyingTo?.messageIdHex == replyTarget
+        draftCurrent && replyCurrent
     }
 }
 
@@ -443,7 +504,7 @@ private fun StagedAttachmentSenderRegistration(
 ) {
     val controller = staged.owner.controller
     val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.confirmAndSend(caption, onResult)
+        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult)
     }
     DisposableEffect(controller) {
         val sender =

@@ -30,7 +30,7 @@ import java.util.UUID
  * cleanup, transient-versus-terminal send classification, and the attempt cap.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationReactionWorkerTest {
     private lateinit var realContext: Context
     private lateinit var cipher: NotificationReplyCipher

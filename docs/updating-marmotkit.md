@@ -5,6 +5,38 @@ Normal builds never regenerate bindings from a local MDK checkout. Maintainers
 update the reviewed pin in `app/src/main/marmotkit/MARMOT_VERSION` only after
 MDK has published the corresponding release.
 
+### Staging candidate 0.24.0-rc.2
+
+[MDK publishing run 49378051895](https://github.com/marmot-protocol/mdk/actions/runs/49378051895)
+built source `85c28171fdf7afa8d31d0e202822f8e5447d1e56` with
+[`bindings.yaml`](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml).
+The builder and packaged source both resolve to that commit. The Android ZIP SHA-256 is
+`65c1a84848d0aab819dd82ca41a0ab0d3f8d9a49522cba42c8ec632d58c02dfb`.
+Its manifest omits the feature field, so the field itself remains unverified.
+These are the effective environment entries from each build job.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998410) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998428) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998459) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998480) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998593) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [Android matrix](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L626-L646)
+inherits OTLP and product analytics. It overrides performance telemetry with
+[the metadata output](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L212-L220),
+which resolved to `1`. The [build step](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L724-L736)
+keeps those settings for both generation and native builds. At this builder revision,
+[`kotlin-bindings.sh`](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/crates/marmot-uniffi/kotlin-bindings.sh#L55-L65)
+enables the Cargo features `otlp-export`, `product-analytics-export` and `app-performance-telemetry`.
+Keep the White Noise deployment defaults for push registration. Follow the
+[integration notes](https://github.com/marmot-protocol/mdk/blob/1e07f9b929b6c1144ebe1477f122292e7a9e9cbc/rc/integration-notes.md)
+for account migrations 0258–0260. Back up the populated RC1 data and upgrade all readers together.
+Keep the backup for rollback. Opening an upgraded database with an older build is unsupported.
+
+### Earlier pins
+
 The [official 0.19.0 adoption](marmotkit-0.19.0.md) records Android's pin and
 consumer changes. The [official 0.18.0 adoption](marmotkit-0.18.0.md) records the
 populated upgrade baseline.
@@ -77,6 +109,21 @@ ignores history comparison. The October 22 nightly includes MDK #2513's fixes fo
 [#2375](https://github.com/marmot-protocol/mdk/issues/2375) and
 [#2381](https://github.com/marmot-protocol/mdk/issues/2381). All seven cases must
 execute: no ignored recovery case can satisfy adoption.
+
+The late-commit case waits out the five-minute Welcome allowance and checks
+that the receiver has a real epoch gap before restarting it. The default
+fixture still serves no NIP-11 document. It publishes the commit after a
+bounded history read covering its timestamp returns at least two events.
+That first complete page lets MDK measure a lower bound on the relay’s
+capacity. The fixture then marks the late-commit page incomplete with
+NIP-67 `more` until the receiver requests a comparison for that group
+and second. This keeps count-only recovery from bypassing the comparison.
+Use `-e partialCommit immediate` to probe a relay that returns partial
+pages from the start and can stall on an earlier second. Use
+`-e partialCommit false` for the unforced count-only path. To reproduce the additional case of
+a relay advertising NIP-77 and then ignoring the handshake, run that case with
+`-e advertiseComparison true -e comparison ignore`. Keep this result separate
+from the default recovery matrix.
 
 The populated campaign builds the reviewed Android master revision
 (`c0f475b9`, set in `scripts/build-mdk-qualification.sh`) and the candidate with one
@@ -316,12 +363,12 @@ Android CI run so additions, removals, and signature changes are explicit.
 
 ## 3. Validate the consumer
 
-Run `git diff --check` and the manual-guide preflight locally. All CI-covered
-compilation, tests and lint run on hosted GitHub CI, including
+Run `just precommit` and affected local tests under the
+[CI request policy](ci-request-policy.md#local-precommit-gate).
+MarmotKit pin changes get full hosted CI, including
 `:app:stageMarmotKitApiSignature`, Kotlin compilation and the artifact-preparation
-contract tests. The staging command above describes the hosted review process;
-do not duplicate it locally. Local archive hashing, manifest/ELF inspection and
-static generated-source comparison remain required before changing the pin.
+contracts. Local archive hashing, manifest and ELF inspection, and static
+generated-source comparison remain required before changing the pin.
 
 In the pull request, confirm these CI paths complete:
 

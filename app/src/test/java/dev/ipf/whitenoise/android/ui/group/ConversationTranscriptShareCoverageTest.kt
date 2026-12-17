@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -47,7 +48,7 @@ class ConversationTranscriptShareCoverageTest {
         registerReceiver(activity)
         showDetails()
 
-        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+        shareTranscript()
         val started = awaitChooser()
         val send =
             checkNotNull(IntentCompat.getParcelableExtra(started.intent, Intent.EXTRA_INTENT, Intent::class.java))
@@ -73,7 +74,7 @@ class ConversationTranscriptShareCoverageTest {
     @Test
     fun shareWithNoRecipientRemovesStagedTranscript() {
         val fixture = showDetails()
-        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+        shareTranscript()
         val expectedTitle = AppText.Resource(R.string.toast_couldnt_export_transcript)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.runOnIdle { fixture.appState.toast?.title == expectedTitle }
@@ -87,6 +88,22 @@ class ConversationTranscriptShareCoverageTest {
         assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
 
+    /**
+     * Opens Developer tools and waits for its share action to enter the semantics tree. The fixture's attachment
+     * history loads asynchronously and inserts the shared-content row above Developer tools, so the tap waits for that
+     * row; otherwise it can land where the row was before the list moved.
+     */
+    private fun shareTranscript() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.share_transcript").fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+    }
+
     /** Opens the real group details screen with transcript actions active. */
     private fun showDetails(): GroupDetailsTestController {
         val fixture =
@@ -94,6 +111,10 @@ class ConversationTranscriptShareCoverageTest {
         composeRule.runOnUiThread { fixture.appState.updateDeveloperMode(true) }
         composeRule.setUiOtherContent {
             GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
+        }
+        // Let documentHistoryRuntime()'s async shared-content lookup settle before scrolling to Developer tools.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().size == 1
         }
         return fixture
     }

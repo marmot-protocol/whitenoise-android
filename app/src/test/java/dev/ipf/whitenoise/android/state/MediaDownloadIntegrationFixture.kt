@@ -8,7 +8,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryVersion
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageFfi
@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.AttachmentTransferSubscription
 import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
@@ -49,6 +50,7 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
@@ -60,6 +62,7 @@ internal class MediaDownloadIntegrationFixture(
     profileReader: suspend (String) -> dev.ipf.marmotkit.UserProfileMetadataFfi? = { null },
     profileDisplayNameReader: suspend (String) -> String? = { null },
     profileRefreshRequest: suspend (String) -> Unit = {},
+    seedEmptyBlockList: Boolean = true,
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -100,6 +103,42 @@ internal class MediaDownloadIntegrationFixture(
     /** Native progress feeds actually opened, distinct from one-shot metadata probes. */
     val nativeSubscriptions = AtomicInteger()
 
+    /** Native progress feeds currently open (decremented on cancel/close). */
+    val activeNativeSubscriptions = AtomicInteger()
+
+    /** The retained asset's byte verdict is independent of the sender's attachment label. */
+    @Volatile private var nativeVerification = verifiedTestPhoto()
+
+    /** Make the fake MDK report the container actually exercised by a playback test. */
+    fun verifyVideo() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.MP4,
+                declaredMediaType = "video/mp4",
+                fileName = "clip.mp4",
+            )
+    }
+
+    /** Voice notes in the download tests are Ogg, while retained clips are MPEG-4 audio. */
+    fun verifyOggVoice() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.OGG,
+                declaredMediaType = "audio/ogg",
+                fileName = "note.ogg",
+            )
+    }
+
+    /** Verify the offline materializer with a retained MPEG-4 audio clip. */
+    fun verifyM4aVoice() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.M4A,
+                declaredMediaType = "audio/mp4",
+                fileName = "clip.m4a",
+            )
+    }
+
     /** Overrides retained-asset length to exercise bounded presentation without allocating a large fixture. */
     var nativeAssetDeclaredBytes: ULong? = null
 
@@ -125,6 +164,7 @@ internal class MediaDownloadIntegrationFixture(
     @Volatile var enforceNativePermission = false
 
     @Volatile private var nativeImagesAllowed = false
+    private val fetchPolicy = NativeFetchPolicyFixture()
     val permissionApplications = AtomicInteger()
     val permissionHistory = CopyOnWriteArrayList<AttachmentAutomaticPermissionFfi>()
     var onPermissionApplied: () -> Unit = {}
@@ -189,6 +229,9 @@ internal class MediaDownloadIntegrationFixture(
             field("marmotRuntime").set(it, AppMarmotRuntime("test", nativeBoundary()))
             field("diskMediaCache").set(it, disk)
             field("displayThumbnails").set(it, thumbnails)
+            if (seedEmptyBlockList) {
+                it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
+            }
         }
 
     /** Models account activation without native sign-in, retaining every test cache and conversation owner. */
@@ -290,8 +333,8 @@ internal class MediaDownloadIntegrationFixture(
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
-                            AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())
-                        } ?: AttachmentLocalAssetFfi(null, 0u)
+                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong(), nativeVerification)
+                        } ?: localAssetFixture(null, 0u)
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()
@@ -317,6 +360,7 @@ internal class MediaDownloadIntegrationFixture(
                 }
                 "subscribeAttachmentTransfers" -> {
                     nativeSubscriptions.incrementAndGet()
+                    activeNativeSubscriptions.incrementAndGet()
                     subscription(key(args!![0] as String, args[1] as String, targets(args).single()))
                 }
                 "requestAutomaticAttachment", "requestExplicitAttachment", "downloadAttachmentAgain" -> {
@@ -330,7 +374,7 @@ internal class MediaDownloadIntegrationFixture(
                             onAutomaticPolicyBlock()
                             val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
-                                AttachmentTransferStatusFfi(null, blocked, 0u, 0u, null, null),
+                                AttachmentTransferStatusFfi(null, blocked, null, 0u, 0u, null, null),
                                 false,
                             )
                         }
@@ -353,15 +397,19 @@ internal class MediaDownloadIntegrationFixture(
                     cancellationObserved.complete(Unit)
                     true
                 }
-                "beginAttachmentPermissionUpdate" -> {
+                "automaticFetchPolicy" -> fetchPolicy.policy
+                "setAutomaticFetchPolicy" -> {
+                    fetchPolicy.policy = args!![1] as dev.ipf.marmotkit.AutomaticFetchPolicyFfi
+                }
+                "beginNetworkClassUpdate" -> {
                     // Beginning an update revokes the current approval, as MDK does.
                     permissionBegins.incrementAndGet()
                     nativeImagesAllowed = false
                     "fixture-generation"
                 }
-                "setAttachmentAutomaticPermission" -> {
+                "setRuntimeNetworkClass" -> {
                     permissionApplications.incrementAndGet()
-                    val permission = args!![2] as AttachmentAutomaticPermissionFfi
+                    val permission = fetchPolicy.applied(args!![2])
                     nativeImagesAllowed = permission.images
                     permissionHistory.add(permission)
                     onPermissionApplied()
@@ -375,7 +423,7 @@ internal class MediaDownloadIntegrationFixture(
                     Unit
                 }
                 "downloadProfileImage" ->
-                    onDownloadProfileImage(args!![0] as String, (args[1] as Number).toLong().toULong())
+                    onDownloadProfileImage(args!![2] as String, (args[3] as Number).toLong().toULong())
                 "reactionAttachment" -> onReactionAttachment(args!![0] as String, args[1] as String, args[2] as String)
                 "stickerPacks" -> onStickerPacks()
                 "fetchStickerAsset" ->
@@ -470,49 +518,80 @@ internal class MediaDownloadIntegrationFixture(
                     call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
-        return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
+        return AttachmentTransferStatusFfi(if (call == null) null else key, state, null, 0u, 0u, null, null)
     }
+
+    /** Emits the DOWNLOADING snapshot when a subscription opened before the job was admitted (off by default). */
+    @Volatile var emitAdmissionSnapshot = false
 
     /** Emits an initial snapshot like a native feed: open until a job exists, silent after READY. */
     private fun subscription(key: String): AttachmentTransferSubscription {
         val initialSnapshot = AttachmentTransferSnapshotFfi(listOf(status(key)))
+        val cursor = FixtureSubscriptionCursor(initialSnapshot.items.single().state, emitAdmissionSnapshot)
+        val released = AtomicBoolean(false)
         return nativeStub(FixtureTransferFeed::class.java).also {
-            var initial = true
-            var pauseDelivered = false
-            var resumeDelivered = false
-            var readyDelivered = initialSnapshot.items.single().state == AttachmentTransferStateFfi.READY
-            it.nextSnapshot = {
-                if (initial) {
-                    initial = false
-                    initialSnapshot
-                } else {
-                    if (readyDelivered) awaitCancellation()
-                    jobAdmissions.first { jobs[key] != null }
-                    val call = checkNotNull(jobs[key])
-                    call.observed.complete(Unit)
-                    val deliverPause =
-                        !pauseDelivered &&
-                            select {
-                                call.result.onJoin { false }
-                                call.pausedSignal.onJoin { true }
-                            }
-                    val deliverResume =
-                        !deliverPause &&
-                            pauseDelivered &&
-                            !resumeDelivered &&
-                            select {
-                                call.result.onJoin { false }
-                                call.resumedSignal.onJoin { true }
-                            }
-                    when {
-                        deliverPause -> pauseDelivered = true
-                        deliverResume -> resumeDelivered = true
-                        else -> call.result.await()
+            it.onRelease = {
+                if (released.compareAndSet(false, true)) activeNativeSubscriptions.decrementAndGet()
+            }
+            it.nextSnapshot = { nextSubscriptionSnapshot(key, initialSnapshot, cursor) }
+        }
+    }
+
+    private suspend fun nextSubscriptionSnapshot(
+        key: String,
+        initialSnapshot: AttachmentTransferSnapshotFfi,
+        cursor: FixtureSubscriptionCursor,
+    ): AttachmentTransferSnapshotFfi {
+        if (cursor.takeInitial()) return initialSnapshot
+        if (cursor.readyDelivered) awaitCancellation()
+        jobAdmissions.first { jobs[key] != null }
+        val call = checkNotNull(jobs[key])
+        call.observed.complete(Unit)
+        cursor.awaitNextStep(call)
+        return AttachmentTransferSnapshotFfi(listOf(status(key))).also { snapshot ->
+            cursor.readyDelivered = snapshot.items.single().state == AttachmentTransferStateFfi.READY
+        }
+    }
+
+    private class FixtureSubscriptionCursor(
+        initialState: AttachmentTransferStateFfi,
+        emitAdmissionSnapshot: Boolean,
+    ) {
+        private var initial = true
+        private var admittedDelivered =
+            !emitAdmissionSnapshot || initialState != AttachmentTransferStateFfi.NOT_REQUESTED
+        private var pauseDelivered = false
+        private var resumeDelivered = false
+        var readyDelivered = initialState == AttachmentTransferStateFfi.READY
+
+        fun takeInitial(): Boolean = initial.also { initial = false }
+
+        suspend fun awaitNextStep(call: Call) {
+            if (!admittedDelivered) {
+                admittedDelivered = true
+                return
+            }
+            val deliverPause =
+                !pauseDelivered &&
+                    select {
+                        call.result.onJoin { false }
+                        call.pausedSignal.onJoin { true }
                     }
-                    AttachmentTransferSnapshotFfi(listOf(status(key))).also { snapshot ->
-                        readyDelivered = snapshot.items.single().state == AttachmentTransferStateFfi.READY
+            if (deliverPause) {
+                pauseDelivered = true
+                return
+            }
+            val deliverResume =
+                pauseDelivered &&
+                    !resumeDelivered &&
+                    select {
+                        call.result.onJoin { false }
+                        call.resumedSignal.onJoin { true }
                     }
-                }
+            if (deliverResume) {
+                resumeDelivered = true
+            } else {
+                call.result.await()
             }
         }
     }
@@ -520,6 +599,7 @@ internal class MediaDownloadIntegrationFixture(
     /** Scripted feed allocated without running UniFFI's Android native-cleaner constructor. */
     private class FixtureTransferFeed : AttachmentTransferSubscription(NoPointer) {
         lateinit var nextSnapshot: suspend () -> AttachmentTransferSnapshotFfi?
+        var onRelease: (() -> Unit)? = null
         private var closed = false
 
         /** Observes completion without acquiring or cancelling native work. */
@@ -531,11 +611,13 @@ internal class MediaDownloadIntegrationFixture(
         /** Cancels observation only, preserving the fixture's native job. */
         override fun cancel() {
             closed = true
+            onRelease?.invoke()
         }
 
         /** Releases only the observation lifetime. */
         override fun close() {
             closed = true
+            onRelease?.invoke()
         }
     }
 

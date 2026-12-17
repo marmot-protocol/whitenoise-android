@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -35,10 +37,7 @@ import org.robolectric.annotation.Config
  * keyed by group id, and two local members of one group share that key, so these keep the
  * composition alive across the flip rather than letting a fresh subtree hide the leak.
  *
- * Scope boundary: this drives the retained frame at the screen the viewport belongs to, which is
- * where the ownership lives. It does not stand in for the shell's own transition timing — whether
- * the decorative cue is animated or skipped for reduced motion changes nothing about these remember
- * keys — and it cannot observe a real device's fling settling.
+ * The shell device test exercises activation and navigation with the real local store.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h780dp-mdpi")
@@ -59,6 +58,27 @@ class ChatsScreenAccountSwitchStateTest {
         val fixture = renderScrolledAccountA(overlapping = false)
         fixture.switchToAccountB()
         composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfB)).assertExists()
+    }
+
+    /** Disjoint rows do not move in from the previous account. The first tap must already work. */
+    @Test fun firstDestinationLayoutAcceptsATapWithoutWaitingForRowPlacement() = assertFirstTap(overlapping = false)
+
+    /** Even a shared group belongs to a fresh list layout when the active account changes. */
+    @Test fun firstDestinationLayoutAcceptsATapWithASharedGroup() = assertFirstTap(overlapping = true)
+
+    /** Send one pointer sequence before a placement animation could finish. */
+    private fun assertFirstTap(overlapping: Boolean) {
+        var opened: String? = null
+        val fixture = renderScrolledAccountA(overlapping = overlapping) { opened = it }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            fixture.switchToAccountB()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithTag(rowTag(fixture.firstRowIdOfB)).performTouchInput { click() }
+            composeRule.runOnIdle { assertEquals(fixture.firstRowIdOfB, opened) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     /** The previous account's depth must not leave its jump-to-top affordance over a list at the top. */
@@ -95,7 +115,10 @@ class ChatsScreenAccountSwitchStateTest {
     }
 
     /** Renders account A's list inside a retained frame and scrolls it away from the top. */
-    private fun renderScrolledAccountA(overlapping: Boolean): Fixture {
+    private fun renderScrolledAccountA(
+        overlapping: Boolean,
+        onOpened: (String) -> Unit = {},
+    ): Fixture {
         val appState = testAppState()
         val controllerA = controller(appState, ACCOUNT_A, rowsForAccountA())
         val controllerB = controller(appState, ACCOUNT_B, rowsForAccountB(overlapping))
@@ -110,7 +133,7 @@ class ChatsScreenAccountSwitchStateTest {
                     appState = appState,
                     controller = current.value,
                     onOpenSettings = {},
-                    onOpenGroup = { _, _, _, _ -> },
+                    onOpenGroup = { item, _, _, _ -> onOpened(item.group.groupIdHex) },
                 )
             }
         }

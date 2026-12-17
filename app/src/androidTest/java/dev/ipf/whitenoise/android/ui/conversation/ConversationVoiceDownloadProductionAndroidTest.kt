@@ -746,13 +746,14 @@ private fun installInstrumentedVoiceRetryAdmission(state: WhiteNoiseAppState) {
         ) { _, method, _ ->
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
+                "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u, null))
                 "attachmentTransferSnapshot" ->
                     AttachmentTransferSnapshotFfi(
                         listOf(
                             AttachmentTransferStatusFfi(
                                 "voice-fixture",
                                 AttachmentTransferStateFfi.QUEUED,
+                                null,
                                 0u,
                                 0u,
                                 null,
@@ -1370,6 +1371,9 @@ private fun instrumentedGroup(): AppGroupRecordFfi =
         disbanding = false,
         disbandRequest = null,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )

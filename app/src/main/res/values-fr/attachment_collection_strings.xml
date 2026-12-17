@@ -14,6 +14,7 @@
     <string name="attachment_collection_state_queued">En attente</string>
     <string name="attachment_collection_state_preparing">Préparation</string>
     <string name="attachment_collection_state_uploading">Envoi en cours</string>
+    <string name="attachment_collection_state_paused">En pause</string>
     <string name="attachment_collection_state_published">Envoyé</string>
     <string name="attachment_collection_state_failed">Échec</string>
     <string name="attachment_collection_state_cancelled">Annulé</string>

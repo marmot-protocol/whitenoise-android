@@ -1,14 +1,8 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -26,23 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.NativePageBody
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
@@ -51,6 +38,9 @@ import dev.ipf.whitenoise.android.ui.common.drawNativePage
 import dev.ipf.whitenoise.android.ui.common.measuredPageBounds
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** One visibility clock owns both drawing and outgoing-slot disposal. */
 internal interface ConversationRouteTransition<T> {
@@ -74,10 +64,12 @@ private class RetainedConversationRoute<T>(
     override val targetState get() = target.value
     override val currentState get() =
         if (contentKey(settledState) == contentKey(targetState)) targetState else settledState
-    override val isRunning get() =
+    private val running by derivedStateOf {
         progress.isRunning ||
             contentKey(settledState) != contentKey(targetState) ||
             progress.value != if (targetState == null) 0f else 1f
+    }
+    override val isRunning get() = running
 
     fun retainLatestPayload() {
         val latest = targetState
@@ -92,17 +84,25 @@ private class RetainedConversationRoute<T>(
     ) {
         retainedStates = (retainedStates + destination).distinctBy(contentKey)
         val end = if (destination == null) 0f else 1f
+        val remaining = abs(end - progress.value).coerceIn(0f, 1f)
         if (suppressMotion) {
             progress.snapTo(end)
         } else {
-            progress.animateTo(
-                end,
+            val scaledFraction = if (remaining > 0f) remaining else 1f
+            val baseDuration =
                 if (destination == null) {
-                    SurfaceMotion.Close.spec()
+                    SurfaceMotion.Close.durationMillis
                 } else {
-                    conversationRouteAnimationSpec
-                },
-            )
+                    CONVERSATION_ROUTE_TRANSITION_MILLIS
+                }
+            val easing =
+                if (destination == null) {
+                    SurfaceMotion.Close.easing
+                } else {
+                    ConversationRouteEasing
+                }
+            val durationMillis = (baseDuration * scaledFraction).roundToInt().coerceAtLeast(1)
+            progress.animateTo(end, tween(durationMillis = durationMillis, easing = easing))
         }
         // Cancellation never reaches this point: an interrupted route keeps its live slots.
         val latest = targetState
@@ -120,10 +120,11 @@ internal fun <T> rememberConversationRouteTransition(
 ): ConversationRouteTransition<T> {
     val target = rememberUpdatedState(targetState)
     val latestKey = rememberUpdatedState(contentKey)
+    val effectiveSuppress = suppressMotion || !rememberSystemAnimationsEnabled()
     val transition = remember(ownerKey) { RetainedConversationRoute(targetState, target) { latestKey.value(it) } }
     SideEffect { transition.retainLatestPayload() }
-    LaunchedEffect(transition, contentKey(targetState), suppressMotion) {
-        transition.moveTo(targetState, suppressMotion)
+    LaunchedEffect(transition, contentKey(targetState), effectiveSuppress) {
+        transition.moveTo(targetState, effectiveSuppress)
     }
     return transition
 }
@@ -159,12 +160,7 @@ internal fun <T> ConversationRouteAnimatedContent(
         }
     }
     val containerMorph =
-        !suppressMotion &&
-            !replacingConversation &&
-            source != null &&
-            !source.isEmpty &&
-            !hostBounds.isEmpty &&
-            source.overlaps(hostBounds)
+        ConversationRouteMotionHelpers.canMorph(transition, suppressMotion, replacingConversation, source, hostBounds)
     val nativeBodies = remember(transition) { androidx.compose.runtime.mutableStateMapOf<Any?, NativePageBody>() }
     val separatedChrome = LocalComposerFabHandoff.current?.morphSurface == true
     val nativePresentation = separatedChrome || containerMorph
@@ -180,7 +176,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                 .fillMaxSize()
                 .onGloballyPositioned { hostBounds = it.motionBoundsOnScreen(view) }
                 .drawWithContent {
-                    if (containerMorph) {
+                    if (containerMorph && conversationVisibility.value > 0f) {
                         drawMeasuredPage(
                             measuredPageBounds(checkNotNull(source), hostBounds, conversationVisibility.value)
                                 .translate(-hostBounds.topLeft),
@@ -193,11 +189,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val unsettled =
-                                transition.isRunning ||
-                                    transition.currentState != transition.targetState ||
-                                    conversationVisibility.value < 1f
-                            if (containerMorph && unsettled) {
+                            if (containerMorph && ConversationRouteMotionHelpers.isUnsettled(transition, contentKey)) {
                                 event.changes.forEach { it.consume() }
                             }
                         }
@@ -221,6 +213,7 @@ internal fun <T> ConversationRouteAnimatedContent(
             }
         routes.forEach { retained ->
             val route = if (contentKey(retained) == targetKey) transition.targetState else retained
+            val isOwner = route == null || contentKey(route) == headerOwnerKey
             key(transition, contentKey(route)) {
                 val nativeBody = remember { NativePageBody() }
                 SideEffect { nativeBodies[contentKey(route)] = nativeBody }
@@ -237,19 +230,22 @@ internal fun <T> ConversationRouteAnimatedContent(
                             } else {
                                 val body = nativeBody.bounds?.translate(-hostBounds.topLeft)
                                 val targetBody = nativeBodies[targetKey]?.bounds?.translate(-hostBounds.topLeft)
+                                val visibility = conversationVisibility.value
+                                val bodyPresence =
+                                    if (isOwner) nativePageBodyPresence(visibility, route != null) else 0f
                                 drawNativePage(
                                     body = body,
                                     chrome = contentKey(route) == targetKey,
-                                    bodyPresence = nativePageBodyPresence(conversationVisibility.value, route != null),
+                                    bodyPresence = bodyPresence,
                                     bodyLimit = targetBody,
                                     header =
                                         conversationRouteHeaderMotion(
                                             header = nativeBody.header?.translate(-hostBounds.topLeft),
                                             body = body,
-                                            visibility = conversationVisibility.value,
+                                            visibility = visibility,
                                             conversationRoute = route != null,
                                             current = contentKey(route) == targetKey,
-                                            owner = route == null || contentKey(route) == headerOwnerKey,
+                                            owner = isOwner,
                                             direct = suppressMotion,
                                             travelPx = headerTravelPx,
                                         ),
@@ -259,11 +255,13 @@ internal fun <T> ConversationRouteAnimatedContent(
                             val progress = conversationVisibility.value
                             val conversationRoute = route != null
                             alpha =
-                                if (nativePresentation) {
-                                    1f
-                                } else {
-                                    conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion)
-                                }
+                                ConversationRouteMotionHelpers.ownerAlpha(
+                                    progress,
+                                    conversationRoute,
+                                    nativePresentation,
+                                    isOwner,
+                                    suppressMotion,
+                                )
                             translationX =
                                 (if (nativePresentation) 0f else travelPx) *
                                 routeForwardDirection *
@@ -295,12 +293,47 @@ internal fun <T> ConversationRouteAnimatedContent(
  */
 internal val ConversationRouteEasing = AppMotionOpenEasing
 
-/** Visibility and slot retention must finish on the same immutable timing specification. */
-private val conversationRouteAnimationSpec =
-    tween<Float>(
-        durationMillis = CONVERSATION_ROUTE_TRANSITION_MILLIS,
-        easing = ConversationRouteEasing,
-    )
+private object ConversationRouteMotionHelpers {
+    fun <T> canMorph(
+        transition: ConversationRouteTransition<T>,
+        suppressMotion: Boolean,
+        replacingConversation: Boolean,
+        source: Rect?,
+        hostBounds: Rect,
+    ): Boolean {
+        val activeRoute = transition.targetState != null || transition.currentState != null || transition.isRunning
+        return activeRoute &&
+            !suppressMotion &&
+            !replacingConversation &&
+            source != null &&
+            !source.isEmpty &&
+            !hostBounds.isEmpty &&
+            source.overlaps(hostBounds)
+    }
+
+    fun <T> isUnsettled(
+        transition: ConversationRouteTransition<T>,
+        contentKey: (T) -> Any?,
+    ): Boolean {
+        val expectedVisibility = if (transition.targetState == null) 0f else 1f
+        return transition.isRunning ||
+            contentKey(transition.currentState) != contentKey(transition.targetState) ||
+            transition.visibility.value != expectedVisibility
+    }
+
+    fun ownerAlpha(
+        progress: Float,
+        conversationRoute: Boolean,
+        nativePresentation: Boolean,
+        isOwner: Boolean,
+        suppressMotion: Boolean,
+    ): Float =
+        when {
+            nativePresentation -> 1f
+            !isOwner -> 0f
+            else -> conversationRouteLayerAlpha(progress, conversationRoute, suppressMotion)
+        }
+}
 
 /** Resolves one route layer's alpha from the shared intrinsic conversation visibility. */
 internal fun conversationRouteLayerAlpha(
@@ -324,17 +357,6 @@ internal fun conversationRouteLayerTranslation(
     return if (conversationRoute) 1f - boundedProgress else -boundedProgress
 }
 
-internal enum class QuickAccountSwitchMotion {
-    Animated,
-    Reduced,
-}
-
-internal enum class QuickAccountSwitchPhase {
-    AwaitingTarget,
-    RevealingTarget,
-    RevealComplete,
-}
-
 internal enum class QuickAccountSwitchRequestDisposition {
     Start,
     CancelPendingToCurrent,
@@ -345,11 +367,6 @@ internal data class QuickAccountSwitchTransition(
     val requestId: Long,
     val sourceAccountRef: String,
     val targetAccountRef: String,
-    val targetTitle: String,
-    val targetSeed: String,
-    val targetPictureUrl: String?,
-    val motion: QuickAccountSwitchMotion,
-    val phase: QuickAccountSwitchPhase = QuickAccountSwitchPhase.AwaitingTarget,
 )
 
 /** Returns whether an activation callback still belongs to the latest quick-switch request. */
@@ -394,110 +411,4 @@ internal fun quickAccountSwitchTargetLocallyReady(
     controllerAccountRef == activeAccountRef &&
         hasLoadedLocalSnapshot
 
-/** Shows the decorative cue only while a populated, ready target waits to reveal. */
-internal fun quickAccountSwitchShouldShowCue(
-    transition: QuickAccountSwitchTransition?,
-    activeAccountRef: String?,
-    targetLocallyReady: Boolean,
-    targetHasAnyChats: Boolean,
-): Boolean =
-    quickAccountSwitchOwnsTargetFrame(transition, activeAccountRef, targetLocallyReady) &&
-        targetHasAnyChats &&
-        transition?.motion == QuickAccountSwitchMotion.Animated &&
-        transition.phase == QuickAccountSwitchPhase.AwaitingTarget
-
-/** A branded identity frame above the already-composed target account. */
-@Composable
-@Suppress("FunctionNaming")
-internal fun QuickAccountSwitchTransitionOverlay(
-    transition: QuickAccountSwitchTransition?,
-    visible: Boolean,
-    onFinished: (Long) -> Unit,
-) {
-    key(transition?.requestId) {
-        val visibility = androidx.compose.runtime.remember { MutableTransitionState(visible) }
-        SideEffect { visibility.targetState = visible }
-        androidx.compose.animation.AnimatedVisibility(
-            visibleState = visibility,
-            enter = EnterTransition.None,
-            exit = fadeOut(tween(QUICK_ACCOUNT_SWITCH_TRANSITION_MILLIS)),
-        ) {
-            val cue = transition ?: return@AnimatedVisibility
-            QuickAccountSwitchCue(cue, blocksInput = visible)
-        }
-
-        LaunchedEffect(
-            transition?.requestId,
-            transition?.phase,
-            transition?.motion,
-            visibility.currentState,
-            visibility.targetState,
-            visibility.isIdle,
-        ) {
-            val request = transition ?: return@LaunchedEffect
-            val fadeHidden =
-                visibility.isIdle &&
-                    !visibility.currentState &&
-                    !visibility.targetState
-            val revealFinished =
-                request.motion == QuickAccountSwitchMotion.Animated &&
-                    request.phase == QuickAccountSwitchPhase.RevealingTarget &&
-                    fadeHidden
-            if (revealFinished) {
-                onFinished(request.requestId)
-            }
-        }
-    }
-}
-
-/**
- * Draws the full-surface target identity used during the bounded reveal. While [blocksInput], the cue swallows
- * touches, so none reach the frame beneath before the target is ready. Once the reveal starts the target below is
- * already safe, and touches pass through the fading cue to it: the fade never gates input (#3496).
- */
-@Composable
-@Suppress("FunctionNaming")
-private fun QuickAccountSwitchCue(
-    cue: QuickAccountSwitchTransition,
-    blocksInput: Boolean,
-) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                // Preserve the cue's internal contrast while the whole frame
-                // crossfades over an AMOLED-black destination.
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .background(MaterialTheme.colorScheme.background)
-                .then(if (blocksInput) Modifier.pointerInput(Unit) {} else Modifier)
-                .testTag(QUICK_ACCOUNT_SWITCH_CUE_TAG),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Avatar(
-                title = cue.targetTitle,
-                seed = cue.targetSeed,
-                pictureUrl = cue.targetPictureUrl,
-                size = 72.dp,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-            )
-            EmojiLabel(
-                text = stringResource(R.string.switching_to_account, cue.targetTitle),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-// Leave three 60 Hz presentation frames inside the issue's 180 ms end-to-end
-// budget: one to commit the reveal target, one to settle the fade, and one to
-// dispose the cue and deliver its completion effect.
-internal const val QUICK_ACCOUNT_SWITCH_TRANSITION_MILLIS = 128
-internal const val QUICK_ACCOUNT_SWITCH_MAX_PRESENTATION_MILLIS = 180
-internal const val QUICK_ACCOUNT_SWITCH_CUE_TAG = "quick-account-switch-cue"
 internal val CONVERSATION_ROUTE_LAYER_TRAVEL = 48.dp

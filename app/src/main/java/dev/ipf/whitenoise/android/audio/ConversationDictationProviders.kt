@@ -76,6 +76,7 @@ internal data class ConversationDictationProvider(
 // Exact compatibility exclusion: FUTO's placeholder is not a transcription engine. Do not infer
 // that other providers' classes containing "Dummy", "Test", etc. are unusable.
 private val FUTO_PLACEHOLDER = ComponentName("org.futo.voiceinput", "org.futo.voiceinput.DummyService")
+
 private const val BIND_RECOGNITION_SERVICE = "android.permission.BIND_RECOGNITION_SERVICE"
 
 @Suppress("MaxLineLength") // The named surface and provider types keep this one-argument transformation explicit.
@@ -200,7 +201,7 @@ private fun PackageManager.attachDiscoveredProviderMetadata(
     val isPinnedOfflinePackage = provider.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE
     val offlineInstallation =
         if (isPinnedOfflinePackage) {
-            installation?.takeIf { it.signer == OFFLINE_SPEECH_TO_TEXT_SIGNER }
+            installation?.takeIf { it.isVerifiedOfflineSpeech() }
         } else {
             null
         }

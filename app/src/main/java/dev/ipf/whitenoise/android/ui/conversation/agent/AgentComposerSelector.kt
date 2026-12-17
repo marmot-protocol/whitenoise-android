@@ -2,15 +2,12 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -41,40 +37,29 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
-import dev.ipf.whitenoise.android.ui.settings.StillPulse
-import dev.ipf.whitenoise.android.ui.settings.rememberTilePulse
 import kotlin.math.roundToInt
 
-/**
- * The composer's agent button for the chat's agents, or null while the chat has no known agent or the viewer has not
- * pinned the Agent shortcut. Known agents keep the slot while their sessions are read, so the toolbar does not shift.
- * The returned slot keeps its identity while agents come and go, so the toolbar's bindings stay equal.
- */
+/** Keeps the toolbar slot's identity while its live agents change. */
 @Composable
 internal fun rememberAgentComposerSelector(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     activity: ConversationAgentActivity?,
+    agents: List<AgentSelectorSlot>,
 ): ComposerAgentSlot? {
-    // Nothing is read while the viewer has removed the Agent shortcut from the toolbar.
-    val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
-    val known = if (pinned) activity?.knownAgents.orEmpty() else emptyList()
-    // Without the button the viewer can neither see nor clear the picked agent, so the pick ends with it.
-    if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
-    val agents = rememberAgentSelectorAgents(appState, controller, known)
     val current by rememberUpdatedState(agents)
     val slot: ComposerAgentSlot =
         remember(appState, controller, activity) {
             { modifier, enabled, canActivate ->
-                val onDetails: () -> Unit = { activity?.show() }
+                val onDetails: (String?) -> Unit = { pubkey -> activity?.show(pubkey) }
                 val target = activity?.messageTarget
                 AgentComposerSelector(appState, controller, current, target, onDetails, enabled, canActivate, modifier)
             }
@@ -90,32 +75,85 @@ private fun AgentComposerSelector(
     controller: ConversationController,
     agents: List<AgentSelectorSlot>,
     messageTarget: AgentMessageTarget?,
-    onDetails: () -> Unit,
+    onDetails: (String?) -> Unit,
     enabled: Boolean,
     canActivate: () -> Boolean,
     modifier: Modifier,
 ) {
     // Agents in a direct chat hear every message, so only a group chat offers a target.
     val target = messageTarget?.takeIf { !controller.isDirectConversation }
+    val (entries, senders) = rememberAgentSelectorEntries(appState, controller, agents)
+    AgentComposerSelector(
+        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
+        onSet = { entry, setting, value ->
+            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        },
+        onDetails = { onDetails(null) },
+        onAgentDetails = onDetails,
+        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
+        enabled = enabled,
+        canActivate = canActivate,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark and
+ * session for the life of the chat, so a refresh of the same session that names no model keeps the mark. Before an
+ * agent's first read lands, the mark comes from its session row in the loaded window when there is one.
+ */
+@Composable
+internal fun rememberAgentSelectorEntries(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    agents: List<AgentSelectorSlot>,
+): Pair<List<AgentSelectorEntry>, Map<String, AgentRequestSender>> {
     val account = controller.conversationAccountRef
     val viewer = controller.conversationAccountIdHex
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
+    // A refresh of the same session that names no model keeps the mark it already had, so the button never swaps marks;
+    // a different session starts from its own data. Written only once a composition is applied, so a discarded pass
+    // cannot leave a mark that never showed.
+    val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
+    // Until an agent has shown a mark, its latest session row in the loaded window gives one before its read lands.
+    val windowMarks = rememberWindowAgentMarks(controller, agents, seenMarks)
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
             val name = appState.displayNameForAccount(account, hex)
             val nameOf = { key: String -> appState.displayNameForAccount(account, key) }
             val picture = appState.contactAvatarSource(hex, accountRef = account)
+            val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
-                AgentSelectorEntry(hex, name, picture, null, null, emptyList(), loading = slot.loading)
+                AgentSelectorEntry(
+                    hex,
+                    name,
+                    picture,
+                    null,
+                    if (slot.loading) (seenMarks[hex] ?: windowMarks[hex])?.lab else null,
+                    emptyList(),
+                    slot.loading,
+                    allowRemoteAvatarFetch = allowRemoteAvatar,
+                )
             } else {
                 key(hex) {
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
+                    val session = overview.session.session
+                    val seen = seenMarks[hex] ?: windowMarks[hex]
+                    val lab =
+                        agentLabAfterRefresh(
+                            overview.session.harness,
+                            overview.body.settings,
+                            previous = seen?.lab,
+                            hadPrevious = seen != null && seen.session == session,
+                        )
+                    // An item that names no session cannot replace the mark a named session will come back to.
+                    if (session != null) SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = name,
@@ -124,31 +162,20 @@ private fun AgentComposerSelector(
                         session = overview.session.session,
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
-                        lab = agentLabFor(overview.session.harness, overview.body.settings),
+                        lab = lab,
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
+                        allowRemoteAvatarFetch = allowRemoteAvatar,
                     )
                 }
             }
         }
-    AgentComposerSelector(
-        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
-        onSet = { entry, setting, value ->
-            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
-        },
-        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
-        onDetails = onDetails,
-        enabled = enabled,
-        canActivate = canActivate,
-        modifier = modifier,
-    )
+    return entries to senders
 }
 
 /**
- * The agent button and its menu. The button shows the targeted agent, or else the first, most urgent, of [entries]; the
- * menu lists them all in the order they had when it opened, so live changes do not move groups under the finger. A
- * setting row opens that setting's options in place, and choosing one sends it through [onSet] and closes the menu.
- * With [onTarget], each agent offers to receive the viewer's messages. The button opens only while [enabled] and
- * [canActivate] allows, and the menu closes when the button is disabled.
+ * The agent button and its menu. The button shows the agent that is working, then the targeted agent, then a lone
+ * agent; several idle untargeted agents share the Agents mark. A single agent opens directly on its quick controls;
+ * several agents open on a compact agent list that slides into any agent's controls.
  */
 @Composable
 @Suppress("LongParameterList") // The menu's content, its actions and the toolbar slot's inputs.
@@ -160,17 +187,24 @@ internal fun AgentComposerSelector(
     enabled: Boolean = true,
     canActivate: () -> Boolean = { true },
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
+    onAgentDetails: (String?) -> Unit = { onDetails() },
 ) {
-    val shown = entries.firstOrNull { it.targeted } ?: entries.firstOrNull() ?: return
+    if (entries.isEmpty()) return
+    val face = rememberAgentButtonFace(entries)
+    val waitingEntry =
+        entries.firstOrNull { it.status == AgentStatus.WaitingForYou }
+            ?: entries.firstOrNull { it.status == AgentStatus.Waiting }
     var expanded by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(emptyList<String>()) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
     SideEffect { if (!enabled) expanded = false }
     Box {
         AgentSelectorButton(
-            entry = shown,
+            face = face,
             expanded = expanded,
             enabled = enabled,
+            agentCount = entries.size,
+            waitingEntry = waitingEntry,
             onClick = {
                 if (expanded) {
                     expanded = false
@@ -197,28 +231,29 @@ internal fun AgentComposerSelector(
             anchor = { anchor },
             onDismiss = { expanded = false },
             onSet = onSet,
-            onDetails = onDetails,
+            onDetails = onAgentDetails,
             onTarget = onTarget,
         )
     }
 }
 
 /**
- * The collapsed button: the agent's avatar in a 40 dp circle, ringed by a thin progress indicator while it works and
- * marked with a badge while it waits for the viewer, and with an @ while the viewer's messages go to it. TalkBack reads
- * the agent, its status, whether messages go to it and what the button opens.
+ * Each working agent's mark pulses independently. The description names the target without changing
+ * the marks' geometry. Several idle, untargeted agents share the neutral Agents mark.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun AgentSelectorButton(
-    entry: AgentSelectorEntry,
+    face: AgentButtonFace,
     expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    agentCount: Int = 1,
+    waitingEntry: AgentSelectorEntry? =
+        face.shown?.takeIf { it.status == AgentStatus.WaitingForYou || it.status == AgentStatus.Waiting },
 ) {
-    val status = stringResource(entry.status.selectorDescription, entry.name)
-    val targeted = stringResource(R.string.agent_selector_description_with_target, status, entry.name)
-    val description = if (entry.targeted) targeted else status
+    val description = agentSelectorDescription(face, agentCount, waitingEntry)
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -245,20 +280,75 @@ internal fun AgentSelectorButton(
                     .background(if (expanded) openTint else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                // A working agent breathes slowly instead of spinning a ring; still with animations off.
-                val pulse =
-                    if (entry.status == AgentStatus.Working) {
-                        rememberTilePulse(AGENT_PULSE_MILLIS, FastOutSlowInEasing)
-                    } else {
-                        StillPulse
-                    }
-                AgentLabAvatar(entry, AgentAvatarSize, Modifier.graphicsLayer { alpha = pulse.value })
+                if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
             }
-            if (entry.status == AgentStatus.WaitingForYou) {
-                Badge(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp))
-            }
-            if (entry.targeted) AgentTargetBadge(Modifier.align(Alignment.BottomEnd))
         }
+    }
+}
+
+/**
+ * Builds the collapsed button's TalkBack label: the shown agent and its status, any other working agents by name, an
+ * agent waiting on someone, and the agent the viewer's messages mention. Several idle untargeted agents are counted.
+ */
+@Composable
+private fun agentSelectorDescription(
+    face: AgentButtonFace,
+    agentCount: Int,
+    waitingEntry: AgentSelectorEntry?,
+): String {
+    val shown = face.shown ?: return severalAgentsDescription(agentCount, waitingEntry)
+    var description = stringResource(shown.status.selectorDescription, shown.name)
+    if (face.alsoWorking.isNotEmpty()) {
+        val others = listNames(face.alsoWorking.map { it.name })
+        description = stringResource(R.string.agent_selector_description_also_working, description, others)
+    }
+    if (waitingEntry != null && waitingEntry.pubkeyHex != shown.pubkeyHex) {
+        val waiting =
+            if (waitingEntry.status == AgentStatus.WaitingForYou) {
+                R.string.agent_selector_description_other_waiting_for_you
+            } else {
+                R.string.agent_selector_description_other_waiting
+            }
+        description = stringResource(waiting, description, waitingEntry.name)
+    }
+    val target = face.target
+    return if (target == null) {
+        description
+    } else {
+        stringResource(R.string.agent_selector_description_with_target, description, target.name)
+    }
+}
+
+/** The neutral button's label, naming an agent that waits on someone. */
+@Composable
+private fun severalAgentsDescription(
+    agentCount: Int,
+    waitingEntry: AgentSelectorEntry?,
+): String =
+    when (waitingEntry?.status) {
+        AgentStatus.WaitingForYou ->
+            stringResource(R.string.agent_selector_description_several_waiting_for_you, agentCount, waitingEntry.name)
+        AgentStatus.Waiting ->
+            stringResource(R.string.agent_selector_description_several_waiting, agentCount, waitingEntry.name)
+        else -> stringResource(R.string.agent_selector_description_several, agentCount)
+    }
+
+/** Neutral Agents glyph on the shared 28 dp circle when several untargeted agents share the chat. */
+@Composable
+private fun MultiAgentDisc(
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_ai_agents),
+            contentDescription = null,
+            modifier = Modifier.size(MultiAgentIconSize),
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -285,25 +375,8 @@ private val AgentStatus?.selectorDescription: Int
 
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 
-/** The working agent breathes slower than loading tiles; a fast pulse reads as agitation. */
-private const val AGENT_PULSE_MILLIS = 2000
-
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp
 private val AgentAvatarSize = 28.dp
 
-/** The small @ on the button's corner while the viewer's messages go to the shown agent. */
-@Composable
-private fun AgentTargetBadge(modifier: Modifier) {
-    Badge(
-        modifier.size(AgentTargetBadgeSize).testTag(AGENT_SELECTOR_TARGET_BADGE_TAG),
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(AgentTargetIconSize))
-    }
-}
-
-internal const val AGENT_SELECTOR_TARGET_BADGE_TAG = "composer.agent.target"
-private val AgentTargetBadgeSize = 16.dp
-private val AgentTargetIconSize = 12.dp
+private val MultiAgentIconSize = 16.dp

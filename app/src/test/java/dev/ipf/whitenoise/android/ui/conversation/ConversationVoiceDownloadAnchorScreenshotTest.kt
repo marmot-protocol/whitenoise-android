@@ -11,10 +11,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -52,6 +55,8 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceAttachmentPresentationRuntime
+import dev.ipf.whitenoise.android.ui.conversation.media.VOICE_SEEK_TRACK_TAG
+import dev.ipf.whitenoise.android.ui.conversation.media.VOICE_SPEED_PILL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentMaterializationRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentPresentationRuntime
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
@@ -417,6 +422,23 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             assertVoiceActionTarget(voiceId, R.string.voice_message_pause)
             assertViewportStayedFixed("retry and hydration", downloading, evidence, retryStart)
             assertNoScrollWrites("retry and hydration", evidence)
+
+            val playbackControlStart = evidence.checkpoint()
+            val bubbleAncestor = hasAnyAncestor(hasTestTag(messageBubbleColumnTestTag(voiceId)))
+            composeRule
+                .onNode(hasTestTag(VOICE_SPEED_PILL_TAG).and(bubbleAncestor), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule
+                .onNode(hasContentDescription("Playback speed 1.5×").and(bubbleAncestor), useUnmergedTree = true)
+                .assertIsDisplayed()
+            assertViewportStayedFixed("playback speed cycle", downloading, evidence, playbackControlStart)
+            assertNoScrollWrites("playback speed cycle", evidence)
+            clickVoiceAction(voiceId, R.string.voice_message_pause)
+            awaitVoiceAction(voiceId, R.string.voice_message_play)
+            assertViewportStayedFixed("pause after playback", downloading, evidence, playbackControlStart)
+            assertNoScrollWrites("pause after playback", evidence)
             assertEquals(3, control.materializationAttempts)
             assertTimelineOrder(fixture, fixture.records)
         } finally {
@@ -473,6 +495,17 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             awaitVoiceAction(voiceId, R.string.voice_message_pause)
             assertVoiceActionTarget(voiceId, R.string.voice_message_pause)
             assertVoiceBubbleFullyVisible(voiceId)
+            val bubbleAncestor = hasAnyAncestor(hasTestTag(messageBubbleColumnTestTag(voiceId)))
+            composeRule
+                .onNode(hasText("0:00 / 59:59").and(bubbleAncestor), useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule
+                .onNode(hasTestTag(VOICE_SPEED_PILL_TAG).and(bubbleAncestor), useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule
+                .onNode(hasTestTag(VOICE_SEEK_TRACK_TAG).and(bubbleAncestor), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
             composeRule
                 .onNodeWithTag(messageBubbleColumnTestTag(voiceId), useUnmergedTree = true)
                 .captureRoboImage("src/test/snapshots/voice_anchor_playback_large_font_rtl.png")

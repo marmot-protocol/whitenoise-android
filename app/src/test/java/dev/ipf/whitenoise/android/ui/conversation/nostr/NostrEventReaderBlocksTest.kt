@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownNostrEntityFfi
-import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdQuote
+import dev.ipf.whitenoise.android.ui.mdStrong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,8 +33,10 @@ class NostrEventReaderBlocksTest {
     fun mathChunksKeepDoubleSlashWithItsFollowingText() {
         val prefix = "a".repeat(4094)
         val content = prefix + "//filename"
-        val document = MarkdownDocumentFfi(listOf(MarkdownBlockFfi.MathBlock(content)), false, byteArrayOf())
-        val chunks = nostrReaderBlocks(document).map { (it as MarkdownBlockFfi.MathBlock).content }
+        val chunks =
+            nostrReaderBlocks(mdDoc(MarkdownBlockFfi.MathBlock(content))).map {
+                (it as MarkdownBlockFfi.MathBlock).content
+            }
         assertEquals(content, chunks.joinToString(""))
         assertEquals(listOf(prefix, "//filename"), chunks)
     }
@@ -60,9 +65,7 @@ class NostrEventReaderBlocksTest {
     @Test
     fun codePathChunksKeepSlashWithTheFilenameAndRetainEveryCharacter() {
         val content = "a".repeat(4095) + "/" + "\uD83D\uDE00_filename".repeat(900)
-        val block = MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", content)
-        val document = MarkdownDocumentFfi(listOf(block), false, byteArrayOf())
-        val chunks = nostrReaderBlocks(document).map { (it as MarkdownBlockFfi.CodeBlock).content }
+        val chunks = nostrReaderBlocks(mdDoc(mdCodeBlock(content))).map { (it as MarkdownBlockFfi.CodeBlock).content }
         assertTrue(chunks.size > 1)
         assertEquals(content, chunks.joinToString(""))
         assertEquals("a".repeat(4095), chunks.first())
@@ -82,10 +85,9 @@ class NostrEventReaderBlocksTest {
 
     @Test
     fun oversizedNestedMarkdownFallsBackRatherThanElidingEventContent() {
-        val paragraph = MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("context ".repeat(1000))))
-        val quote = MarkdownBlockFfi.BlockQuote(blocks = listOf(paragraph), blankLinesBefore = byteArrayOf())
-        assertFalse(nostrReaderCanFormat(MarkdownDocumentFfi(listOf(quote), false, byteArrayOf())))
-        assertTrue(nostrReaderCanFormat(MarkdownDocumentFfi(listOf(paragraph), false, byteArrayOf())))
+        val paragraph = mdParagraph("context ".repeat(1000))
+        assertFalse(nostrReaderCanFormat(mdDoc(mdQuote(paragraph))))
+        assertTrue(nostrReaderCanFormat(mdDoc(paragraph)))
     }
 
     @Test
@@ -99,24 +101,12 @@ class NostrEventReaderBlocksTest {
     @Test
     fun chunkingRetainsFormattingDestinationsAndAtomicProfileMentions() {
         val body = "Readable text ".repeat(10_000)
-        val link =
-            MarkdownInlineFfi.Link(
-                "https://example.com/source",
-                null,
-                listOf(MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text(body)))),
-                MarkdownLinkDestinationKindFfi.WEB,
-            )
-        val mention =
-            MarkdownInlineFfi.NostrMention(
-                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, "npub1example"),
-            )
-        val document =
-            MarkdownDocumentFfi(
-                listOf(MarkdownBlockFfi.Paragraph(listOf(link, mention))),
-                false,
-                byteArrayOf(),
-            )
-        val inlines = nostrReaderBlocks(document).flatMap { (it as MarkdownBlockFfi.Paragraph).inlines }
+        val link = mdLink("https://example.com/source", listOf(mdStrong(body)))
+        val mention = mdMention("npub1example")
+        val inlines =
+            nostrReaderBlocks(mdParagraphDoc(link, mention)).flatMap {
+                (it as MarkdownBlockFfi.Paragraph).inlines
+            }
         val links = inlines.filterIsInstance<MarkdownInlineFfi.Link>()
         assertTrue(links.size > 1)
         assertTrue(links.all { it.dest == link.dest && it.classification == link.classification })

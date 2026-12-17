@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatListViewQueryFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
@@ -296,7 +295,7 @@ internal fun ChatListItem.inLeftScope(): Boolean {
     val row = projection
     val groupLeft =
         group.selfMembership != SelfMembershipFfi.MEMBER ||
-            group.disbanded ||
+            group.isRetired ||
             group.disbanding ||
             group.disbandRequest != null ||
             group.leaveRequestPending
@@ -306,7 +305,7 @@ internal fun ChatListItem.inLeftScope(): Boolean {
                 row.selfMembership != SelfMembershipFfi.MEMBER ||
                     row.leaveRequestPending ||
                     row.disbanding ||
-                    row.lifecycleState == GroupLifecycleStateFfi.DISBANDED
+                    row.lifecycleState.isRetired
             )
     return groupLeft || rowLeft
 }
@@ -341,3 +340,34 @@ internal fun departedFolderMatches(
         )
     return matched.filterTo(HashSet()) { it in departedIds }
 }
+
+/**
+ * Drops one exact exclusion. [ChatFolderPreferences.excludeChat] keeps a manual member's claim, so a chat that
+ * was a member returns to the folder and one a rule matched stays rule-driven; nothing new is made a member.
+ */
+internal fun ChatFolderPreferences.restoreExcludedChat(
+    accountRef: String,
+    folderId: String,
+    chatId: String,
+): Boolean {
+    val account = accountRef.trim()
+    val chat = chatId.trim().lowercase(Locale.ROOT)
+    if (account.isEmpty() || chat.isEmpty()) return false
+    return synchronized(mutationLock) {
+        val current = loadAccount(account)
+        val excluded = current.exclusions[folderId].orEmpty()
+        if (current.folders.none { it.id == folderId } || chat !in excluded) return@synchronized false
+        persistFolders(account, current.copy(exclusions = current.exclusions + (folderId to (excluded - chat))))
+        true
+    }
+}
+
+/** Manual members that count: an excluded chat keeps its stored claim but is not shown or counted as included. */
+internal fun ChatFolderAccountState.visibleMembers(id: String) = membership[id].orEmpty() - exclusions[id].orEmpty()
+
+/** A saved draft's members plus the stored claims of chats that stay excluded, which the draft never listed. */
+internal fun ChatFolderAccountState.keptMembers(
+    folderId: String,
+    draft: Set<String>,
+    stillExcluded: Set<String>,
+): Set<String> = draft + membership[folderId].orEmpty().intersect(stillExcluded)

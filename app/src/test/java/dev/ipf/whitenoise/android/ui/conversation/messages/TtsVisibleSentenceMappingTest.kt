@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableText
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -136,7 +137,7 @@ class TtsVisibleSentenceMappingTest {
                     inlines =
                         listOf(
                             MarkdownInlineFfi.Text("See "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("docs")),

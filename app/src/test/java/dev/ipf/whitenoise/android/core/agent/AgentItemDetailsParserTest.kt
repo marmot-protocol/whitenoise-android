@@ -24,6 +24,48 @@ class AgentItemDetailsParserTest {
         body: String,
     ) = AgentItemBodyParser.parse(JSONObject("""{"type":"$type","body":$body}"""))
 
+    /** Each documented files_in wire value maps to its capability. */
+
+    @Test
+    fun sessionReadsExactFilesInWireValues() {
+        val cases = mapOf("none" to AgentFilesIn.None, "images" to AgentFilesIn.Images, "any" to AgentFilesIn.Any)
+        for ((wire, expected) in cases) {
+            val body = """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}"""
+            val session = parse("session", body) as AgentItemBody.Session
+            assertEquals(expected, session.filesIn)
+            assertFalse(session.foldsPromptsIntoActiveTurn)
+        }
+    }
+
+    /** Reads the active-turn behavior and attachment limits from the same session. */
+    @Test
+    fun sessionReadsFoldAndFilesInTogether() {
+        val body = """{"capabilities":{"mid_turn":"fold","files_in":"images"}}"""
+        val session = parse("session", body) as AgentItemBody.Session
+        assertTrue(session.foldsPromptsIntoActiveTurn)
+        assertEquals(AgentFilesIn.Images, session.filesIn)
+    }
+
+    /** Missing, null, non-string and unknown files_in values stay unknown. */
+
+    @Test
+    fun absentAndUnknownFilesInDoNotInventACapability() {
+        val bodies =
+            listOf(
+                "{}",
+                """{"capabilities":null}""",
+                """{"capabilities":[]}""",
+                """{"capabilities":{"interrupt":true}}""",
+                """{"capabilities":{"files_in":null}}""",
+                """{"capabilities":{"files_in":false}}""",
+                """{"capabilities":{"files_in":"documents"}}""",
+            )
+        for (body in bodies) {
+            val session = parse("session", body) as AgentItemBody.Session
+            assertNull(body, session.filesIn)
+        }
+    }
+
     /** A finished turn keeps its duration beside the starter and both token counts. */
     @Test
     fun turnReadsStarterDurationAndUsage() {
@@ -288,6 +330,7 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
         assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices[0].label.length)
         assertTrue(approval.choices[0].label.endsWith("…"))
+        assertTrue(approval.choices[0].labelTruncated)
 
         val manyOptions = JSONArray()
         repeat(MAX_AGENT_QUESTION_OPTIONS + 15) { i ->
@@ -324,6 +367,36 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_TOOL_CHANGES, tool.changes.size)
         assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes[0].diff.length)
         assertTrue(tool.changes[0].diff.endsWith("…"))
+    }
+
+    /** Approval choices mark labelTruncated only when the rendered label or fallback id exceeded the cap. */
+    @Test
+    fun approvalChoicesRecordLabelTruncationBoundaries() {
+        val exactLimit = "A".repeat(MAX_AGENT_LABEL_LENGTH)
+        val overLimit = "A".repeat(MAX_AGENT_LABEL_LENGTH + 1)
+        val overLimitId = "id_" + "x".repeat(MAX_AGENT_ID_LENGTH + 10)
+        val choices =
+            JSONArray()
+                .put(JSONObject().put("id", "short").put("label", "Allow once").put("effect", "allow"))
+                .put(JSONObject().put("id", "exact").put("label", exactLimit).put("effect", "allow"))
+                .put(JSONObject().put("id", "over").put("label", overLimit).put("effect", "allow"))
+                .put(JSONObject().put("id", "fallback_short").put("effect", "deny"))
+                .put(JSONObject().put("id", overLimitId).put("effect", "allow"))
+        val approval =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "approval").put("body", JSONObject().put("choices", choices)),
+            ) as AgentItemBody.Approval
+
+        assertEquals(5, approval.choices.size)
+        assertFalse(approval.choices[0].labelTruncated)
+        assertEquals("Allow once", approval.choices[0].label)
+        assertFalse(approval.choices[1].labelTruncated)
+        assertEquals(exactLimit, approval.choices[1].label)
+        assertTrue(approval.choices[2].labelTruncated)
+        assertTrue(approval.choices[2].label.endsWith("…"))
+        assertFalse(approval.choices[3].labelTruncated)
+        assertEquals("fallback_short", approval.choices[3].label)
+        assertTrue(approval.choices[4].labelTruncated)
     }
 
     /** Legitimate diffs, commands, questions, and tool input JSON below the 64 KB item limit are never truncated. */

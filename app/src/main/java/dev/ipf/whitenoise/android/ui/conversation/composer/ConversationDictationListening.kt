@@ -24,11 +24,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +52,7 @@ private const val DICTATION_LISTENING_BAR_COUNT = 3
 private const val DICTATION_LISTENING_BAR_MIN_HEIGHT_DP = 6f
 private const val DICTATION_LISTENING_BAR_HEIGHT_RANGE_DP = 8f
 private const val DICTATION_PULSE_FADE_MILLIS = 120
+private const val DICTATION_LISTENING_CYCLE_MILLIS = 900
 
 /**
  * The one place that names the continue command's glyph, so it can be swapped without touching
@@ -79,13 +78,14 @@ internal fun ConversationDictationListeningSlot(
             ConversationDictationListeningIndicator()
             if (previousPending) {
                 val pendingLabel = stringResource(R.string.dictation_processing)
-                CircularProgressIndicator(
+                VoiceSendingIndicator(
+                    size = DICTATION_LISTENING_PULSE_WIDTH,
+                    strokeWidth = 1.5.dp,
                     modifier =
                         Modifier
-                            .size(DICTATION_LISTENING_PULSE_WIDTH)
                             .testTag(DICTATION_PREVIOUS_PENDING_TAG)
                             .semantics { contentDescription = pendingLabel },
-                    strokeWidth = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -151,26 +151,25 @@ private fun DictationLeadingSlot(
     }
 }
 
-/** Three animated bars distinguish live capture from circular action processing. */
+/** Three animated bars distinguish live capture from circular action processing; static when reduced motion is on. */
 @Composable
 private fun ConversationDictationListeningIndicator() {
     val animationsEnabled = rememberSystemAnimationsEnabled()
-    val phase =
+    val phaseState =
         if (animationsEnabled) {
             val transition = rememberInfiniteTransition(label = "dictation listening")
-            transition
-                .animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec =
-                        infiniteRepeatable(
-                            animation = tween(durationMillis = 900, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart,
-                        ),
-                    label = "dictation listening phase",
-                ).value
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = DICTATION_LISTENING_CYCLE_MILLIS, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                label = "dictation listening phase",
+            )
         } else {
-            0f
+            null
         }
     val barColor = MaterialTheme.colorScheme.primary
     Canvas(
@@ -185,6 +184,7 @@ private fun ConversationDictationListeningIndicator() {
             barWidth * DICTATION_LISTENING_BAR_COUNT +
                 barSpacing * (DICTATION_LISTENING_BAR_COUNT - 1)
         val firstBarLeft = (size.width - totalWidth) / 2f
+        val phase = phaseState?.value ?: 0f
         repeat(DICTATION_LISTENING_BAR_COUNT) { index ->
             val phaseOffset = index / DICTATION_LISTENING_BAR_COUNT.toFloat()
             val level = ((sin((phase + phaseOffset) * 2f * PI) + 1f) / 2f).toFloat()

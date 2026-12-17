@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import kotlinx.coroutines.CancellationException
@@ -448,18 +449,17 @@ class GroupAvatarUploadAttemptTest {
     }
 
     /**
-     * The editor wires the attempt's end to crop recovery and clears loading in `finally`, so neither a
-     * stale owner nor an unreported `false` leaks an "interrupted" notice or a stuck spinner.
+     * The editor wires the attempt's end to crop recovery and clears loading in the shared mutation's
+     * `finally`, so neither a stale owner nor an unreported `false` leaks an "interrupted" notice or a
+     * stuck spinner.
      */
     @Test fun editorSettlesCropRecoveryAndLoadingOnEveryOutcome() {
-        val source =
-            listOf(
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-            ).first(File::isFile).readText()
+        val source = mainSource("ui/group/GroupEditScreen.kt")
         val upload = source.substringAfter("fun uploadPublicAvatar(").substringBefore("BackHandler {")
         assertTrue(upload.contains("finished = { if (acceptedCrop) cropRecovery.settled() }"))
         assertEquals("only the attempt's end settles crop recovery", 1, upload.split("cropRecovery.settled()").size - 1)
-        assertTrue(upload.contains("} finally {\n                    imageSaving = false"))
+        assertTrue("the upload runs through the shared image mutation", upload.contains("runImageMutation("))
+        val runner = source.substringAfter("fun runImageMutation(").substringBefore("fun updateImage(")
+        assertTrue(runner.contains("} finally {\n                    imageSaving = false"))
     }
 }

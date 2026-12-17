@@ -95,4 +95,20 @@
     <string name="storage_deselect">取消選取</string>
     <string name="storage_select_named">選取 %1$s</string>
     <string name="storage_open_failed">無法開啟此附件</string>
+    <string name="storage_saved_documents">已儲存的文件</string>
+    <string name="storage_document_destination_title">文件儲存位置</string>
+    <string name="storage_document_destination_downloads">下載</string>
+    <string name="storage_document_destination_chosen_folder">已選資料夾</string>
+    <string name="storage_document_destination_choose_folder">選擇資料夾…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">在此裝置上選擇一個可寫入的資料夾</string>
+    <string name="storage_document_destination_current_folder">目前資料夾：%1$s</string>
+    <string name="storage_document_destination_folder_subtitle">儲存聊天文件時套用</string>
+    <string name="storage_document_destination_ask">每次詢問</string>
+    <string name="storage_document_destination_ask_subtitle">每次儲存文件時選擇位置</string>
+    <string name="storage_document_destination_help">適用於從聊天或「媒體與檔案」儲存文件。相片與影片仍會儲存到相簿。</string>
+    <string name="storage_document_destination_folder_unavailable_value">資料夾無法使用</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">存取權限已遺失或資料夾已遭移除。請選擇其他位置。</string>
+    <string name="storage_document_destination_saved">文件儲存位置已更新</string>
+    <string name="storage_document_destination_cancelled">已取消選擇資料夾</string>
+    <string name="storage_document_destination_folder_failed">無法使用該資料夾。請選擇另一個可寫入的資料夾。</string>
 </resources>

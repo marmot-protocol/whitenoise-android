@@ -114,9 +114,20 @@ make_candidates "$candidates"
 cp "$candidates/stable/preview.apk" "$candidates/stable/extra.apk"
 expect_rejection 'multiple APKs' env PATH="$fake_bin:$PATH" "$verifier" "$candidates"
 make_candidates "$candidates"
-truncate -s 67108849 "$candidates/stable/preview.apk"
+# Use the size of the stable candidate that the publisher rejected in #5335.
+truncate -s 67982063 "$candidates/stable/preview.apk"
 (cd "$candidates/stable" && sha256sum preview.apk > SHA256SUMS)
-expect_rejection 'oversized APK' env PATH="$fake_bin:$PATH" "$verifier" "$candidates"
+truncate -s 83886080 "$candidates/isolated/preview.apk"
+(cd "$candidates/isolated" && sha256sum preview.apk > SHA256SUMS)
+PATH="$fake_bin:$PATH" "$verifier" "$candidates" >/dev/null
+
+truncate -s 83886081 "$candidates/isolated/preview.apk"
+(cd "$candidates/isolated" && sha256sum preview.apk > SHA256SUMS)
+if PATH="$fake_bin:$PATH" "$verifier" "$candidates" >"$tmp/oversized-apk.log" 2>&1; then
+  printf 'Expected rejection: oversized APK\n' >&2
+  exit 1
+fi
+grep -Fxq 'Preview isolated APK is 83886081 bytes, exceeding the 83886080-byte limit.' "$tmp/oversized-apk.log"
 make_candidates "$candidates"
 expect_rejection 'oversized expanded APK' env PATH="$fake_bin:$PATH" FAKE_EXPANDED_BYTES=536870913 "$verifier" "$candidates"
 

@@ -2,19 +2,20 @@
   "schema": 1,
   "budgets": {
     "staging": {
-      "max_apk_bytes": 71303168,
+      "max_apk_bytes": 76546048,
       "growth_percent": 10,
       "purpose": "Catch growth in the signed staging arm64 APK before artifact upload and internal distribution. This is not a measured Marmot transport limit.",
       "baseline": {
-        "apk_bytes": 64365733,
-        "apk": "whitenoise-staging-v8a-release-2026-12-08-a8b9076.apk",
-        "source_sha": "a8b907620db15aa5cb151fea3ea4c572f67a7888",
-        "run_url": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/48078603001",
+        "apk_bytes": 69315105,
+        "apk": "whitenoise-staging-v8a-release-2026-12-16-68f6a9f.apk",
+        "apk_sha256": "04710acef1723a860de57120436384bfd9d64c8359d1197c495c7a924f30882b",
+        "source_sha": "68f6a9fc26cf701b45ea170f1fcf134efdd049f3",
+        "run_url": "https://github.com/marmot-protocol/whitenoise-android/actions/runs/49816207604",
         "run_attempt": 1,
-        "report_artifact_id": 16176871988,
-        "report_artifact": "apk-size-staging-2033-a8b907620db15aa5cb151fea3ea4c572f67a7888",
-        "marmotkit_tag": "marmotkit-v0.22.0-rc.1",
-        "marmotkit_archive_sha256": "2c5c7f44b37fc5f8d398bec6f7ca4074b5e73220e539f6d8d1170ae3a71a0e55"
+        "report_artifact_id": 17016411557,
+        "report_artifact": "apk-size-staging-2064-68f6a9fc26cf701b45ea170f1fcf134efdd049f3",
+        "marmotkit_tag": "marmotkit-v0.24.0-rc.2",
+        "marmotkit_archive_sha256": "65c1a84848d0aab819dd82ca41a0ab0d3f8d9a49522cba42c8ec632d58c02dfb"
       }
     },
     "production": {

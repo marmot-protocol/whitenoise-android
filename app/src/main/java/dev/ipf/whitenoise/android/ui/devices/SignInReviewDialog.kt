@@ -8,6 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -15,14 +19,18 @@ import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Reviews one sign-in. Not now, Mine, don't link, This wasn't me (I don't recognize this for one from before this
  * device) and Dismiss are separate buttons that send separate answers, and closing the dialog with Back or a tap
  * outside sends none. Not now is offered only while the sign-in still waits, since MDK takes it once; Mine, don't
- * link only until it is given. The rejection says what it records and what it does not do before it is pressed.
+ * link only until it is given. All local review answers remain available when [canLink] is false (external signers),
+ * while the body copy omits linking instructions. A missing or different key adds a separate rejection decision.
+ * Re-reading an already answered sign-in abandons any decision still on screen.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -32,48 +40,111 @@ internal fun SignInReviewDialog(
     onClose: () -> Unit,
     mine: Boolean = false,
     onMine: () -> Unit = {},
-    readOnly: Boolean = false,
+    canLink: Boolean = true,
 ) {
     val choice = signInAnswerChoice(signIn)
     val question = if (signIn.beforeThisDevice) R.string.sign_in_question_before else R.string.sign_in_question_new
-    val canDefer = !readOnly && signIn.state == UnrecognizedSignInStateFfi.PROMPT
+    val rejectLabel = if (signIn.beforeThisDevice) R.string.sign_in_dont_recognize else R.string.sign_in_reject
+    val link = canLink && signIn.otherPqKey && choice != SignInAnswerChoice.DismissOnly
+    var step by remember(signIn, canLink) { mutableStateOf(SignInStep.Review) }
+    if (step != SignInStep.Review) {
+        SignInKeyDecision(step, rejectLabel, onClose, onBack = { step = SignInStep.Review }) {
+            onAnswer(SignInResponseFfi.REJECT)
+        }
+        return
+    }
+    val reject = {
+        if (signIn.otherPqKey) step = SignInStep.ConfirmRejection else onAnswer(SignInResponseFfi.REJECT)
+    }
+    val canDefer = signIn.state == UnrecognizedSignInStateFfi.PROMPT
     WhiteNoiseAlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(question)) },
-        text = { SignInReviewText(signIn, choice, mine, readOnly) },
+        text = { SignInReviewText(signIn, choice, mine, canLink) },
         confirmButton = {
-            when (choice) {
-                SignInAnswerChoice.DismissOnly ->
-                    if (!readOnly) {
-                        TextButton(
-                            onClick = { onAnswer(SignInResponseFfi.DISMISS) },
-                            modifier = Modifier.testTag(SIGN_IN_DISMISS_TAG),
-                        ) { Text(stringResource(R.string.sign_in_dismiss)) }
-                    }
-                SignInAnswerChoice.NotNowOrDontRecognize ->
-                    RejectButton(R.string.sign_in_dont_recognize) { onAnswer(SignInResponseFfi.REJECT) }
-                SignInAnswerChoice.NotNowOrReject ->
-                    RejectButton(R.string.sign_in_reject) { onAnswer(SignInResponseFfi.REJECT) }
+            when {
+                choice == SignInAnswerChoice.DismissOnly ->
+                    TextButton(
+                        onClick = { onAnswer(SignInResponseFfi.DISMISS) },
+                        modifier = Modifier.testTag(SIGN_IN_DISMISS_TAG),
+                    ) { Text(stringResource(R.string.sign_in_dismiss)) }
+                link ->
+                    TextButton(
+                        onClick = { step = SignInStep.LinkInstructions },
+                        modifier = Modifier.testTag(SIGN_IN_LINK_TAG),
+                    ) { Text(stringResource(R.string.link_request_link)) }
+                else -> RejectButton(rejectLabel, reject)
             }
         },
         dismissButton = {
-            if (canDefer && choice == SignInAnswerChoice.NotNowOrReject) {
-                NotNowButton { onAnswer(SignInResponseFfi.NOT_NOW) }
-            } else {
-                TextButton(onClick = onClose, modifier = Modifier.testTag(SIGN_IN_CLOSE_TAG)) {
-                    Text(stringResource(R.string.close))
-                }
-            }
-            if (canDefer && choice == SignInAnswerChoice.NotNowOrDontRecognize) {
-                NotNowButton { onAnswer(SignInResponseFfi.NOT_NOW) }
-            }
-            if (!readOnly && choice == SignInAnswerChoice.NotNowOrReject && !mine) {
-                TextButton(onClick = onMine, modifier = Modifier.testTag(SIGN_IN_MINE_TAG)) {
-                    Text(stringResource(R.string.sign_in_mine))
-                }
-            }
+            if (link) RejectButton(rejectLabel, reject)
+            SignInReviewDismissals(choice, canDefer, onAnswer, onClose, if (mine) null else onMine)
         },
     )
+}
+
+/** Keep local recognition, deferral, and closing independent from the link and reject decisions. */
+@Composable
+private fun SignInReviewDismissals(
+    choice: SignInAnswerChoice,
+    canDefer: Boolean,
+    onAnswer: (SignInResponseFfi) -> Unit,
+    onClose: () -> Unit,
+    onMine: (() -> Unit)?,
+) {
+    if (canDefer && choice == SignInAnswerChoice.NotNowOrReject) {
+        NotNowButton { onAnswer(SignInResponseFfi.NOT_NOW) }
+    } else {
+        TextButton(onClick = onClose, modifier = Modifier.testTag(SIGN_IN_CLOSE_TAG)) {
+            Text(stringResource(R.string.close))
+        }
+    }
+    if (canDefer && choice == SignInAnswerChoice.NotNowOrDontRecognize) {
+        NotNowButton { onAnswer(SignInResponseFfi.NOT_NOW) }
+    }
+    if (choice == SignInAnswerChoice.NotNowOrReject && onMine != null) {
+        TextButton(onClick = onMine, modifier = Modifier.testTag(SIGN_IN_MINE_TAG)) {
+            Text(stringResource(R.string.sign_in_mine))
+        }
+    }
+}
+
+/** A changed key must never turn recognition into approval without comparing both devices. */
+private enum class SignInStep {
+    Review,
+    LinkInstructions,
+    ConfirmRejection,
+}
+
+/** Pairing starts on the other device. This one must keep its key and approve the incoming comparison. */
+@Composable
+private fun SignInKeyDecision(
+    step: SignInStep,
+    rejectLabel: Int,
+    onClose: () -> Unit,
+    onBack: () -> Unit,
+    onReject: () -> Unit,
+) {
+    if (step == SignInStep.LinkInstructions) {
+        WhiteNoiseAlertDialog(
+            onDismissRequest = onBack,
+            title = { Text(stringResource(R.string.link_request_link)) },
+            text = { Text(stringResource(R.string.sign_in_link_instructions), Modifier.fadingVerticalScroll()) },
+            confirmButton = {
+                TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+            },
+        )
+    } else {
+        ConfirmDialog(
+            title = stringResource(rejectLabel),
+            message = stringResource(R.string.sign_in_reject_warning),
+            confirmLabel = stringResource(rejectLabel),
+            destructive = true,
+            onConfirm = onReject,
+            onDismiss = onBack,
+            confirmTag = SIGN_IN_REJECT_CONFIRM_TAG,
+        )
+    }
 }
 
 /** The Not now answer. */
@@ -104,16 +175,23 @@ private fun SignInReviewText(
     signIn: UnrecognizedSignInFfi,
     choice: SignInAnswerChoice,
     mine: Boolean,
-    readOnly: Boolean,
+    canLink: Boolean,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+    val explain = choice != SignInAnswerChoice.DismissOnly && !signIn.otherPqKey
+    Column(Modifier.fadingVerticalScroll(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
         signInWhen(signIn)?.let { Text(it) }
         signInSummary(signIn, mine).forEach { Text(it) }
-        if (!readOnly && choice != SignInAnswerChoice.DismissOnly) {
-            val detail = if (signIn.beforeThisDevice) R.string.sign_in_detail_before else R.string.sign_in_detail_new
+        if (explain) {
+            val detail =
+                when {
+                    signIn.beforeThisDevice && canLink -> R.string.sign_in_detail_before
+                    signIn.beforeThisDevice -> R.string.sign_in_detail_before_external_signer
+                    canLink -> R.string.sign_in_detail_new
+                    else -> R.string.sign_in_detail_new_external_signer
+                }
             Text(stringResource(detail))
         }
         if (signIn.previouslyLinkedHere) Text(stringResource(R.string.sign_in_previously_linked))
-        if (choice != SignInAnswerChoice.DismissOnly) Text(stringResource(R.string.sign_in_reject_confirm))
+        if (explain) Text(stringResource(R.string.sign_in_reject_confirm))
     }
 }

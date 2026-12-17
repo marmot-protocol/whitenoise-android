@@ -34,7 +34,28 @@
         "test_ids": [
           "GRP-001",
           "GRP-008",
-          "NCH-012"
+          "NCH-012",
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseAppState.showTransferAdminPicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+        "anchor": "fun WhiteNoiseAppState.showTransferAdminPicker(",
+        "test_ids": [
+          "GRP-008",
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseAppState.rememberTransferKeys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+        "anchor": "fun WhiteNoiseAppState.rememberTransferKeys(",
+        "test_ids": [
+          "GRP-008",
+          "CHL-027"
         ]
       }
     ],
@@ -55,10 +76,11 @@
       {
         "surface": "Transfer admin search",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
-        "anchor": "R.string.conversation_search_open",
+        "anchor": "WhiteNoiseEntityPickerSheet(",
         "test_ids": [
           "GRP-008",
-          "NCH-012"
+          "NCH-012",
+          "CHL-027"
         ]
       },
       {
@@ -66,15 +88,37 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
         "anchor": "R.string.no_matches",
         "test_ids": [
+          "GRP-008",
+          "CHL-027"
+        ]
+      },
+      {
+        "surface": "string:transfer_admin_picker_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+        "anchor": "R.string.transfer_admin_picker_title",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008",
+          "CHL-026",
+          "CHL-028",
+          "CHL-027"
+        ]
+      },
+      {
+        "surface": "string:transfer_admin_picker_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+        "anchor": "R.string.transfer_admin_picker_subtitle",
+        "test_ids": [
           "GRP-008"
         ]
       },
       {
-        "surface": "string:transfer_admin",
+        "surface": "string:transfer_admin_no_candidates",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
-        "anchor": "R.string.transfer_admin",
+        "anchor": "R.string.transfer_admin_no_candidates",
         "test_ids": [
-          "GRP-001"
+          "GRP-008",
+          "CHL-027"
         ]
       }
     ]

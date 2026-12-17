@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -25,6 +27,7 @@ import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
 import dev.ipf.whitenoise.android.state.resumedWithout
@@ -32,7 +35,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
 import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
-import dev.ipf.whitenoise.android.state.withStoredDraftAdmission
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +52,33 @@ internal data class CollectionSendRequest(
     val preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
+    val releasedModelChoices: AgentModelPromptChoices? = null,
 )
+
+/** The PDF sources this request still needs, so a resume asks only about those. */
+private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
+    documentUris
+        .zip(operation.items.drop(imageSlots.size))
+        .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
+        .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
+
+/** Keeps prepared inputs and a held model on the first run, while a recovered run rebuilds from the journal. */
+private fun CollectionSendRequest.startRun(
+    operation: AttachmentCollectionOperation,
+    epoch: Long,
+): CollectionRun =
+    CollectionRun(
+        operation.id,
+        operation.accountRef,
+        operation.groupIdHex,
+        epoch,
+        caption,
+        preparedImages.withoutStoredFiles(),
+        preparedDocuments.withoutStoredFiles(),
+        draftClear,
+        keepPdfMetadata = keptPdfUris(operation),
+        releasedModelChoices = releasedModelChoices,
+    )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
 internal enum class CollectionTokenStatus {
@@ -85,7 +113,7 @@ internal fun WhiteNoiseAppState.mdkCollectionTokenStatus(
 /**
  * Starts a collection operation for a non-reply Send of more than one item. Private share sources are leased
  * for the whole operation, the plan is journaled, and only then does the shelf settle and chunk 1 begin.
- * [onAfterSend] runs once, when the first chunk's bubble appears. [send] keeps the items' outgoing draft open
+ * [onAfterSend] reveals the pending rows once the shelf settles. [send] keeps the items' outgoing draft open
  * until the operation stops running here, so its later chunks and their thumbnails decode in that draft's worker.
  */
 @Suppress("LongMethod") // The journal and plaintext copies have one cancellation-safe admission.
@@ -104,6 +132,7 @@ internal fun ConversationMediaSender.startCollectionSend(
     val registry = appState.attachmentCollections
     val admission = registry.admissions.begin(account, groupIdHex)
     val original = this
+    val startedAtElapsedMs = SystemClock.elapsedRealtime()
     appState.launchMutation {
         var lease: PrivateShareSendLease? = null
         var stagedOperation: AttachmentCollectionOperation? = null
@@ -132,23 +161,9 @@ internal fun ConversationMediaSender.startCollectionSend(
             }
             if (!started) return@launchMutation appState.present(R.string.share_import_storage)
             completion.accept()
-            val run =
-                CollectionRun(
-                    operation.id,
-                    account,
-                    groupIdHex,
-                    sessionEpoch,
-                    request.caption,
-                    request.preparedImages.withoutStoredFiles(),
-                    request.preparedDocuments.withoutStoredFiles(),
-                    request.draftClear,
-                    onAfterSend,
-                    keepPdfMetadata =
-                        request.documentUris
-                            .zip(operation.items.drop(request.imageSlots.size))
-                            .filter { (originalUri, _) -> originalUri in request.keepPdfMetadata }
-                            .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) },
-                )
+            controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
+            onAfterSend()
+            val run = request.startRun(operation, sessionEpoch)
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)
         } catch (_: UnverifiedStoredDraftPdf) {
@@ -235,63 +250,6 @@ internal fun AttachmentCollectionOperation.withTokenStatuses(
             CollectionTokenStatus.UNRESOLVED, null -> result
         }
     }
-
-/**
- * Recovers this conversation's journaled operations after the process ended. An operation MDK accepted no
- * chunk of is dropped: the composer's native draft still owns that selection and caption, and sending it
- * from here too would duplicate it. Any other is shown paused, naming the items that can no longer be read.
- */
-internal suspend fun WhiteNoiseAppState.restoreCollectionOperations(
-    accountRef: String,
-    groupIdHex: String,
-    readable: (String) -> Boolean,
-    tokenStatus: suspend (String) -> CollectionTokenStatus? = mdkCollectionTokenStatus(accountRef, groupIdHex),
-) {
-    withStoredDraftAdmission(accountRef, groupIdHex) {
-        val registry = attachmentCollections
-        registry.operations.value.values
-            .filter { it.accountRef == accountRef && it.groupIdHex == groupIdHex && it.needsStoredDraftCleanup }
-            .forEach { finishCollectionDraftCleanup(it.id) }
-        withContext(Dispatchers.IO) { registry.journaledFor(accountRef, groupIdHex) }.forEach { journaled ->
-            restoreCollectionOperation(journaled, readable, tokenStatus)
-        }
-    }
-}
-
-/** Reconciles the native send tokens and retains accepted records until any selected-draft cleanup succeeds. */
-private suspend fun WhiteNoiseAppState.restoreCollectionOperation(
-    journaled: AttachmentCollectionOperation,
-    readable: (String) -> Boolean,
-    tokenStatus: suspend (String) -> CollectionTokenStatus?,
-) {
-    val registry = attachmentCollections
-    val admission = registry.admissions.begin(journaled.accountRef, journaled.groupIdHex)
-    try {
-        val statuses = collectionTokenStatuses(journaled, { false }, tokenStatus)
-        val reconciled = journaled.withTokenStatuses(statuses, registry.now())
-        // A token MDK could not be asked about may already be sent, so its record is kept for another try.
-        val unresolved = CollectionTokenStatus.UNRESOLVED in statuses.values
-        val unrecoverable =
-            withContext(Dispatchers.IO) {
-                reconciled.items
-                    .filter { !it.state.isSettled && (it.uri.isBlank() || !readable(it.uri)) }
-                    .mapTo(linkedSetOf()) { it.id }
-            }
-        val restored = reconciled.copy(paused = true, unrecoverableItemIds = unrecoverable)
-        if (!registry.adopt(restored, admission)) return
-        when {
-            reconciled.needsStoredDraftCleanup -> finishCollectionDraftCleanup(reconciled.id)
-            !unresolved && (reconciled.ownedByComposerDraft || reconciled.nextChunk == null) -> {
-                registry.discard(reconciled.id)
-                if (journaled.items.any { it.storedDraft != null }) {
-                    retainedConversationStates.recordNativeComposerCleanup(journaled.accountRef, journaled.groupIdHex)
-                }
-            }
-        }
-    } finally {
-        registry.admissions.release(admission)
-    }
-}
 
 /**
  * Continues a paused operation with the same stable ids: MDK is asked about recorded tokens again, unreadable

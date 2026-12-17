@@ -64,7 +64,7 @@ internal class ConversationDictationController internal constructor(
         value: TextFieldValue,
     ) -> Long?,
     internal val targetAvailable: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
-    private val targetReplyAvailable: (
+    internal val targetReplyAvailable: (
         accountRef: String,
         groupIdHex: String,
         replyToMessageIdHex: String?,
@@ -86,6 +86,10 @@ internal class ConversationDictationController internal constructor(
         ConversationDictationDeliveryMode.PasteIntoDraft
     },
     internal val sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
+    internal val detachedTranslation: (
+        target: ConversationDictationTarget,
+        choice: ConversationDictationTranslationChoice,
+    ) -> ConversationDictationTranslation? = { _, _ -> null },
     private val providerDisclosureAccepted: (DictationDisclosureIdentity?) -> Boolean = { false },
     private val markProviderDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit = {},
     private val offlineDisclosureAccepted: () -> Boolean = { false },
@@ -125,6 +129,10 @@ internal class ConversationDictationController internal constructor(
             ConversationDictationDeliveryMode.PasteIntoDraft
         },
         sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
+        detachedTranslation: (
+            target: ConversationDictationTarget,
+            choice: ConversationDictationTranslationChoice,
+        ) -> ConversationDictationTranslation? = { _, _ -> null },
         onSendBlocked: () -> Unit = {},
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
     ) : this(
@@ -150,6 +158,7 @@ internal class ConversationDictationController internal constructor(
         pauseOtherAudio = pauseOtherAudio,
         silenceDeliveryMode = silenceDeliveryMode,
         sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
+        detachedTranslation = detachedTranslation,
         onSendBlocked = onSendBlocked,
         providerDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.isAccepted(context, identity)
@@ -235,7 +244,13 @@ internal class ConversationDictationController internal constructor(
     internal var recoveryDeadlineElapsedMillis: Long? = null
     internal var recoveryProtectionExpired = false
     internal var pendingForegroundRecoverySessionId: Long? = null
+    internal var originReplyInvalidatedSessionId: Long? = null
+    internal var originTranslationInvalidatedSessionId: Long? = null
     internal var composerTranslationBinding: ConversationDictationTranslationBinding? = null
+        set(value) {
+            field = value
+            syncTranslationBinding(value)
+        }
     internal var microphoneSettingsRecovery: DictationMicrophoneRecovery? = null
     internal var microphoneHostReady: () -> Boolean = { true }
     internal var microphoneOriginValid: () -> Boolean = { true }
@@ -318,20 +333,27 @@ internal class ConversationDictationController internal constructor(
     /** The completion button that owns indeterminate work for the current visible phase. */
     val processingDeliveryMode: ConversationDictationDeliveryMode?
         get() =
-            if (followUp.pending != null) {
-                followUp.processingMode
-            } else if (finishRequested && inActiveRecognitionState) {
-                requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
-            } else {
-                null
+            when {
+                followUp.pending != null -> followUp.processingMode
+                finishRequested && inActiveRecognitionState ->
+                    requestedDeliveryMode ?: ConversationDictationDeliveryMode.PasteIntoDraft
+                else -> null
             }
+
+    /** Whether caller audio still holds unsent audio, or [default] when the platform cannot answer. */
+    internal fun callerAudioHasPendingOr(default: Boolean): Boolean =
+        runCatching(platform::callerAudioHasPending)
+            .getOrDefault(default)
+
+    /** Whether the dictation target can still accept text, treating a failed check as unavailable. */
+    private fun targetAvailableOrFalse(
+        accountRef: String,
+        groupIdHex: String,
+    ): Boolean = runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
 
     /** Whether recovery can retranscribe sealed audio without reopening capture. */
     val canRetryRetainedAudio: Boolean
-        get() =
-            state is ConversationDictationState.Failed &&
-                finishRequested &&
-                runCatching(platform::callerAudioHasPending).getOrDefault(false)
+        get() = state is ConversationDictationState.Failed && finishRequested && callerAudioHasPendingOr(false)
 
     /** Editor changes do not turn previously saved text into unsaved recovery work. */
     val hasUnrecoveredTranscript: Boolean
@@ -344,10 +366,9 @@ internal class ConversationDictationController internal constructor(
 
     /** Retry Send cannot consume a draft that changed after automatic recovery. */
     val canRetryRecoveredSend: Boolean
-        get() {
-            val failed = state as? ConversationDictationState.Failed ?: return false
-            return completion.draftRecovery.sendTarget(failed.sessionId, failed.target) != null
-        }
+        get() =
+            (state as? ConversationDictationState.Failed)
+                ?.let { completion.draftRecovery.sendTarget(it.sessionId, it.target) != null } == true
 
     /** The speech service package a provider failure's recovery action has to open. */
     val speechProviderPackage: String?
@@ -398,7 +419,7 @@ internal class ConversationDictationController internal constructor(
                 current.target != null && !isOwnedBy(accountRef, groupIdHex) ->
                     if (failed != null &&
                         failedComposerPhase(failed) == ConversationDictationComposerPhase.Ready &&
-                        runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
+                        targetAvailableOrFalse(accountRef, groupIdHex)
                     ) {
                         ConversationDictationComposerPhase.Ready
                     } else {
@@ -408,7 +429,7 @@ internal class ConversationDictationController internal constructor(
                 failed != null -> failedComposerPhase(failed)
                 recoveryHandedToComposer -> ConversationDictationComposerPhase.Transcribing
                 current !is ConversationDictationState.Idle -> ConversationDictationComposerPhase.Protected
-                !runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false) ->
+                !targetAvailableOrFalse(accountRef, groupIdHex) ->
                     ConversationDictationComposerPhase.TargetUnavailable
                 else -> ConversationDictationComposerPhase.Ready
             }
@@ -428,7 +449,7 @@ internal class ConversationDictationController internal constructor(
         replyToMessageIdHex: String?,
         outgoingTranslation: ConversationDictationTranslationChoice? = null,
     ): ConversationDictationComposerAccess {
-        if (!runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)) {
+        if (!targetAvailableOrFalse(accountRef, groupIdHex)) {
             return composerAccess(accountRef, groupIdHex).copy(
                 phase = ConversationDictationComposerPhase.TargetUnavailable,
             )
@@ -645,22 +666,6 @@ internal class ConversationDictationController internal constructor(
         return true
     }
 
-    /**
-     * Reply identity is part of the immutable origin, not mutable composer decoration. A mounted controller must
-     * still match both null and non-null reply origins. With no mounted controller, only a non-reply session may
-     * continue: a real reply's composer context is not durable, and pasting it as standalone text would retarget it.
-     */
-    internal fun targetAvailable(target: ConversationDictationTarget): Boolean {
-        if (!targetAvailable(target.accountRef, target.groupIdHex)) return false
-        return when (
-            targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)
-        ) {
-            true -> true
-            false -> false
-            null -> target.replyToMessageIdHex == null
-        }
-    }
-
     /** The choice applies on the next gesture, never as a side effect of selecting a row. */
     fun onProviderSelected() {
         if (state is ConversationDictationState.ProviderSelectionRequired) cancel()
@@ -694,9 +699,9 @@ internal class ConversationDictationController internal constructor(
                     ConversationDictationFailure.PermissionDenied
                 }
             fail(pending.sessionId, pending.target, failure)
-            return
+        } else {
+            resumeAfterMicrophonePermission(pending)
         }
-        resumeAfterMicrophonePermission(pending)
     }
 
     /** Claims one permission request so recomposition or Activity recreation cannot launch it twice. */
@@ -1003,10 +1008,7 @@ internal class ConversationDictationController internal constructor(
         }
         (state as? ConversationDictationState.Failed)?.let(this::handRecoveryToComposer)
         val savedFailure = state is ConversationDictationState.Failed && !hasUnrecoveredTranscript
-        if (savedFailure &&
-            !foregroundMicrophoneRequired &&
-            !runCatching(platform::callerAudioHasPending).getOrDefault(true)
-        ) {
+        if (savedFailure && !foregroundMicrophoneRequired && !callerAudioHasPendingOr(true)) {
             // The foreground composer now shows the failure; until this return keep its Open-app card.
             releaseDurableSessionLease()
         }
@@ -1039,7 +1041,7 @@ internal class ConversationDictationController internal constructor(
         if (!owned) return
         foregroundLease.onServiceDestroyed()
         if (state is ConversationDictationState.Failed) return
-        if (finishRequested && runCatching(platform::callerAudioHasPending).getOrDefault(false)) {
+        if (finishRequested && callerAudioHasPendingOr(false)) {
             failWithRetainedCallerAudio(
                 requireNotNull(state.sessionId),
                 requireNotNull(state.target),
@@ -1065,7 +1067,7 @@ internal class ConversationDictationController internal constructor(
             return
         }
         val current = state as? ConversationDictationState.Starting ?: return
-        val retryingSealedAudio = finishRequested && runCatching(platform::callerAudioHasPending).getOrDefault(false)
+        val retryingSealedAudio = finishRequested && callerAudioHasPendingOr(false)
         if (
             !foregroundLease.active ||
             foregroundLease.ready ||
@@ -1076,7 +1078,7 @@ internal class ConversationDictationController internal constructor(
         }
         if (!foregroundLease.notePromotion()) return
         try {
-            if (!targetAvailable(current.target)) {
+            if (!targetAvailable(current.target, allowDetachedReply = true)) {
                 if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
                 return
             }
@@ -1084,25 +1086,20 @@ internal class ConversationDictationController internal constructor(
                 acknowledgeSealedAudioReady(current, sessionToken)
                 return
             }
-            when (platform.microphoneAccess()) {
-                ConversationDictationMicrophoneAccess.Granted -> {
-                    if (!platform.recognitionAvailable()) {
-                        fail(current.sessionId, current.target, ConversationDictationFailure.ProviderUnavailable)
-                        return
-                    }
+            val accessFailure =
+                when (platform.microphoneAccess()) {
+                    ConversationDictationMicrophoneAccess.Granted ->
+                        if (platform.recognitionAvailable()) null else ConversationDictationFailure.ProviderUnavailable
+                    ConversationDictationMicrophoneAccess.RuntimePermissionRequired ->
+                        ConversationDictationFailure.PermissionDenied
+                    ConversationDictationMicrophoneAccess.AppOpDenied ->
+                        ConversationDictationFailure.PermissionPermanentlyDenied
+                    ConversationDictationMicrophoneAccess.MicrophoneMuted ->
+                        ConversationDictationFailure.MicrophoneMuted
                 }
-                ConversationDictationMicrophoneAccess.RuntimePermissionRequired -> {
-                    fail(current.sessionId, current.target, ConversationDictationFailure.PermissionDenied)
-                    return
-                }
-                ConversationDictationMicrophoneAccess.AppOpDenied -> {
-                    fail(current.sessionId, current.target, ConversationDictationFailure.PermissionPermanentlyDenied)
-                    return
-                }
-                ConversationDictationMicrophoneAccess.MicrophoneMuted -> {
-                    fail(current.sessionId, current.target, ConversationDictationFailure.MicrophoneMuted)
-                    return
-                }
+            if (accessFailure != null) {
+                fail(current.sessionId, current.target, accessFailure)
+                return
             }
         } catch (_: RuntimeException) {
             if (ownsDurableSession(current.sessionId, sessionToken)) {

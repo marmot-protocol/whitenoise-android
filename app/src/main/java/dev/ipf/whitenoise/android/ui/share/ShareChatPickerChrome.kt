@@ -10,9 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,11 +32,21 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
+import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 
 /**
@@ -104,7 +119,16 @@ internal fun ChatPickerSendingAccountRow(
     compact: Boolean = false,
     testTag: String = SHARE_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG,
 ) {
-    val accountTitle = appState.networkDisplayName(account.accountIdHex)
+    val name = appState.networkDisplayNameOrNull(account.accountIdHex)
+    val shortKey = if (compact && name != null) null else appState.shortNpub(account.accountIdHex)
+    val accountTitle = name ?: shortKey.orEmpty()
+    // A published title can itself be the sender’s abbreviated key, even without a subtitle.
+    val npub =
+        if (compact && name != null) {
+            appState.compactSenderKey(account.accountIdHex, name)
+        } else {
+            appState.npubForDisplay(account.accountIdHex)
+        }
     Surface(
         onClick = { if (multipleAccounts) onOpenSelector() },
         enabled = multipleAccounts,
@@ -126,9 +150,9 @@ internal fun ChatPickerSendingAccountRow(
                 pictureDomain = AvatarImageLoader.publicProfiles(),
             )
             ShareChatPickerAccountIdentity(
-                appState = appState,
-                account = account,
                 accountTitle = accountTitle,
+                key = personKeyPlacement(accountTitle, shortKey, npub),
+                multipleAccounts = multipleAccounts,
                 compact = compact,
                 modifier = Modifier.weight(1f),
             )
@@ -142,43 +166,99 @@ internal fun ChatPickerSendingAccountRow(
     }
 }
 
+/** Only a key-shaped title needs a cache miss resolved. A different sender must never inherit the result. */
+@Composable
+private fun WhiteNoiseAppState.compactSenderKey(
+    accountIdHex: String,
+    title: String,
+): String {
+    val cached = profiles.cachedNpub(accountIdHex)
+    if (cached != null || !title.trimStart().startsWith(NPUB_PREFIX)) return cached.orEmpty()
+    val resolved = remember(this, activeAccountRef, runtimeGeneration, accountIdHex) { mutableStateOf("") }
+    LaunchedEffect(resolved) { resolved.value = profiles.readNpubPresentation(accountIdHex).orEmpty() }
+    return resolved.value
+}
+
 /** Name and short identity block for one sending account. */
 @Composable
 internal fun ShareChatPickerAccountIdentity(
-    appState: WhiteNoiseAppState,
-    account: AccountSummaryFfi,
     accountTitle: String,
+    key: PersonKeyPlacement,
+    multipleAccounts: Boolean,
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        if (compact) {
-            val sendingAs = stringResource(R.string.share_sending_as_value, accountTitle)
-            EmojiLabel(
-                text = accountTitle,
-                modifier = Modifier.semantics { contentDescription = sendingAs },
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        } else {
+        if (!compact) {
             Text(
                 text = stringResource(R.string.share_sending_as),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            EmojiLabel(
+        }
+        val titleModifier =
+            if (compact) {
+                val sendingAs = stringResource(R.string.share_sending_as_value, accountTitle)
+                Modifier.semantics { contentDescription = sendingAs }
+            } else {
+                Modifier
+            }
+        val titleStyle = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+        if (key.inTitle && key.publicKey != null) {
+            PublicKeyCopyText(
                 accountTitle,
-                style = MaterialTheme.typography.bodyLarge,
+                key.publicKey,
+                modifier = titleModifier,
+                style = titleStyle,
+                keyboardFocusable = !multipleAccounts,
+            )
+        } else {
+            EmojiLabel(
+                text = accountTitle,
+                modifier = titleModifier,
+                style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!compact && key.subtitle != null) {
             PublicKeyCopyText(
-                appState.shortNpub(account.accountIdHex),
-                appState.npubForDisplay(account.accountIdHex),
+                key.subtitle,
+                key.publicKey.orEmpty(),
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                keyboardFocusable = !multipleAccounts,
             )
         }
+    }
+}
+
+/** Share-specific actions, app notices, and snackbar host below the shared Close bar. */
+@Composable
+internal fun ShareChatPickerTopBar(
+    title: String,
+    selectedAccountRef: String?,
+    onDismiss: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onOpenEmojiSet: ((String) -> Unit)?,
+) {
+    // App banners and the picker's own snackbars sit below its bar, never over the footer (#3312).
+    Column {
+        WhiteNoiseTopBar(
+            title = title,
+            onBack = onDismiss,
+            containerColor = amoledSheetContainerColor(),
+            navigation = WhiteNoiseTopBarNavigation.Close,
+            actions = {
+                if (onOpenEmojiSet != null && selectedAccountRef != null) {
+                    val (origin, open) = rememberSettingsRouteClick { onOpenEmojiSet(selectedAccountRef) }
+                    TextButton(onClick = open, modifier = origin) {
+                        Text(stringResource(R.string.emoji_sets_open))
+                    }
+                }
+            },
+        )
+        TopNoticeSlot()
+        WhiteNoiseSnackbarHost(snackbarHostState)
     }
 }

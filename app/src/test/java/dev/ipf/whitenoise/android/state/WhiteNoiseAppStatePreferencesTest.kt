@@ -29,6 +29,21 @@ class WhiteNoiseAppStatePreferencesTest {
         preferences.edit().clear().commit()
     }
 
+    /** The optional shortcut survives recreation and both ways to turn it off. */
+    @Test
+    fun doubleTapReactionIsOptInAndResetsWithGestures() {
+        val first = SwipePreferences(preferences)
+        assertNull(first.state.doubleTapReaction)
+        first.setDoubleTapReaction("👍🏽")
+        val reopened = SwipePreferences(preferences)
+        assertEquals("👍🏽", reopened.state.doubleTapReaction)
+        reopened.setDoubleTapReaction(null)
+        assertNull(SwipePreferences(preferences).state.doubleTapReaction)
+        reopened.setDoubleTapReaction("❤️")
+        reopened.reset()
+        assertNull(SwipePreferences(preferences).state.doubleTapReaction)
+    }
+
     /** Unset choices follow the legacy reply direction, while explicit physical bindings survive recreation. */
     @Test fun swipePreferencesRetainPhysicalBindingsAndResetDefaults() {
         val first = SwipePreferences(preferences)
@@ -108,78 +123,6 @@ class WhiteNoiseAppStatePreferencesTest {
         val context = RuntimeEnvironment.getApplication().applicationContext
         ChatScreenshotPreferences.writeAllowChatScreenshots(preferences, false)
         assertFalse(ChatScreenshotPreferences.readAllowChatScreenshots(context))
-    }
-
-    /** An unset account/conversation choice keeps long-message collapsing enabled. */
-    @Test
-    fun longMessageCollapseDefaultsOnPerAccountGroup() {
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Disabling collapse affects only the exact account/conversation pair. */
-    @Test
-    fun longMessageCollapsePersistsPerAccountGroup() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-b"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-b", "group-a"))
-    }
-
-    /** Re-enabling collapse restores its default rather than retaining an unnecessary override. */
-    @Test
-    fun longMessageCollapseReenabledReturnsToDefault() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", false)
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "group-a", true)
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Whitespace and hex case do not create a second conversation preference key. */
-    @Test
-    fun longMessageCollapseNormalizesIds() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, " account-a ", " GROUP-A ", false)
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-    }
-
-    /** Invalid ownership cannot store an override or change another pair's default. */
-    @Test
-    fun longMessageCollapseIgnoresBlankAccountOrGroup() {
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "", "group-a", false)
-        LongMessageCollapsePreferences.writeCollapseLongMessages(preferences, "account-a", "   ", false)
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "", "group-a"))
-        assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", ""))
-    }
-
-    /** App-state color access uses the active account and never falls back to legacy unscoped writes. */
-    @Test
-    fun globalBubbleColorReadsAndWritesUseTheActiveAccountScope() {
-        BubbleColorPreferences.writeGlobalColor(
-            preferences,
-            accountRef = "account-a",
-            theme = BubbleTheme.Dark,
-            side = BubbleSide.Mine,
-            argb = 0xFF112233,
-        )
-        val appState =
-            WhiteNoiseAppState(
-                context = RuntimeEnvironment.getApplication().applicationContext,
-                draftStore = DraftStore(StateBNoDrafts),
-                accountIdHexResolver = { null },
-                accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b")),
-                activeAccountRef = "account-a",
-            )
-        assertEquals(0xFF112233, appState.globalBubbleColorArgb(BubbleTheme.Dark, BubbleSide.Mine))
-        appState.updateGlobalBubbleColor(BubbleTheme.Dark, BubbleSide.Mine, 0xFF445566)
-        assertEquals(
-            0xFF445566,
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-a",
-                theme = BubbleTheme.Dark,
-                side = BubbleSide.Mine,
-            ),
-        )
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Dark, BubbleSide.Mine))
     }
 
     /** Rendering can read a represented account while an edit belongs only to the active account. */

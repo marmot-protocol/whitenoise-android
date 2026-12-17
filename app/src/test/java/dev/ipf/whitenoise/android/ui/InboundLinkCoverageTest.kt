@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -77,6 +79,55 @@ class InboundLinkCoverageTest {
                 composeRule.runOnIdle { pending.value = "marmot://profile/not-an-npub" }
                 composeRule.runOnIdle { assertEquals(listOf("marmot://foo", "marmot://profile/not-an-npub"), handled) }
                 composeRule.onNodeWithTag(STARTUP_LOADING_TEST_TAG).assertDoesNotExist()
+            } finally {
+                composeRule.runOnIdle {
+                    visible.value = false
+                    shell.release()
+                }
+                composeRule.waitForIdle()
+                fixture.close()
+            }
+        }
+
+    /** Reserved privileged authorities show an anti-phishing notice instead of generic unsupported-link handling. */
+    @Test fun reservedPrivilegedAuthoritiesShowAntiPhishingNoticeAndAreConsumed() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val fixture = readyAccountFixture(context)
+            fixture.bootstrap()
+            val app = fixture.appState
+            app.markDefaultNotificationsEnableAttempted()
+            val shell = MainShellStateHolder(app, SavedStateHandle())
+            val pending = mutableStateOf<String?>("marmot://link-device/token-123")
+            val handled = mutableListOf<String>()
+            val visible = mutableStateOf(true)
+            try {
+                composeRule.setUiOtherContent {
+                    if (visible.value) {
+                        WhiteNoiseApp(
+                            app,
+                            shell,
+                            0,
+                            0,
+                            inboundProfilePayload = pending.value,
+                            onProfilePayloadHandled = { link ->
+                                handled += link
+                                if (pending.value == link) pending.value = null
+                            },
+                        )
+                    }
+                }
+                composeRule.runOnIdle { assertEquals(listOf("marmot://link-device/token-123"), handled) }
+                composeRule.onNodeWithText(context.getString(R.string.toast_blocked_privileged_link)).assertExists()
+                composeRule.onNodeWithText(context.getString(R.string.toast_unsupported_link)).assertDoesNotExist()
+                composeRule.runOnIdle { pending.value = "whitenoise://account-restore/backup-xyz" }
+                composeRule.runOnIdle {
+                    assertEquals(
+                        listOf("marmot://link-device/token-123", "whitenoise://account-restore/backup-xyz"),
+                        handled,
+                    )
+                }
+                composeRule.onNodeWithText(context.getString(R.string.toast_blocked_privileged_link)).assertExists()
             } finally {
                 composeRule.runOnIdle {
                     visible.value = false
@@ -229,6 +280,51 @@ class InboundLinkCoverageTest {
                     assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
                     // The link is consumed with no chat to open: the chooser owns any switch.
                     assertEquals(listOf<NotificationTarget?>(null), opened.toList())
+                    assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
+                }
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * A chat link tapped in a message and held only by an inactive account asks before switching, as an external
+     * link does, so a sender cannot change the account the reader writes as.
+     */
+    @Test fun anInAppLinkHeldOnlyByAnInactiveAccountShowsTheChooserInsteadOfSwitching() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val fixture =
+                readyAccountFixture(context, extraAccounts = listOf("second")) { accountRef, groupIdHex ->
+                    chatRow(groupIdHex).takeIf { accountRef != FIXTURE_ACCOUNT }
+                }
+            fixture.bootstrap()
+            val opened = CopyOnWriteArrayList<NotificationTarget?>()
+            val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
+            var handler: InAppLinkHandler? = null
+            val state = { lookupState(fixture, null, opened, outcomes) }
+            try {
+                withGlobalSnapshotApply {
+                    composeRule.setContent {
+                        val scope = rememberCoroutineScope()
+                        handler =
+                            remember(scope) {
+                                rootInAppLinkHandler(
+                                    fixture.appState,
+                                    InAppChatLinkLookups(scope) { null },
+                                    showOutcome = { outcomes += it },
+                                    onOpen = { opened += it },
+                                )
+                            }
+                    }
+                    val app = fixture.appState
+                    awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
+                    composeRule.runOnIdle { requireNotNull(handler).open(LINKED_CHAT) }
+                    awaitOrReport(state) { outcomes.isNotEmpty() }
+                    val choice = ChatLinkAccountChoice(LINKED_GROUP, listOf("second"))
+                    assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
+                    // Nothing opens and the account stays put until the user picks it in the chooser.
+                    assertTrue(opened.isEmpty())
                     assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
                 }
             } finally {

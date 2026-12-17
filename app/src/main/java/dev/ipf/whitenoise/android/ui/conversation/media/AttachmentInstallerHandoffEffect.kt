@@ -30,6 +30,7 @@ private data class InstallerArtifact(
     val file: File,
     val mediaType: String,
     val fileName: String,
+    val removalFence: AttachmentRemovalFence,
 )
 
 private sealed interface InstallerArtifactAttempt {
@@ -197,6 +198,7 @@ private suspend fun dispatchInstallerHandoff(
                                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                         coordinator.canDispatch(request)
                                 },
+                                removalFence = artifact.removalFence,
                             ),
                         )
                     if (result == OpenAttachmentResult.DestinationNotVisible) {
@@ -232,6 +234,7 @@ private fun presentInstallerOutcome(
         }
         OpenAttachmentResult.InstallUnsupported -> appState.present(messages.installUnsupported)
         OpenAttachmentResult.InvalidPackage -> appState.present(messages.invalidPackage)
+        OpenAttachmentResult.SaveOnly -> appState.present(R.string.verified_attachment_save_only)
         OpenAttachmentResult.NoHandler,
         OpenAttachmentResult.MissingArtifact,
         OpenAttachmentResult.SecurityFailure,
@@ -282,6 +285,7 @@ private suspend fun awaitInstallerArtifact(
 }
 
 /** Resolves metadata from MDK and publishes a reusable private FileProvider source. */
+@Suppress("MissingUseCall") // materializeDocumentAttachmentSource closes the resolved source via .use.
 private suspend fun materializeInstallerArtifact(
     context: Context,
     appState: WhiteNoiseAppState,
@@ -300,27 +304,29 @@ private suspend fun materializeInstallerArtifact(
         }
         else ->
             runCatchingCancellable {
-                materializeDocumentAttachmentSource(
-                    context = context,
-                    accountRef = request.transfer.accountRef,
-                    messageIdHex = request.transfer.messageIdHex,
-                    attachmentIndex = request.transfer.attachmentIndex,
-                    reference = reference,
-                    resolveSource = {
-                        appState.downloadAttachmentPlaintextSource(
-                            request = request.transfer,
-                            reference = reference,
-                            priority = AttachmentDownloadPriority.Interactive,
-                            persistInteractiveIntent = false,
-                        )
-                    },
-                )
-            }.fold(
-                onSuccess = { file ->
-                    InstallerArtifactAttempt.Ready(
-                        InstallerArtifact(file, reference.mediaType, reference.fileName),
+                val removalFence =
+                    captureAttachmentRemovalFence(request.transfer.messageIdHex, reference.ciphertextSha256)
+                val file =
+                    materializeDocumentAttachmentSource(
+                        context = context,
+                        accountRef = request.transfer.accountRef,
+                        messageIdHex = request.transfer.messageIdHex,
+                        attachmentIndex = request.transfer.attachmentIndex,
+                        reference = reference,
+                        requireVerification = true,
+                        resolveSource = {
+                            appState.downloadAttachmentPlaintextSource(
+                                request = request.transfer,
+                                reference = reference,
+                                priority = AttachmentDownloadPriority.Interactive,
+                                persistInteractiveIntent = false,
+                                requireVerification = true,
+                            )
+                        },
                     )
-                },
+                InstallerArtifact(file, reference.mediaType, reference.fileName, removalFence)
+            }.fold(
+                onSuccess = { artifact -> InstallerArtifactAttempt.Ready(artifact) },
                 onFailure = { failure -> installerArtifactFailure(failure) },
             )
     }

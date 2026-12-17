@@ -198,8 +198,9 @@ class AmberExternalSignerTest {
         assertEquals(accountPubkey, JSONObject(checkNotNull(result.get())).getString("pubkey"))
     }
 
+    /** A timeout keeps the signer bound and lets MDK distinguish silence from a refusal. */
     @Test
-    fun postLaunchTimeoutRemainsARejectedAmbiguousOutcome() {
+    fun postLaunchTimeoutIsUnanswered() {
         installAmber64()
         Nip55.saveSignerPackage(context, ACCOUNT_PUBKEY, Nip55.AMBER_PACKAGE)
         val thrown = AtomicReference<Throwable>()
@@ -218,7 +219,8 @@ class AmberExternalSignerTest {
 
         awaitSignerLaunch()
         assertTrue(done.await(2, TimeUnit.SECONDS))
-        assertTrue(thrown.get() is MarmotKitException.ExternalSignerRejected)
+        assertTrue(thrown.get() is MarmotKitException.ExternalSignerUnanswered)
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_PUBKEY))
     }
 
     @Test

@@ -53,19 +53,3 @@ internal fun ContactPictureControls(
         if (state.failed) Text(stringResource(R.string.contact_picture_failed), color = MaterialTheme.colorScheme.error)
     }
 }
-
-/** A realistic private identity editor for design inspection without storage or picker access. */
-@androidx.compose.ui.tooling.preview.Preview
-@Composable
-private fun ContactPictureEditorPreview() {
-    dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme {
-        ContactPrivateDetailsDialog(
-            "Maya Chen",
-            "Maya",
-            "Met at the Android meetup",
-            {},
-            { _, _ -> },
-            pictureState = ContactPictureEditorState(),
-        )
-    }
-}

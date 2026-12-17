@@ -70,10 +70,9 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
-import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -103,20 +102,22 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold as Scaffold
 internal fun ChatListBodyFrame(
     ttsTransport: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     notice: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     Column(modifier) {
         ttsTransport()
         // Temporary banners follow the list's bars and playback strip and precede its persistent notices (#3312).
-        TopNoticeSlot()
+        TopNoticeSlot(overlayInformation = true)
         notice()
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .conversationRouteBodyMotion(),
+                    .conversationRouteBodyMotion()
+                    .then(contentModifier),
             content = content,
         )
     }
@@ -140,6 +141,7 @@ internal fun ChatsScreen(
     // home-screen quick toggle. Isolated screens keep the legacy direct path.
     onQuickSwitchAccount: ((String) -> Unit)? = null,
     onQuickSwitchToAccount: ((String) -> Unit)? = null,
+    onPickerAccountActivated: () -> Unit = {},
     // Head rows captured when the shell opened a conversation from this list.
     // Compared once on re-entry so a background reorder while away can snap to
     // item 0 without yanking an active on-list reader (issues #1313, #3280).
@@ -180,12 +182,11 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
 ) {
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
-    }
+    recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
+    SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
@@ -195,9 +196,7 @@ internal fun ChatsScreen(
     var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
         remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
-    DisposableEffect(actionMenuOwner) {
-        onDispose { actionMenuOwner.dispose() }
-    }
+    DisposableEffect(actionMenuOwner) { onDispose(actionMenuOwner::dispose) }
     // Folder-assignment sheet targets for the current selection, and the
     // create form pre-populated with them when New folder is picked there.
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
@@ -407,7 +406,8 @@ internal fun ChatsScreen(
             appState.recoveryDiagnostics.recordFirstVisibleFrame(generation)
         }
     }
-    val loadFailurePlacement = loadFailurePlacement(controller.error != null, sourceList.isNotEmpty())
+    val loadError = controller.error
+    val loadFailurePlacement = loadFailurePlacement(loadError != null, sourceList.isNotEmpty())
     // Prototype search filters. Folders and chat types scope the chat list before
     // the query runs, named chats narrow it further, and senders / date / content
     // constrain the per-chat message search while hiding plain chat rows.
@@ -624,8 +624,6 @@ internal fun ChatsScreen(
     val avatarVisibleKeys = rememberChatAvatarVisibleKeys(chatListState)
     // Active/archived viewports keep separate scrolling; only decorative fades share the account lifetime.
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
-    val folderArrival =
-        rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
     val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
@@ -717,8 +715,7 @@ internal fun ChatsScreen(
         }
     val historyNotices = rememberAccountHistoryNotices(appState)
     val showChatListNotices = !searchActive && !browsingAttachments
-    val leadingChatListItemCount =
-        if (controller.error != null && loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
+    val leadingChatListItemCount = if (loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
     val visiblePinnedOrder =
         remember(visibleItems, searchActive) {
             if (searchActive) emptyList() else visibleItems.filter { it.pinned() }.map { it.id }
@@ -1063,6 +1060,8 @@ internal fun ChatsScreen(
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             leadingItemCount = leadingChatListItemCount.takeUnless { searchActive } ?: 0,
             placementDurationMillis = rowPlacementDurationMillis,
+            accountRef = viewportOwner.accountRef,
+            runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
         )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress
@@ -1132,7 +1131,7 @@ internal fun ChatsScreen(
     if (showNewChatFlow) {
         CompositionLocalProvider(
             LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
-            LocalNewMessageFocusSearch provides newChatFlowLaunch?.searchFocus,
+            LocalNewMessageLaunch provides newChatFlowLaunch,
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,
@@ -1479,6 +1478,7 @@ internal fun ChatsScreen(
             )
             ChatListBodyFrame(
                 modifier = Modifier.fillMaxSize(),
+                contentModifier = rememberChatFolderTransition(appState, selectedFolderId, folderChipModels),
                 ttsTransport = {
                     if (showPlaybackTransport) {
                         PlaybackTransportBar(
@@ -1563,12 +1563,11 @@ internal fun ChatsScreen(
                                             .trackWhiteNoiseHeader(chatListState)
                                             .clipToBounds()
                                             .chatListEdgeFade(chatListState, motion = edgeFadeMotion)
-                                            .then(folderArrival)
                                             .cancelPointersAcrossChatListMotion(chatListInteractionsEnabled)
                                             .onGloballyPositioned(chatDragSelection::updateListBounds),
                                     state = chatListState,
                                 ) {
-                                    controller.error
+                                    loadError
                                         ?.takeIf {
                                             loadFailurePlacement == LoadFailurePlacement.Inline &&
                                                 visibleItems.isNotEmpty()
@@ -1642,7 +1641,7 @@ internal fun ChatsScreen(
                             blockingLoad ->
                                 ErrorContent(
                                     stringResource(R.string.couldnt_load_chats),
-                                    requireNotNull(controller.error),
+                                    requireNotNull(loadError),
                                     onRetry = controller::retryLoad,
                                 )
                             // A failed recheck after Back keeps the deep anchor's guard and offers Retry, which
@@ -1670,7 +1669,7 @@ internal fun ChatsScreen(
                                     canShareInvite = canRunWelcome,
                                 ) { newChatFlowLaunch = it }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
-                                controller.error
+                                loadError
                                     ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }
                                     ?.let { failure ->
                                         InlineErrorBanner(
@@ -1681,7 +1680,7 @@ internal fun ChatsScreen(
                                     }
                             visibleItems.isEmpty() ->
                                 Column(Modifier.fillMaxSize()) {
-                                    controller.error
+                                    loadError
                                         ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }
                                         ?.let { failure ->
                                             InlineErrorBanner(

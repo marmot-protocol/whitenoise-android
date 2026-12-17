@@ -2,20 +2,25 @@ name: Android Staging APK
 
 # Builds a signed staging APK for internal installation. This intentionally
 # stays separate from android-ci.yml: PR validation remains credential-free,
-# while a nightly schedule on develop (and manual dispatch on develop) produces
-# a downloadable staging artifact.
+# while a twice-daily schedule on develop (and manual dispatch on develop)
+# produces a downloadable staging artifact.
+#
+# A scheduled run builds the develop head when its full Android CI passes.
+# When the head's CI is red or cancelled, it builds the newest first-parent
+# develop ancestor whose full Android CI passed. Manual dispatch always builds
+# the exact dispatched head.
 #
 # Staging bookmark tags follow the iOS and Mac staging nightlies: a successful
 # develop build is tagged staging/YYYY.MM.DD (UTC), or
 # staging/YYYY.MM.DD-<run_number> when that day's tag already exists. A commit
 # that already has a staging/* tag is not tagged again. Unlike TestFlight, the
-# APK artifact expires, so the nightly still builds an already tagged commit.
+# APK artifact expires, so the schedule still builds an already tagged commit.
 
 on:
   schedule:
-    # Nightly staging build on develop (default branch) at 03:07 UTC so a full
-    # day's work on top of the latest MDK RC produces one signed staging APK.
-    - cron: '7 3 * * *'
+    # Staging builds on develop (default branch) at 03:07 and 15:07 UTC, so a
+    # red develop head delays a signed staging APK by at most half a day.
+    - cron: '7 3,15 * * *'
   workflow_dispatch:
     inputs:
       tag_staging:
@@ -29,7 +34,7 @@ on:
         required: false
         default: false
       background_fixture:
-        description: Build configured Dev benchmark APKs for an explicitly authorized disposable Android profile
+        description: Build configured Dev benchmark APKs from develop for an authorized disposable Android profile
         type: boolean
         required: false
         default: false
@@ -45,7 +50,7 @@ on:
         default: ''
 
 concurrency:
-  group: ${{ inputs.responsiveness_before_sha != '' && format('android-responsiveness-{0}', inputs.responsiveness_pr_number) || format('android-staging-apk-{0}-{1}', github.workflow, github.ref) }}
+  group: ${{ inputs.responsiveness_before_sha != '' && format('android-responsiveness-{0}', inputs.responsiveness_pr_number) || format('android-staging-apk-{0}-{1}-{2}', github.workflow, github.ref, inputs.background_fixture && 'fixture' || 'signed') }}
   cancel-in-progress: ${{ inputs.responsiveness_before_sha == '' }}
 
 permissions:
@@ -53,21 +58,58 @@ permissions:
   pull-requests: read
 
 jobs:
-  # The staging signer lives only in the android-staging-signing environment,
-  # whose deployment policy admits develop alone. The ref check below skips
-  # other refs cleanly; the environment is what enforces it, because a branch
-  # can edit this file. Branch builds use PR previews or the credential-free
-  # fixture jobs instead.
-  build:
+  qualify:
     if: >-
       github.repository == 'marmot-protocol/whitenoise-android' &&
       github.ref == 'refs/heads/develop' &&
       (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == ''))
+    name: Wait for full Android CI on the staging commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.green.outputs.sha }}
+    steps:
+      - name: Checkout exact staging source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The develop head plus the 50 first-parent ancestors a scheduled run may fall back to.
+          fetch-depth: 51
+      # Scheduled runs wait for the head's CI only while it is still running,
+      # then fall back to the newest green first-parent ancestor. Manual
+      # dispatch keeps exact-head qualification.
+      - name: Wait for green Android CI
+        id: green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FALLBACK_ANCESTORS: ${{ github.event_name == 'schedule' && '50' || '0' }}
+        run: >-
+          python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA" --wait-seconds 3600
+          --fallback-ancestors "$FALLBACK_ANCESTORS" --output "$GITHUB_OUTPUT"
+
+  # The protected android-staging-signing environment admits develop alone.
+  # Branch builds use PR previews or the credential-free fixture jobs instead.
+  build:
+    needs: qualify
     name: Build signed staging APK
     runs-on: ubuntu-latest
     environment: android-staging-signing
     timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ needs.qualify.outputs.sha }}
+    # The qualified develop commit. GitHub does not let a workflow override
+    # GITHUB_SHA, so steps that run the checked-out tree's tools set it per command:
+    # a fallback commit from before this workflow change only reads GITHUB_SHA.
+    env:
+      STAGING_SOURCE_SHA: ${{ needs.qualify.outputs.sha }}
 
     steps:
       # Expression equality ignores case, so `refs/heads/Develop` passes the
@@ -78,10 +120,35 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/develop ]]
 
-      - name: Checkout
+      - name: Checkout qualified staging source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ env.STAGING_SOURCE_SHA }}
           persist-credentials: false
+
+      # The signer only builds develop history: the qualified commit must be
+      # this run's develop head or one of its ancestors.
+      - name: Require develop history for the staging source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$STAGING_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$STAGING_SOURCE_SHA" ]]
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$STAGING_SOURCE_SHA...$GITHUB_SHA" --jq .status)
+          if [[ "$status" != identical && "$status" != ahead ]]; then
+            echo "::error::$STAGING_SOURCE_SHA is not an ancestor of develop head $GITHUB_SHA ($status)" >&2
+            exit 1
+          fi
+          if [[ "$STAGING_SOURCE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Building $STAGING_SOURCE_SHA, the newest green ancestor of develop head $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Require green Android CI for this staging commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$STAGING_SOURCE_SHA"
 
       - name: Configure MarmotKit cache directory
         shell: bash
@@ -95,7 +162,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
 
@@ -118,7 +185,7 @@ jobs:
       # come from a preview build of PR code on master's cache scope.
       - name: Check staging secrets
         env:
-          ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64 }}
           WHITENOISE_STAGING_KEYSTORE_BASE64: ${{ secrets.WHITENOISE_STAGING_KEYSTORE_BASE64 }}
           WHITENOISE_STAGING_KEYSTORE_PASSWORD: ${{ secrets.WHITENOISE_STAGING_KEYSTORE_PASSWORD }}
           WHITENOISE_STAGING_KEY_ALIAS: ${{ secrets.WHITENOISE_STAGING_KEY_ALIAS }}
@@ -137,7 +204,7 @@ jobs:
           set -euo pipefail
 
           required=(
-            ANDROID_GOOGLE_SERVICES_JSON_BASE64
+            ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64
             WHITENOISE_STAGING_KEYSTORE_BASE64
             WHITENOISE_STAGING_KEYSTORE_PASSWORD
             WHITENOISE_STAGING_KEY_ALIAS
@@ -170,8 +237,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          .github/scripts/generate-audit-attestation.py \
-            app/src/staging/assets/whitenoise-audit-attestation-v1.json
+          attestation=app/src/staging/assets/whitenoise-audit-attestation-v1.json
+          GITHUB_SHA="$STAGING_SOURCE_SHA" .github/scripts/generate-audit-attestation.py "$attestation"
+          revision=$(jq -r .source_revision "$attestation")
+          if [[ "$revision" != "$STAGING_SOURCE_SHA" ]]; then
+            echo "::error title=Attestation names the wrong commit::source_revision $revision is not the built commit $STAGING_SOURCE_SHA" >&2
+            exit 1
+          fi
           {
             printf 'WHITENOISE_AUDIT_RUNTIME_REQUIRED=true\n'
             printf 'WHITENOISE_AUDIT_DATA_MODE=obfuscated_sensitive_data\n'
@@ -179,11 +251,11 @@ jobs:
 
       - name: Write Firebase config
         env:
-          ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          printf '%s' "$ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
 
           python3 - <<'PY'
           import json
@@ -234,8 +306,8 @@ jobs:
         shell: bash
         run: |
           source_pr=""
-          if pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls"); then
-            source_pr=$(jq -r --arg sha "$GITHUB_SHA" '
+          if pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$STAGING_SOURCE_SHA/pulls"); then
+            source_pr=$(jq -r --arg sha "$STAGING_SOURCE_SHA" '
               [.[] | select(.merged_at != null and .merge_commit_sha == $sha)] |
               if length == 1 then .[0].number else empty end' <<< "$pulls") || source_pr=""
           fi
@@ -247,6 +319,7 @@ jobs:
           WHITENOISE_STAGING_KEYSTORE_PASSWORD: ${{ secrets.WHITENOISE_STAGING_KEYSTORE_PASSWORD }}
           WHITENOISE_STAGING_KEY_ALIAS: ${{ secrets.WHITENOISE_STAGING_KEY_ALIAS }}
           WHITENOISE_STAGING_KEY_PASSWORD: ${{ secrets.WHITENOISE_STAGING_KEY_PASSWORD }}
+          GIPHY_API_KEY_WN_ANDROID: ${{ secrets.GIPHY_API_KEY_WN_ANDROID }}
           WHITENOISE_OTLP_ENDPOINT: https://otlp.whitenoise.chat/v1/metrics
           WHITENOISE_OTLP_AUTH_TOKEN: ${{ secrets.WHITENOISE_OTLP_AUTH_TOKEN }}
           WHITENOISE_STAGING_PRODUCT_EVENTS_ENDPOINT: ${{ secrets.WHITENOISE_STAGING_PRODUCT_EVENTS_ENDPOINT }}
@@ -257,8 +330,31 @@ jobs:
           WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX }}
           WHITENOISE_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_PUSH_RELAY_HINT }}
         run: >-
-          ./scripts/release.sh --flavor staging --abi arm64-v8a
+          GITHUB_SHA="$STAGING_SOURCE_SHA" ./scripts/release.sh --flavor staging --abi arm64-v8a
           --gradle-init-script "$STAGING_INIT_SCRIPT"
+
+      # A fallback build runs the older commit's Gradle and release.sh. Refuse an
+      # APK whose name, version or embedded revision names any other commit.
+      - name: Require the built commit in the staging APK labels
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error title=Staging APK names the wrong commit::$1; expected $STAGING_SOURCE_SHA" >&2
+            exit 1
+          }
+          short=${STAGING_SOURCE_SHA::7}
+          mapfile -t apks < <(find app/build/outputs/apk/stagingZapstore/release \
+            -maxdepth 1 -type f -name 'whitenoise-staging-v8a-release-*.apk' -print)
+          [[ ${#apks[@]} -eq 1 ]] || fail "expected one staging APK, found ${#apks[@]}"
+          [[ "${apks[0]}" == *"-$short.apk" ]] || fail "file name ${apks[0]##*/}"
+          version=$(apkanalyzer manifest version-name "${apks[0]}")
+          [[ "$version" =~ -staging-$short(-|$) ]] || fail "versionName $version"
+          mapfile -t revisions < <(find app/build -type f -name AppRevision.kt -ipath '*stagingzapstorerelease*')
+          (( ${#revisions[@]} > 0 )) || fail "no generated AppRevision"
+          for revision in "${revisions[@]}"; do
+            grep -Fqx "    const val FULL_SHA: String = \"$STAGING_SOURCE_SHA\"" "$revision" || fail "AppRevision $revision"
+          done
 
       - name: Verify transport-safe staging APK
         shell: bash
@@ -291,7 +387,7 @@ jobs:
           apk=$(find app/build/outputs/apk/stagingZapstore/release -maxdepth 1 -type f \
             -name 'whitenoise-staging-v8a-release-*.apk' -print -quit)
           mkdir -p build/reports/apk-size
-          python3 .github/scripts/apk-size-report.py "$apk" --flavor staging --commit "$GITHUB_SHA" \
+          python3 .github/scripts/apk-size-report.py "$apk" --flavor staging --commit "$STAGING_SOURCE_SHA" \
             --marmot-version app/src/main/marmotkit/MARMOT_VERSION \
             --json build/reports/apk-size/staging.json --markdown build/reports/apk-size/staging.md
           cat build/reports/apk-size/staging.md >> "$GITHUB_STEP_SUMMARY"
@@ -301,7 +397,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: apk-size-staging-${{ github.run_number }}-${{ github.sha }}
+          name: apk-size-staging-${{ github.run_number }}-${{ env.STAGING_SOURCE_SHA }}
           path: build/reports/apk-size/
           if-no-files-found: error
           retention-days: 90
@@ -309,7 +405,12 @@ jobs:
       - name: Compute short SHA
         id: sha
         shell: bash
-        run: printf 'short=%s\n' "${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: printf 'short=%s\n' "${STAGING_SOURCE_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Recheck green Android CI before publishing the staging APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$STAGING_SOURCE_SHA"
 
       - name: Upload staging APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -327,7 +428,7 @@ jobs:
 
   # Only this secret-free job may write contents, and only to create the tag.
   # The APK is already uploaded, so a tagging failure must not fail the run:
-  # nightly delivery only picks successful runs.
+  # scheduled delivery only picks successful runs.
   tag-staging:
     needs: build
     if: >-
@@ -346,39 +447,54 @@ jobs:
       - name: Create staging bookmark tag
         env:
           GH_TOKEN: ${{ github.token }}
+          STAGING_SOURCE_SHA: ${{ needs.build.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${GITHUB_SHA} failed; the staging APK upload is unaffected."' ERR
+          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${STAGING_SOURCE_SHA:-the staging source} failed; the staging APK upload is unaffected."' ERR
+          [[ "$STAGING_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           tags=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/staging/*')
-          if awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
-            echo "${GITHUB_SHA} already has a staging/* tag; not tagging again."
+          if awk -v sha="$STAGING_SOURCE_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
+            echo "${STAGING_SOURCE_SHA} already has a staging/* tag; not tagging again."
             exit 0
           fi
+          tag_exists() { awk -v ref="refs/tags/$1" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; }
           BASE_TAG="staging/$(date -u +%Y.%m.%d)"
-          if awk -v ref="refs/tags/${BASE_TAG}" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; then
+          TAG="${BASE_TAG}"
+          if tag_exists "$TAG"; then
             TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}"
-          else
-            TAG="${BASE_TAG}"
+          fi
+          # A rerun keeps its run number but may select a newer commit than its first attempt tagged.
+          if tag_exists "$TAG"; then
+            TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/${TAG}" \
-            -f sha="${GITHUB_SHA}" >/dev/null
-          echo "Created bookmark tag: ${TAG} -> ${GITHUB_SHA}"
-          echo "Staging bookmark tag: \`${TAG}\` → \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+            -f sha="${STAGING_SOURCE_SHA}" >/dev/null
+          echo "Created bookmark tag: ${TAG} -> ${STAGING_SOURCE_SHA}"
+          echo "Staging bookmark tag: \`${TAG}\` → \`${STAGING_SOURCE_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
 
   background-fixture:
     name: Build disposable-profile background fixture
-    if: github.event_name == 'workflow_dispatch' && inputs.background_fixture && inputs.responsiveness_before_sha == ''
+    if: >-
+      github.repository == 'marmot-protocol/whitenoise-android' &&
+      github.ref == 'refs/heads/develop' &&
+      github.event_name == 'workflow_dispatch' && inputs.background_fixture && inputs.responsiveness_before_sha == ''
     runs-on: ubuntu-latest
+    environment: android-background-fixture
+    permissions:
+      contents: read
     timeout-minutes: 45
-    env:
-      WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX }}
-      WHITENOISE_DEV_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_PUSH_RELAY_HINT }}
     steps:
-      - name: Checkout requested candidate without credentials
+      - name: Require the exact develop ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/develop ]]
+      - name: Checkout dispatched develop commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -386,25 +502,28 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Set up Gradle with read-only cache
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-      - name: Write configured Firebase client for the disposable Dev profile
+      - name: Build exact-source fixture APKs
         env:
-          ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64 }}
+          WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX }}
+          WHITENOISE_DEV_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_DEV_PUSH_RELAY_HINT }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_GOOGLE_SERVICES_JSON_BASE64"
-          test -n "$WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX"
-          test -n "$WHITENOISE_DEV_PUSH_RELAY_HINT"
-          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          : "${ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64:?Missing fixture Firebase config}"
+          : "${WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX:?Missing fixture push server key}"
+          : "${WHITENOISE_DEV_PUSH_RELAY_HINT:?Missing fixture push relay hint}"
+          printf '%s' "$ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           chmod 600 app/google-services.json
-      - name: Build exact-source fixture APKs
-        run: >-
-          ./gradlew :app:assembleDevZapstoreDebug :app:assembleDevZapstoreBenchmarkRelease
-          :benchmark:assembleDevZapstoreBenchmarkRelease
-          -Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace
+          unset ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64
+          # Keep each APK assembly in its own Gradle process, as in Android CI.
+          fixture_flags=(-Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace)
+          ./gradlew :app:assembleDevZapstoreDebug "${fixture_flags[@]}"
+          ./gradlew :app:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
+          ./gradlew :benchmark:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
       - name: Stage fixture bytes and provenance
         shell: bash
         run: |
@@ -533,7 +652,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

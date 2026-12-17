@@ -8,10 +8,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,39 +17,30 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TIMELINE_TAIL_GAP
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
-import java.util.TimeZone
 
 /** Visual contract for #812: recreation paints retained content, never a loading replacement. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
+    @get:Rule val clock = ShotsClockRule()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun retainedChatListFirstFrameLight() =
@@ -99,44 +87,34 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
     ) {
         val appState = appState()
         val chat = chatItem()
-        withUtcTimeZone {
-            composeRule.setContent {
-                val density = LocalDensity.current
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    CompositionLocalProvider(
-                        LocalDensity provides Density(density.density, fontScale),
-                        LocalLayoutDirection provides layoutDirection,
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxSize().testTag(SCREENSHOT_TAG),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Chats",
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                )
-                                HorizontalDivider()
-                                ChatRow(
-                                    item = chat,
-                                    appState = appState,
-                                    interactionsEnabled = false,
-                                    onClick = {},
-                                    onOpenProfile = {},
-                                )
-                            }
-                        }
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme, amoled, fontScale, layoutDirection) {
+                Surface(
+                    modifier = Modifier.fillMaxSize().testTag(SCREENSHOT_TAG),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    Column {
+                        Text(
+                            text = "Chats",
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        HorizontalDivider()
+                        ChatRow(
+                            item = chat,
+                            appState = appState,
+                            interactionsEnabled = false,
+                            onClick = {},
+                            onOpenProfile = {},
+                        )
                     }
                 }
             }
-            composeRule.onNodeWithText(CACHED_MESSAGE, substring = true).assertIsDisplayed()
-            progressNodes().assertCountEquals(0)
-            if (snapshotName != null) {
-                composeRule
-                    .onNodeWithTag(SCREENSHOT_TAG)
-                    .captureRoboImage("src/test/snapshots/$snapshotName.png")
-            }
+        }
+        composeRule.onNodeWithText(CACHED_MESSAGE, substring = true).assertIsDisplayed()
+        progressNodes().assertCountEquals(0)
+        if (snapshotName != null) {
+            composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage("src/test/snapshots/$snapshotName.png")
         }
     }
 
@@ -160,32 +138,17 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
         val chat = chatItem(group, preview, unread = false)
         composeRule.mainClock.autoAdvance = false
         try {
-            withUtcTimeZone {
-                composeRule.setContent {
-                    val density = LocalDensity.current
-                    WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                        CompositionLocalProvider(
-                            LocalDensity provides Density(density.density, fontScale),
-                            LocalLayoutDirection provides layoutDirection,
-                        ) {
-                            ConversationScreen(
-                                appState = appState,
-                                chat = chat,
-                                controller = controller,
-                                onBack = {},
-                            )
-                        }
-                    }
+            composeRule.setContent {
+                ShotsScaledTheme(darkTheme, amoled, fontScale, layoutDirection) {
+                    ConversationScreen(appState = appState, chat = chat, controller = controller, onBack = {})
                 }
-                composeRule.mainClock.advanceTimeByFrame()
-                composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
-                progressNodes().assertCountEquals(0)
-                assertSingleTailGap(CACHED_MESSAGE_ID)
-                if (snapshotName != null) {
-                    composeRule
-                        .onRoot()
-                        .captureRoboImage("src/test/snapshots/$snapshotName.png")
-                }
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithText(CACHED_MESSAGE).assertIsDisplayed()
+            progressNodes().assertCountEquals(0)
+            assertSingleTailGap(CACHED_MESSAGE_ID)
+            if (snapshotName != null) {
+                composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName.png")
             }
         } finally {
             composeRule.mainClock.autoAdvance = true
@@ -216,25 +179,7 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
-    private inline fun withUtcTimeZone(block: () -> Unit) {
-        val original = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        try {
-            block()
-        } finally {
-            TimeZone.setDefault(original)
-        }
-    }
-
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun appState() = ShotsFixtures.singleAccountAppState(ACCOUNT_REF, ACCOUNT_ID, context)
 
     private fun chatItem(
         group: AppGroupRecordFfi = group(),
@@ -251,65 +196,29 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
 
     /** Builds the cached chat-list preview shown in the first frame after a warm resume. */
     private fun cachedPreview() =
-        ChatListMessagePreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        StateRecords.chatListPreview(
             messageIdHex = CACHED_MESSAGE_ID,
             sender = "02" + "00".repeat(31),
             senderDisplayName = "Cached sender",
             plaintext = CACHED_MESSAGE,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             timelineAt = 10uL,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            attachmentKind = null,
-            attachmentCount = 0u,
-            groupSystem = null,
-            deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-            sticker = null,
         )
 
     private fun cachedProjection(
         preview: ChatListMessagePreviewFfi,
         unread: Boolean,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = GROUP_ID,
-        archived = false,
-        pendingConfirmation = false,
         title = GROUP_NAME,
         groupName = GROUP_NAME,
-        avatarUrl = null,
-        avatar = null,
         lastMessage = preview,
         unreadCount = if (unread) 2uL else 0uL,
         hasUnread = unread,
         firstUnreadMessageIdHex = preview.messageIdHex.takeIf { unread },
         lastReadMessageIdHex = preview.messageIdHex.takeUnless { unread },
         lastReadTimelineAt = preview.timelineAt.takeUnless { unread },
-        conversationCreatedAt = 0uL,
         activitySortAt = preview.timelineAt,
         updatedAt = preview.timelineAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group() =
@@ -319,18 +228,7 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
                 name = GROUP_NAME,
                 admins = listOf(ACCOUNT_ID),
                 nostrGroupIdHex = "03".repeat(32),
-            ).copy(
-                profilePresent = true,
-            )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+            ).copy(profilePresent = true)
 
     private companion object {
         const val SCREENSHOT_TAG = "warm-resume-chat-list-first-frame"

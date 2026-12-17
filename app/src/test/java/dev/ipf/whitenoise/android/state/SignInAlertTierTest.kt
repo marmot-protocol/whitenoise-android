@@ -172,6 +172,7 @@ internal fun alertSignIn(
     state = state,
     linkedBySlotIdHex = null,
     previouslyLinkedHere = false,
+    otherPqKey = false,
 )
 
 internal fun alertWarning(slot: String) =

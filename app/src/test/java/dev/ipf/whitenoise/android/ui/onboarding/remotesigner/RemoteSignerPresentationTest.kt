@@ -51,11 +51,14 @@ class RemoteSignerPresentationTest {
         assertNull(remoteSignerApprovalHost("not a url"))
     }
 
+    /** Both timeout sources are distinct from refusing a signature and silently cancelling a session. */
     @Test fun failuresMapToUserTermsAndCancellationIsSilent() {
         assertNull(remoteSignerFailureFor(Nip46ErrorFfi.Cancelled()))
         assertEquals(RemoteSignerFailure.Declined, remoteSignerFailureFor(Nip46ErrorFfi.Rejected()))
         val timeout = MarmotKitException.Nip46(Nip46ErrorFfi.Timeout())
         assertEquals(RemoteSignerFailure.TimedOut, remoteSignerFailureFor(timeout))
+        val unanswered = MarmotKitException.ExternalSignerUnanswered("private account")
+        assertEquals(RemoteSignerFailure.TimedOut, remoteSignerFailureFor(unanswered))
         assertEquals(RemoteSignerFailure.WrongAccount, remoteSignerFailureFor(Nip46ErrorFfi.Mismatch()))
         assertTrue(RemoteSignerFailure.WrongAccount.startOver)
         assertEquals(RemoteSignerFailure.SignInFailed, remoteSignerFailureFor(IllegalStateException()))

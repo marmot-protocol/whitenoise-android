@@ -23,6 +23,8 @@ class DeviceLinkRepeatedRequestsTest {
                 DeviceLinkPromptStateFfi.CompetingRequests,
                 DeviceLinkPromptStateFfi.RateLimited(1u),
                 DeviceLinkPromptStateFfi.CannotLink(emptyList()),
+                DeviceLinkPromptStateFfi.UpdateNewDevice,
+                DeviceLinkPromptStateFfi.UpdateThisDevice,
                 DeviceLinkPromptStateFfi.TooManyDevices,
                 ended(DeviceLinkEndReasonFfi.TIMED_OUT),
                 ended(DeviceLinkEndReasonFfi.CANCELLED_ELSEWHERE),

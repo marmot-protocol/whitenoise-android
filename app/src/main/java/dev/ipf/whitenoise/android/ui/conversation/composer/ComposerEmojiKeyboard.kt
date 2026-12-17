@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,18 +12,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.EmojiCategory
 import dev.ipf.whitenoise.android.ui.EmojiPickerTab
 import dev.ipf.whitenoise.android.ui.EmojiSection
-
-/** Matches the pane's height glide closely enough that the search and the grid trade places in one motion. */
-private const val COMPOSER_EMOJI_SEARCH_CROSSFADE_MILLIS = 250
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /**
  * The composer's emoji keyboard. Browsing fills the pane with the section grid above a bottom rail:
@@ -52,10 +56,12 @@ internal fun ComposerEmojiKeyboard(
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val motionEnabled = rememberSystemAnimationsEnabled()
+    var browsingHeightPx by remember { mutableIntStateOf(0) }
     Crossfade(
         targetState = search.isOpen,
         modifier = modifier,
-        animationSpec = tween(durationMillis = COMPOSER_EMOJI_SEARCH_CROSSFADE_MILLIS),
+        animationSpec = if (motionEnabled) tween(durationMillis = COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
         label = "composerEmojiSearch",
     ) { searchOpen ->
         if (searchOpen) {
@@ -70,7 +76,15 @@ internal fun ComposerEmojiKeyboard(
                 EmojiSearchRow(rowSections, noResults, rowState, selectionEnabled, onPick = onPick)
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .pinEmojiBrowsingHeight(
+                        searchOpen = { search.isOpen },
+                        lastHeightPx = { browsingHeightPx },
+                        onMeasured = { browsingHeightPx = it },
+                    ),
+            ) {
                 EmojiSectionGrid(
                     sections = sections,
                     state = gridState,
@@ -96,6 +110,24 @@ internal fun ComposerEmojiKeyboard(
         }
     }
 }
+
+/**
+ * Keeps the outgoing browsing column at its last full height while search shrinks the pane host,
+ * so the bottom category bar stays below the clipped viewport instead of crushing onto the search row.
+ */
+private fun Modifier.pinEmojiBrowsingHeight(
+    searchOpen: () -> Boolean,
+    lastHeightPx: () -> Int,
+    onMeasured: (Int) -> Unit,
+): Modifier =
+    layout { measurable, constraints ->
+        val searching = searchOpen()
+        val saved = lastHeightPx()
+        val lockedHeight = if (searching && saved > 0) maxOf(constraints.maxHeight, saved) else constraints.maxHeight
+        val placeable = measurable.measure(constraints.copy(minHeight = lockedHeight, maxHeight = lockedHeight))
+        if (!searching && placeable.height > 0) onMeasured(placeable.height)
+        layout(placeable.width, constraints.constrainHeight(placeable.height)) { placeable.placeRelative(0, 0) }
+    }
 
 /**
  * A focus request emits its own focus callback. Ignore that callback while a

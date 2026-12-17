@@ -95,4 +95,20 @@
     <string name="storage_deselect">取消选择</string>
     <string name="storage_select_named">选择 %1$s</string>
     <string name="storage_open_failed">无法打开此附件</string>
+    <string name="storage_saved_documents">已保存的文档</string>
+    <string name="storage_document_destination_title">文档保存位置</string>
+    <string name="storage_document_destination_downloads">下载</string>
+    <string name="storage_document_destination_chosen_folder">已选文件夹</string>
+    <string name="storage_document_destination_choose_folder">选择文件夹…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">在此设备上选择一个可写入的文件夹</string>
+    <string name="storage_document_destination_current_folder">当前文件夹：%1$s</string>
+    <string name="storage_document_destination_folder_subtitle">在保存聊天文档时生效</string>
+    <string name="storage_document_destination_ask">每次询问</string>
+    <string name="storage_document_destination_ask_subtitle">每次保存文档时选择位置</string>
+    <string name="storage_document_destination_help">适用于从聊天或“媒体与文件”保存文档。照片和视频仍会保存到相册。</string>
+    <string name="storage_document_destination_folder_unavailable_value">文件夹不可用</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">访问权限已失效或文件夹已被移除。请选择其他位置。</string>
+    <string name="storage_document_destination_saved">文档保存位置已更新</string>
+    <string name="storage_document_destination_cancelled">已取消选择文件夹</string>
+    <string name="storage_document_destination_folder_failed">无法使用该文件夹。请选择另一个可写入的文件夹。</string>
 </resources>

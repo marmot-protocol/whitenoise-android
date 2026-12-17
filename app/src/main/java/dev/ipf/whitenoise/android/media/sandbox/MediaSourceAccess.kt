@@ -79,16 +79,13 @@ internal class MediaSourceAccess(
     }
 
     /**
-     * Registers a millisecond watchdog, serializing AV timer creation against retirement.
+     * Registers a millisecond watchdog, serializing lazy timer creation against retirement for every source type.
      * Provider work and cancellation calls execute outside the registration monitor.
      */
-    private fun registerTimeout(block: () -> Unit): java.util.concurrent.ScheduledFuture<*>? {
-        if (resources == null) {
-            return sourceWatchdog.schedule(Runnable(block), MediaDecodePolicy.DEADLINE_MS, TimeUnit.MILLISECONDS)
-        }
-        // The AV close transition and lazy executor creation/registration share this monitor.
+    private fun registerTimeout(block: () -> Unit): java.util.concurrent.ScheduledFuture<*>? =
+        // The close transition and lazy executor creation/registration share this monitor.
         // No lock is held over provider work or cancellation RPCs.
-        return synchronized(this) {
+        synchronized(this) {
             if (closed) {
                 null
             } else {
@@ -99,7 +96,6 @@ internal class MediaSourceAccess(
                 )
             }
         }
-    }
 
     /**
      * Borrows a read-only descriptor for a bounded regular file only during [block].
@@ -287,7 +283,7 @@ internal class MediaSourceAccess(
     @Synchronized
     @Suppress("TooGenericExceptionCaught") // Rejected cleanup submission must retain every source/resource credit.
     override fun close() {
-        if (resources != null && closed) return
+        if (closed) return
         closed = true
         if (sourceTimer.isInitialized()) {
             val signal = activeCancellation.get()

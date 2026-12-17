@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -103,64 +104,39 @@ internal class AppProfilePresentations(
     ) {
         val changed =
             synchronized(lock) {
-                if (profilePresentations[senderIdHex]?.displayName != null) {
-                    false
-                } else {
+                profilePresentations[senderIdHex]?.displayName == null &&
                     notificationDisplayNameHints.put(senderIdHex, hint) != hint
-                }
             }
-        if (changed) {
-            revisions.bump(senderIdHex)
-        }
+        if (changed) revisions.bump(senderIdHex)
     }
 
+    /** A scoped profile cache sharing this owner's lock. */
+    private fun <V : Any> profileCache(
+        registry: ScopedCacheRegistry,
+        name: String,
+        maxEntries: Int,
+    ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock)
+
     private val profilePresentations =
-        ScopedCache<String, ProfilePresentation>(
-            registry = registry,
-            name = "profile-presentations",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<ProfilePresentation>(registry, "profile-presentations", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     private val notificationDisplayNameHints =
-        ScopedCache<String, String>(
-            registry = registry,
-            name = "notification-display-name-hints",
-            maxEntries = MAX_PROFILE_PRESENTATION_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<String>(registry, "notification-display-name-hints", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
     // Materialized profile metadata, populated off-main by [refreshProfile].
     // Read accessors serve from here so composition never crosses the FFI.
     private val userProfiles =
-        ScopedCache<String, UserProfileMetadataFfi>(
-            registry = registry,
-            name = "user-profiles",
-            maxEntries = MAX_USER_PROFILE_CACHE_ENTRIES,
-            lock = lock,
-        )
+        profileCache<UserProfileMetadataFfi>(registry, "user-profiles", MAX_USER_PROFILE_CACHE_ENTRIES)
 
-    // Profile ids whose avatar image was requested by a recent/live conversation
-    // projection. Kept separate from general profile materialization so opening a
-    // large roster does not trigger unsolicited image-host traffic.
-    private val pendingAvatarPreWarmAccountIds =
-        ScopedSet<String>(
-            registry = registry,
-            name = "pending-avatar-prewarms",
-            maxEntries = MAX_PENDING_AVATAR_PREWARMS,
-            lock = lock,
-        )
+    // Profile ids whose avatar image was requested by a recent/live conversation projection.
+    private val pendingAvatarPreWarms =
+        profileCache<PendingAvatarPreWarm>(registry, "pending-avatar-prewarms", MAX_PENDING_AVATAR_PREWARMS)
 
     // Completion shared by lazy and awaited local materialization paths. Keeping
     // the reservation account-scoped prevents duplicate FFI reads while also
     // ensuring account switches cannot expose an old account's in-flight work.
     private val profileMaterializations =
-        ScopedCache<String, CompletableDeferred<Unit>>(
-            registry = registry,
-            name = "profile-materializations",
-            maxEntries = MAX_MATERIALIZING_PROFILES,
-            lock = lock,
-        )
+        profileCache<CompletableDeferred<Unit>>(registry, "profile-materializations", MAX_MATERIALIZING_PROFILES)
 
     internal val nostrEntityAccountIds = NostrEntityAccountIdCache()
 
@@ -202,36 +178,31 @@ internal class AppProfilePresentations(
     internal val profilePresentationEpochForCompose: Int get() = revisions.epoch
 
     /**
-     * Start local profile materialization and image decoding without waiting for
-     * either. Chat/message projections call this before notification delivery,
-     * and [applyProfilePresentation] queues the image as soon as local storage (or
-     * a relay refresh) yields a sanitized URL. The decode runs in [domain], the
-     * caller's account's public profiles. Only the active account's caller queues
-     * that later warm, which runs in the active account's worker.
+     * Start local profile materialization and image decoding in [domain] when permitted by block state and
+     * [isEligible]. Deferred warms keep their eligibility context and recheck it when the profile URL lands.
      */
     internal fun preWarmProfileAvatar(
         accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+        domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+        isEligible: () -> Boolean = { true },
     ) {
         val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
+        val account = (domain as? MediaTrustDomain.PublicProfiles)?.account ?: activeAccountRef
+        val allowed = { !host.isProfileAvatarPreWarmBlocked(account, id) && isEligible() }
+        if (!allowed()) return
         val deferrable = domain == AvatarImageLoader.publicProfiles()
         val cachedAvatar =
             synchronized(lock) {
                 val avatar = profilePresentations[id]?.avatarUrl
                 if (avatar != null) {
-                    pendingAvatarPreWarmAccountIds.remove(id)
+                    pendingAvatarPreWarms.remove(id)
                 } else if (deferrable) {
-                    // Reinsert to keep the set in recent-conversation order, so a
-                    // live sender never sits behind old avatarless profiles.
-                    pendingAvatarPreWarmAccountIds.remove(id)
-                    pendingAvatarPreWarmAccountIds.add(id)
+                    pendingAvatarPreWarms.remove(id)
+                    pendingAvatarPreWarms.put(id, PendingAvatarPreWarm(account, isEligible))
                 }
                 avatar
             }
-        AvatarImageLoader.preWarm(cachedAvatar, domain)
-        // Starts an ungated local materialization on a miss and observes its
-        // revision; applyProfilePresentation consumes the pending warm above once
-        // the URL lands. The relay refresh remains independently cooldown-gated.
+        host.queueProfileAvatarPreWarm(cachedAvatar, domain, id, allowed)
         profilePresentation(id)
         requestProfile(id)
     }
@@ -367,16 +338,15 @@ internal class AppProfilePresentations(
     ): String? {
         // A total miss is not an authoritative deletion and must not blank a
         // first-frame value while relay/local refresh is pending (#2094).
-        val localReadInFlight =
-            synchronized(lock) { profileMaterializations.containsKey(accountIdHex) }
-        return if (profile == null && localReadInFlight) {
-            null // The shared local materialization owns this read.
-        } else if (profileDisplayNameReader != null) {
-            runCatchingCancellable { profileDisplayNameReader.invoke(accountIdHex) }.getOrNull()
-        } else {
-            runCatchingCancellable {
-                marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
-            }.getOrNull()
+        val localReadInFlight = synchronized(lock) { profileMaterializations.containsKey(accountIdHex) }
+        return when {
+            profile == null && localReadInFlight -> null // The shared local materialization owns this read.
+            profileDisplayNameReader != null ->
+                runCatchingCancellable { profileDisplayNameReader.invoke(accountIdHex) }.getOrNull()
+            else ->
+                runCatchingCancellable {
+                    marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(accountIdHex) }
+                }.getOrNull()
         }
     }
 
@@ -397,9 +367,7 @@ internal class AppProfilePresentations(
 
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
         profileRevision
-        synchronized(lock) {
-            profilePresentations[accountIdHex]?.let { return it }
-        }
+        cached(accountIdHex)?.let { return it }
         // Cache miss: never cross the FFI on the caller's thread — these
         // accessors run during composition. Materialize from local storage
         // off-main (instant, ungated — survives an account-switch cache clear)
@@ -440,17 +408,17 @@ internal class AppProfilePresentations(
         includeMissingIdentity: Boolean = false,
     ): ProfileMaterializationReservation? =
         synchronized(lock) {
+            val running = profileMaterializations[id]
             val needsIdentity =
                 includeMissingIdentity && npubs.get(id) == null && profilePresentations[id]?.displayName.isNullOrBlank()
-            profileMaterializations[id]?.let { running ->
-                ProfileMaterializationReservation(running, ownsRead = false)
-            } ?: if (profilePresentations.containsKey(id) && !needsIdentity) {
-                null
-            } else {
-                CompletableDeferred<Unit>().let { completion ->
-                    profileMaterializations.put(id, completion)
-                    ProfileMaterializationReservation(completion, ownsRead = true)
-                }
+            when {
+                running != null -> ProfileMaterializationReservation(running, ownsRead = false)
+                profilePresentations.containsKey(id) && !needsIdentity -> null
+                else ->
+                    CompletableDeferred<Unit>().let { completion ->
+                        profileMaterializations.put(id, completion)
+                        ProfileMaterializationReservation(completion, ownsRead = true)
+                    }
             }
         }
 
@@ -494,13 +462,15 @@ internal class AppProfilePresentations(
         withContext(Dispatchers.Main.immediate) {
             if (profileCacheLifetime.isCurrent(epoch)) {
                 publishNpubPresentation(id, canonicalNpub)
-                seed?.let(::applyAccountSwitchProfileSeed)
+                if (seed != null && synchronized(lock) { !profilePresentations.containsKey(id) }) {
+                    applyAccountSwitchProfileSeed(seed)
+                }
             }
         }
     }
 
-    /** Uses the existing materialization/refresh owners; identity encoding never runs in name composition. */
-    private suspend fun readNpubPresentation(accountIdHex: String): String? =
+    /** Reads the canonical key off the UI thread on a cache miss. The caller owns publication and lifetime. */
+    internal suspend fun readNpubPresentation(accountIdHex: String): String? =
         runCatchingCancellable {
             val cached = npubs.get(accountIdHex)
             val encoded =
@@ -533,15 +503,7 @@ internal class AppProfilePresentations(
 
     /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
-        applyProfilePresentation(
-            accountIdHex = seed.accountIdHex,
-            profile = seed.profile,
-            presentation =
-                ProfilePresentation(
-                    displayName = seed.displayName,
-                    avatarUrl = seed.avatarUrl,
-                ),
-        )
+        applyProfilePresentation(seed.accountIdHex, seed.profile, ProfilePresentation(seed.displayName, seed.avatarUrl))
     }
 
     /**
@@ -556,18 +518,26 @@ internal class AppProfilePresentations(
         presentation: ProfilePresentation,
     ) {
         assertMainThread { "applyProfilePresentation" }
-        val (changed, shouldPreWarm) =
+        val (changed, pendingPreWarm) =
             synchronized(lock) {
                 val profileChanged = profile?.let { userProfiles.put(accountIdHex, it) != it } ?: false
                 val presentationChanged = profilePresentations.put(accountIdHex, presentation) != presentation
                 val changed = profileChanged || presentationChanged
                 if (presentation.displayName != null) notificationDisplayNameHints.remove(accountIdHex)
-                val shouldPreWarm =
-                    presentation.avatarUrl != null && pendingAvatarPreWarmAccountIds.remove(accountIdHex)
-                changed to shouldPreWarm
+                val pending =
+                    if (presentation.avatarUrl != null) pendingAvatarPreWarms.remove(accountIdHex) else null
+                changed to pending
             }
-        if (shouldPreWarm) {
-            AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles())
+        if (pendingPreWarm != null) {
+            val allowed = {
+                pendingPreWarm.accountRef == activeAccountRef &&
+                    !host.isProfileAvatarPreWarmBlocked(activeAccountRef, accountIdHex) &&
+                    pendingPreWarm.isEligible()
+            }
+            if (allowed()) {
+                val domain = AvatarImageLoader.publicProfiles()
+                host.queueProfileAvatarPreWarm(presentation.avatarUrl, domain, accountIdHex, allowed)
+            }
         }
         if (changed) {
             revisions.bump(accountIdHex)
@@ -581,7 +551,7 @@ internal class AppProfilePresentations(
         synchronized(lock) {
             profilePresentations.clear()
             userProfiles.clear()
-            pendingAvatarPreWarmAccountIds.clear()
+            pendingAvatarPreWarms.clear()
             profileMaterializations.clear()
         }
         revisions.invalidateAll()

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class NativePrewarmSourceTest {
     /** The prewarm is not started from `onCreate`, so tile, tone, receiver and widget starts never map the library. */
@@ -45,9 +44,5 @@ class NativePrewarmSourceTest {
     }
 
     /** Reads a main-source file by path relative to the app package, from either the module or repo root. */
-    private fun source(relative: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relative"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relative"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing $relative")
+    private fun source(relative: String): String = mainSource(relative)
 }

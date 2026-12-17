@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
         "anchor": "fun ProfileSheetGroupSection(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ],
@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
         "anchor": "canOpenProfileLastMessage(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

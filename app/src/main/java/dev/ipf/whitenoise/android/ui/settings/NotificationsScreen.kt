@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
+import dev.ipf.whitenoise.android.notifications.SpokenAudioAlertPreferences
 import dev.ipf.whitenoise.android.notifications.appNotificationSettingsIntent
 import dev.ipf.whitenoise.android.notifications.defaultConversationNotificationSettingsTrace
 import dev.ipf.whitenoise.android.notifications.launchNotificationSettingsIntent
@@ -37,6 +39,7 @@ import dev.ipf.whitenoise.android.state.NotificationDeliveryMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.group.notificationChannelIcon
+import dev.ipf.whitenoise.android.ui.group.notificationChannelTitle
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -45,18 +48,19 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 @Composable
 private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(appState.activeAccountRef) {
+    val firstRun = LocalFirstRunSettings.current != null
+    LaunchedEffect(appState.activeAccountRef, firstRun) {
         appState.refreshLocalNotificationPermission()
         appState.refreshNotificationBatteryPolicy()
-        appState.refreshLocalNotificationSettings()
+        if (!firstRun) appState.refreshLocalNotificationSettings()
     }
-    DisposableEffect(lifecycleOwner, appState) {
+    DisposableEffect(lifecycleOwner, appState, firstRun) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     appState.refreshLocalNotificationPermission()
                     appState.refreshNotificationBatteryPolicy()
-                    appState.launchMutation { appState.refreshPushStorageRecovery() }
+                    if (!firstRun) appState.launchMutation { appState.refreshPushStorageRecovery() }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -69,18 +73,14 @@ private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
 @Composable
 private fun NotificationPermissionPrompt(appState: WhiteNoiseAppState) {
     val context = LocalContext.current
+    val firstRun = LocalFirstRunSettings.current != null
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             appState.refreshLocalNotificationPermission()
             permissionDenied = !granted
-            if (granted) {
-                appState.launchMutation {
-                    appState.refreshLocalNotificationSettings()
-                }
-            } else {
-                appState.present(R.string.toast_notification_permission_denied)
-            }
+            if (!granted) appState.present(R.string.toast_notification_permission_denied)
+            if (granted && !firstRun) appState.launchMutation { appState.refreshLocalNotificationSettings() }
         }
     if (!appState.localNotificationPermissionGranted) {
         NotificationPermissionGroup(
@@ -166,7 +166,7 @@ internal fun NotificationsScreen(
                         SettingsLink(
                             context = rowContext,
                             title = stringResource(R.string.notification_delivery_battery),
-                            value = deliveryValue,
+                            value = deliveryValue.takeIf { LocalFirstRunSettings.current == null },
                             routeKey = SettingsDetail.NotificationDelivery,
                             onClick = onOpenDelivery,
                             modifier = Modifier.testTag("notifications.delivery"),
@@ -466,25 +466,6 @@ internal fun GlobalNotificationCategories(
     }
 }
 
-/** Title of a notification channel. */
-@Composable
-private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
-    stringResource(
-        when (channel) {
-            NotificationChannelSpec.DIRECT_MESSAGES -> R.string.notification_channel_direct_messages
-            NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
-            NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
-            NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
-            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
-            NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
-            NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
-            NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
-            NotificationChannelSpec.SIGN_IN_REVIEW -> R.string.sign_in_alert_badge_review
-            NotificationChannelSpec.ACCOUNT_SECURITY -> R.string.notification_channel_account_security
-            NotificationChannelSpec.USER_EVENT_SUMMARY -> R.string.notification_channel_summary
-        },
-    )
-
 /**
  * Opens Android's notification settings page for this app, falling back to the app's details page and then to the
  * unavailable notice, so a device without either page never crashes the screen.
@@ -492,4 +473,74 @@ private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
 private fun openAppNotificationSettings(context: Context) {
     val trace = defaultConversationNotificationSettingsTrace
     launchNotificationSettingsIntent(context, appNotificationSettingsIntent(context), trace.clickReceived(), trace)
+}
+
+/** Explains retained push recovery work without exposing identity, tokens, exceptions, or a destructive reset. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PushStorageRecoveryControl(
+    state: PushStorageRecovery,
+    busy: Boolean,
+    onRetry: () -> Unit,
+) {
+    val detail = state.detailResource() ?: return
+    SettingsGroup {
+        row("push-storage-recovery") { context ->
+            SettingsAction(
+                context = context,
+                title = stringResource(R.string.retry),
+                subtitle = stringResource(detail),
+                enabled = !busy,
+                onClick = onRetry,
+                explanation = stringResource(R.string.explanation_privacy_notif_push_retry),
+                leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
+            )
+        }
+    }
+}
+
+/** Keeps unreadable saved state, incomplete import, and unrecoverable historical cleanup distinct. */
+@StringRes
+private fun PushStorageRecovery.detailResource(): Int? =
+    when (this) {
+        PushStorageRecovery.Checking, PushStorageRecovery.Ready -> null
+        PushStorageRecovery.StorageUnavailable -> R.string.notification_push_storage_unavailable
+        PushStorageRecovery.LegacyImportPending -> R.string.notification_push_import_pending
+        PushStorageRecovery.CleanupReconciliationRequired -> R.string.notification_push_cleanup_unknown
+    }
+
+/** The device-wide choice to keep message alerts silent while a podcast or audiobook plays (#1717). */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SpokenAudioAlertControl() {
+    val context = LocalContext.current
+    var enabled by remember(context) { mutableStateOf(SpokenAudioAlertPreferences.enabled(context)) }
+    SpokenAudioAlertSwitch(
+        checked = enabled,
+        onCheckedChange = { value ->
+            SpokenAudioAlertPreferences.setEnabled(context, value)
+            enabled = value
+        },
+    )
+}
+
+/** One switch row; the caller owns the stored value. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SpokenAudioAlertSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SettingsGroup {
+        switchRow(
+            "spoken-audio",
+            R.string.notification_quiet_during_spoken_audio,
+            checked,
+            onCheckedChange,
+            iconRes = R.drawable.ic_record_voice_over,
+            explanationRes = R.string.explanation_appearance_spoken_audio_alert,
+            subtitleRes = R.string.notification_quiet_during_spoken_audio_detail,
+            modifier = Modifier.testTag("notification-quiet-spoken-audio"),
+        )
+    }
 }

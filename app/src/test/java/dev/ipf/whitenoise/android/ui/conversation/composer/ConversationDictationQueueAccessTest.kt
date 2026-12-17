@@ -98,7 +98,7 @@ class ConversationDictationQueueAccessTest {
     }
 
     @Test
-    fun plusStaysOpenForAnUnpinnedDictateOnlyWhileItCanQueue() {
+    fun plusStaysOpenForDictationSafeActionsAndQueueableDictate() {
         val controller = Fixture().controller
         val menu = setOf(ComposerShortcut.Dictation, ComposerShortcut.Camera)
 
@@ -106,13 +106,15 @@ class ConversationDictationQueueAccessTest {
         assertTrue(controller.plusMenu(menu, ACCOUNT, BOB))
         assertFalse(controller.plusMenu(setOf(ComposerShortcut.Camera), ACCOUNT, GROUP))
         assertTrue(controller.plusMenu(setOf(ComposerShortcut.Emoji), ACCOUNT, GROUP))
+        assertTrue(controller.plusMenu(setOf(ComposerShortcut.Gallery), ACCOUNT, GROUP))
 
         controller.finishRequested = false
         assertFalse(controller.plusMenu(menu, ACCOUNT, GROUP))
+        assertTrue(controller.plusMenu(setOf(ComposerShortcut.Gallery, ComposerShortcut.Camera), ACCOUNT, GROUP))
     }
 
     @Test
-    fun dictateIsTheOnlyNewCommandUsableDuringADictationAndNoneDuringAVoiceNote() {
+    fun nonMicShortcutsStayUsableDuringDictationAndLockedDuringVoiceNote() {
         val dictating =
             ComposerToolbarBindings(
                 settings = ComposerToolbarSettings(),
@@ -122,11 +124,26 @@ class ConversationDictationQueueAccessTest {
                 draftEditsOpen = true,
             )
         assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Dictation))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Agent))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.SendingIdentity))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Emoji))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Gallery))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Files))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Sticker))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Location))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Person))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Contact))
+        assertTrue(dictating.usableDuringTransaction(ComposerShortcut.Poll))
         assertFalse(dictating.usableDuringTransaction(ComposerShortcut.Camera))
+        assertFalse(dictating.usableDuringTransaction(ComposerShortcut.VoiceNote))
         assertFalse(dictating.usableDuringTransaction(ComposerShortcut.Translate))
 
         val voiceNote = dictating.copy(draftEditsOpen = false)
         assertFalse(voiceNote.usableDuringTransaction(ComposerShortcut.Dictation))
+        assertFalse(voiceNote.usableDuringTransaction(ComposerShortcut.Agent))
+        assertFalse(voiceNote.usableDuringTransaction(ComposerShortcut.Gallery))
+        assertFalse(voiceNote.usableDuringTransaction(ComposerShortcut.Emoji))
+        assertTrue(voiceNote.usableDuringTransaction(ComposerShortcut.Paste))
     }
 
     private fun ConversationDictationController.followUpQueueEmpty() = followUp.queue.isEmpty()

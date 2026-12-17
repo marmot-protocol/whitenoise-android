@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">Codice QR di chiave privata bloccato</string>
+    <string name="qr_blocked_private_key_body">Questo codice QR contiene una chiave privata, non un contatto. Non scansionarlo né condividerlo mai su richiesta di qualcun altro.</string>
+    <string name="qr_blocked_account_access_title">Codice QR di accesso all’account bloccato</string>
+    <string name="qr_blocked_remote_signer_body">Questo codice QR concede l’accesso a un’app di firma remota, non è un link di contatto. Non scansionarlo mai se qualcuno te lo ha chiesto.</string>
+    <string name="qr_blocked_privileged_uri_body">Questo codice QR richiede l’accesso al dispositivo o all’account, non è un link di contatto. Non scansionarlo mai se qualcuno te lo ha chiesto.</string>
+    <string name="qr_scan_again">Scansiona di nuovo</string>
+    <string name="toast_blocked_private_key_qr">Codice QR di chiave privata bloccato. Non scansionarlo né condividerlo mai su richiesta di qualcun altro.</string>
+    <string name="toast_blocked_account_access_qr">Codice QR di accesso all’account bloccato. Non scansionarlo mai se qualcuno te lo ha chiesto.</string>
+    <string name="toast_blocked_privileged_link">Link di accesso all’account bloccato. Non aprire mai un link di associazione dispositivo o di firma se qualcuno te lo ha chiesto.</string>
+</resources>

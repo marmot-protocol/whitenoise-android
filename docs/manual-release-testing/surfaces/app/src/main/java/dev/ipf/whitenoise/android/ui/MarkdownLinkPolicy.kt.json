@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownLinkPolicy.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Bare www autolink destination",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownLinkPolicy.kt",
+        "anchor": "fun markdownAutolinkDestination(",
+        "test_ids": [
+          "MSG-029"
+        ]
+      },
+      {
+        "surface": "Openable and in-app links require a matching MDK destination classification",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownLinkPolicy.kt",
+        "anchor": "fun markdownDestinationClassificationAllows(",
+        "test_ids": [
+          "MSG-054"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

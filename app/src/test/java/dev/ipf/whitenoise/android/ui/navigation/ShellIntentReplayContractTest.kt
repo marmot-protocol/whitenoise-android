@@ -18,7 +18,6 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.MainActivity
@@ -31,7 +30,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
+import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
+import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -40,6 +41,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -59,6 +61,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.spec.SecretKeySpec
 
 /** Contract 7, third rule: a notification tap or an inbound share is a one-shot request (#4509). */
 @RunWith(RobolectricTestRunner::class)
@@ -307,7 +310,7 @@ class ShellIntentReplayContractTest {
     @Test fun aPinTapHeldForTheLockDecisionOutranksAnOlderPendingLinkOnRecreation() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val externalLink = Intent(Intent.ACTION_VIEW, Uri.parse(EXTERNAL_LINK), context, MainActivity::class.java)
-        val pinTap = Intent(context, MainActivity::class.java).setAction(PinnedConversationNavigation.ACTION_OPEN)
+        setPinnedConversationTestKey(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
         val externalLookupStarted = CountDownLatch(1)
         val releaseExternalLookup = CountDownLatch(1)
         val externalLookups = AtomicInteger()
@@ -318,6 +321,13 @@ class ShellIntentReplayContractTest {
             }
         }
         try {
+            val capability =
+                checkNotNull(
+                    PinnedConversationTokens
+                        .create(context)
+                        .issue(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.GROUP_ID),
+                )
+            val pinTap = PinnedConversationNavigation.intent(context, capability)
             withLaunchedActivity(notificationTapIntent(), onChatRow = holdFirstExternalLookup) { activity, fixture ->
                 val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
                 awaitCondition { process.selectedChat.value?.id == ConversationTimelineTestIds.GROUP_ID }
@@ -335,6 +345,7 @@ class ShellIntentReplayContractTest {
             }
         } finally {
             releaseExternalLookup.countDown()
+            setPinnedConversationTestKey(null)
         }
     }
 
@@ -344,7 +355,7 @@ class ShellIntentReplayContractTest {
      */
     @Test fun aProfileTileTapWaitingForTheLockDecisionSurvivesRecreation() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val tileTap = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        val tileTap = NotificationProfileTileRoute.intent(context)
         withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
             composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
             activity.newIntent(tileTap)
@@ -398,6 +409,7 @@ class ShellIntentReplayContractTest {
             ReturnFixture(
                 additionalAccounts = additionalAccounts,
                 timelineScripts = scripts,
+                distinctGroupsPerRow = true,
                 beforeChatListRow = onChatRow,
                 holdsChat = holdsChat,
             )
@@ -550,10 +562,10 @@ class ShellIntentReplayContractTest {
                 listOf(
                     MarkdownBlockFfi.Paragraph(
                         listOf(
-                            MarkdownInlineFfi.Autolink(
+                            autolinkFixture(
                                 url,
                                 MarkdownAutolinkKindFfi.URI,
-                                MarkdownLinkDestinationKindFfi.WEB,
+                                MarkdownLinkDestinationKindFfi.APP,
                             ),
                         ),
                     ),

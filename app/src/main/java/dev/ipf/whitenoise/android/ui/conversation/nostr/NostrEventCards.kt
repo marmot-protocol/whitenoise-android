@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,8 +128,8 @@ private fun ResolvedNostrEventCard(
     allowAutomaticNetwork: () -> Boolean = { true },
 ) {
     var launchOrigin: Rect? = null
-    val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
+    val externalOpen = rememberNostrEventExternalOpen()
     val latestAllowAutomaticNetwork by rememberUpdatedState(allowAutomaticNetwork)
     val flow =
         remember(resolver, occurrence.reference.stableId) {
@@ -159,13 +157,7 @@ private fun ResolvedNostrEventCard(
         onOpen = { card ->
             when {
                 card != null -> onReadEvent(card, authoredReference, launchOrigin)
-                else ->
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("nostr:$authoredReference"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
+                else -> externalOpen.request(authoredReference)
             }
         },
     )
@@ -331,13 +323,13 @@ private fun LoadedEventCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        LoadedEventSummary(
-            card = card,
-            contentColor = contentColor,
-            onReadNote = onReadNote,
-            onLaunchOrigin = onLaunchOrigin,
-        )
-        LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
+        val highlight = card.highlight?.takeIf { card.kind == NostrEventCardKind.Highlight }
+        if (highlight != null) {
+            LoadedHighlightCardBody(highlight, authorDisplayName, contentColor, onReadNote, onLaunchOrigin)
+        } else {
+            LoadedEventSummary(card, contentColor, onReadNote, onLaunchOrigin)
+            LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
+        }
         card.imageUrls.firstOrNull()?.let { url ->
             NostrEventImagePane(url = url, compact = true)
         }

@@ -1,18 +1,25 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.audio.tts.SessionHarness
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowPolicy
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowRequest
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
+import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutRegistry
 import dev.ipf.whitenoise.android.ui.conversation.TtsFollowDirection
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.speakableProjection
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -174,6 +181,60 @@ class TextAttachmentTtsFollowTest {
             )
             assertEquals(0, starts)
             assertEquals(0, harness.controller.state.value.sentenceIndexWithinMessage)
+        }
+
+    /** Cancelling an in-flight reader reveal restores the pending request unless user drag took ownership. */
+    @Test
+    fun interruptedRevealRestoresPendingRequestUnlessUserDragged() =
+        runTest {
+            val harness = SessionHarness(this)
+            val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
+            harness.speakEntries(listOf(entry))
+            val policy = ConversationTtsFollowPolicy()
+            policy.observe(harness.controller.state.value, ownsSession = true)
+            val layouts = ConversationTtsSentenceLayoutRegistry()
+            val playbackState = mutableStateOf<TextAttachmentPlayback?>(playback(entry, harness.controller.state.value))
+            val follower = TextAttachmentTtsFollow(policy, layouts, ScrollState(0), playbackState)
+
+            // Start reveal without mounted bounds so it suspends inside snapshotFlow; cancelling restores request.
+            val job = launch(start = CoroutineStart.UNDISPATCHED) { follower.reveal(viewport) }
+            assertNull(policy.claimPendingRequest())
+            job.cancel()
+            advanceTimeBy(1)
+            val restored = requireNotNull(policy.claimPendingRequest())
+            assertEquals(entry.messageIdHex, restored.target.messageIdHex)
+
+            // If user dragged before cancellation, interrupted reveal must not re-enqueue follow.
+            policy.restoreInterruptedRequest(restored.target)
+            val draggedJob = launch(start = CoroutineStart.UNDISPATCHED) { follower.reveal(viewport) }
+            policy.onUserDrag()
+            draggedJob.cancel()
+            advanceTimeBy(1)
+            assertNull(policy.claimPendingRequest())
+        }
+
+    /** A clipped paused sentence in the reader re-reveals without top-anchoring already-visible text. */
+    @Test
+    fun pausedReaderViewportClipReRevealsWithoutMovingVisibleSentence() =
+        runTest {
+            val harness = SessionHarness(this)
+            val entry = textAttachmentTtsEntry(preview, "alice", "Alice", "message", 0)
+            harness.speakEntries(listOf(entry))
+            harness.controller.pause()
+            val policy = ConversationTtsFollowPolicy()
+            policy.observe(harness.controller.state.value, ownsSession = true)
+            assertTrue(policy.requestExplicitReveal())
+            val initial = requireNotNull(policy.claimPendingRequest())
+            policy.onFollowSucceeded(initial.target)
+
+            assertTrue(policy.recheckViewport(allowPaused = true))
+            val recheck = requireNotNull(policy.claimPendingRequest())
+            assertFalse(recheck.anchorAtTop)
+            assertNull(textAttachmentFollowOffset(100, 1_000, viewport, Rect(0f, 140f, 300f, 180f), recheck))
+            assertEquals(
+                520,
+                textAttachmentFollowOffset(100, 1_000, viewport, Rect(0f, 520f, 300f, 640f), recheck),
+            )
         }
 
     private companion object {

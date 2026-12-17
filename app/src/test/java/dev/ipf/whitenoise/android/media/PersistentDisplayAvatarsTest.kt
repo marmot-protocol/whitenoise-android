@@ -281,6 +281,60 @@ class PersistentDisplayAvatarsTest {
         }
     }
 
+    /**
+     * Retries wrapping-key reset across failures and restarts via a durable pending-reset marker:
+     * fresh `clear()` does zero resets, `getOrCreate()` + `clear()` does one reset, and a `clear()` whose
+     * wrapping-key reset throws after deleting the envelope still resets on retry and clears its marker.
+     */
+    @Test
+    fun clearPersistsPendingResetMarkerWhenWrappingKeyResetThrowsAndRetriesCleanly() {
+        var resets = 0
+        var failNextReset = false
+        val marker = File("${keyFile.path}.reset-pending")
+
+        fun countingProvider() =
+            EnvelopeCacheKeyProvider(
+                AtomicFile(keyFile),
+                { wrappingKey },
+                resetWrappingKey = {
+                    resets += 1
+                    if (failNextReset) {
+                        failNextReset = false
+                        throw IOException("keystore busy")
+                    }
+                },
+                clearDerivatives = root::deleteRecursively,
+            )
+
+        val provider = countingProvider()
+        provider.clear()
+        assertEquals("fresh clear without a key must not reset wrapping key", 0, resets)
+        assertFalse(marker.exists())
+
+        provider.getOrCreate()
+        assertTrue(keyFile.exists())
+        provider.clear()
+        assertEquals("clearing an existing key must reset wrapping key once", 1, resets)
+        assertFalse(keyFile.exists())
+        assertFalse(marker.exists())
+
+        provider.getOrCreate()
+        assertTrue(keyFile.exists())
+        failNextReset = true
+        assertThrows(IOException::class.java) { provider.clear() }
+        assertEquals(2, resets)
+        assertFalse("envelope was already deleted before wrapping-key failure", keyFile.exists())
+        assertTrue("pending-reset marker must survive for retry", marker.exists())
+
+        // Retry on a fresh provider instance (simulating process restart) must still invoke resetWrappingKey.
+        countingProvider().clear()
+        assertEquals(3, resets)
+        assertFalse("pending-reset marker must be removed once reset succeeds", marker.exists())
+
+        countingProvider().clear()
+        assertEquals("subsequent clear with no key or marker must do zero resets", 3, resets)
+    }
+
     @Test
     fun oversizedNonPremultipliedPixelsAreRejectedBeforeDrawing() {
         val original = Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888)

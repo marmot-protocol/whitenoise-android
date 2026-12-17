@@ -226,6 +226,8 @@ class ShellRouteContractTest {
             val heading = hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
             composeRule.onNode(heading and !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))).performClick()
             settle()
+            composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+            settle()
             composeRule.onNodeWithTag("chat_info.relays").performScrollTo().performClick()
             awaitCondition { holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen }
             settle()

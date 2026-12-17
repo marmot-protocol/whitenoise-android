@@ -49,6 +49,7 @@ internal data class EdgeClipScenario(
     val clips: List<EdgeClip>,
     val startIndex: Int = 0,
     val shellTransport: Boolean = false,
+    val forwardActions: MediaViewerForwardActions? = null,
 )
 
 /**
@@ -129,6 +130,7 @@ internal class EdgeClipViewerFixture(
                     appState = viewerState,
                     pages = pages,
                     startIndex = active.startIndex,
+                    forwardActions = active.forwardActions,
                     onDismiss = { scenario = null },
                     onCurrentPageChange = { currentAttachment = it.attachmentIndex },
                     onVideoPlayerChanged = ::trackFirstFrame,
@@ -537,6 +539,9 @@ private fun edgeClipGroup() =
         disbanding = false,
         disbandRequest = null,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )

@@ -235,6 +235,22 @@
           "MED-062",
           "MED-038"
         ]
+      },
+      {
+        "surface": "setting:wide_group_messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "ScopedDeviceSwitch(context, appState, WIDE_GROUP_MESSAGES,",
+        "test_ids": [
+          "SET-100"
+        ]
+      },
+      {
+        "surface": "setting:collapse_long_messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "ScopedDeviceSwitch(context, appState, LONG_MESSAGE_COLLAPSE,",
+        "test_ids": [
+          "SET-106"
+        ]
       }
     ],
     "composable_surfaces": [
@@ -301,6 +317,14 @@
         "anchor": "R.string.linked_devices",
         "test_ids": [
           "SET-060"
+        ]
+      },
+      {
+        "surface": "Chat defaults: R.string.chat_defaults",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.chat_defaults",
+        "test_ids": [
+          "SET-120"
         ]
       },
       {

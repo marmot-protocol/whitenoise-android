@@ -46,6 +46,7 @@ internal enum class BubbleSide {
 internal object ActionColorPreferences {
     internal const val PREFIX = "action_color:"
 
+    /** Reads the account's action color for [theme], or null when unset. */
     fun readColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -59,6 +60,7 @@ internal object ActionColorPreferences {
         }
     }
 
+    /** Stores the account's action color for [theme], or clears it for null. */
     fun writeColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -88,6 +90,12 @@ internal data class ActionColorArgb(
     val content: Long,
 )
 
+/** The cache key of one account's action colour in one theme. */
+internal data class AccountActionColorSlot(
+    val accountRef: String,
+    val theme: BubbleTheme,
+)
+
 internal fun resolveActionColorArgb(
     customArgb: Long?,
     defaultContainerArgb: Long,
@@ -109,182 +117,11 @@ internal fun Long.isBlueFreeAccentVisible(): Boolean =
     this and BLUE_CHANNEL_MASK == 0L &&
         contrastRatio(this, OPAQUE_BLACK_ARGB) >= WCAG_NON_TEXT_CONTRAST
 
-internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? {
-    val background = normalizeOpaqueArgb(backgroundArgb)?.withoutBlueChannel() ?: return null
-    val blackContrast = contrastRatio(OPAQUE_BLACK_ARGB, background)
-    val warmContrast = contrastRatio(BLUE_FREE_LIGHT_TEXT_ARGB, background)
-    return when {
-        blackContrast >= warmContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        warmContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> BLUE_FREE_LIGHT_TEXT_ARGB
-        blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        else -> null
+/** Black or the blue-free light text color, whichever reads on [backgroundArgb] without blue, or null. */
+internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? =
+    normalizeOpaqueArgb(backgroundArgb)?.withoutBlueChannel()?.let {
+        pickReadableTextArgb(it, BLUE_FREE_LIGHT_TEXT_ARGB)
     }
-}
-
-/** Local-only appearance preferences. Chat keys are account-scoped so two local
- * identities can style the same Marmot group independently. */
-internal object BubbleColorPreferences {
-    internal const val GLOBAL_PREFIX = "bubble_color_global:"
-    internal const val CHAT_PREFIX = "bubble_color_chat:"
-
-    fun readLegacyGlobalColor(
-        preferences: SharedPreferences,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): Long? = readOpaqueArgb(preferences, legacyGlobalKey(theme, side))
-
-    fun writeLegacyGlobalColor(
-        preferences: SharedPreferences,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        writeOpaqueArgb(preferences, legacyGlobalKey(theme, side), argb)
-    }
-
-    fun readGlobalColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): Long? = globalKey(accountRef, theme, side)?.let { readOpaqueArgb(preferences, it) }
-
-    fun writeGlobalColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        val key = globalKey(accountRef, theme, side) ?: return
-        writeOpaqueArgb(preferences, key, argb)
-    }
-
-    fun readChatColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-    ): Long? = chatKey(accountRef, groupIdHex, side)?.let { readOpaqueArgb(preferences, it) }
-
-    fun writeChatColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        val key = chatKey(accountRef, groupIdHex, side) ?: return
-        writeOpaqueArgb(preferences, key, argb)
-    }
-
-    internal fun chatKey(
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-    ): String? {
-        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val group =
-            groupIdHex
-                .trim()
-                .lowercase(Locale.ROOT)
-                .takeIf { it.isNotEmpty() } ?: return null
-        return "$CHAT_PREFIX$account:$group:${side.preferenceSuffix}"
-    }
-
-    internal fun legacyGlobalKey(
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): String = "$GLOBAL_PREFIX${theme.preferenceSuffix}:${side.preferenceSuffix}"
-
-    internal fun globalKey(
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): String? {
-        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return "$GLOBAL_PREFIX$account:${theme.preferenceSuffix}:${side.preferenceSuffix}"
-    }
-
-    private fun readOpaqueArgb(
-        preferences: SharedPreferences,
-        key: String,
-    ): Long? =
-        if (preferences.contains(key)) {
-            normalizeOpaqueArgb(preferences.getLong(key, 0L))
-        } else {
-            null
-        }
-
-    private fun writeOpaqueArgb(
-        preferences: SharedPreferences,
-        key: String,
-        argb: Long?,
-    ) {
-        val normalized = normalizeOpaqueArgb(argb)
-        preferences
-            .edit()
-            .apply {
-                if (normalized == null) remove(key) else putLong(key, normalized)
-            }.apply()
-    }
-
-    private val BubbleTheme.preferenceSuffix: String
-        get() = name.lowercase(Locale.ROOT)
-
-    private val BubbleSide.preferenceSuffix: String
-        get() = name.lowercase(Locale.ROOT)
-}
-
-internal object LegacyBubbleColorMigration {
-    fun migrate(
-        preferences: SharedPreferences,
-        accountRefs: Collection<String>,
-    ): Boolean {
-        val accounts =
-            accountRefs
-                .map(String::trim)
-                .filter(String::isNotEmpty)
-                .distinct()
-        val editor = preferences.edit()
-        var hasLegacyValues = false
-
-        for (theme in BubbleTheme.entries) {
-            for (side in BubbleSide.entries) {
-                val legacyKey = BubbleColorPreferences.legacyGlobalKey(theme, side)
-                if (!preferences.contains(legacyKey)) continue
-                hasLegacyValues = true
-                BubbleColorPreferences
-                    .readLegacyGlobalColor(preferences, theme, side)
-                    ?.let { copyToAccounts(preferences, editor, accounts, theme, side, it) }
-                editor.remove(legacyKey)
-            }
-        }
-        return hasLegacyValues && editor.commit()
-    }
-
-    private fun copyToAccounts(
-        preferences: SharedPreferences,
-        editor: SharedPreferences.Editor,
-        accounts: List<String>,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        legacyColor: Long,
-    ) {
-        for (account in accounts) {
-            val key = checkNotNull(BubbleColorPreferences.globalKey(account, theme, side))
-            if (!preferences.contains(key)) {
-                editor.putLong(key, legacyColor)
-            }
-        }
-    }
-}
-
-internal fun resolveBubbleColorArgb(
-    chatOverrideArgb: Long?,
-    globalOverrideArgb: Long?,
-    defaultArgb: Long,
-): Long = chatOverrideArgb ?: globalOverrideArgb ?: defaultArgb
 
 internal fun parseOpaqueColorHex(input: String): Long? {
     val rgb = input.trim().removePrefix("#")
@@ -339,13 +176,22 @@ private val GOLDEN_BUBBLE_COLOR_PRESETS =
 
 internal fun tonalBubbleColorPresets(): List<Long> = GOLDEN_BUBBLE_COLOR_PRESETS
 
-internal fun readableTextArgb(backgroundArgb: Long): Long? {
-    val background = normalizeOpaqueArgb(backgroundArgb) ?: return null
+/** Black or white, whichever reads on [backgroundArgb], or null when neither meets contrast. */
+internal fun readableTextArgb(backgroundArgb: Long): Long? =
+    normalizeOpaqueArgb(backgroundArgb)?.let {
+        pickReadableTextArgb(it, OPAQUE_WHITE_ARGB)
+    }
+
+/** Picks black or [lightTextArgb] for readable text on [background], or null when neither meets WCAG AA. */
+private fun pickReadableTextArgb(
+    background: Long,
+    lightTextArgb: Long,
+): Long? {
     val blackContrast = contrastRatio(OPAQUE_BLACK_ARGB, background)
-    val whiteContrast = contrastRatio(OPAQUE_WHITE_ARGB, background)
+    val lightContrast = contrastRatio(lightTextArgb, background)
     return when {
-        blackContrast >= whiteContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        whiteContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_WHITE_ARGB
+        blackContrast >= lightContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
+        lightContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> lightTextArgb
         blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
         else -> null
     }
@@ -361,6 +207,9 @@ internal fun contrastRatio(
     val darker = min(relativeLuminance(foreground), relativeLuminance(background))
     return (lighter + 0.05) / (darker + 0.05)
 }
+
+/** True when [argb] is a fully opaque colour in the 32-bit ARGB range. */
+internal fun isOpaqueArgb(argb: Long): Boolean = normalizeOpaqueArgb(argb) != null
 
 private fun normalizeOpaqueArgb(argb: Long?): Long? =
     argb?.takeIf {

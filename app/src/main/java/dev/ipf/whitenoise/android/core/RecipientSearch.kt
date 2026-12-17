@@ -116,18 +116,8 @@ object RecipientSearch {
     ): List<Candidate> {
         val needle = folded(query)
         val active = activeAccountIdHex?.normalized()
-        val excluded =
-            if (excludeAccountIdHexes.isEmpty()) {
-                emptySet()
-            } else {
-                excludeAccountIdHexes.mapTo(HashSet(excludeAccountIdHexes.size * 2)) { it.normalized() }
-            }
-        val preMatched =
-            if (preMatchedAccountIdHexes.isEmpty()) {
-                emptySet()
-            } else {
-                preMatchedAccountIdHexes.mapTo(HashSet(preMatchedAccountIdHexes.size * 2)) { it.normalized() }
-            }
+        val excluded = excludeAccountIdHexes.normalizedSet()
+        val preMatched = preMatchedAccountIdHexes.normalizedSet()
         val seen = HashSet<String>(candidates.size * 2)
         val eligible = ArrayList<Candidate>(candidates.size)
         for (candidate in candidates) {
@@ -319,12 +309,16 @@ object RecipientSearch {
 
 private const val ASCII_UPPER_BOUND = 0x80
 
-private fun isAsciiText(value: String): Boolean {
-    for (i in 0 until value.length) {
-        if (value[i].code >= ASCII_UPPER_BOUND) return false
+/** The set trimmed and lowercased with the root locale. */
+private fun Set<String>.normalizedSet(): Set<String> =
+    if (isEmpty()) {
+        emptySet()
+    } else {
+        mapTo(HashSet(size * 2)) { it.trim().lowercase(Locale.ROOT) }
     }
-    return true
-}
+
+/** Whether every character in [value] is ASCII. */
+private fun isAsciiText(value: String): Boolean = value.all { it.code < ASCII_UPPER_BOUND }
 
 private fun matchesKeySignal(
     index: RecipientSearch.CandidateSearchIndex,
@@ -349,9 +343,5 @@ fun withLocalRecipientDisplayNames(
 ): List<RecipientSearch.Candidate> =
     candidates.map { candidate ->
         val nickname = ProfileSanitizer.displayName(localNickname(candidate.accountIdHex))
-        if (nickname == null || nickname == candidate.displayName) {
-            candidate
-        } else {
-            candidate.copy(displayName = nickname)
-        }
+        if (nickname == null || nickname == candidate.displayName) candidate else candidate.copy(displayName = nickname)
     }

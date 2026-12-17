@@ -17,6 +17,8 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.Locale
 
+private const val PIN_SHORTCUT_HASH_CHARS = 24
+
 /** Platform routing capability; it carries no message content and is never a protocol identifier. */
 class PinnedConversationCapability internal constructor(
     internal val accountRef: String,
@@ -26,9 +28,19 @@ class PinnedConversationCapability internal constructor(
 ) {
     /** A new account/group incarnation gets a different platform ID, so stale callbacks cannot disable a new pin. */
     internal val shortcutId: String
+        get() = checkNotNull(keyedShortcutIdOrNull())
+
+    /** Install-keyed launcher shortcut ID, or null when persisted shortcut-key storage is unavailable. */
+    internal fun keyedShortcutIdOrNull(context: Context? = null): String? {
+        val base = keyedConversationShortcutId(accountRef, groupIdHex, context) ?: return null
+        return "$base-pin-${sha256Hex("$accountToken\u0000$groupToken").take(PIN_SHORTCUT_HASH_CHARS)}"
+    }
+
+    /** Pre-upgrade unkeyed launcher ID so existing pinned shortcuts stay recognized after shortcut-key migration. */
+    internal val legacyShortcutId: String
         get() =
             checkNotNull(conversationShortcutId(accountRef, groupIdHex)) +
-                "-pin-" + sha256Hex("$accountToken\u0000$groupToken").take(24)
+                "-pin-" + sha256Hex("$accountToken\u0000$groupToken").take(PIN_SHORTCUT_HASH_CHARS)
 
     /** Do not expose bearer capabilities through incidental logging or assertion diagnostics. */
     override fun toString(): String = "PinnedConversationCapability(redacted)"

@@ -28,11 +28,27 @@
         ]
       },
       {
+        "surface": "Linked devices: R.string.sign_in_detail_before_external_signer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.sign_in_detail_before_external_signer",
+        "test_ids": [
+          "SET-080"
+        ]
+      },
+      {
         "surface": "Linked devices: R.string.sign_in_detail_new",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
         "anchor": "R.string.sign_in_detail_new",
         "test_ids": [
           "SET-065"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.sign_in_detail_new_external_signer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.sign_in_detail_new_external_signer",
+        "test_ids": [
+          "SET-080"
         ]
       },
       {
@@ -130,6 +146,47 @@
         "surface": "Sign-in review: R.string.sign_in_reject",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
         "anchor": "R.string.sign_in_reject",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "SignInKeyDecision",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "fun SignInKeyDecision(",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "SignInReviewDismissals",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "fun SignInReviewDismissals(",
+        "test_ids": [
+          "SET-065",
+          "SET-080"
+        ]
+      },
+      {
+        "surface": "Confirmation before rejecting a different security key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.sign_in_reject_warning",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Sign-in pairing instructions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.sign_in_link_instructions",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Link a sign-in that uses another key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.link_request_link",
         "test_ids": [
           "SET-065"
         ]

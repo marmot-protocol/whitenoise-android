@@ -89,8 +89,7 @@ class TtsPlaybackForegroundPromotionTest {
         val service = lifecycle.get()
 
         service.onStartCommand(
-            Intent(RuntimeEnvironment.getApplication(), service::class.java)
-                .setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            boundActionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             2,
         )
@@ -112,8 +111,7 @@ class TtsPlaybackForegroundPromotionTest {
         val shadow = shadowOf(service as Service) as QueuedStartShadowService
 
         service.onStartCommand(
-            Intent(RuntimeEnvironment.getApplication(), service::class.java)
-                .setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            boundActionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             1,
         )
@@ -213,6 +211,17 @@ class TtsPlaybackForegroundPromotionTest {
     private fun postedNotification(): Notification? =
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
             .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID)
+
+    private fun boundActionIntent(
+        controller: TtsController,
+        service: TtsPlaybackForegroundService,
+        action: String,
+    ): Intent {
+        val token = TtsPlaybackNotificationTokens.tokenFor(controller, controller.state.value.sessionId)
+        return Intent(RuntimeEnvironment.getApplication(), service::class.java)
+            .setAction(action)
+            .setData(TtsPlaybackNotificationTokens.actionUri(token, action))
+    }
 
     private companion object {
         // Captured before any test overrides it, so teardown restores the production resolver.

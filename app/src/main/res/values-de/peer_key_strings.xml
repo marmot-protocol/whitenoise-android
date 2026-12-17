@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="peer_key_invite_blocked">Prüfe die Schlüsseländerung vor dem Beitritt.</string>
+    <string name="peer_key_retry">Schlüssel erneut prüfen</string>
+    <string name="peer_key_missing">Der quantensichere Schlüssel eines Kontakts fehlt</string>
+    <string name="peer_key_changed">Der quantensichere Schlüssel eines Kontakts hat sich geändert</string>
+    <string name="peer_key_failed">Schlüssel konnte nicht bestätigt werden. Versuche es erneut.</string>
+    <string name="peer_key_review">Prüfen</string>
+    <string name="peer_key_confirm">Ich habe es geprüft</string>
+    <string name="peer_key_hide">Warnung für %1$s ausblenden? Die Änderung wird nicht akzeptiert.</string>
+    <string name="peer_key_verify_missing">Frage %1$s auf anderem Weg. Fahre nur fort, wenn der Kontakt bestätigt, keinen quantensicheren Schlüssel mehr zu haben. Damit verzichtest du auf diesen Schutz.</string>
+    <string name="peer_key_verify">Frage %1$s auf anderem Weg. Akzeptiere nur, wenn der Kontakt diesen neuen Fingerabdruck bestätigt.\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">Prüfe die Schlüsseländerung im Profil des Kontakts vor der Einladung.</string>
+</resources>

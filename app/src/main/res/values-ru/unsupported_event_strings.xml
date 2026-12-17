@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unsupported_event_title">Неподдерживаемое событие</string>
+    <string name="unsupported_event_kind">Тип %1$d</string>
+    <string name="unsupported_event_view_details">Подробнее</string>
+    <string name="unsupported_event_details_title">Подробности события</string>
+    <string name="unsupported_event_details_description">Эта версия White Noise не может напрямую отобразить этот тип события.</string>
+    <string name="unsupported_event_field_kind">Тип события</string>
+    <string name="unsupported_event_field_sender">Отправитель</string>
+    <string name="unsupported_event_field_id">ID события</string>
+    <string name="unsupported_event_field_content">Содержимое</string>
+    <string name="unsupported_event_field_tags">Теги</string>
+    <string name="unsupported_event_content_truncated">Содержимое сокращено для отображения.</string>
+    <string name="unsupported_event_tags_omitted">Скрытые теги: %1$d</string>
+    <string name="unsupported_event_copy_details">Копировать данные</string>
+    <string name="unsupported_event_empty_content">Нет текстового содержимого</string>
+</resources>

@@ -43,11 +43,13 @@ class ReplyTargetPublicationCoverageTest {
         assertFalse("the unresolved target is never read after resolution", "replyTarget" in afterResolution)
     }
 
-    /** The only detached text send carries no reply, since no mounted composer is left to resolve one. */
+    /** Detached dictation carries a reply only after verifying it is a publishable event id. */
     @Test
-    fun detachedDictationSendsNoReply() {
+    fun detachedDictationVerifiesReplyTargetBeforeSending() {
         val detached = appModuleSource(DRAFT_SEND).functionBody("sendDetachedDictationText")
-        assertTrue("replyTarget = null," in detached && "sendComposerTextWithToken(" in detached)
+        val check = detached.indexOf("isPublishableReplyTarget(replyTarget)")
+        val send = detached.indexOf("admitDetachedDictationText(")
+        assertTrue("sendDetachedDictationText must verify replyTarget before sending", check in 0 until send)
     }
 
     /** Names each reply-carrying call in [source] with its enclosing function, skipping declarations and comments. */
@@ -78,6 +80,7 @@ class ReplyTargetPublicationCoverageTest {
             listOf(
                 "createTaggedPoll",
                 "prepareQueuedMediaReply",
+                "publishAdmittedComposerText",
                 "publishComposerTextOnce",
                 "publishDurableComposerText",
                 "publishTaggedComposerText",
@@ -99,7 +102,8 @@ class ReplyTargetPublicationCoverageTest {
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
                 "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
-                "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "publishAdmittedComposerText <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "publishComposerTextOnce <- state/ConversationControllerTextSend.kt#publishAdmittedComposerText",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTextWithRetry <- state/ConversationController.kt#retryFailedSend",
@@ -107,7 +111,7 @@ class ReplyTargetPublicationCoverageTest {
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
                 "replyToMessageWithClientToken <- state/DurableLocalSends.kt#sendComposerTextWithToken",
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
-                "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
+                "sendComposerTextWithToken <- state/DetachedDictationAdmission.kt#admitDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
                 "sendPreparedMediaReplyWithClientToken <- state/DraftFilesUpload.kt#publishRetainedMedia",
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",

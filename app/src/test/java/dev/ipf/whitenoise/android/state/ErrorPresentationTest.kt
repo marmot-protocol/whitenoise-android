@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
 import dev.ipf.whitenoise.android.ui.profile.profileImageFailureOperation
@@ -32,6 +33,20 @@ class ErrorPresentationTest {
         assertTrue(presentation.report.contains("error=ALREADY_EXISTS"))
         assertTrue(presentation.report.contains("marmot=DuplicateIdentity"))
         assertFalse(presentation.report.contains(secret))
+    }
+
+    /** An unanswered signer request can be retried. An unconfirmed peer key needs review before inviting. */
+    @Test
+    fun signerAndPeerKeyErrorsHaveDifferentRemedies() {
+        val retry = AppText.Resource(R.string.error_try_again)
+        val unanswered = MarmotKitException.ExternalSignerUnanswered("private account")
+        assertEquals(AppText.Resource(R.string.remote_signer_error_timeout), failureDetail(unanswered, retry))
+        val transitioning = MarmotKitException.GroupDisbanding("private group")
+        assertEquals(AppText.Resource(R.string.toast_group_changing), failureDetail(transitioning, retry))
+        val unconfirmed = MarmotKitException.PeerPqKeyUnconfirmed()
+        assertEquals(AppText.Resource(R.string.peer_key_invite_blocked), failureDetail(unconfirmed, retry))
+        val contactBlocked = AppText.Resource(R.string.peer_key_contact_blocked)
+        assertEquals(contactBlocked, failureDetail(unconfirmed, contactBlocked))
     }
 
     /** An unrelated signer failure keeps the generic visible retry detail. */
@@ -116,7 +131,7 @@ class ErrorPresentationTest {
             "ui/conversation/media/MediaViewer.kt" to
                 listOf("MEDIA_VIEWER_IMAGE_SHARE", "MEDIA_VIEWER_VIDEO_SHARE"),
             "ui/medialibrary/MediaLibraryVoiceTab.kt" to listOf("MEDIA_LIBRARY_VOICE_LOAD"),
-            "ui/medialibrary/MediaLibrary.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
+            "ui/medialibrary/MediaLibraryFileSave.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
             "ui/medialibrary/LibraryFileShare.kt" to listOf("MEDIA_LIBRARY_FILE_SHARE"),
             "ui/medialibrary/MediaLibraryUrlTab.kt" to listOf("MEDIA_LIBRARY_URL_OPEN"),
         )
@@ -183,12 +198,7 @@ class ErrorPresentationTest {
         assertFalse(presentation.report.contains("user:pass"))
     }
 
-    private fun mainSource(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing source file: $relativePath")
+    private fun mainSource(relativePath: String): File = mainSourceFile(relativePath)
 
     private fun assertCausePreservingFailureHandler(
         source: String,

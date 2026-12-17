@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationScopedSettings.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Unsupported saved target recovery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationScopedSettings.kt",
+        "anchor": "internal fun usableTarget(",
+        "test_ids": [
+          "SET-036"
+        ]
+      },
+      {
+        "surface": "Catalog-validated saved targets",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationScopedSettings.kt",
+        "anchor": "fun WhiteNoiseAppState.updateTranslationTarget(",
+        "test_ids": [
+          "SET-033",
+          "SET-036",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "Device, account and chat resolution",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationScopedSettings.kt",
+        "anchor": "fun WhiteNoiseAppState.translationSettings(",
+        "test_ids": [
+          "SET-103"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

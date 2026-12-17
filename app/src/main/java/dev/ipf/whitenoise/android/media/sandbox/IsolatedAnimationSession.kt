@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
@@ -15,6 +13,7 @@ import android.os.Messenger
 import android.os.Parcel
 import android.os.Process
 import android.os.SharedMemory
+import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.AnimationStartupException
 import dev.ipf.whitenoise.android.media.AnimationTermination
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** One outstanding frame and one actual isolated process across account generations. */
 @Suppress("TooManyFunctions") // One capability/binding lifetime, never a second decode or image cache.
@@ -117,20 +117,25 @@ internal class IsolatedAnimationSession private constructor(
             } catch (_: Exception) {
                 return false
             }
+        val termination = animationStatusTermination(status.reason, viewerOutput?.singlePassGifBudget == true)
         val accepted =
-            synchronized(lock) {
-                val owner = !closed && status.session == id
-                val kernelWorker = uid != Process.myUid() && (workerUid == null || workerUid == uid)
-                val isolated = status.isolated && !status.internetGranted && !status.runtimeInitialized
-                if (!owner || !kernelWorker || !isolated) {
-                    false
-                } else {
-                    workerUid = uid
-                    if (terminalReason.value == null) terminalReason.value = AnimationTermination.CodecRejected
-                    true
+            if (termination == null) {
+                false
+            } else {
+                synchronized(lock) {
+                    val owner = !closed && status.session == id
+                    val kernelWorker = uid != Process.myUid() && (workerUid == null || workerUid == uid)
+                    val isolated = status.isolated && !status.internetGranted && !status.runtimeInitialized
+                    if (!owner || !kernelWorker || !isolated) {
+                        false
+                    } else {
+                        workerUid = uid
+                        if (terminalReason.value == null) terminalReason.value = termination
+                        true
+                    }
                 }
             }
-        if (accepted) closeWithReason(AnimationTermination.CodecRejected)
+        if (accepted && termination != null) closeWithReason(termination)
         return accepted
     }
 
@@ -192,34 +197,27 @@ internal class IsolatedAnimationSession private constructor(
     }
 
     private val connection =
-        object : ServiceConnection {
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            onConnected = { service ->
                 try {
                     service.linkToDeath({ workerDied() }, 0)
                 } catch (_: android.os.RemoteException) {
                     workerDied()
-                    return
+                    return@serviceConnection
                 }
                 synchronized(lock) { remote = Messenger(service) }
                 connected.countDown()
                 if (closed) retireAndUnbind()
-            }
-
-            override fun onServiceDisconnected(name: ComponentName) = bindingUnavailable()
-
-            override fun onBindingDied(name: ComponentName) = bindingUnavailable()
-
-            override fun onNullBinding(name: ComponentName) {
+            },
+            onUnavailable = ::bindingUnavailable,
+            onNull = {
                 // A null binding cannot have received OPEN or any source capability.
                 // A null callback proves no OPEN reached this binding. It also completes cancellation cleanup.
                 closeWithReason(AnimationTermination.TransportUnavailable)
                 releaseLease()
                 retireAndUnbind()
-            }
-        }
+            },
+        )
 
     /** Stages only while the original admission budget and capability are both current. */
     private fun open(bytes: ByteArray): IsolatedAnimationDrawable? {
@@ -329,17 +327,10 @@ internal class IsolatedAnimationSession private constructor(
                     data =
                         android.os.Bundle().apply {
                             putInt("edge", edge)
-                            viewerOutput?.let {
-                                putBoolean("viewerOriginal", true)
-                                putInt("viewerWidth", it.width)
-                                putInt("viewerHeight", it.height)
-                            }
+                            writeViewerAnimationOutput(this, viewerOutput)
                             putParcelable("input", input)
                             putParcelable("output", output)
-                            if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
-                                val canary = java.io.File(context.filesDir, "media-containment-canary")
-                                if (canary.isFile) putString("canaryPath", canary.absolutePath)
-                            }
+                            MediaDecodeReply.putDebugCanaryPath(this, context)
                         }
                 }
             if (!startupAvailable()) return@synchronized false
@@ -460,9 +451,7 @@ internal class IsolatedAnimationSession private constructor(
     companion object {
         private val ids = AtomicInteger()
         private val admission = processAnimationAdmission
-        private val active =
-            java.util.concurrent.atomic
-                .AtomicReference<IsolatedAnimationSession?>()
+        private val active = AtomicReference<IsolatedAnimationSession?>()
         private val callbackHandler by lazy { Handler(HandlerThread("animation-ipc").apply { start() }.looper) }
 
         /** Ordinary animation callers retain the existing nullable startup contract. */
@@ -483,18 +472,12 @@ internal class IsolatedAnimationSession private constructor(
         fun createViewer(
             context: Context,
             bytes: ByteArray,
+            singlePassGifBudget: Boolean = false,
+            precomputedAdmission: AnimationSourceAdmission? = null,
         ): IsolatedAnimationDrawable? {
-            if (Looper.myLooper() == Looper.getMainLooper() ||
-                bytes.size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES
-            ) {
-                return null
-            }
-            val output =
-                ViewerAnimationOutput.fromAdmission(
-                    dev.ipf.whitenoise.android.media
-                        .admitAnimationSource(bytes),
-                )
-            return output?.let {
+            val validSize = bytes.size in 1..MediaDecodePolicy.MAX_INPUT_BYTES
+            if (Looper.myLooper() == Looper.getMainLooper() || !validSize) return null
+            return admitViewerAnimationOutput(bytes, singlePassGifBudget, precomputedAdmission)?.let {
                 createAdmitted(context, bytes, maxOf(it.width, it.height), false, null, it)
             }
         }

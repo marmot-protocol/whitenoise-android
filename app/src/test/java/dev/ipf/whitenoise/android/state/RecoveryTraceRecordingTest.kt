@@ -55,23 +55,11 @@ class RecoveryTraceRecordingTest {
         runTest {
             var sectionsDuringCatchUp: Set<String>? = null
             val coordinator =
-                NotificationNetworkRecoveryCoordinator(
-                    scope = this,
-                    shouldContinue = { true },
-                    wakeDurableOutbound = { true },
-                    ensureNotificationReceiverActive = { true },
+                testRecoveryCoordinator(
                     catchUpAccounts = {
                         sectionsDuringCatchUp = openRecoverySections()
                         AccountCatchUpResult(AccountCatchUpOutcome.Succeeded)
                     },
-                    awaitRetry = { _, _ -> },
-                    onDrainCompleted = {},
-                    diagnostics =
-                        NotificationNetworkRecoveryDiagnostics(
-                            nowMillis = { 0L },
-                            traceFactory = { null },
-                            traceRecorder = { _, _, _, _, _, _, _ -> },
-                        ),
                 )
             coordinator.noteNetworkRestored(1L)
             advanceUntilIdle()

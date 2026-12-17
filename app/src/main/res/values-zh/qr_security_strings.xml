@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">已拦截私钥二维码</string>
+    <string name="qr_blocked_private_key_body">此二维码包含私钥，而非联系人。切勿在他人要求下扫描或分享。</string>
+    <string name="qr_blocked_account_access_title">已拦截账号访问二维码</string>
+    <string name="qr_blocked_remote_signer_body">此二维码会授予远程签名器访问权限，而非联系人链接。如果有人要求你扫描，请勿扫描。</string>
+    <string name="qr_blocked_privileged_uri_body">此二维码会请求设备或账号访问权限，而非联系人链接。如果有人要求你扫描，请勿扫描。</string>
+    <string name="qr_scan_again">重新扫描</string>
+    <string name="toast_blocked_private_key_qr">已拦截私钥二维码。切勿在他人要求下扫描或分享。</string>
+    <string name="toast_blocked_account_access_qr">已拦截账号访问二维码。如果有人要求你扫描，请勿扫描。</string>
+    <string name="toast_blocked_privileged_link">已拦截账号访问链接。如果有人要求你打开设备链接或签名器链接，请勿打开。</string>
+</resources>

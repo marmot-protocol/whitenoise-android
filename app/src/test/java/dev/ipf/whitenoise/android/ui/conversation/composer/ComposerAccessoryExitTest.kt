@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,6 +51,32 @@ class ComposerAccessoryExitTest {
     @Test fun reducedMotionRemovesTheReplyAtOnce() {
         render(motion = false, dark = false)
         close()
+        assertFalse(exit.exiting)
+    }
+
+    @Test fun dismissStartsExitingSynchronouslyAndRapidReReplyPreservesNextExit() {
+        render(motion = true, dark = false)
+        val livePixels = composeRule.onRoot().captureToImage().toPixelMap()
+        close()
+        // Frame 0 draws the full-progress exit ghost matching the live reply without a blank gap.
+        assertTrue(exit.exiting)
+        assertEquals(1f, exit.progressValue, 0.001f)
+        val ghostPixels = composeRule.onRoot().captureToImage().toPixelMap()
+        val cx = livePixels.width / 2
+        val cy = 128
+        assertTrue(
+            "Sampled live reply pixel must differ from background",
+            livePixels[cx, cy] != livePixels[0, 0],
+        )
+        assertEquals(livePixels[cx, cy], ghostPixels[cx, cy])
+        composeRule.runOnIdle { present.value = true }
+        composeRule.waitForIdle()
+        advanceFrames(FRAME_MILLIS)
+        assertFalse(exit.exiting)
+        composeRule.onRoot().captureToImage()
+        close()
+        assertTrue(exit.exiting)
+        advanceFrames(SETTLE_MILLIS)
         assertFalse(exit.exiting)
     }
 

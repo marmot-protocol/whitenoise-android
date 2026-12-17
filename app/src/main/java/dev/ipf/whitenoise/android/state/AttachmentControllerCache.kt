@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.isSentFromThisDevice
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -42,11 +43,14 @@ internal suspend fun ConversationController.evictCachedAttachment(
 
 /**
  * Whether automatic media, custom-emoji, reaction-artwork, sticker, GIPHY, JPEG preview, event-card, or remote
- * avatar fetches are blocked in this conversation because the invite still awaits local acceptance (or its
- * confirmation state is unresolved).
+ * avatar fetches are blocked in this conversation because the invite still awaits local acceptance, its
+ * confirmation state is unresolved, or an optimistic Join has not yet received positive native confirmation.
  */
 internal val ConversationController.automaticMediaBlockedByPendingInvite: Boolean
-    get() = group.pendingConfirmation || inviteConfirmationUnresolved
+    get() =
+        group.pendingConfirmation ||
+            inviteAcceptanceResolutionPending ||
+            inviteConfirmationAuthority.hasUnconfirmedOptimisticAcceptance(group)
 
 /**
  * Resolves an attachment as either bounded in-memory bytes or a private file
@@ -59,6 +63,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
     reference: MediaAttachmentReferenceFfi,
     priority: AttachmentDownloadPriority,
     senderPubkeyHex: String? = null,
+    requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val account = boundAccountRef ?: error("no active account")
     return appState.downloadAttachmentPlaintextSource(
@@ -66,6 +71,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
         reference = reference,
         priority = priority,
         automaticNetworkHold = { automaticAttachmentHoldForMessage(messageIdHex, senderPubkeyHex) },
+        requireVerification = requireVerification,
     )
 }
 
@@ -84,6 +90,27 @@ internal fun ConversationController.enqueueInteractiveAttachmentDownload(
     appState.enqueueAttachmentDownload(
         attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         AttachmentDownloadPriority.Interactive,
+    )
+}
+
+/** Reacquires only the MDK metadata for a playback file after the original lease has closed. */
+internal suspend fun ConversationController.retainedAttachmentVerification(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): AttachmentVerificationFfi? {
+    val account = checkNotNull(boundAccountRef)
+    val request = attachmentSourceRequest(account, messageIdHex, attachmentIndex)
+    return appState.retainedAsset(request)?.verification
+}
+
+/** Checks only Android's memory and hydrated disk upload caches without consulting MDK retention. */
+internal suspend fun ConversationController.hasHostCachedAttachmentAfterHydration(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): Boolean {
+    val account = boundAccountRef ?: return false
+    return appState.hasHostCachedAttachmentAfterHydration(
+        attachmentSourceRequest(account, messageIdHex, attachmentIndex),
     )
 }
 

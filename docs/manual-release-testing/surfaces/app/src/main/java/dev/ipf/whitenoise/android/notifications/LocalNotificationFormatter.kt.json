@@ -98,6 +98,78 @@
           "NTF-043",
           "NTF-044"
         ]
+      },
+      {
+        "surface": "group_system_admin_added_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.group_system_admin_added_you_passive",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "group_system_admin_removed_you_passive",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.group_system_admin_removed_you_passive",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_made_admin_of_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_made_admin_of_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_made_admin_of_unnamed_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_made_admin_of_unnamed_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_removed_as_admin_of_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_removed_as_admin_of_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_removed_as_admin_of_unnamed_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_removed_as_admin_of_unnamed_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_removed_from_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_removed_from_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
+      },
+      {
+        "surface": "notification_removed_from_unnamed_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationFormatter.kt",
+        "anchor": "R.string.notification_removed_from_unnamed_group",
+        "test_ids": [
+          "MSG-047",
+          "NTF-006"
+        ]
       }
     ],
     "composable_surfaces": [

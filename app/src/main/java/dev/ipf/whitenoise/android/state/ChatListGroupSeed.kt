@@ -47,6 +47,9 @@ internal fun emptyGroupRecord(row: ChatListRowFfi): AppGroupRecordFfi =
         // the full group record is still loading.
         disbanding = row.disbanding,
         disbanded = row.lifecycleState == GroupLifecycleStateFfi.DISBANDED,
+        reinitialized = row.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED,
+        successorGroupIdHex = null,
+        successorStatus = null,
         disbandRequest = row.disbandRequest,
     )
 

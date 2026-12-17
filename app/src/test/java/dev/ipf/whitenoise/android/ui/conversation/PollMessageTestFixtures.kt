@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -20,16 +21,17 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFileAttachmentFixtures
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleScreenshotFixtures
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -46,7 +48,7 @@ private const val POLL_INTERVAL_MS = 25L
 /** Real bubble/controller fixtures with a bounded fake native transport, without network work. */
 open class PollMessageTestFixtures(
     nativeDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : MessageBubbleFileAttachmentFixtures() {
+) : MessageBubbleScreenshotFixtures() {
     protected val nativeCalls = mutableListOf<Pair<String, List<Any?>>>()
     protected var reactionFailure: Throwable? = null
     protected var reactionSummary =
@@ -180,26 +182,23 @@ open class PollMessageTestFixtures(
     protected val pollState = stateWithNativeDispatcher(nativeDispatcher)
 
     /** Reuses the native fixture with a dispatcher that can deterministically complete a read inline. */
-    protected fun stateWithNativeDispatcher(dispatcher: CoroutineDispatcher) =
-        WhiteNoiseAppState(
-            context = ApplicationProvider.getApplicationContext(),
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
-            accountIdHexResolver = { null },
-            accounts = listOf(AccountSummaryFfi("personal", "01" + "00".repeat(31), true, false, false, true, false)),
-            activeAccountRef = "personal",
-            initialMarmotRuntime = AppMarmotRuntime("test", native),
-            marmotIoDispatcher = dispatcher,
-        )
+    protected fun stateWithNativeDispatcher(
+        dispatcher: CoroutineDispatcher,
+        profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
+        profileRefreshRequest: (suspend (String) -> Unit)? = null,
+    ) = WhiteNoiseAppState(
+        context = ApplicationProvider.getApplicationContext(),
+        draftStore = DraftStore(NoOpDraftPersistence),
+        accountIdHexResolver = { null },
+        accounts = listOf(AccountSummaryFfi("personal", "01" + "00".repeat(31), true, false, false, true, false)),
+        activeAccountRef = "personal",
+        initialMarmotRuntime = AppMarmotRuntime("test", native),
+        profileReader = profileReader,
+        profileRefreshRequest = profileRefreshRequest,
+        marmotIoDispatcher = dispatcher,
+    ).also { state ->
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = "personal")
+    }
 
     protected val pollController =
         ConversationController(

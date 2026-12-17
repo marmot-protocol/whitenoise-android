@@ -8,18 +8,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.AutomaticBacklogStoppedException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
+import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
+import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
+import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.timelineMessageSender
 import kotlinx.coroutines.CancellationException
 
 /**
- * Whether automatic attachment or inline-media network fetches are currently paused for this conversation
+ * Whether automatic inline-media network fetches are currently paused for this conversation
  * (and optional [senderPubkeyHex] or [messageIdHex]): because the account paused automatic downloads, the invite
  * still awaits local acceptance (or is unresolved), the DM peer is blocked, or the message sender is blocked.
  */
@@ -29,6 +34,22 @@ internal fun ConversationController.automaticAttachmentDownloadsPaused(
 ): Boolean =
     appState.automaticAttachmentDownloadsPaused() ||
         automaticMediaBlockedFor(senderPubkeyHex ?: messageIdHex?.let(::timelineMessageSender))
+
+/**
+ * Whether automatic encrypted message attachment downloads are paused for this conversation and sender,
+ * combining [automaticAttachmentDownloadsPaused] with the account's trusted-people-only sender restriction and
+ * temporary trust-policy holds (loading, unavailable, or mismatched mirror) so mounted bubbles re-evaluate and
+ * start automatically once the policy read permits it. Remote GIFs, inline JPEG link previews, and custom emoji
+ * keep their own settings via [automaticAttachmentDownloadsPaused].
+ */
+internal fun ConversationController.automaticEncryptedAttachmentDownloadsPaused(
+    senderPubkeyHex: String? = null,
+    messageIdHex: String? = null,
+): Boolean {
+    val resolvedSender = senderPubkeyHex ?: messageIdHex?.let(::timelineMessageSender)
+    return automaticAttachmentDownloadsPaused(resolvedSender) ||
+        (resolvedSender != null && hasAutomaticTrustHoldFor(resolvedSender))
+}
 
 /**
  * Local bytes may always be materialized. A cache-missing own attachment may
@@ -122,7 +143,98 @@ internal enum class AttachmentMaterializationIntent {
         if (!stoppedExplicitly) throw cancellation
         return Idle
     }
+
+    /**
+     * Handles an attachment materialization error: rethrows non-stop cancellations, returns [Idle] without marking
+     * the bubble failed when MDK refused an automatic transfer by policy (such as an untrusted sender), and invokes
+     * [onFailure] for real transfer failures.
+     */
+    fun afterMaterializationFailure(
+        cause: Throwable,
+        onFailure: (Throwable) -> Unit,
+    ): AttachmentMaterializationIntent =
+        when {
+            cause is CancellationException -> afterProducerCancellation(cause)
+            !readerRequested &&
+                (
+                    cause.nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED ||
+                        cause.isNativeNotAdmitted() ||
+                        cause.isAutomaticPolicyDeferral()
+                ) -> Idle
+            else -> {
+                onFailure(cause)
+                this
+            }
+        }
 }
+
+/** Logs one real image transfer failure with a privacy-safe stage marker and forwards [cause] to [markFailed]. */
+internal fun logAndFailImageMaterialization(
+    tag: String,
+    message: String,
+    cause: Throwable,
+    markFailed: (Throwable) -> Unit,
+) {
+    android.util.Log.w(tag, imageTransferFailureLogMessage(message, cause))
+    markFailed(cause)
+}
+
+/** Compact transfer control taking one `(retry: Boolean) -> Unit` dispatcher for retry vs one-off download. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun TileTransferControl(
+    transfer: TileTransfer,
+    onDownload: (retry: Boolean) -> Unit,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    showCaption: Boolean = false,
+) = TileTransferControl(
+    transfer = transfer,
+    onRetry = { onDownload(true) },
+    modifier = modifier,
+    showCaption = showCaption,
+    onDownloadOnce = { onDownload(false) },
+)
+
+/** Compact tile transfer control routing deliberate retry and one-off download separately. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun GridTileTransfer(
+    transfer: TileTransfer,
+    onRetry: () -> Unit,
+    onDownloadOnce: () -> Unit,
+    showCaption: Boolean = false,
+) = TileTransferControl(transfer, onRetry, showCaption = showCaption, onDownloadOnce = onDownloadOnce)
+
+/** Observes shared native transfer state for an image tile, including settled idle untrusted-sender placeholders. */
+@Suppress("LongParameterList")
+@Composable
+internal fun rememberImageTileTransfer(
+    target: ImageLoadTarget,
+    mine: Boolean,
+    cancelledByReader: Boolean,
+    observeNative: Boolean,
+    idleRemoteReady: Boolean,
+): TileTransfer =
+    rememberTileTransfer(
+        controller = target.controller,
+        messageIdHex = target.messageIdHex,
+        attachmentIndex = target.attachmentIndex,
+        reference = target.reference,
+        mine = mine,
+        suppressed = cancelledByReader,
+        observeNative = observeNative,
+        idleRemoteReady = idleRemoteReady,
+    )
+
+/**
+ * Result of [rememberLocalAttachmentAvailability]: delegates to [available] as a [State] and exposes [resolved] once
+ * MDK's off-main hydration probe has answered, so tiles never flash a Download affordance while MDK retention is still
+ * being checked.
+ */
+internal class LocalAttachmentAvailability(
+    val available: State<Boolean>,
+    val resolved: State<Boolean>,
+) : State<Boolean> by available
 
 /**
  * Whether this device already holds an attachment's bytes, for the video and voice bubbles' "local bytes" input. It
@@ -137,10 +249,14 @@ internal fun rememberLocalAttachmentAvailability(
     messageIdHex: String,
     attachmentIndex: Int,
     key: Any?,
-): State<Boolean> {
+): LocalAttachmentAvailability {
     val local =
         remember(controller, messageIdHex, attachmentIndex, key) {
             mutableStateOf(controller.hasCachedAttachment(messageIdHex, attachmentIndex))
+        }
+    val resolved =
+        remember(controller, messageIdHex, attachmentIndex, key) {
+            mutableStateOf(local.value)
         }
     LaunchedEffect(controller, messageIdHex, attachmentIndex, key) {
         if (!local.value) {
@@ -149,8 +265,9 @@ internal fun rememberLocalAttachmentAvailability(
                     controller.hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
                 }.getOrDefault(false)
         }
+        resolved.value = true
     }
-    return local
+    return remember(local, resolved) { LocalAttachmentAvailability(local, resolved) }
 }
 
 /**

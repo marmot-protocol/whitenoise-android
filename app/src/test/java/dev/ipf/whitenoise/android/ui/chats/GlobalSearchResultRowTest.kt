@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,9 +25,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SnippetHighlight
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -88,6 +96,88 @@ class GlobalSearchResultRowTest {
         assertEquals(4 to 6, span.start to span.end)
         assertEquals(FontWeight.Bold, span.item.fontWeight)
         assertTrue(highlightedSnippet(SnippetHighlight("plain", 0, 0), Color.Red).spanStyles.all { it.start == it.end })
+    }
+
+    /** Global search rows resolve mention labels for the bound account and update cleanly on account switch. */
+    @Test fun searchRowResolvesMentionLabelsInSnippet() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val otherAccount = UiOtherFixtures.account("other-search-owner", "b".repeat(64))
+        val state = ChatRowPortFixtures.draftMentionState(context, otherAccount)
+        val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
+        state.setContactNickname(contact, "Mo")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
+        val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
+        val matchStart = raw.indexOf("meet")
+        val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
+        val account = mutableStateOf(ChatRowPortFixtures.ACCOUNT_REF)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = account.value)
+                }
+            }
+            composeRule.onNodeWithText("Hi @npub1yqs... meet soon", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasText("Hi @Mo meet soon"), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.runOnIdle { account.value = otherAccount.label }
+        composeRule.onNodeWithText("Hi @Morgan meet soon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** A search row renders the short-key fallback first and updates when a late profile arrives. */
+    @Test fun searchRowUpdatesWhenProfileArrivesLater() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { ref -> contact.takeIf { ref == ChatRowPortFixtures.DRAFT_MENTION_NPUB } },
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account(ChatRowPortFixtures.ACCOUNT_REF, ChatRowPortFixtures.ACCOUNT_HEX),
+                    ),
+                activeAccountRef = ChatRowPortFixtures.ACCOUNT_REF,
+                profileReader = { id ->
+                    UserProfileMetadataFfi(
+                        name = "morgan",
+                        displayName = "Morgan",
+                        about = null,
+                        picture = null,
+                        nip05 = null,
+                        lud16 = null,
+                    ).takeIf { id == contact }
+                },
+                profileDisplayNameReader = { null },
+            )
+        val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
+        val matchStart = raw.indexOf("meet")
+        val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    GlobalSearchResultRow(row, onOpen = {}, appState = state)
+                }
+            }
+            composeRule.onNodeWithText("Hi @npub1yqs... meet soon", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasText("Hi @Morgan meet soon"), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 
     /** A failed batch keeps its rows and offers a retry at the boundary that calls back. */
@@ -227,21 +317,23 @@ class GlobalSearchResultRowTest {
     }
 
     /** A named result with a fixed time label. */
-    private fun presentation(attachment: GlobalSearchResultAttachment? = null) =
-        GlobalSearchResultPresentation(
-            result =
-                GlobalSearchResult(
-                    groupIdHex = "aa".repeat(32),
-                    messageIdHex = "bb".repeat(32),
-                    senderIdHex = "cc".repeat(32),
-                    timelineAt = 1uL,
-                    snippet = SnippetHighlight("gm everyone", 0, 2),
-                    attachment = attachment,
-                ),
-            senderLabel = "Alice",
-            chatTitle = "Hiking crew",
-            timeLabel = "10:42",
-        )
+    private fun presentation(
+        attachment: GlobalSearchResultAttachment? = null,
+        snippet: SnippetHighlight = SnippetHighlight("gm everyone", 0, 2),
+    ) = GlobalSearchResultPresentation(
+        result =
+            GlobalSearchResult(
+                groupIdHex = "aa".repeat(32),
+                messageIdHex = "bb".repeat(32),
+                senderIdHex = "cc".repeat(32),
+                timelineAt = 1uL,
+                snippet = snippet,
+                attachment = attachment,
+            ),
+        senderLabel = "Alice",
+        chatTitle = "Hiking crew",
+        timeLabel = "10:42",
+    )
 
     @Test fun ordinaryRepublishKeepsChoicesAndAccountChangeDropsThemImmediately() {
         val row = leftScopeRow("aa")

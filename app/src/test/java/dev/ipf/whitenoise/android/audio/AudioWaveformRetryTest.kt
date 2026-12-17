@@ -18,6 +18,7 @@ class AudioWaveformRetryTest {
     fun unavailableWorkerCanRetryAndOnlySuccessfulWaveformIsCached() =
         runTest {
             val file = File.createTempFile("waveform-retry", ".m4a")
+            val ephemeralDir = File(file.parentFile, "waveform-retry-cache-${System.nanoTime()}").apply { mkdirs() }
             var calls = 0
             val expected = FloatArray(AudioWaveformExtractor.BARS) { 0.5f }
             IsolatedMediaDecoder.installTestTransport(
@@ -29,13 +30,14 @@ class AudioWaveformRetryTest {
                 },
             )
             try {
-                assertNull(AudioWaveformExtractor.decode(file))
-                assertArrayEquals(expected, AudioWaveformExtractor.decode(file), 0f)
-                assertArrayEquals(expected, AudioWaveformExtractor.decode(file), 0f)
+                assertNull(AudioWaveformExtractor.decode(file, ephemeralDir))
+                assertArrayEquals(expected, AudioWaveformExtractor.decode(file, ephemeralDir), 0f)
+                assertArrayEquals(expected, AudioWaveformExtractor.decode(file, ephemeralDir), 0f)
                 assertEquals(2, calls)
             } finally {
                 IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
                 file.delete()
+                ephemeralDir.deleteRecursively()
             }
         }
 }

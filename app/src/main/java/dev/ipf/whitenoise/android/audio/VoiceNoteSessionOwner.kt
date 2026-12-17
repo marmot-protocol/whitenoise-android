@@ -31,20 +31,6 @@ private class PendingCommit {
     lateinit var job: Job
 }
 
-/** Callbacks a chat's recorder reports to its process-level owner. */
-internal class VoiceRecorderHooks(
-    val outputDirectory: File,
-    val onPermissionRequest: () -> Boolean,
-    val onRecordingStarted: () -> Unit,
-    val onRecordingComplete: (File, Long) -> Unit,
-    val onReleasedRecordingComplete: (File, Long) -> Unit,
-    val onError: (Throwable) -> Unit,
-    val onAutomaticStop: (VoiceRecordingStopReason) -> Unit,
-)
-
-/** What a chat's voice note is doing, for surfaces outside the chat. */
-internal enum class VoiceNoteActivity { None, Recording, Paused, Draft }
-
 /**
  * Process-level owner of voice-note capture and unsent drafts, keyed by account and chat. A locked take keeps its
  * recorder when its chat closes; a finished take waits as that chat's draft until it is sent or discarded. Screens
@@ -63,6 +49,7 @@ internal class VoiceNoteSessionOwner(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    internal val upgrades = VoiceDraftUpgrades(scope)
     private val controllers = mutableStateMapOf<VoiceNoteKey, VoiceRecordingController>()
     private val drafts = mutableStateMapOf<VoiceNoteKey, VoiceDraft>()
     private val lost = mutableStateListOf<VoiceNoteKey>()
@@ -269,6 +256,7 @@ internal class VoiceNoteSessionOwner(
      * the files are deleted on [io].
      */
     suspend fun purgeAccountDrafts(accountRef: String): Boolean {
+        upgrades.cancel(accountRef)
         purgingAccounts += accountRef
         try {
             val recovering = recoveries.filterKeys { it.accountRef == accountRef }
@@ -299,6 +287,7 @@ internal class VoiceNoteSessionOwner(
         purge: suspend (deleteDraft: () -> Boolean) -> Boolean = { withContext(io) { it() } },
     ): Boolean {
         val key = VoiceNoteKey(accountRef, groupIdHex)
+        upgrades.cancel(accountRef, groupIdHex)
         if (key in permissionRequests) bindingVersions[key] = bindingVersion(key) + 1
         forget(key)
         supersedeRecovery(key)
@@ -319,6 +308,57 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
+    /** Fence both recorder paths while moving a finished take. Recovery never runs over live capture. */
+    @Suppress("ReturnCount")
+    suspend fun moveDraft(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+        stillCurrent: () -> Boolean,
+    ): Boolean {
+        val keys = listOf(old, head)
+        for (key in keys) {
+            pendingCommits[key]?.job?.join()
+            recoveries[key]?.job?.join()
+        }
+        if (!stillCurrent() || keys.any { !availableForUpgrade(it) }) return false
+        purgingChats.addAll(keys)
+        try {
+            return withContext(kotlinx.coroutines.NonCancellable) {
+                val moved = withContext(io) { stillCurrent() && store.moveDraft(old, head) }
+                if (moved) {
+                    drafts.remove(old)
+                    restoredFiles.remove(old)
+                    sendOnArrival.remove(old)
+                    invalidateDraftIndex()
+                    recovered.remove(head)
+                }
+                moved
+            }
+        } finally {
+            keys.forEach { purgingChats.remove(it) }
+            val bound = head in controllers && head !in drafts
+            if (bound && stillCurrent() && recovered.add(head)) recover(head)
+            reloadDraftIndex()
+        }
+    }
+
+    /** A new take keeps priority until its owner explicitly sends or discards it. */
+    fun upgradeBusy(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+    ): Boolean = !availableForUpgrade(old) || !availableForUpgrade(head) || head in drafts
+
+    /** Check the eviction fence on its owner thread, including captures which started during a join. */
+    private fun availableForUpgrade(key: VoiceNoteKey): Boolean {
+        val controller = controllers[key]
+        return !isPurging(key) &&
+            store.canRecord(key) &&
+            key !in recoveries &&
+            key !in pendingCommits &&
+            controller?.isRecording != true &&
+            controller?.isFinalizing != true
+    }
+
     fun foregroundRecorder(token: String): VoiceRecordingController? {
         val (key, requestedToken) = foregroundRequest ?: return null
         return controllers[key].takeIf { token == requestedToken }
@@ -335,6 +375,18 @@ internal class VoiceNoteSessionOwner(
         controllers.forEach { (key, recorder) ->
             if (recorder.isRecording && foregroundRequest?.first != key) recorder.interrupt()
         }
+    }
+
+    /** Finalizes every active or tail-closing take, including foreground capture, preserving drafts (#5130). */
+    fun interruptActiveCapture() {
+        controllers.values.forEach { recorder ->
+            if (recorder.isRecording || recorder.isFinalizing) recorder.interrupt()
+        }
+    }
+
+    /** Task dismissal from Recents closes the microphone immediately while preserving the encrypted draft (#5130). */
+    fun onTaskRemoved() {
+        interruptActiveCapture()
     }
 
     /**

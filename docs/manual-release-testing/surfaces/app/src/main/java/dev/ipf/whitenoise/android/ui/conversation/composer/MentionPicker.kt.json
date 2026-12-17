@@ -25,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
         "anchor": "fun MentionPickerRow(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "PRO-014"
         ]
       }
     ],
@@ -43,7 +44,7 @@
       {
         "surface": "Suggestion viewport preserves composer input and actions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
-        "anchor": "Column(Modifier.fadingVerticalScroll",
+        "anchor": "WhiteNoiseLazyColumn(",
         "test_ids": [
           "CON-005"
         ]

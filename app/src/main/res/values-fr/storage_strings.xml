@@ -100,4 +100,20 @@
     <string name="storage_deselect">Désélectionner</string>
     <string name="storage_select_named">Sélectionner %1$s</string>
     <string name="storage_open_failed">Impossible d\'ouvrir cette pièce jointe</string>
+    <string name="storage_saved_documents">Documents enregistrés</string>
+    <string name="storage_document_destination_title">Enregistrer les documents dans</string>
+    <string name="storage_document_destination_downloads">Téléchargements</string>
+    <string name="storage_document_destination_chosen_folder">Dossier choisi</string>
+    <string name="storage_document_destination_choose_folder">Choisir un dossier…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Choisissez un dossier accessible en écriture sur cet appareil</string>
+    <string name="storage_document_destination_current_folder">Dossier actuel : %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">S\'applique lors de l\'enregistrement de documents de discussion</string>
+    <string name="storage_document_destination_ask">Demander à chaque fois</string>
+    <string name="storage_document_destination_ask_subtitle">Choisir un emplacement à chaque enregistrement de document</string>
+    <string name="storage_document_destination_help">S\'applique lors de l\'enregistrement de documents depuis les discussions ou Médias et fichiers. Les photos et vidéos continuent d\'être enregistrées dans votre galerie.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Dossier indisponible</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">L\'accès a été perdu ou le dossier a été supprimé. Choisissez une autre destination.</string>
+    <string name="storage_document_destination_saved">Emplacement d\'enregistrement des documents mis à jour</string>
+    <string name="storage_document_destination_cancelled">Sélection du dossier annulée</string>
+    <string name="storage_document_destination_folder_failed">Impossible d\'utiliser ce dossier. Choisissez un autre dossier accessible en écriture.</string>
 </resources>

@@ -2,13 +2,16 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import java.lang.ref.ReferenceQueue
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 internal data class ProfilePresentationRevision(
@@ -99,44 +102,109 @@ internal fun operationalNpub(
 internal class ProfileAccountRevisions(
     private val maxEntries: Int,
 ) {
+    private val lock = Any()
+
     // staleness-exempt: observable profile version, not an async publication guard.
     private var profileAccountRevisionEpoch by mutableIntStateOf(0)
 
     // staleness-exempt: bounded per-account ordering value, not an async publication guard.
     private var profileAccountRevisionSequence = 0
-    private val profileAccountRevisions = mutableStateMapOf<String, Int>()
-    private val profileAccountRevisionOrder = linkedSetOf<String>()
+    private val bumpedStates = LinkedHashMap<String, MutableIntState>()
+    private val observedStates = HashMap<String, ObservedStateRef>()
+    private val observedQueue = ReferenceQueue<MutableIntState>()
+    private var hasUnpublishedState = true
 
     val epoch: Int get() = profileAccountRevisionEpoch
 
     fun revision(accountIdHex: String): ProfileAccountRevision {
         val normalized = accountIdHex.trim().lowercase(Locale.ROOT)
+        val account = if (normalized.isEmpty()) 0 else stateForRead(normalized).intValue
         return ProfileAccountRevision(
             epoch = profileAccountRevisionEpoch,
-            account = profileAccountRevisions[normalized] ?: 0,
+            account = account,
         )
     }
 
     fun bump(accountIdHex: String) {
         val normalized = accountIdHex.trim().lowercase(Locale.ROOT)
         if (normalized.isEmpty()) return
-        profileAccountRevisionSequence += 1
-        profileAccountRevisions[normalized] = profileAccountRevisionSequence
-        profileAccountRevisionOrder.remove(normalized)
-        profileAccountRevisionOrder.add(normalized)
-        if (profileAccountRevisionOrder.size > maxEntries) {
-            val evicted = profileAccountRevisionOrder.first()
-            profileAccountRevisionOrder.remove(evicted)
-            profileAccountRevisions.remove(evicted)
+        val sequence: Int
+        val state: MutableIntState
+        val evictedState: MutableIntState?
+        val shouldNotifyInitialized: Boolean
+        synchronized(lock) {
+            drainClearedObservedLocked()
+            profileAccountRevisionSequence += 1
+            sequence = profileAccountRevisionSequence
+            state =
+                bumpedStates.remove(normalized)
+                    ?: observedStates.remove(normalized)?.get()
+                    ?: mutableIntStateOf(0).also { hasUnpublishedState = true }
+            bumpedStates[normalized] = state
+            evictedState = evictOldestIfOverCapacityLocked()
+            shouldNotifyInitialized = hasUnpublishedState
+            hasUnpublishedState = false
         }
+        if (shouldNotifyInitialized) Snapshot.notifyObjectsInitialized()
+        state.intValue = sequence
+        evictedState?.intValue = 0
     }
 
     fun reset() {
+        val shouldNotifyInitialized: Boolean
+        val cleared =
+            synchronized(lock) {
+                drainClearedObservedLocked()
+                profileAccountRevisionSequence = 0
+                val old = bumpedStates.entries.toList()
+                bumpedStates.clear()
+                for ((key, state) in old) {
+                    observedStates[key] = ObservedStateRef(key, state, observedQueue)
+                }
+                shouldNotifyInitialized = hasUnpublishedState
+                hasUnpublishedState = false
+                old
+            }
+        if (shouldNotifyInitialized) Snapshot.notifyObjectsInitialized()
+        for ((_, state) in cleared) {
+            state.intValue = 0
+        }
         profileAccountRevisionEpoch += 1
-        profileAccountRevisionSequence = 0
-        profileAccountRevisions.clear()
-        profileAccountRevisionOrder.clear()
     }
+
+    private fun stateForRead(normalized: String): MutableIntState =
+        synchronized(lock) {
+            drainClearedObservedLocked()
+            bumpedStates[normalized]
+                ?: observedStates[normalized]?.get()
+                ?: mutableIntStateOf(0).also { created ->
+                    observedStates[normalized] = ObservedStateRef(normalized, created, observedQueue)
+                    hasUnpublishedState = true
+                }
+        }
+
+    private fun evictOldestIfOverCapacityLocked(): MutableIntState? {
+        if (bumpedStates.size <= maxEntries) return null
+        val oldest = bumpedStates.entries.iterator().next()
+        bumpedStates.remove(oldest.key)
+        observedStates[oldest.key] = ObservedStateRef(oldest.key, oldest.value, observedQueue)
+        return oldest.value
+    }
+
+    private fun drainClearedObservedLocked() {
+        while (true) {
+            val cleared = observedQueue.poll() as? ObservedStateRef ?: break
+            if (observedStates[cleared.key] === cleared) {
+                observedStates.remove(cleared.key)
+            }
+        }
+    }
+
+    private class ObservedStateRef(
+        val key: String,
+        state: MutableIntState,
+        queue: ReferenceQueue<MutableIntState>,
+    ) : WeakReference<MutableIntState>(state, queue)
 }
 
 /**

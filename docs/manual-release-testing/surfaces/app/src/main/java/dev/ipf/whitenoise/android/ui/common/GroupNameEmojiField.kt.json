@@ -1,0 +1,45 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupNameEmojiField.kt",
+  "legacy_sha256": "cf2fe16c0758a9ef7bf51dbe8bf06037bddfc4b87ff6e096eacac38e8a18bf46",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupNameEmojiField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupNameEmojiField.kt",
+        "anchor": "fun GroupNameEmojiField(",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "TextEntryEmojiAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupNameEmojiField.kt",
+        "anchor": "fun TextEntryEmojiAction(",
+        "test_ids": [
+          "AXY-001",
+          "CON-020"
+        ]
+      }
+    ],
+    "string_resources": [
+      {
+        "surface": "open_emoji_picker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupNameEmojiField.kt",
+        "anchor": "R.string.open_emoji_picker",
+        "test_ids": [
+          "CON-020",
+          "PRO-001"
+        ]
+      },
+      {
+        "surface": "show_keyboard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupNameEmojiField.kt",
+        "anchor": "R.string.show_keyboard",
+        "test_ids": [
+          "CON-020",
+          "PRO-001"
+        ]
+      }
+    ]
+  }
+}

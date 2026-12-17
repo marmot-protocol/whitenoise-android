@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +42,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -294,16 +296,16 @@ class AppReadAloudTest {
 
     @Test
     fun turningOffTheOwnedConversationEndsOnlyThatSession() {
-        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
-        readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.ON)
+        setChatAutoRead(GROUP_A, true)
+        setChatAutoRead(GROUP_B, true)
         assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
         val session = readAloud.ttsController.state.value.sessionId
-        readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.OFF)
+        setChatAutoRead(GROUP_B, false)
         assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
         val playing = readAloud.ttsController.state.value
         assertTrue(playing is TtsState.Speaking)
         assertEquals(session, playing.sessionId)
-        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+        setChatAutoRead(GROUP_A, false)
         assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
         assertNull(readAloud.ttsAutoReadSessionKey)
         assertNull(readAloud.ttsSpeechAccountRef)
@@ -329,7 +331,7 @@ class AppReadAloudTest {
         runBlocking {
             val engine = FakeSessionEngine()
             readAloud.ttsController.attachEngine(engine)
-            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
+            setChatAutoRead(GROUP_A, true)
             assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
             val hold = engine.holdNextLanguageChange()
             val start =
@@ -337,7 +339,7 @@ class AppReadAloudTest {
                     readAloud.speakAloudPrepared(listOf(entry("Manual.")), Locale.US)
                 }
             assertTrue(hold.started.await(5, TimeUnit.SECONDS))
-            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+            setChatAutoRead(GROUP_A, false)
             hold.release.countDown()
             assertTrue(start.await())
             assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
@@ -423,10 +425,102 @@ class AppReadAloudTest {
         }
     }
 
+    /** Refresh updates displayed Settings voice choices even when keeping the healthy active handle. */
+    @Test
+    fun refreshUpdatesDisplayedVoicesWhileKeepingHealthyHandleAndPlayback() =
+        runBlocking {
+            val previousLocale = Locale.getDefault()
+            Locale.setDefault(Locale.US)
+            val initialVoice = Voice("Initial", Locale.US, 300, 100, false, emptySet())
+            val addedVoice = Voice("Added", Locale.US, 400, 100, false, emptySet())
+            val firstTts = CountingVoiceTextToSpeech(initialVoice).apply { finishAtOnce = false }
+            val secondTts = CountingVoiceTextToSpeech(addedVoice)
+            val refreshSecond = AtomicBoolean(false)
+            val resolver =
+                scriptedEngineResolver { pkg ->
+                    when {
+                        pkg != null -> CountingVoiceTextToSpeech(initialVoice)
+                        refreshSecond.get() -> secondTts
+                        else -> firstTts
+                    }
+                }
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+            host.readAloud = readAloud
+            var keptHandle: TtsEngineHandle? = null
+            try {
+                shadowOf(context.getSystemService(AudioManager::class.java))
+                    .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                readAloud.refreshTtsAvailability()
+                keptHandle = readAloud.attachedTtsHandle
+                assertEquals(listOf("Initial"), readAloud.ttsVoiceResolution.options.map { it.label })
+
+                val approval =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        readAloud.confirmTtsPlaybackTrust(Locale.US) { true }
+                    }
+                readAloud.ttsPlaybackTrust.pending?.respond(true)
+                assertTrue(approval.await())
+                assertTrue(readAloud.speakAloud(listOf(entry("Active utterance.")), Locale.US))
+                val sessionBefore = readAloud.ttsController.state.value.sessionId
+                val queuedBefore = readAloud.ttsController.queuedMessageIds()
+                val stopsBefore = firstTts.events.count { it == "stop" }
+
+                refreshSecond.set(true)
+                readAloud.refreshTtsAvailability()
+                assertSame("healthy handle must be preserved across refresh", keptHandle, readAloud.attachedTtsHandle)
+                assertEquals(listOf("Added"), readAloud.ttsVoiceResolution.options.map { it.label })
+                assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
+                assertTrue("audio focus must remain held", readAloud.ttsController.listensForNoisyRoute)
+                assertEquals(sessionBefore, readAloud.ttsController.state.value.sessionId)
+                assertEquals(queuedBefore, readAloud.ttsController.queuedMessageIds())
+                assertEquals(stopsBefore, firstTts.events.count { it == "stop" })
+            } finally {
+                readAloud.publishTtsResolution(null)
+                keptHandle?.release()
+                Locale.setDefault(previousLocale)
+            }
+        }
+
+    private fun scriptedEngineResolver(nextTts: (String?) -> TextToSpeech): TtsEngineResolver =
+        TtsEngineResolver(
+            context,
+            ttsFactory =
+                TtsFactory { _, listener, pkg ->
+                    nextTts(pkg).also { listener.onInit(TextToSpeech.SUCCESS) }
+                },
+            engineCatalog =
+                object : TtsEngineCatalog {
+                    override fun installedEngines(tts: TextToSpeech) =
+                        listOf(
+                            TextToSpeech.EngineInfo().apply {
+                                name = ENGINE
+                                label = "Engine"
+                            },
+                        )
+
+                    override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
+
+                    override fun connectedEnginePackage(
+                        tts: TextToSpeech,
+                        requestedPackage: String?,
+                    ): String = ENGINE
+                },
+            bindableEngines = { setOf(ENGINE) },
+        )
+
     /** A discovery result whose only engine is [handle]. */
     private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {
         val engine = handle.enginePackage
         return TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), engine, handle)
+    }
+
+    /** Stores chat [group]'s auto-read choice for account A and reports it, as a committed save does. */
+    private fun setChatAutoRead(
+        group: String,
+        on: Boolean,
+    ) {
+        host.autoRead["$ACCOUNT_A|$group"] = on
+        readAloud.onTtsAutoReadChanged()
     }
 
     private fun entry(text: String) = TtsSpeakableEntry("message-${text.hashCode()}", "Sender", text)
@@ -446,6 +540,15 @@ class AppReadAloudTest {
         override val accountSwitchHandoff = AccountSwitchLocalSnapshotHandoff()
         override val mutationsScope = mainScope()
         override val appLockScreenVisible = false
+
+        /** Auto-read choices by `account|group`; a chat without one reads aloud when [autoReadDefault] is on. */
+        val autoRead = mutableMapOf<String, Boolean>()
+        var autoReadDefault = false
+
+        override fun conversationAutoReadFor(
+            accountRef: String,
+            groupIdHex: String,
+        ) = autoRead["$accountRef|$groupIdHex"] ?: autoReadDefault
 
         override fun createHistoryScope(): CoroutineScope = mainScope()
 

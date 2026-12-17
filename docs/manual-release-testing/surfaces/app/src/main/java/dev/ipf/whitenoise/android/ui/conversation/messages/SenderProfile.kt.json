@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/SenderProfile.kt",
         "anchor": "openSenderProfile(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

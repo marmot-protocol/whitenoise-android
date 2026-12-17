@@ -32,6 +32,7 @@
     <string name="agent_approval_declined">Abgelehnt</string>
     <string name="agent_approval_expired">Nicht mehr nötig</string>
     <string name="agent_request_sent">Warte auf %1$s.</string>
+    <string name="agent_request_unanswered">Noch keine Antwort. Versuche es erneut.</string>
     <string name="agent_question_send">Antwort senden</string>
     <string name="agent_question_single_choice">Eine auswählen</string>
     <string name="agent_question_multiple_choice">Beliebig viele auswählen</string>
@@ -76,6 +77,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, wartet auf dich. Agent-Optionen</string>
     <string name="agent_selector_description_waiting">%1$s, wartet auf eine Antwort. Agent-Optionen</string>
     <string name="agent_selector_details">Agent-Details</string>
+    <string name="agent_selector_more_settings">Weitere Einstellungen</string>
     <string name="agent_selector_loading">Wird geladen…</string>
     <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
     <string name="composer_agent_commands">Agent-Befehle</string>
@@ -89,6 +91,33 @@
         <item quantity="one">%1$d Anfrage braucht dich</item>
         <item quantity="other">%1$d Anfragen brauchen dich</item>
     </plurals>
+    <string name="agent_working_two">%1$s und %2$s arbeiten</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d Agent arbeitet</item>
+        <item quantity="other">%1$d Agenten arbeiten</item>
+    </plurals>
+    <string name="agent_working_show_stops">Die Stopp-Schaltfläche für jeden Agenten anzeigen</string>
+    <string name="agent_working_description">Arbeiten: %1$s</string>
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>
+    <string name="agent_selector_description_several">%1$d Agenten in diesem Chat. Agent-Optionen</string>
+    <string name="agent_selector_description_several_waiting_for_you">%1$d Agenten in diesem Chat, %2$s wartet auf dich. Agent-Optionen</string>
+    <string name="agent_selector_description_several_waiting">%1$d Agenten in diesem Chat, %2$s wartet auf eine Antwort. Agent-Optionen</string>
+    <string name="agent_overview_no_session_status">Keine aktive Sitzung</string>
+    <string name="agent_overview_no_session_message">Für diesen Agenten sind noch keine Sitzungssteuerungen verfügbar. Öffne unten „Aktivität“, um den Chatverlauf anzuzeigen.</string>
+    <string name="agent_account_badge_label">Agent</string>
+    <string name="agent_account_badge_description">KI-Agent</string>
+    <string name="agent_setting_suggestions">Vorschläge. Die Verfügbarkeit hängt vom Agenten ab.</string>
+    <string name="agent_setting_no_choices">Dieser Agent hat noch keine Auswahl bereitgestellt.</string>
+    <string name="agent_attachment_cant_read_one">%1$s kann diese Datei nicht lesen</string>
+    <string name="agent_attachment_cant_read_all">%1$s kann nicht alle diese Dateien lesen</string>
+    <string name="agent_attachment_some_agents_cant_read">Manche Agenten können nicht alle diese Dateien lesen</string>
+    <string name="agent_model_change_pending">Bestätigung für %2$s durch %1$s steht aus.</string>
+    <string name="agent_model_change_unconfirmed">%1$s hat %2$s noch nicht für die nächste Runde bestätigt.</string>
+    <string name="agent_model_next_prompt">%1$s verwendet in der nächsten Runde %2$s.</string>
+    <string name="agent_model_wait_for_turn">%1$s verwendet %2$s, sobald die laufende Runde beendet ist.</string>
+    <string name="agent_model_follow_up_selected">Beim Senden wird die Nachricht in der laufenden Runde an %1$s gesendet. %2$s gilt für die nächste Runde.</string>
+    <string name="agent_model_follow_up">In dieser Runde nachfragen</string>
+    <string name="agent_model_use_current">%1$s verwenden</string>
+    <string name="agent_model_send_wait">Prüfe vor dem Senden das Modell des Agenten</string>
 </resources>

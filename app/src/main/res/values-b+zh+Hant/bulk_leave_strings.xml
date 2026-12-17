@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">離開群組</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="other">離開 %1$d 個群組並保留本機紀錄？它們將移至「已離開」，過去的訊息會依一般保留規則繼續可讀。</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">未包含在此次離開中：</string>
+    <string name="chat_bulk_leave_result_summary">%1$d 個已離開 · %2$d 個待確認 · %3$d 個已阻擋</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d 個已離開 · %2$d 個待確認 · %3$d 個已阻擋 · %4$d 個未完成。重試只會繼續未完成的操作。</string>
+    <string name="chat_bulk_leave_outcome_completed">已離開 — 紀錄保留於「已離開」</string>
+    <string name="chat_bulk_leave_outcome_pending">離開請求待確認</string>
+    <string name="chat_bulk_leave_reason_sole_member">唯一成員 — 無法以保留紀錄的方式離開</string>
+    <string name="chat_bulk_leave_reason_already_left">已非群組成員</string>
+    <string name="chat_bulk_leave_reason_pending_invite">尚未接受邀請</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">已略過 — 未選擇其他管理員</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">退出受阻 — 您是最後一位管理員。請在群組詳情中取消退出請求，指派其他管理員後再試。</string>
+</resources>

@@ -369,6 +369,153 @@ class ConversationTtsFollowPolicyTest {
         )
     }
 
+    /** Verifies recheckViewport gates paused targets behind allowPaused while keeping visible sentences unanchored. */
+    @Test
+    fun recheckViewportRespectsAllowPausedAndPreservesAnchorAtTop() {
+        val policy = ConversationTtsFollowPolicy()
+        val live = speaking(sessionId = 1, sentenceIndex = 1)
+        val pausedState = paused(live)
+        policy.observe(live, ownsSession = true)
+        policy.claimPendingRequest()
+
+        // Speaking recheck schedules a non-top-anchored reveal.
+        assertTrue(policy.recheckViewport(allowPaused = false))
+        assertEquals(false, policy.claimPendingRequest()?.anchorAtTop)
+
+        // Paused target is ignored when allowPaused is false, and rechecked without top-anchor when true.
+        policy.observe(pausedState, ownsSession = true)
+        assertFalse(policy.recheckViewport(allowPaused = false))
+        assertNull(policy.claimPendingRequest())
+
+        assertTrue(policy.recheckViewport(allowPaused = true))
+        val pausedRecheck = requireNotNull(policy.claimPendingRequest())
+        assertEquals(pausedState.followTarget(), pausedRecheck.target)
+        assertFalse(pausedRecheck.anchorAtTop)
+        assertTrue(policy.isCurrentTarget(pausedRecheck.target))
+        policy.onFollowSucceeded(pausedRecheck.target)
+
+        // An active explicit reveal keeps pendingAnchorAtTop = true across a viewport recheck.
+        assertTrue(policy.requestExplicitReveal())
+        assertTrue(policy.recheckViewport(allowPaused = false))
+        assertTrue(requireNotNull(policy.claimPendingRequest()).anchorAtTop)
+    }
+
+    /**
+     * Verifies a paused viewport recheck stays non-top-anchored across subsequent observe() calls
+     * and interrupted-request restoration instead of flipping into an explicit top-anchored reveal.
+     */
+    @Test
+    fun pausedRecheckViewportKeepsAnchorAtTopFalseAcrossObserveAndInterruptedRestore() {
+        val policy = ConversationTtsFollowPolicy()
+        val live = speaking(sessionId = 1, sentenceIndex = 1)
+        val pausedState = paused(live)
+        policy.observe(live, ownsSession = true)
+        policy.claimPendingRequest()
+        policy.observe(pausedState, ownsSession = true)
+
+        assertTrue(policy.recheckViewport(allowPaused = true))
+        // Follow effect re-observes paused state right before claiming the pending request.
+        policy.observe(pausedState, ownsSession = true)
+        val claimed = requireNotNull(policy.claimPendingRequest())
+        assertEquals(pausedState.followTarget(), claimed.target)
+        assertFalse("observe() must not flip paused recheck to anchorAtTop", claimed.anchorAtTop)
+
+        // Mid-flight cancellation restores the paused recheck while keeping anchorAtTop = false.
+        policy.restoreInterruptedRequest(claimed.target)
+        val restored = requireNotNull(policy.claimPendingRequest())
+        assertEquals(claimed.target, restored.target)
+        assertFalse("restoreInterruptedRequest() must keep paused recheck unanchored", restored.anchorAtTop)
+
+        policy.onFollowSucceeded(restored.target)
+        assertFalse(policy.isCurrentTarget(restored.target))
+    }
+
+    /** Verifies direct user drag takes precedence over paused viewport rechecks and interrupted-request restore. */
+    @Test
+    fun userDragTakesPrecedenceOverRecheckViewportAndInterruptedRestore() {
+        val policy = ConversationTtsFollowPolicy()
+        val live = speaking(sessionId = 1, sentenceIndex = 0)
+        policy.observe(live, ownsSession = true)
+        val claimed = requireNotNull(policy.claimPendingRequest())
+
+        policy.onUserDrag()
+        assertFalse(policy.isFollowEnabled)
+        assertTrue(policy.showResumeAction)
+        assertFalse(policy.recheckViewport(allowPaused = false))
+        assertFalse(policy.recheckViewport(allowPaused = true))
+        policy.restoreInterruptedRequest(claimed.target)
+        assertNull(policy.claimPendingRequest())
+    }
+
+    /** Verifies Preparing state gates pending claims, target eligibility, and viewport rechecks until ready. */
+    @Test
+    fun awaitingPreparedPassageGatesRecheckAndPendingClaims() {
+        val policy = ConversationTtsFollowPolicy()
+        val live = speaking(sessionId = 1, sentenceIndex = 0)
+        policy.observe(live, ownsSession = true)
+        val target = requireNotNull(policy.claimPendingTarget())
+
+        policy.observe(TtsState.Preparing(live), ownsSession = true)
+        assertFalse(policy.isCurrentTarget(target))
+        assertFalse(policy.recheckViewport(allowPaused = false))
+        assertFalse(policy.recheckViewport(allowPaused = true))
+        assertNull(policy.claimPendingRequest())
+
+        val next = speaking(sessionId = 1, sentenceIndex = 1)
+        policy.observe(next, ownsSession = true)
+        assertEquals(next.followTarget(), policy.claimPendingTarget())
+    }
+
+    /** Verifies provisionalFollowOffset places offscreen tall messages near their sentence in both layout orders. */
+    @Test
+    fun provisionalFollowOffsetEstimatesTallRowsInReversedAndForwardLayouts() {
+        val first = ConversationTtsFollowTarget(1L, "m1", 0, 10, "p1", 1uL)
+        val middle = first.copy(sentenceIndex = 5)
+        val last = first.copy(sentenceIndex = 9)
+
+        // Missing or compact measured heights always stay at offset 0.
+        assertEquals(0, provisionalFollowOffset(viewportSize = 800, measuredItemHeightPx = null, target = first))
+        assertEquals(0, provisionalFollowOffset(viewportSize = 800, measuredItemHeightPx = 600, target = middle))
+
+        // Reversed layout: offset 0 is the row bottom, height - viewport + beforeContentPadding is the row top.
+        assertEquals(2_200, provisionalFollowOffset(800, 3_000, first, reverseLayout = true))
+        assertEquals(700, provisionalFollowOffset(800, 3_000, middle, reverseLayout = true))
+        assertEquals(0, provisionalFollowOffset(800, 3_000, last, reverseLayout = true))
+        assertEquals(
+            411,
+            provisionalFollowOffset(800, 1_200, first, reverseLayout = true, beforeContentPadding = 11),
+        )
+
+        // Forward layout: offset 0 is the row top, clamped to height - viewport.
+        assertEquals(0, provisionalFollowOffset(800, 3_000, first, reverseLayout = false))
+        assertEquals(1_500, provisionalFollowOffset(800, 3_000, middle, reverseLayout = false))
+        assertEquals(2_200, provisionalFollowOffset(800, 3_000, last, reverseLayout = false))
+    }
+
+    /** Verifies explicit user navigation scroll reasons suspend follow while passive/follow scrolls do not. */
+    @Test
+    fun explicitNavigationScrollReasonsSuspendReadAloudFollow() {
+        listOf(
+            ConversationScrollReason.Reply,
+            ConversationScrollReason.Mention,
+            ConversationScrollReason.Search,
+            ConversationScrollReason.JumpToNewest,
+            ConversationScrollReason.UnreadStart,
+            ConversationScrollReason.UnreadTail,
+        ).forEach { reason ->
+            assertTrue("$reason should suspend follow", reason.suspendsReadAloudFollow)
+        }
+        listOf(
+            ConversationScrollReason.ReadAloudFollow,
+            ConversationScrollReason.NewMessage,
+            ConversationScrollReason.ImeTransition,
+            ConversationScrollReason.ViewportChange,
+            ConversationScrollReason.FocusMessage,
+        ).forEach { reason ->
+            assertFalse("$reason must not suspend follow", reason.suspendsReadAloudFollow)
+        }
+    }
+
     private fun decide(
         itemOffset: Int,
         sentenceTop: Int,

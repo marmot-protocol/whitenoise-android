@@ -42,12 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -106,20 +106,19 @@ internal fun ProfileBannerControl(
     isUploading: Boolean,
     isProfileLoaded: Boolean = true,
     showValidationError: Boolean = true,
+    owner: String? = null,
     imageLoader: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        // The user's own kind-0 banner is published, so it decodes in the public profiles.
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles())
+        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
     },
     onClick: () -> Unit,
 ) {
-    // A 2:1 banner fills the screen's width, so it is decoded for that box
-    // rather than through the avatar cap it used to share (#2762).
+    // Decode for the full banner width rather than the avatar cap (#2762).
     val targetWidthPx = profileBannerTargetWidthPx(LocalConfiguration.current.screenWidthDp.dp)
     var bannerImage by
-        remember(bannerUrl, targetWidthPx) {
+        remember(bannerUrl, targetWidthPx, owner) {
             mutableStateOf(AvatarImageLoader.peekBanner(bannerUrl, targetWidthPx))
         }
-    LaunchedEffect(bannerUrl, targetWidthPx) {
+    LaunchedEffect(bannerUrl, targetWidthPx, owner) {
         if (bannerImage == null && bannerUrl != null) bannerImage = imageLoader(bannerUrl, targetWidthPx)
     }
     Column(
@@ -142,7 +141,7 @@ internal fun ProfileBannerControl(
             contentAlignment = Alignment.Center,
         ) {
             val image = bannerImage
-            val imageAlpha by
+            val imageAlpha =
                 animateFloatAsState(
                     targetValue = if (image != null) 1f else 0f,
                     animationSpec = tween(durationMillis = 220),
@@ -153,7 +152,7 @@ internal fun ProfileBannerControl(
                     bitmap = image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(imageAlpha),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = imageAlpha.value },
                 )
             } else if (!isProfileLoaded || bannerUrl != null) {
                 Spacer(Modifier.fillMaxSize())
@@ -243,24 +242,22 @@ internal fun ProfileHeroHeader(
     onEditPicture: () -> Unit,
     onCopyNpub: () -> Unit,
 ) {
-    var avatarImage by remember(pictureUrl) { mutableStateOf(AvatarImageLoader.peek(pictureUrl)) }
+    var avatarImage by remember(pictureUrl, seed) { mutableStateOf(AvatarImageLoader.peek(pictureUrl)) }
     var avatarLoadFinished by
-        remember(pictureUrl) {
-            mutableStateOf(pictureUrl == null || avatarImage != null)
-        }
-    LaunchedEffect(pictureUrl, contentReady) {
+        remember(pictureUrl, seed) { mutableStateOf(pictureUrl == null || avatarImage != null) }
+    LaunchedEffect(pictureUrl, seed, contentReady) {
         if (contentReady && avatarImage == null && pictureUrl != null) {
-            avatarImage = AvatarImageLoader.load(pictureUrl, AvatarImageLoader.publicProfiles())
+            avatarImage = AvatarImageLoader.load(pictureUrl, AvatarImageLoader.publicProfiles(), seed)
             avatarLoadFinished = true
         }
     }
-    val avatarImageAlpha by
+    val avatarImageAlpha =
         animateFloatAsState(
             targetValue = if (avatarImage != null) 1f else 0f,
             animationSpec = tween(durationMillis = 220),
             label = "profile avatar image",
         )
-    val contentAlpha by
+    val contentAlpha =
         animateFloatAsState(
             targetValue = if (contentReady) 1f else 0f,
             animationSpec = tween(durationMillis = 180),
@@ -268,7 +265,7 @@ internal fun ProfileHeroHeader(
         )
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.fillMaxWidth().alpha(contentAlpha),
+            modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -281,6 +278,7 @@ internal fun ProfileHeroHeader(
                     isUploading = bannerUploading,
                     isProfileLoaded = contentReady,
                     showValidationError = false,
+                    owner = seed,
                     onClick = onEditBanner,
                 )
                 val editPictureLabel = stringResource(R.string.profile_picture_edit)
@@ -318,21 +316,16 @@ internal fun ProfileHeroHeader(
                                 )
                                 val image = avatarImage
                                 if (image != null) {
-                                    Image(
-                                        bitmap = image,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier =
-                                            Modifier
-                                                .size(108.dp)
-                                                .clip(CircleShape)
-                                                .alpha(avatarImageAlpha),
-                                    )
-                                    AnimatedProfileAvatarOverlay(
-                                        url = pictureUrl,
-                                        firstFrame = image,
-                                        modifier = Modifier.size(108.dp).clip(CircleShape).alpha(avatarImageAlpha),
-                                    )
+                                    // Apply alpha once on the wrapper so GIF overlays do not double-composite.
+                                    Box(
+                                        Modifier
+                                            .size(108.dp)
+                                            .clip(CircleShape)
+                                            .graphicsLayer { alpha = avatarImageAlpha.value },
+                                    ) {
+                                        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        AnimatedProfileAvatarOverlay(pictureUrl, image, Modifier.fillMaxSize())
+                                    }
                                 }
                             }
                         }
@@ -547,7 +540,7 @@ internal fun ProfileEditScreen(
     val context = LocalContext.current
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(picture)
     val safeBannerUrl = ProfileSanitizer.protocolImageUrl(banner)
-    val avatarImageAvailable = rememberAvatarImageAvailable(safePictureUrl, AvatarImageLoader.publicProfiles())
+    val hasPhoto = rememberAvatarImageAvailable(safePictureUrl, AvatarImageLoader.publicProfiles(), activeAccountId)
     val pictureValid = ProfileFieldValidation.isAcceptablePictureUrl(picture)
     val bannerValid = ProfileFieldValidation.isAcceptablePictureUrl(banner)
     val nip05Valid = ProfileFieldValidation.isAcceptableNip05(nip05)
@@ -904,7 +897,7 @@ internal fun ProfileEditScreen(
         },
         onRestoreName = { fields.name.setTextAndPlaceCursorAtEnd(baselineDraft.displayName) },
         nameDiffersFromSaved = displayName != baselineDraft.displayName,
-        onOpenPicture = { if (avatarImageAvailable) fullPictureOpen = true },
+        onOpenPicture = { if (hasPhoto) fullPictureOpen = true },
         onEditPicture = { showPictureSheet = true },
         onEditBanner = { showBannerSheet = true },
         onOpenBanner = { fullBannerOpen = true },
@@ -936,7 +929,7 @@ internal fun ProfileEditScreen(
         },
     )
 
-    if (fullPictureOpen && safePictureUrl != null && avatarImageAvailable) {
+    if (fullPictureOpen && safePictureUrl != null && hasPhoto) {
         AvatarFullScreenViewer(
             title = displayName.ifBlank { active?.let { appState.shortNpub(it.accountIdHex) }.orEmpty() },
             seed = active?.accountIdHex.orEmpty(),

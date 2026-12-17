@@ -48,18 +48,17 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ProfileLink
-import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareIntent
 import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
+import dev.ipf.whitenoise.android.share.shareProfileCard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -77,6 +76,7 @@ import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.qr.orientFlipToShowQr
 import dev.ipf.whitenoise.android.ui.qr.rememberProfileQrScreenActive
+import dev.ipf.whitenoise.android.ui.qr.warningToastRes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -200,23 +200,20 @@ internal fun ShareConnectScreen(
             appState.noteNotificationMoment()
             appState.launchMutation {
                 runCatchingCancellable {
-                    val staged =
-                        QrShareCardRenderer.stage(
-                            context,
+                    appState.shareProfileCard(
+                        context = context,
+                        accountRef = account.label,
+                        spec =
                             QrShareCardSpec(
                                 headline = profileCardHeadline,
                                 qrPayload = link.qrUri,
                                 displayName = profile.name,
                                 avatar = AvatarImageLoader.peekBitmap(profile.pictureUrl),
                             ),
-                        )
-                    if (ownsScreen()) {
-                        launchOutboundShare(
-                            context,
-                            outboundShareIntent(link.uri, listOf(staged.stream)),
-                            shareProfileTitle,
-                        ).getOrThrow()
-                    }
+                        fallbackText = link.uri,
+                        title = shareProfileTitle,
+                        isCurrent = ::ownsScreen,
+                    )
                 }.onFailure {
                     if (ownsScreen()) appState.presentOutboundShareFailure("PROFILE_PICTURE_SHARE", it)
                 }
@@ -243,24 +240,25 @@ internal fun ShareConnectScreen(
             scan@{ raw ->
                 if (!ownsScreen() || scannerSession != scanSession) return@scan
                 scannerSession = null
-                val accountIdHex = appState::accountIdHexForMention
-                when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, accountIdHex)) {
-                    is QrScanOutcome.OpenProfileNpub ->
-                        if (onScannedProfile != null) {
-                            onScannedProfile(outcome)
-                        } else {
-                            appState.presentProfile(outcome.npub)
-                        }
-                    is QrScanOutcome.OpenProfileNprofile ->
-                        if (onScannedProfile != null) {
-                            onScannedProfile(outcome)
-                        } else {
-                            appState.presentNostrProfile(outcome.nprofile)
-                        }
-                    QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> scanInvalid = true
-                }
+                handleShareConnectScan(raw, appState, onScannedProfile) { scanInvalid = true }
             },
         )
+    }
+}
+
+private fun handleShareConnectScan(
+    raw: String,
+    appState: WhiteNoiseAppState,
+    onScannedProfile: ((QrScanOutcome) -> Unit)?,
+    onInvalid: () -> Unit,
+) {
+    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, appState::accountIdHexForMention)) {
+        is QrScanOutcome.OpenProfileNpub ->
+            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentProfile(outcome.npub)
+        is QrScanOutcome.OpenProfileNprofile ->
+            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentNostrProfile(outcome.nprofile)
+        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+        QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> onInvalid()
     }
 }
 
@@ -350,12 +348,8 @@ private fun ShareConnectShareAction(
                 modifier =
                     Modifier
                         .testTag("share_connect.share")
-                        .explainOnLongPress(
-                            Explanation(
-                                shareLabel,
-                                stringResource(R.string.explanation_organize_share_menu),
-                            ),
-                        ).semantics {
+                        .explainOnLongPress(shareLabel, R.string.explanation_organize_share_menu)
+                        .semantics {
                             if (exporting) contentDescription = shareLabel
                             if (gallerySaveInProgress) stateDescription = savingLabel
                         },
@@ -384,12 +378,7 @@ private fun ShareConnectShareAction(
                         onShareUrl,
                         R.drawable.ic_link,
                         modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    urlLabel,
-                                    stringResource(R.string.explanation_organize_share_url),
-                                ),
-                            ),
+                            Modifier.explainOnLongPress(urlLabel, R.string.explanation_organize_share_url),
                     ),
                     WhiteNoiseMenuItem(
                         cardLabel,
@@ -397,12 +386,7 @@ private fun ShareConnectShareAction(
                         R.drawable.ic_image,
                         enabled = !exporting,
                         modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    cardLabel,
-                                    stringResource(R.string.explanation_organize_share_card),
-                                ),
-                            ),
+                            Modifier.explainOnLongPress(cardLabel, R.string.explanation_organize_share_card),
                     ),
                     WhiteNoiseMenuItem(
                         galleryLabel,
@@ -412,12 +396,7 @@ private fun ShareConnectShareAction(
                         modifier =
                             Modifier
                                 .testTag("share_connect.save_to_gallery")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        galleryLabel,
-                                        stringResource(R.string.explanation_organize_share_gallery),
-                                    ),
-                                ),
+                                .explainOnLongPress(galleryLabel, R.string.explanation_organize_share_gallery),
                     ),
                 ),
         )
@@ -547,12 +526,7 @@ private fun ShareConnectBottomAction(
                             Modifier
                                 .fillMaxWidth()
                                 .testTag("share_connect.open_scanner")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        scanLabel,
-                                        stringResource(R.string.explanation_organize_share_scan),
-                                    ),
-                                ),
+                                .explainOnLongPress(scanLabel, R.string.explanation_organize_share_scan),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_qr_code_scanner),

@@ -59,8 +59,9 @@ internal fun AttachmentTransferStatusFfi.toPresentationState(): AttachmentTransf
         AttachmentTransferStateFfi.DECRYPTING,
         AttachmentTransferStateFfi.VERIFYING_PLAINTEXT,
         AttachmentTransferStateFfi.RETRY_SCHEDULED,
-        AttachmentTransferStateFfi.PAUSED,
         -> AttachmentTransferState.Downloading
+        AttachmentTransferStateFfi.PAUSED ->
+            if (policyBlockReason != null) AttachmentTransferState.Remote else AttachmentTransferState.Downloading
         AttachmentTransferStateFfi.READY -> AttachmentTransferState.Available
         AttachmentTransferStateFfi.FAILED,
         AttachmentTransferStateFfi.RETRY_EXHAUSTED,
@@ -139,6 +140,7 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
             if (hasNativeAttachment(resolved)) return resolved
         }
 
+    var demandRevision: NativeDemandRevision? = null
     awaitNativeAttachment(
         open = {
             MarmotNativeTransferFeed(
@@ -157,12 +159,15 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         onState = { state -> diagnostics?.transferUpdate(state) },
         pausedGraceMillis = automaticPauseGrace(priority, demandIntent),
         escalated = escalated,
+        demandRevision = { demandRevision },
     ) {
         // Admission runs in the attachment's Cancel/Retry lane, so a Cancel waits for a request already reaching MDK.
         attachmentUserActions.admit(request.cacheKey(), ticket, currentCoroutineContext().job) {
             // A tap made while this owner queued for a slot escalates it: it asks MDK explicitly, as a tap would.
             val automatic = priority == AttachmentDownloadPriority.Automatic
             val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent
+            demandRevision =
+                NativeDemandRevision(attachmentPermissionRefresh.permissions.appliedRevision(request.accountRef))
             marmotIo { requestNativeDemand(request, ffiTarget, automatic && !escalated(), intent) }
         }
     }
@@ -190,13 +195,15 @@ internal suspend fun awaitNativeAttachment(
     onState: (AttachmentTransferStateFfi) -> Unit = {},
     pausedGraceMillis: Long? = null,
     escalated: () -> Boolean = { false },
+    demandRevision: () -> NativeDemandRevision? = { null },
     demand: suspend () -> AttachmentTransferStateFfi?,
 ) {
     var owned: NativeTransferFeed? = null
     try {
         withContext(NonCancellable) { owned = open() }
         val pauseGrace = pausedGraceMillis?.let { PauseGrace(it, escalated) }
-        observeNativeAttachment(checkNotNull(owned), demand, onDemand, onState, pauseGrace)
+        val observer = NativeTransferObserver(onDemand, onState, pauseGrace, demandRevision)
+        observeNativeAttachment(checkNotNull(owned), observer, demand)
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
     }
@@ -209,7 +216,8 @@ internal suspend fun awaitNativeAttachment(
     onState: (AttachmentTransferStateFfi) -> Unit = {},
     demand: suspend () -> AttachmentTransferStateFfi?,
 ) {
-    feed.use { observeNativeAttachment(it, demand, onDemand, onState, pauseGrace = null) }
+    val observer = NativeTransferObserver(onDemand, onState, pauseGrace = null, demandRevision = { null })
+    feed.use { observeNativeAttachment(it, observer, demand) }
 }
 
 /** How long durable work lets a transfer stay paused, unless a tap has since escalated it. */
@@ -218,27 +226,33 @@ private class PauseGrace(
     val escalated: () -> Boolean,
 )
 
+/** Per-observation hooks and shared demand revision passed to [observeNativeAttachment]. */
+private class NativeTransferObserver(
+    val onDemand: () -> Unit,
+    val onState: (AttachmentTransferStateFfi) -> Unit,
+    val pauseGrace: PauseGrace?,
+    val demandRevision: () -> NativeDemandRevision?,
+)
+
 /** Waits for one demanded acquisition after ownership has already been made cancellation-safe. */
 private suspend fun observeNativeAttachment(
     updates: NativeTransferFeed,
+    observer: NativeTransferObserver,
     demand: suspend () -> AttachmentTransferStateFfi?,
-    onDemand: () -> Unit,
-    onState: (AttachmentTransferStateFfi) -> Unit,
-    pauseGrace: PauseGrace?,
 ) {
     // The subscription starts with a pre-demand snapshot; it must not be
     // mistaken for the terminal outcome of the acquisition we are starting.
-    updates.nextState().also(onState)
-    onDemand()
+    updates.nextState().also(observer.onState)
+    observer.onDemand()
     // MDK delivers a state change, READY included, as soon as it happens; only byte progress is spaced 250 ms apart.
-    var state = demand()?.also(onState)
+    var state = demand()?.also(observer.onState)
     // A demand MDK left unrequested was never admitted, so no update would ever follow it.
     if (state == AttachmentTransferStateFfi.NOT_REQUESTED) {
-        throw NativeAttachmentNotAdmittedException()
+        throw NativeAttachmentNotAdmittedException(observer.demandRevision())
     }
     while (state != AttachmentTransferStateFfi.READY) {
         if (state in NATIVE_TRANSFER_TERMINAL_FAILURES) {
-            throw NativeAttachmentTerminalException(requireNotNull(state))
+            throw NativeAttachmentTerminalException(requireNotNull(state), observer.demandRevision())
         }
         state =
             if (state in NATIVE_TRANSFER_IDLE_STATES) {
@@ -246,11 +260,11 @@ private suspend fun observeNativeAttachment(
                 // serves others until it moves on. It queues for one again only if the transfer still has work to do.
                 val idle = requireNotNull(state)
                 withDownloadSlotReleased(requeueAfter = ::stillTransferring) {
-                    val grace = pauseGrace.takeIf { idle == AttachmentTransferStateFfi.PAUSED }
-                    updates.awaitIdleEnd(idle, onState, grace)
+                    val grace = observer.pauseGrace.takeIf { idle == AttachmentTransferStateFfi.PAUSED }
+                    updates.awaitIdleEnd(idle, observer.onState, grace)
                 }
             } else {
-                updates.nextState().also(onState)
+                updates.nextState().also(observer.onState)
             }
     }
 }
@@ -299,8 +313,15 @@ internal suspend fun NativeTransferFeed.nextState(): AttachmentTransferStateFfi 
         next()?.items?.singleOrNull()?.state ?: throw IOException("native attachment transfer closed")
     }
 
+/** The host permission revision applied when a shared native acquisition issued its demand. */
+internal data class NativeDemandRevision(
+    val appliedRevision: Long?,
+)
+
 /** A native demand MDK left not requested: nothing was admitted and no update will follow. */
-internal class NativeAttachmentNotAdmittedException : IOException("native attachment demand was not admitted")
+internal class NativeAttachmentNotAdmittedException(
+    val demandRevision: NativeDemandRevision? = null,
+) : IOException("native attachment demand was not admitted")
 
 /**
  * Durable automatic work MDK kept paused past [NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS]. Ending observation frees the
@@ -311,4 +332,5 @@ internal class NativeAttachmentPausedException : IOException("native attachment 
 /** A terminal native acquisition must not be turned into a host transport retry. */
 internal class NativeAttachmentTerminalException(
     val state: AttachmentTransferStateFfi,
+    val demandRevision: NativeDemandRevision? = null,
 ) : IllegalStateException("native attachment transfer ended as $state")

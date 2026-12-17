@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
@@ -10,6 +9,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.NotificationSuppression
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import java.lang.reflect.Proxy
 
 /** Supplies admission only; the existing voice runtime still owns controlled materialization and failures. */
@@ -20,13 +20,14 @@ internal fun installVoiceRetryAdmissionFixture(state: WhiteNoiseAppState) {
         Proxy.newProxyInstance(loader, interfaces) { _, method, _ ->
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
+                "attachmentLocalAssets" -> listOf(localAssetFixture(null, 0u))
                 "attachmentTransferSnapshot" ->
                     AttachmentTransferSnapshotFfi(
                         listOf(
                             AttachmentTransferStatusFfi(
                                 "voice-fixture",
                                 AttachmentTransferStateFfi.QUEUED,
+                                null,
                                 0u,
                                 0u,
                                 null,

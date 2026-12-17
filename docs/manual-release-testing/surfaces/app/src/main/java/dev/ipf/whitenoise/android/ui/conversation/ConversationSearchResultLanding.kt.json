@@ -8,17 +8,25 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchResultLanding.kt",
         "anchor": "isProfileJumpTargetUnavailable(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ],
     "composable_surfaces": [
       {
+        "surface": "Profile jump return before conversation exit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchResultLanding.kt",
+        "anchor": "fun rememberProfileJumpExit(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
         "surface": "ProfileJumpPredictiveBackHandler",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchResultLanding.kt",
         "anchor": "fun ProfileJumpPredictiveBackHandler(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

@@ -319,6 +319,8 @@ data class InboundIntentRouting(
     val shareRequest: ShareRequest? = null,
     /** Advances for every parsed notification tap so equal targets remain distinct UI requests. */
     val notificationRequestId: Long = 0L,
+    /** The still-unacknowledged tap's request id when a share or link replaced it, else null. */
+    val supersededTap: Long? = null,
 )
 
 /**

@@ -133,6 +133,30 @@
         "test_ids": [
           "CON-060"
         ]
+      },
+      {
+        "surface": "AgentTurnHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
+        "anchor": "fun AgentTurnHeader(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "AgentTurnSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
+        "anchor": "fun AgentTurnSummary(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.agent_request_unanswered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
+        "anchor": "R.string.agent_request_unanswered",
+        "test_ids": [
+          "CON-059"
+        ]
       }
     ]
   },

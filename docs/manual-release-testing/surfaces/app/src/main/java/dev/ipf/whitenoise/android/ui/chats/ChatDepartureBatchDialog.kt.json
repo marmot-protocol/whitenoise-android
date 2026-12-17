@@ -23,7 +23,9 @@
           "CHL-026",
           "CHL-027",
           "CHL-028",
-          "GRP-034"
+          "GRP-034",
+          "GRP-008",
+          "PRO-014"
         ]
       },
       {
@@ -55,6 +57,15 @@
           "CHL-027",
           "CHL-028",
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "ChatDeparturePicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "fun ChatDeparturePicker(",
+        "test_ids": [
+          "CHL-027",
+          "GRP-008"
         ]
       }
     ],
@@ -108,16 +119,6 @@
         ]
       },
       {
-        "surface": "R.string.close",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
-        "anchor": "R.string.close",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
         "surface": "R.string.confirm_sole_admin_transfer_then_leave_message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
         "anchor": "R.string.confirm_sole_admin_transfer_then_leave_message",
@@ -141,16 +142,6 @@
         "surface": "R.string.leave_and_delete",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
         "anchor": "R.string.leave_and_delete",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
-        "anchor": "R.string.retry",
         "test_ids": [
           "CHL-026",
           "CHL-027",
@@ -188,16 +179,6 @@
         ]
       },
       {
-        "surface": "R.string.transfer_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
-        "anchor": "R.string.transfer_admin",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
         "surface": "R.string.toast_couldnt_delete_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
         "anchor": "R.string.toast_couldnt_delete_chat",
@@ -227,6 +208,30 @@
         "anchor": "R.string.member",
         "test_ids": [
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.chats_leave_groups_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "R.string.chats_leave_groups_action",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.leave_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "R.string.leave_group",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.plurals.chat_bulk_leave_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "R.plurals.chat_bulk_leave_confirm",
+        "test_ids": [
+          "CHL-026"
         ]
       }
     ]

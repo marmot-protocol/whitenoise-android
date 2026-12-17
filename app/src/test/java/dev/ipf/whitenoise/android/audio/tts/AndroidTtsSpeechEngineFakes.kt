@@ -60,6 +60,10 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var voiceReads = 0
         private set
+
+    @Volatile
+    var rateWrites = 0
+        private set
     private var rate = 1f
 
     /** Held across a voice read and a stop, as Android runs one call at a time per instance. */
@@ -102,6 +106,7 @@ internal class CountingVoiceTextToSpeech(
 
     /** Records the rate the next utterance uses, optionally blocking while a test acts. */
     override fun setSpeechRate(speechRate: Float): Int {
+        rateWrites++
         rateStarted.countDown()
         rateGate?.awaitSignal()
         rate = speechRate
@@ -173,6 +178,7 @@ internal class FakeCatalogue(
     private val gate: CountDownLatch? = null,
 ) : TtsVoiceCatalogue {
     val reads = AtomicInteger()
+    val warmUps = AtomicInteger()
     val started = CountDownLatch(1)
 
     @Volatile
@@ -182,6 +188,11 @@ internal class FakeCatalogue(
     /** False when Android could have bound another engine for this catalogue, so it cannot vouch for a voice. */
     @Volatile
     var engineVerified = true
+
+    /** Counts pre-warm invocations without performing a voice catalogue read. */
+    override fun warmUp() {
+        warmUps.incrementAndGet()
+    }
 
     /** Counts the read, then holds it on [gate] before listing [voices], unless the engine is unverified. */
     override fun read(): TtsVoiceRead {

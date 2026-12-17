@@ -50,10 +50,10 @@ internal object PeoplePickerRanking {
         if (needle.isEmpty()) return null
         return when {
             names.any { it.equals(needle, ignoreCase) } -> Tier.ExactName
-            names.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
-            usernames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
-            names.any { it.contains(needle, ignoreCase) } -> Tier.NameSubstring
-            matchUsernameSubstrings && usernames.any { it.contains(needle, ignoreCase) } ->
+            names.any { it.startsWith(needle, ignoreCase) } || usernames.any { it.startsWith(needle, ignoreCase) } ->
+                Tier.NamePrefix
+            names.any { it.contains(needle, ignoreCase) } ||
+                (matchUsernameSubstrings && usernames.any { it.contains(needle, ignoreCase) }) ->
                 Tier.NameSubstring
             else -> null
         }

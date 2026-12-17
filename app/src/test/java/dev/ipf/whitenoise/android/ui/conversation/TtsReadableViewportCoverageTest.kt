@@ -33,7 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjectionSegment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -46,7 +46,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import kotlin.math.abs
 
 /** Read aloud rests a sentence where the painted mask is fully opaque, through the production fade wiring. */
@@ -178,20 +177,18 @@ class TtsReadableViewportCoverageTest {
             Regex("""snapshotFlow \{ timelineViewport\.readingBoundsInWindow \}[\s\S]{0,300}updateViewportBounds""")
                 .containsMatchIn(screen),
         )
-        val follow = source("ui/conversation/ConversationTtsFollow.kt").functionBody("followTtsTargetInViewport")
+        val followSource = source("ui/conversation/ConversationTtsFollow.kt")
+        val follow = followSource.functionBody("followTtsTargetInViewport")
+        val applyMeasured = followSource.functionBody("applyMeasuredFollowDecision")
         assertTrue(
             "alignment and the final reveal must both use the registry's interval",
-            "measured.viewportBoundsInWindow.height" in follow &&
+            "measured.viewportBoundsInWindow.height" in applyMeasured &&
                 "sentenceLayouts.viewportBoundsInWindow" in follow,
         )
     }
 
     /** Reads a production source file relative to either the module or the repository root. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): String = mainMotionSource(relativePath)
 
     /** Runs one follow request to completion and returns whether it verified the reveal. */
     private fun follow(anchorAtTop: Boolean): Boolean {

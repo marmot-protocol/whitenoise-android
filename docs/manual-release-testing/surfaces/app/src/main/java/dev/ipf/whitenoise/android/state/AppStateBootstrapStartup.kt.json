@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateBootstrapStartup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Push-wake startup drains pending message catch-up before push-token registration sync",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateBootstrapStartup.kt",
+        "anchor": "suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(",
+        "test_ids": [
+          "NTF-066"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

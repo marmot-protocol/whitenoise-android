@@ -58,8 +58,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetOpener
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
@@ -69,7 +67,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Current group form rendering; native work and draft ownership remain in NewGroupSetupScreen. */
 internal data class NewGroupSetupPresentation(
-    val members: List<GroupCreationPerson>,
+    val members: List<NewMessagePerson>,
     val imagePreview: ImageBitmap?,
     val imagePreparing: Boolean,
     val imageError: Boolean,
@@ -167,16 +165,14 @@ internal fun NewGroupSetupContent(
                 }
                 item(key = "group_setup.retention") {
                     SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
-                        row("retention") { context ->
-                            SettingsLink(
-                                context,
-                                stringResource(R.string.disappearing_messages),
-                                actions.retention,
-                                value = state.retentionLabel,
-                                enabled = state.detailsEditable,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
-                            )
-                        }
+                        linkRow(
+                            "retention",
+                            R.string.disappearing_messages,
+                            actions.retention,
+                            iconRes = R.drawable.ic_timer,
+                            value = { state.retentionLabel },
+                            enabled = state.detailsEditable,
+                        )
                     }
                 }
             }

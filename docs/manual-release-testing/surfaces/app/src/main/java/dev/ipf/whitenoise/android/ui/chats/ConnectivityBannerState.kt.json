@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
         "anchor": "fun ChatListInlineConnectivityIndicator(",
         "test_ids": [
-          "CHL-001"
+          "CHL-001",
+          "CHL-050"
         ]
       },
       {
@@ -16,7 +17,16 @@
         "surface": "Retained production connection banner and flash ownership",
         "anchor": "internal fun rememberConnectivityBannerPresentation(",
         "test_ids": [
-          "CHL-030"
+          "CHL-030",
+          "CHL-050"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Catching up after a reconnect until message recovery settles",
+        "anchor": "R.string.connectivity_catching_up",
+        "test_ids": [
+          "CHL-050"
         ]
       }
     ],
@@ -25,6 +35,14 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
         "surface": "Effective notification readiness presentation",
         "anchor": "internal fun rememberChatListConnectivityState(",
+        "test_ids": [
+          "CHL-030"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Separate monotonic banner transition recording",
+        "anchor": "appState.recoveryDiagnostics.recordBannerState(",
         "test_ids": [
           "CHL-030"
         ]

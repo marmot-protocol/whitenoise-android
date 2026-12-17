@@ -24,6 +24,17 @@ class ChatListReplacementGuardTest {
         assertEquals(listOf("pinned-dm", "active-group"), candidates.map { it.groupIdHex })
     }
 
+    /** An MDK redirect satisfies the keyed read only if that replacement is actually displayed. */
+    @Test
+    fun missingTopChatRequiresItsVerifiedSuccessorInTheIncomingFrame() {
+        val successor = group.copy(groupIdHex = "bb22")
+        val incoming = listOf(presentedRow(successor.groupIdHex).copy(row = successor))
+        val previous = missingActiveTopChatRows(listOf(group), incoming, topWindow(incoming)).single()
+        assertTrue(successor.replacedIn(previous.groupIdHex, incoming))
+        assertFalse(successor.replacedIn(previous.groupIdHex, listOf(presentedRow(tail.groupIdHex))))
+        assertFalse(group.replacedIn(previous.groupIdHex, incoming))
+    }
+
     @Test
     fun boundedPageChecksOnlyRowsThatStillRankAheadOfItsTail() {
         val older = chatRow("older-group").copy(activitySortAt = 10uL)

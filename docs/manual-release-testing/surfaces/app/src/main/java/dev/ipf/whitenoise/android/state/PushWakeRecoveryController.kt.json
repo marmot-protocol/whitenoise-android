@@ -26,6 +26,14 @@
         "test_ids": [
           "NTF-020"
         ]
+      },
+      {
+        "surface": "Unlock, reconnect, and independent drain checks read pending push-wake generation off Main",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt",
+        "anchor": "private suspend fun readPendingPushWakeGenerationOffMain(): Long?",
+        "test_ids": [
+          "NTF-020"
+        ]
       }
     ]
   },

@@ -7,20 +7,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
 import java.security.GeneralSecurityException
-import java.util.Locale
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 /**
  * Android-owned silence for one member's messages inside one group (#2782).
- *
- * Entries are keyed by local account, group and member, and persisted encrypted at rest via [KeystoreSecureStore]
- * with one-way migration from legacy plaintext preferences. Keystore operations and synchronous commits run on
- * a serialized background executor rather than the main thread. This is a device notification preference only:
- * it is not the global user block list, and it is not MDK's durable whole-chat mute, neither of which it reads
- * or writes.
+ * Persisted encrypted at rest via [KeystoreSecureStore] with one-way migration from legacy plaintext preferences;
+ * Keystore operations and synchronous commits run on a serialized background executor.
  */
 @Suppress("TooManyFunctions")
 class MemberMutePreferences(
@@ -37,7 +30,6 @@ class MemberMutePreferences(
     private val initialLoadReady = CompletableDeferred<Unit>()
     private val initialLoad: Future<*>?
 
-    /** Every currently muted account/group/member key, so composition can observe a toggle. */
     val state: StateFlow<Set<String>> = mutedMemberKeys.asStateFlow()
 
     init {
@@ -53,52 +45,31 @@ class MemberMutePreferences(
         } else {
             initialLoad = null
             try {
-                runOnIoExecutor { warmLocked() }
+                runOnExecutor(ioExecutor) { warmLocked() }
             } finally {
                 initialLoadReady.complete(Unit)
             }
         }
     }
 
-    /** Loads and migrates stored member mutes off the main thread, merging any earlier UI toggles. */
     internal fun warm() {
         val pending = initialLoad
-        if (pending != null) {
-            runCatching { pending.get() }
-        } else {
-            runOnIoExecutor { warmLocked() }
-        }
+        if (pending != null) runCatching { pending.get() } else runOnExecutor(ioExecutor) { warmLocked() }
     }
 
-    /** Suspends without blocking Main until the startup member-mute load/migration has settled. */
     internal suspend fun awaitReady() {
         initialLoadReady.await()
     }
 
     @VisibleForTesting
-    internal fun awaitPendingWrites() {
-        runCatching { ioExecutor.submit {}.get() }
-    }
+    internal fun awaitPendingWrites() = drainExecutor(ioExecutor)
 
-    /**
-     * Whether this account has silenced [senderIdHex] inside [groupIdHex].
-     *
-     * Any missing part of the identity answers false, so an update that cannot be attributed to a
-     * member is never suppressed on another member's behalf.
-     */
     fun isMuted(
         accountRef: String?,
         groupIdHex: String?,
         senderIdHex: String?,
-    ): Boolean {
-        val key = memberKeyOrNull(accountRef, groupIdHex, senderIdHex) ?: return false
-        return key in mutedMemberKeys.value
-    }
+    ): Boolean = memberKeyOrNull(accountRef, groupIdHex, senderIdHex)?.let { it in mutedMemberKeys.value } == true
 
-    /**
-     * Adds or removes one account/group/member entry immediately in memory and persists it encrypted off the
-     * main thread; an incomplete identity changes nothing.
-     */
     fun setMuted(
         accountRef: String?,
         groupIdHex: String?,
@@ -119,22 +90,46 @@ class MemberMutePreferences(
         ioExecutor.execute { persistCurrentSnapshotOffMain() }
     }
 
-    /** Drops every entry whose local account is gone, so a removed account leaves no orphans behind. */
+    /** Account-scoped group ids whose member mutes could outlive a group transition during process death. */
+    internal fun groupIdsForAccount(account: String): Set<String> =
+        mutedMemberKeys.value.mapNotNullTo(mutableSetOf()) { entry ->
+            val parts = entry.split(FIELD_SEPARATOR)
+            parts.getOrNull(1)?.takeIf { parts.size == MEMBER_KEY_FIELD_COUNT && parts.first() == account }
+        }
+
+    /** An upgraded chat should not make previously silenced members audible again. */
+    internal fun moveMemberMutes(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        runOnExecutor(ioExecutor) {
+            synchronized(mutationLock) {
+                if (!ensureLoadedLocked()) return@runOnExecutor
+                val updated =
+                    mutedMemberKeys.value.mapTo(mutableSetOf()) { entry ->
+                        val fields = entry.split(FIELD_SEPARATOR)
+                        if (fields.size == MEMBER_KEY_FIELD_COUNT && fields[0] == account && fields[1] == previousId) {
+                            memberKeyOrNull(account, currentId, fields.last()) ?: entry
+                        } else {
+                            entry
+                        }
+                    }
+                publishLocked(updated, throwOnCommitFailure = false)
+            }
+        }
+    }
+
     fun retainAccounts(accountRefs: Collection<String>) {
-        val retained = accountRefs.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        val retained = accountRefs.mapNotNull(::normalizedTrimmed).toSet()
         removeMatchingAccounts(throwOnCommitFailure = false) { it !in retained }
     }
 
-    /** Drops every entry belonging to [accountRef] without inspecting the remaining accounts. */
     fun clearAccount(accountRef: String?) {
-        val account = accountRef?.trim()?.takeIf(String::isNotEmpty) ?: return
+        val account = normalizedTrimmed(accountRef) ?: return
         removeMatchingAccounts(throwOnCommitFailure = false) { it == account }
     }
 
-    /**
-     * Account residue reconciliation hook: durably removes every entry whose account [removeAccount] accepts.
-     * Throws on commit failure so reconciliation retries on the next accepted account list.
-     */
     internal fun removeAccounts(removeAccount: (String) -> Boolean) {
         removeMatchingAccounts(throwOnCommitFailure = true, removeAccount = removeAccount)
     }
@@ -144,40 +139,33 @@ class MemberMutePreferences(
         throwOnCommitFailure: Boolean,
         removeAccount: (String) -> Boolean,
     ) {
-        runOnIoExecutor {
+        runOnExecutor(ioExecutor) {
             synchronized(mutationLock) {
                 if (preferences.contains(KEY_MUTED_MEMBERS)) {
-                    val remainingLegacy =
+                    val remaining =
                         readMutedMembers(preferences).filterTo(mutableSetOf()) { entry ->
                             accountRefOfMemberKey(entry)?.let(removeAccount) != true
                         }
                     val edit = preferences.edit()
-                    if (remainingLegacy.isEmpty()) {
+                    if (remaining.isEmpty()) {
                         edit.remove(KEY_MUTED_MEMBERS)
                     } else {
-                        edit.putStringSet(KEY_MUTED_MEMBERS, HashSet(remainingLegacy))
+                        edit.putStringSet(KEY_MUTED_MEMBERS, HashSet(remaining))
                     }
                     if (!edit.commit()) {
                         check(!throwOnCommitFailure) { "legacy member mute cleanup not saved" }
-                        return@runOnIoExecutor
+                        return@runOnExecutor
                     }
                 }
-                if (!loaded) {
-                    val disk = loadAndMigrateLocked()
-                    if (disk == null) {
-                        check(!throwOnCommitFailure) { "member mute cleanup not saved" }
-                        return@runOnIoExecutor
-                    }
-                    mutedMemberKeys.value = applyPendingEditsLocked(disk)
-                    loaded = true
+                if (!ensureLoadedLocked()) {
+                    check(!throwOnCommitFailure) { "member mute cleanup not saved" }
+                    return@runOnExecutor
                 }
                 val updated =
                     mutedMemberKeys.value.filterTo(mutableSetOf()) { entry ->
                         accountRefOfMemberKey(entry)?.let(removeAccount) != true
                     }
-                val legacyPresent = preferences.contains(KEY_MUTED_MEMBERS)
-                if (updated == mutedMemberKeys.value && !legacyPresent) return@runOnIoExecutor
-                publishLocked(updated, throwOnCommitFailure = throwOnCommitFailure)
+                publishLocked(updated, throwOnCommitFailure)
             }
         }
     }
@@ -196,71 +184,59 @@ class MemberMutePreferences(
                     merged.takeIf { it != disk }
                 }
             }
-        if (snapshotToPersist != null) {
-            persistDurablyLocked(snapshotToPersist)
-        }
+        if (snapshotToPersist != null) persistDurablyLocked(snapshotToPersist)
     }
 
     private fun persistCurrentSnapshotOffMain() {
         synchronized(mutationLock) {
-            if (!loaded) {
-                val disk = loadAndMigrateLocked() ?: return
-                mutedMemberKeys.value = applyPendingEditsLocked(disk)
-                loaded = true
-            }
-            val snapshot = mutedMemberKeys.value
-            val committed = persistDurablyLocked(snapshot)
-            if (committed && preferences.contains(KEY_MUTED_MEMBERS)) {
-                runCatching { preferences.edit().remove(KEY_MUTED_MEMBERS).commit() }
-            }
+            if (!ensureLoadedLocked()) return
+            preferences.persistAndRetireLegacyKey(KEY_MUTED_MEMBERS) { persistDurablyLocked(mutedMemberKeys.value) }
         }
+    }
+
+    private fun ensureLoadedLocked(): Boolean {
+        if (!loaded) {
+            val disk = loadAndMigrateLocked() ?: return false
+            mutedMemberKeys.value = applyPendingEditsLocked(disk)
+            loaded = true
+        }
+        return true
     }
 
     private fun applyPendingEditsLocked(base: Set<String>): Set<String> {
         if (pendingEdits.isEmpty()) return base
         val merged = base.toMutableSet()
-        pendingEdits.forEach { (key, muted) ->
-            if (muted) merged.add(key) else merged.remove(key)
-        }
+        pendingEdits.forEach { (key, muted) -> if (muted) merged.add(key) else merged.remove(key) }
         pendingEdits.clear()
         return merged.toSet()
     }
 
-    /** Persists [updated] synchronously before publishing; removes any lingering legacy plaintext key. */
-    @Suppress("ReturnCount")
     private fun publishLocked(
         updated: Set<String>,
         throwOnCommitFailure: Boolean,
     ) {
-        val legacyPresent = preferences.contains(KEY_MUTED_MEMBERS)
-        if (updated == mutedMemberKeys.value && !legacyPresent) return
-        val committed = persistDurablyLocked(updated)
-        if (!committed) {
-            check(!throwOnCommitFailure) { "member mute cleanup not saved" }
-            return
-        }
-        if (legacyPresent) {
-            val legacyRemoved = preferences.edit().remove(KEY_MUTED_MEMBERS).commit()
-            if (!legacyRemoved) {
-                check(!throwOnCommitFailure) { "legacy member mute cleanup not saved" }
-                return
-            }
-        }
-        mutedMemberKeys.value = updated.toSet()
+        if (updated == mutedMemberKeys.value && !preferences.contains(KEY_MUTED_MEMBERS)) return
+        val saved =
+            preferences.persistAndRetireLegacyKey(
+                legacyKey = KEY_MUTED_MEMBERS,
+                errorMessage = if (throwOnCommitFailure) "member mute cleanup not saved" else null,
+                legacyErrorMessage = if (throwOnCommitFailure) "legacy member mute cleanup not saved" else null,
+            ) { persistDurablyLocked(updated) }
+        if (saved) mutedMemberKeys.value = updated.toSet()
     }
 
     private fun persistDurablyLocked(entries: Set<String>): Boolean =
         try {
-            if (entries.isEmpty()) {
+            val encoded = encodeJsonStringSet(entries, sorted = true)
+            if (encoded == null) {
                 secureStore.clearDurably()
             } else {
-                secureStore.replaceAllDurably(mapOf(KEY_MUTED_MEMBERS to encodeMembers(entries)))
+                secureStore.replaceAllDurably(mapOf(KEY_MUTED_MEMBERS to encoded))
             }
         } catch (_: GeneralSecurityException) {
             false
         }
 
-    /** Loads from the encrypted store, migrating legacy plaintext entries one-way and deleting them synchronously. */
     @Suppress("ReturnCount")
     private fun loadAndMigrateLocked(): Set<String>? {
         val encrypted =
@@ -270,23 +246,16 @@ class MemberMutePreferences(
                 return null
             }
         val legacy = readMutedMembers(preferences)
+        val hasLegacyKey = preferences.contains(KEY_MUTED_MEMBERS)
         val sealedRaw = encrypted[KEY_MUTED_MEMBERS]
-        if (sealedRaw != null) {
-            val decoded = decodeMembers(sealedRaw)
-            if (preferences.contains(KEY_MUTED_MEMBERS)) {
-                val merged = decoded + legacy
-                val saved = merged == decoded || persistDurablyLocked(merged)
-                if (saved) runCatching { preferences.edit().remove(KEY_MUTED_MEMBERS).commit() }
-                return merged
-            }
-            return decoded
+        val base = if (sealedRaw != null) decodeMembers(sealedRaw) else emptySet()
+        if (!hasLegacyKey) return base
+        val merged = base + legacy
+        val needsWrite = if (sealedRaw != null) merged != base else legacy.isNotEmpty()
+        if (!needsWrite || persistDurablyLocked(merged)) {
+            runCatching { preferences.edit().remove(KEY_MUTED_MEMBERS).commit() }
         }
-        if (legacy.isNotEmpty() || preferences.contains(KEY_MUTED_MEMBERS)) {
-            val saved = if (legacy.isEmpty()) true else persistDurablyLocked(legacy)
-            if (saved) runCatching { preferences.edit().remove(KEY_MUTED_MEMBERS).commit() }
-            return legacy
-        }
-        return emptySet()
+        return merged
     }
 
     internal companion object {
@@ -296,53 +265,27 @@ class MemberMutePreferences(
         private const val KEY_MUTED_MEMBERS = "mutedMembers"
         private const val FIELD_SEPARATOR = '\u0000'
         private const val MEMBER_KEY_FIELD_COUNT = 3
-
-        private val ioExecutor =
-            Executors.newSingleThreadExecutor { task ->
-                Thread(task, "wn-member-mute-io").apply { isDaemon = true }
-            }
-
-        @Volatile
-        private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
-
-        private fun runOnIoExecutor(block: () -> Unit) {
-            try {
-                ioExecutor.submit(block).get()
-            } catch (failure: java.util.concurrent.ExecutionException) {
-                throw failure.cause ?: failure
-            }
-        }
+        private val ioExecutor = newSingleThreadDaemonExecutor("wn-member-mute-io")
+        private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
 
         private fun createSecureStore(
             appContext: Context,
             legacyPreferences: SharedPreferences,
         ): KeystoreSecureStore {
             val defaultLegacy = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            return if (legacyPreferences === defaultLegacy) {
-                KeystoreSecureStore(appContext, SECURE_PREFERENCES_NAME, keyProvider, cacheReads = true)
-            } else {
-                KeystoreSecureStore(
-                    context = null,
-                    fileName = SECURE_PREFERENCES_NAME,
-                    keyProvider = keyProvider,
-                    cacheReads = true,
-                    backingPreferences = legacyPreferences,
-                )
-            }
+            val isDefault = legacyPreferences === defaultLegacy
+            return KeystoreSecureStore(
+                context = if (isDefault) appContext else null,
+                fileName = SECURE_PREFERENCES_NAME,
+                keyProvider = keyProviders.current,
+                cacheReads = true,
+                backingPreferences = if (isDefault) null else legacyPreferences,
+            )
         }
 
-        /** Robolectric cannot load Android Keystore; production always uses its Keystore-backed key. */
         @VisibleForTesting
-        internal fun installKeyProvider(provider: SecureStoreKeyProvider?) {
-            keyProvider = provider ?: AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
-        }
+        internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keyProviders.install(provider)
 
-        /**
-         * Normalized `accountRef + groupIdHex + senderIdHex` key, or null when any part is missing.
-         *
-         * The two protocol identifiers are lower-cased so hex casing drift cannot produce a second
-         * entry for the same member, while the account reference keeps the tester's own casing.
-         */
         fun memberKeyOrNull(
             accountRef: String?,
             groupIdHex: String?,
@@ -350,34 +293,27 @@ class MemberMutePreferences(
         ): String? {
             val fields =
                 listOfNotNull(
-                    accountRef?.trim()?.takeIf(String::isNotEmpty),
-                    groupIdHex?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
-                    senderIdHex?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotEmpty),
+                    normalizedTrimmed(accountRef),
+                    normalizedLowerHex(groupIdHex),
+                    normalizedLowerHex(senderIdHex),
                 )
             return fields.takeIf { it.size == MEMBER_KEY_FIELD_COUNT }?.joinToString(FIELD_SEPARATOR.toString())
         }
 
-        /** The local account a stored key belongs to, or null when the key is malformed. */
         fun accountRefOfMemberKey(key: String): String? {
             val fields = key.split(FIELD_SEPARATOR)
             return fields.firstOrNull()?.takeIf { fields.size == MEMBER_KEY_FIELD_COUNT && it.isNotEmpty() }
         }
 
-        /** Stored legacy entries, dropping anything that no longer parses as an account/group/member key. */
         fun readMutedMembers(preferences: SharedPreferences): Set<String> =
             preferences
                 .getStringSet(KEY_MUTED_MEMBERS, emptySet())
                 .orEmpty()
                 .filterTo(mutableSetOf()) { accountRefOfMemberKey(it) != null }
 
-        private fun encodeMembers(entries: Set<String>): String = JSONArray(entries.sorted()).toString()
-
-        private fun decodeMembers(raw: String): Set<String> =
-            runCatching {
-                val array = JSONArray(raw)
-                (0 until array.length())
-                    .mapNotNull { array.optString(it).takeIf { entry -> accountRefOfMemberKey(entry) != null } }
-                    .toSet()
-            }.getOrDefault(emptySet())
+        private fun decodeMembers(raw: String): Set<String> {
+            val valid: (String) -> String? = { it.takeIf { accountRefOfMemberKey(it) != null } }
+            return decodeJsonStringSet(raw, valid)
+        }
     }
 }

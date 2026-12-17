@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
         "anchor": "findLatestGroupMemberMessage(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
         "anchor": "readLatestGroupMemberMessage(",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

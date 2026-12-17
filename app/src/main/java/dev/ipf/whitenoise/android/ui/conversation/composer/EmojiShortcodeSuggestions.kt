@@ -91,31 +91,33 @@ internal fun EmojiShortcodeSuggestions(
             !EmojiShortcodes.isShortcode(it) ||
                 (!hiddenSets.hides(it) && (it in custom.composerShortcodes || it in EmojiShortcodes.builtins))
         }
-    if (active == null || visibleSuggestions.isEmpty()) {
-        return
-    }
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .floatingDictationAnchor()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .testTag(EMOJI_SUGGESTIONS_TEST_TAG),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = amoledOutlineBorder(),
-    ) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 4.dp)) {
-            itemsIndexed(visibleSuggestions, key = { _, emoji -> emoji }) { index, emoji ->
-                EmojiTapTarget(
-                    emoji = emoji,
-                    onClick = {
-                        val insertion = ShortcodeComposer.insert(field.text, active, field.selection.start, emoji)
-                        onPick(TextFieldValue(insertion.text, TextRange(insertion.selection)))
-                    },
-                    modifier = Modifier.testTag(emojiSuggestionTestTag(index)),
-                    glyphSize = EmojiSuggestionGlyphSize,
-                )
+    val present = active != null && visibleSuggestions.isNotEmpty()
+    ComposerSuggestionReveal(present = present, modifier = modifier) {
+        val activeQuery = active ?: return@ComposerSuggestionReveal
+        Surface(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .floatingDictationAnchor()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag(EMOJI_SUGGESTIONS_TEST_TAG),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = amoledOutlineBorder(),
+        ) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 4.dp)) {
+                itemsIndexed(visibleSuggestions, key = { _, emoji -> emoji }) { index, emoji ->
+                    EmojiTapTarget(
+                        emoji = emoji,
+                        onClick = {
+                            val insertion =
+                                ShortcodeComposer.insert(field.text, activeQuery, field.selection.start, emoji)
+                            onPick(TextFieldValue(insertion.text, TextRange(insertion.selection)))
+                        },
+                        modifier = Modifier.testTag(emojiSuggestionTestTag(index)),
+                        glyphSize = EmojiSuggestionGlyphSize,
+                    )
+                }
             }
         }
     }

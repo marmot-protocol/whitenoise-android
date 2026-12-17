@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.ipf.whitenoise.android.appModuleFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -92,9 +93,7 @@ class DisappearingLabelPluralCoverageTest {
     }
 
     private fun resFiles(): List<File> {
-        val res =
-            sequenceOf(File("src/main/res"), File("app/src/main/res")).firstOrNull(File::isDirectory)
-                ?: error("Missing res directory")
+        val res = appModuleFile("src/main/res")
         return res
             .listFiles { f -> f.isDirectory && f.name.startsWith("values") }
             .orEmpty()

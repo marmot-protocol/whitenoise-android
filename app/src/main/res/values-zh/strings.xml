@@ -316,7 +316,7 @@
     <string name="profile_name_from_profile">名称（来自个人资料）：%1$s</string>
     <string name="profile_nickname_and_notes">昵称和备注</string>
     <string name="profile_add_nickname_and_notes">添加昵称和备注</string>
-    <string name="profile_contact_name_hint">名称</string>
+    <string name="profile_contact_name_hint">昵称</string>
     <string name="profile_contact_notes_hint">备注</string>
     <string name="profile_contact_editor_private_hint">昵称保存在此设备上的当前个人资料中。昵称可能出现在 Android 通知中，包括镜像到配对设备的通知。备注仅保存在此设备上，只有你能看到。清除昵称即可恢复显示对方的个人资料名称。昵称最多 80 个字符。</string>
     <string name="dismiss">关闭</string>
@@ -443,11 +443,16 @@
     <string name="giphy_preview_loading">正在加载预览</string>
     <string name="giphy_preview_unavailable">无法预览</string>
     <string name="giphy_send_result">发送 GIF：%1$s</string>
+    <string name="giphy_browse_trending">浏览热门 GIF</string>
+    <string name="giphy_load_more">加载更多</string>
+    <string name="giphy_load_more_failed">无法加载更多 GIF</string>
+    <string name="giphy_clear_search">清除搜索</string>
     <string name="copy_text">复制文本</string>
     <string name="select_text">选择文本</string>
     <string name="open_emoji_picker">打开表情选择器</string>
     <string name="show_keyboard">显示键盘</string>
     <string name="emoji_backspace">删除表情</string>
+    <string name="double_tap_reaction">双击回应</string>
     <string name="configure_reactions">配置回应</string>
     <string name="configure_reactions_guidance">点按表情即可替换。</string>
     <string name="reset">重置</string>
@@ -467,7 +472,7 @@
     <string name="forward_blocked_failed">请重试上传附件后再转发</string>
     <string name="forward_blocked_malformed">无法转发此附件</string>
     <string name="forward_blocked_expired">此附件已过期</string>
-    <string name="forward_blocked_unavailable">请先下载此附件再转发</string>
+    <string name="forward_blocked_unavailable">请先下载附件</string>
     <string name="forward_blocked_restricted">不允许转发此附件</string>
     <string name="forward_blocked_unsupported">无法转发此消息</string>
     <string name="forward_blocked_too_long">此消息过长，无法转发</string>
@@ -638,7 +643,6 @@
     <string name="notification_categories_loading">正在加载通知类别…</string>
     <string name="toast_notification_scope_update_failed">无法更新此通知设置</string>
     <string name="toast_notification_settings_unavailable">无法打开通知设置</string>
-    <string name="switching_to_account">正在切换到%1$s</string>
     <string name="read_only">私钥存储在外部签名器中</string>
     <string name="active">活跃</string>
     <string name="copied">已复制</string>
@@ -930,7 +934,8 @@
     <string name="sole_admin_transfer_hint">你是唯一的管理员。请先转让管理员才能退出或卸任。</string>
     <string name="sole_admin_leave_blocked_title">请先转让管理员</string>
     <string name="sole_admin_leave_blocked_message">你是该群组的唯一管理员。退出前请先把管理员转让给其他成员。</string>
-    <string name="transfer_admin_picker_subtitle">选择一名成员设为管理员。你将立即卸任。</string>
+    <string name="transfer_admin_picker_title">选择管理员</string>
+    <string name="transfer_admin_picker_subtitle">确认后，你将卸任管理员。</string>
     <string name="transfer_admin_no_candidates">没有其他成员可以转让管理员。</string>
     <string name="toast_couldnt_load_mls_state">无法加载 MLS 状态</string>
     <string name="toast_couldnt_load_push_debug_info">无法加载推送送达信息</string>
@@ -1044,7 +1049,7 @@
     <string name="language_chinese_simplified">简体中文</string>
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">已选择</string>
-    <string name="review_selection">检查所选成员</string>
+    <string name="review_selection">检查所选项</string>
     <string name="remove_member_named">移除 %1$s</string>
     <string name="select">选择</string>
     <plurals name="batch_delete_title">
@@ -1113,6 +1118,7 @@
     <string name="media_tap_to_retry">点按重试</string>
     <string name="media_too_large_to_preview">文件过大，无法预览</string>
     <string name="media_too_large_to_preview_hint">保存或分享此图片，以在其他应用中查看</string>
+    <string name="media_animation_preview_limit_hint">超出自动预览上限。可在此播放一次，或保存后在其他应用中查看。</string>
     <string name="media_tap_to_download">点按下载</string>
     <string name="media_preparing_download">准备下载</string>
     <string name="media_preparing_attachment">正在准备附件</string>
@@ -1121,6 +1127,13 @@
     <string name="media_cancelling_download">正在取消下载</string>
     <string name="media_cancel_unconfirmed">无法确认取消</string>
     <string name="media_download_queued">排队等待下载</string>
+    <string name="media_queued_short">排队中</string>
+    <string name="media_retrying_short">重试中</string>
+    <string name="media_paused_short">已暂停</string>
+    <string name="media_removed_short">已移除</string>
+    <string name="media_unavailable_short">不可用</string>
+    <string name="media_cancelling_short">取消中</string>
+    <string name="media_cancel_failed_short">取消失败</string>
     <string name="media_download_body_known">已接收 %1$s，共 %2$s</string>
     <string name="media_download_body_unknown">已接收 %1$s</string>
     <string name="media_upload_preparing_body">正在准备 %1$s，共 %2$s</string>
@@ -1182,6 +1195,10 @@
     <string name="media_apk_permission_unavailable">无法打开允许安装应用的系统设置</string>
     <string name="media_apk_install_unsupported">此版本无法安装 APK 附件。请保存文件，并使用可信的安装程序打开。</string>
     <string name="media_apk_invalid">此文件的名称显示为 APK，但不是有效的 Android 软件包</string>
+    <string name="media_apk_install_confirm_title">要安装此聊天中的应用吗？</string>
+    <string name="media_apk_install_confirm_message">%1$s 发送了这个 Android 应用。应用安装后可以访问你的设备和数据，White Noise 无法检查它的行为。请只安装你信任的人发送的应用。</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">此文件是一个 Android 应用。应用安装后可以访问你的设备和数据，White Noise 无法检查它的行为。请只安装你信任的人发送的应用。</string>
+    <string name="media_apk_install_confirm_action">继续</string>
     <string name="media_open">打开</string>
     <string name="media_file_too_large">文件过大,无法附加</string>
     <string name="media_file_unreadable">无法读取此文件。请重新选择。</string>
@@ -1390,7 +1407,6 @@
     <string name="actions_for">%1$s 的操作</string>
     <string name="chat_folder_name">文件夹名称</string>
     <string name="folder_manual_hint">在此添加的聊天会保留，即使不符合规则。</string>
-    <string name="folder_rules">自动规则</string>
     <string name="folder_keyword_hint">匹配聊天标题或群组描述，也包括与任一所选人员的聊天。</string>
     <string name="folder_rule_hint">聊天须匹配任一人员或关键词，再匹配所有所选类别。未选人员或关键词时，仅按类别。移除的聊天若仍匹配会重新出现。</string>
     <string name="folder_preview">预览</string>
@@ -1469,9 +1485,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中继上让他人把你加入群组的邀请密钥。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一密钥重新登录，但过往群组、消息和媒体将从此设备消失。重新加入群组需要新的邀请。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久从此设备移除该账户。</string>
-    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除。你也可以选择从中继移除已发布的邀请密钥。</string>
+    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除，未发送的语音消息会被删除。你也可以选择从中继移除已发布的邀请密钥。</string>
     <string name="sign_out_sheet_changes_heading">将发生的变化</string>
-    <string name="sign_out_sheet_stays_body">群组、历史记录和草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
+    <string name="sign_out_sheet_stays_body">群组、历史记录和文字草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
     <string name="sign_out_sheet_stays_heading">保留在本设备上</string>
     <string name="toast_signed_out_and_wiped">账户已从本设备清除</string>
     <string name="toast_couldnt_wipe_account">无法清除账户</string>
@@ -1556,7 +1572,7 @@
     <string name="disappearing_1_hour">1 小时</string>
     <string name="disappearing_5_minutes">5 分钟</string>
     <string name="disappearing_30_seconds">30 秒</string>
-    <string name="disappearing_explainer">未读的已接收消息会在你阅读时开始计时。其他新消息会在你设定的时长后对所有人永久删除。</string>
+    <string name="disappearing_offline_notice">如果有人从消息发送起一直离线到计时结束，可能会错过这条消息。</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="other">%d 秒</item>
     </plurals>
@@ -1603,7 +1619,7 @@
     <string name="vibration_pattern_custom_in_android_settings">已在 Android 设置中自定义</string>
     <string name="vibration_pattern_android_override">%1$s · Android 设置</string>
     <string name="chat_muted_badge">已静音</string>
-    <string name="collapse_long_messages_subtitle">在此聊天中显示长消息的预览。</string>
+    <string name="collapse_long_messages_subtitle">显示长消息的预览。</string>
     <string name="search_members">搜索成员</string>
     <string name="member_list_sort_and_filter">排序和筛选</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1674,6 +1690,8 @@
     <string name="notification_channel_account_security_global_description">未知登录和安全警告的 Android 提醒方式</string>
 
     <string name="chat_bubble_colors">聊天气泡颜色</string>
+    <string name="bubble_colors_theme">主题颜色</string>
+    <string name="bubble_colors_custom">自定义颜色</string>
     <string name="custom_emoji">自定义表情</string>
     <string name="emoji_sets_title">表情包</string>
     <string name="emoji_sets_account_required">选择个人资料以浏览和安装表情包。</string>
@@ -1746,12 +1764,9 @@
     <string name="color_hex">十六进制颜色</string>
     <string name="color_hex_error">请输入六位十六进制数字，例如 #1D4ED8。</string>
     <string name="action_color_detail">%1$s主题的操作强调色。背景和表面保持中性。</string>
-    <string name="chat_bubble_colors_global_detail">%1$s主题的默认消息颜色。</string>
-    <string name="chat_bubble_colors_chat_detail">在所有主题中覆盖此聊天。重置后使用%1$s默认值。</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的默认轮廓颜色。气泡内部保持纯黑。</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">在所有主题中覆盖此聊天：AMOLED 用于轮廓，浅色和深色用于填充。重置后使用 AMOLED 账户默认值。</string>
+    <string name="chat_bubble_colors_global_detail">%1$s主题的消息颜色。</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的轮廓颜色。气泡内部保持纯黑。</string>
     <string name="more_options">更多选项</string>
-    <string name="reset_to_global_colors">重置为全局颜色</string>
 
     <string name="tts_warning_title">外部文字转语音引擎</string>
     <string name="tts_warning_message">所选文字转语音引擎是独立应用，可能会将解密后的消息文本发送到其开发者的服务器。若要在本机朗读，请从 F-Droid 或 Zapstore 安装 RHVoice 或 eSpeak NG，并在设置中选择。</string>
@@ -1784,6 +1799,7 @@
     <string name="tts_bar_preparing">正在准备语音…</string>
     <string name="tts_bar_pause">暂停朗读</string>
     <string name="tts_bar_play">继续朗读</string>
+    <string name="tts_bar_retry">重试朗读</string>
     <string name="tts_bar_skip_previous">上一句</string>
     <string name="tts_bar_skip_next">下一句</string>
     <string name="tts_bar_previous_message">上一条消息</string>
@@ -1810,15 +1826,14 @@
     <string name="tts_returning_to_passage">正在返回朗读段落…</string>
     <string name="tts_resume_follow">恢复跟随朗读</string>
     <string name="tts_bar_error">无法朗读</string>
+    <string name="tts_bar_error_retry">无法朗读。点按可重试。</string>
+    <string name="tts_bar_network_error_retry">网络语音不可用。点按可重试。</string>
+    <string name="tts_bar_focus_error_retry">其他应用正在使用音频。点按可重试。</string>
     <string name="tts_bar_history_loading">正在加载更多消息…</string>
     <string name="tts_bar_history_error">无法加载更多消息。再次点按可重试。</string>
     <string name="tts_auto_read_title">朗读消息</string>
     <string name="tts_auto_read_default_global_title">默认朗读消息</string>
-    <string name="tts_auto_read_default_global_subtitle">打开聊天时朗读未读消息，除非该聊天另有设置</string>
-    <string name="tts_auto_read_use_default_off">使用默认（关）</string>
-    <string name="tts_auto_read_use_default_on">使用默认（开）</string>
-    <string name="tts_auto_read_override_on">开</string>
-    <string name="tts_auto_read_override_off">关</string>
+    <string name="tts_auto_read_default_global_subtitle">打开聊天时朗读未读消息。</string>
     <string name="tts_settings_rate_system">系统（跟随设备设置）</string>
     <string name="speech_discovering">正在检查语音引擎…</string>
     <string name="speech_no_engine">没有可用的语音引擎。</string>
@@ -1831,6 +1846,7 @@
     <string name="tts_rate_apply">应用</string>
     <string name="connectivity_offline">离线</string>
     <string name="connectivity_connecting">连接中…</string>
+    <string name="connectivity_catching_up">正在同步消息…</string>
     <string name="connectivity_connected">已连接</string>
     <string name="amber_signin_waiting_request">请在签名应用中批准身份请求（第 1 步，共 2 步）…</string>
     <string name="amber_signin_waiting_proof">请在签名应用中签署身份证明（第 2 步，共 2 步）…</string>
@@ -2261,7 +2277,6 @@
     <string name="app_unlock">解锁</string>
     <string name="app_unlock_checking">正在检查应用程序保护…</string>
     <string name="support_contact_title">White Noise 支持</string>
-    <string name="support_contact_subtitle">问题、故障和建议</string>
     <string name="support_contact_explainer">向 White Noise 的开发团队提问、报告问题或提供反馈。</string>
     <string name="support_relays_attention">个人资料中继需要处理</string>
     <string name="support_open_relays">打开中继</string>
@@ -2309,6 +2324,9 @@
     <string name="folder_move_down">下移</string>
     <string name="folder_restore_defaults">恢复默认文件夹</string>
     <string name="folder_included_chats">已包含的聊天</string>
+    <string name="folder_excluded_chats">已排除的聊天</string>
+    <string name="folder_excluded_unavailable_chat">不可用的聊天</string>
+    <string name="folder_excluded_hint">已从此文件夹移除的聊天。取消勾选即可恢复。</string>
     <string name="chats">聊天</string>
     <string name="manage_folders">管理文件夹</string>
     <string name="new_message_name_or_npub">名称或 npub</string>
@@ -2364,6 +2382,7 @@
         <item quantity="other">%1$d 个聊天中继</item>
     </plurals>
     <string name="profile_actions">资料操作</string>
+    <string name="profile_groups_section">群组</string>
     <string name="group_actions">群组操作</string>
     <string name="profile_last_message_section">在此群组中</string>
     <string name="profile_last_message">最后一条消息</string>
@@ -2674,6 +2693,8 @@
     <string name="chat_batch_order_unconfirmed">无法确认置顶聊天的顺序。再次移动聊天前，请检查聊天列表。</string>
     <string name="public_jpeg_preview_image">链接的 JPEG 预览</string>
     <string name="public_jpeg_preview_save_failed">无法保存此设置。请重试。</string>
+    <string name="remote_giphy_auto_load_title">自动加载远程 GIF</string>
+    <string name="remote_giphy_auto_load_privacy">默认关闭。加载 GIF 会向 GIPHY 分享你的 IP 和所请求的 GIF。使用你的照片下载规则。关闭时轻点 GIF 即可加载。</string>
     <string name="appearance_accessibility_preview">可读性预览</string>
     <string name="appearance_preview_rtl">预览从右到左的布局</string>
     <string name="appearance_preview_large_text">预览更大文字</string>
@@ -2881,23 +2902,96 @@
     <string name="first_run_account_failed">未能创建账户。请重试，或登录你已有的账户。</string>
     <string name="first_run_search_people">按名称或 npub 查找用户</string>
     <string name="first_run_connect_agent">连接你的代理</string>
-    <string name="first_run_greeting">你好，%1$s！</string>
-    <string name="first_run_ready_detail">你的账户已就绪。无需手机号，无需邮箱，无需等待。</string>
+    <string name="first_run_greeting">你好，%1$s</string>
+    <string name="first_run_instant_setup">可以聊天了。没错，就是这么快。</string>
+    <string name="first_run_quick_tour">快速了解</string>
+    <string name="first_run_learn_title">轻松私聊</string>
+    <string name="learn_example_coffee">我先去占个座。</string>
     <string name="first_run_change_name">修改名字</string>
-    <string name="first_run_change_name_detail">你分享联系方式或给别人发消息时，对方会看到这个名字。</string>
     <string name="first_run_find_people">查找联系人</string>
     <string name="first_run_share_contact">分享你的联系方式</string>
-    <string name="first_run_say_hi_team">向 White Noise 团队打个招呼</string>
-    <string name="first_run_sign_in_existing">使用已有账户登录</string>
+    <string name="first_run_say_hi_team">与团队聊天</string>
+    <string name="first_run_sign_in_existing">使用已有账号</string>
     <string name="first_run_setting_up">正在设置你的账户…</string>
-    <string name="first_run_find_detail">向你的朋友要他们的 White Noise 联系方式。粘贴到这里，或扫描他们的二维码。</string>
-    <string name="first_run_contact_field">联系方式链接或密钥</string>
-    <string name="first_run_contact_invalid">这不是 White Noise 联系方式。请检查你复制的内容后重试。</string>
+    <string name="first_run_contact_field">联系人链接或公钥</string>
+    <string name="first_run_contact_invalid">这不是 White Noise 联系人。请试试“按名字搜索”。</string>
+    <string name="first_run_contact_blocked">请勿泄露登录信息。请使用公钥或联系人链接。</string>
     <string name="first_run_search_by_name">按名字搜索</string>
     <string name="low_data_mode_title">省流量模式</string>
     <string name="low_data_mode_subtitle">暂停自动下载、发送更小体积的媒体并跳过后台预加载</string>
     <string name="low_data_mode_downloads_paused">省流量模式开启时已暂停</string>
     <string name="low_data_mode_quality_capped">省流量模式开启时限制为低画质</string>
     <string name="explanation_privacy_data_low_data_mode">通过暂停自动下载媒体、将发送的照片、语音和拍摄视频质量限制为低、关闭后台头像预加载并延后自动应用更新检查来减少流量消耗。关闭后会恢复你保存的下载与画质设置。</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">聊天设置</string>
+    <string name="group_management_title">群组管理</string>
+    <string name="group_policy_section">群组策略</string>
+    <string name="group_policy_admin_only_hint">只有管理员可以更改群组策略。</string>
+    <string name="group_reset_device_only_subtitle">仅清除此设备上的历史记录和加密状态</string>
+    <string name="chat_abandon_device_only_subtitle">仅从此设备移除此聊天，不会发送任何内容</string>
+    <string name="profile_mute_in_group_subtitle">隐藏对方在此群组中的通知</string>
+    <string name="profile_muted_in_group_subtitle">已隐藏对方在此群组中的通知</string>
+    <string name="profile_notes_saved">备注已保存</string>
+    <string name="chat_transcript_section">会话记录</string>
+    <string name="group_members_pending_summary">%1$s，%2$d 项待处理</string>
+    <plurals name="group_member_count">
+        <item quantity="other">%1$d 位成员</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="other">%1$d 个群组</item>
+    </plurals>
+    <string name="profile_contact_settings_title">联系人设置</string>
+    <string name="profile_contact_settings_subtitle">通知、昵称和备注</string>
+    <string name="document_save_cancelled">已取消保存</string>
+    <string name="document_save_folder_unavailable">已保存的文件夹不再可用。请选择其他位置。</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">仅下载一次</string>
+    <string name="media_download_untrusted_sender">发送者不在受信任联系人中。仅下载一次。</string>
+    <string name="download_sender_audience">自动下载来源</string>
+    <string name="download_sender_audience_all">所有发送者</string>
+    <string name="download_sender_audience_all_subtitle">对所有未被拉黑的发送者应用你的网络和媒体规则</string>
+    <string name="download_sender_audience_trusted">仅受信任的人</string>
+    <string name="download_sender_audience_trusted_subtitle">仅自动下载受信任列表中联系人的附件。列表为空时会阻止所有远程发送者的自动下载。</string>
+    <string name="download_sender_audience_help">适用于 %1$s 的自动媒体下载（照片、视频、音频、文件及受信任来源的个人头像）。信任某人表示允许按你的网络规则自动处理其媒体，并不验证身份或防范媒体漏洞。内联链接预览、远程 GIF 和 Nostr 卡片使用独立设置。</string>
+    <string name="download_manage_trusted_people">管理受信任的人</string>
+    <string name="download_trusted_people_empty_restricted">尚未添加受信任的人 — 已阻止所有人的自动下载</string>
+    <string name="download_trusted_people_subtitle">%1$s 的私密列表，仅保存在本设备</string>
+    <string name="download_trusted_people_loading">正在加载…</string>
+    <string name="download_trusted_people_unavailable">不可用 — 点击重试</string>
+    <string name="download_trusted_people_save_failed">无法保存受信任联系人设置</string>
+    <string name="explanation_privacy_data_sender_audience">选择自动附件下载是对所有未拉黑的发送者生效，还是仅对此账号明确信任的人生效。</string>
+    <string name="explanation_privacy_data_manage_trusted_people">选择哪些发送者可以为此账号触发自动附件下载。仅私密保存在本设备，绝不发布到 Nostr。</string>
+    <string name="trusted_people_title">受信任的人</string>
+    <string name="trusted_people_account_scope">适用于 %1$s。仅私密保存在本设备，绝不发布到 Nostr。信任某人表示允许按你的网络规则自动处理媒体（照片、视频、音频、文件及受信任来源的个人头像），并非身份验证或漏洞免疫。内联链接预览、远程 GIF 和 Nostr 卡片有独立控制项。</string>
+    <string name="trusted_people_restricted_empty_notice">已开启“仅受信任的人”，且当前列表为空。所有远程发送者的自动附件下载目前均被阻止。</string>
+    <string name="trusted_people_loading">正在加载受信任的人…</string>
+    <string name="trusted_people_load_failed">无法加载此账号的受信任列表。</string>
+    <string name="trusted_people_empty">暂无受信任的人</string>
+    <string name="trusted_people_empty_detail">通过公钥添加联系人，或确认下方建议，以允许自动下载其附件。</string>
+    <string name="trusted_people_search_placeholder">搜索名称或公钥</string>
+    <string name="trusted_people_add_action">添加联系人</string>
+    <string name="trusted_people_add_title">添加受信任的人</string>
+    <string name="trusted_people_add_key_label">公钥（npub 或十六进制）</string>
+    <string name="trusted_people_add_invalid_key">请输入有效的 npub 或 64 位十六进制公钥</string>
+    <string name="trusted_people_add_self_error">无需添加你自己的消息</string>
+    <string name="trusted_people_add_already_trusted">已在受信任列表中</string>
+    <string name="trusted_people_confirm_title">信任以启用自动下载？</string>
+    <string name="trusted_people_confirm_body">允许 %3$s 按你的网络规则自动下载来自 %1$s（%2$s）的附件及受信任来源的个人头像。这仅允许自动处理媒体，不代表身份验证或漏洞免疫。</string>
+    <string name="trusted_people_confirm_action">信任此人</string>
+    <string name="trusted_people_remove_action">移除</string>
+    <string name="trusted_people_remove_cd">将 %1$s（%2$s）从受信任的人中移除</string>
+    <string name="trusted_people_add_cd">将 %1$s（%2$s）添加到受信任的人</string>
+    <string name="trusted_people_suggestions_section">来自聊天和关注的建议</string>
+    <string name="trusted_people_suggestions_help">聊天对象和关注列表绝不会自动加入信任。请确认后再添加。</string>
+    <string name="trusted_people_clear_all">清空所有受信任的人</string>
+    <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在选择了“仅受信任的人”时，等待中的自动下载将停止，已下载的文件会保留在设备上。</string>
+    <string name="trusted_people_save_failed">无法更新受信任的人</string>
+    <string name="trusted_people_list_section">受信任的发送者</string>
+    <string name="profile_trusted_auto_download_title">自动下载附件</string>
+    <string name="profile_trusted_auto_download_subtitle">开启“仅受信任的人”模式时，允许自动下载此人的附件及受信任来源的个人头像</string>
+    <string name="profile_trusted_auto_download_unavailable">无法读取受信任联系人设置</string>
+    <plurals name="trusted_people_count">
+        <item quantity="other">%d 人</item>
+    </plurals>
 </resources>
 

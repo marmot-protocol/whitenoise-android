@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEditPill.kt",
+  "legacy_sha256": "bbef80a088f68160c0e2307749eb2d0be55b3d1aa91c2b9e490fd69906c831c7",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerEditPill",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEditPill.kt",
+        "anchor": "fun ComposerEditPill(",
+        "test_ids": [
+          "MSG-007",
+          "CON-020"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.cancel_edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEditPill.kt",
+        "anchor": "R.string.cancel_edit",
+        "test_ids": [
+          "MSG-007",
+          "CON-020",
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "R.string.edit_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEditPill.kt",
+        "anchor": "R.string.edit_message",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007",
+          "CON-020",
+          "AXY-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -20,11 +20,15 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.ImageUploadPreparationException
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ToastMessage
+import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
+import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,25 +37,20 @@ import org.robolectric.annotation.Config
 /** Viewer group-picture entry, progress and local-failure baselines. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
     /** Group admins can discover the explicit crop entry; pending work disables duplicate submission. */
     @Test fun groupPictureMenuLargeRtl() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         var choices = 0
         composeRule.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 2f) {
-                    MediaViewerFrame(
-                        senderLabel = "Alex",
+            ShotsTheme(darkTheme = true, fontScale = 2f, rtl = true) {
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
                         recordedAtLabel = "Oct 7, 2026",
-                        onDismiss = {},
-                        onSave = {},
-                        onShare = {},
-                        snackbarHostState = remember { SnackbarHostState() },
+                        modifier = Modifier,
                         onSetGroupPicture = { choices++ },
-                    ) {}
-                }
+                    ),
+                )
             }
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
@@ -69,19 +68,16 @@ class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
 
     /** A busy mutation remains visible while its menu action cannot be submitted twice. */
     @Test fun groupPictureProgressLight() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Oct 7, 2026",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    onSetGroupPicture = { error("duplicate submission") },
-                    groupPictureBusy = true,
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Oct 7, 2026",
+                        modifier = Modifier,
+                        onSetGroupPicture = { error("duplicate submission") },
+                        groupPictureBusy = true,
+                    ),
+                )
             }
         }
         composeRule.onNodeWithTag("conversation.media.viewer.group-picture-progress").assertIsDisplayed()
@@ -96,19 +92,11 @@ class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
      * viewer window, once (#3312).
      */
     @Test fun groupPictureFailureInViewerWindow() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val presentation =
-            dev.ipf.whitenoise.android.state.privacySafeErrorPresentation(
-                "VIEWER_GROUP_IMAGE",
-                dev.ipf.whitenoise.android.media.ImageUploadPreparationException.UnsupportedSvg,
-                dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail(
-                    dev.ipf.whitenoise.android.media.ImageUploadPreparationException.UnsupportedSvg,
-                ),
-            )
+        val failure = ImageUploadPreparationException.UnsupportedSvg
+        val presentation = privacySafeErrorPresentation("VIEWER_GROUP_IMAGE", failure, groupImageFailureDetail(failure))
         val notice =
-            dev.ipf.whitenoise.android.state.ToastMessage(
-                dev.ipf.whitenoise.android.state.AppText
-                    .Resource(R.string.group_photo_error),
+            ToastMessage(
+                AppText.Resource(R.string.group_photo_error),
                 presentation.message,
                 copyable = true,
                 diagnosticReport = presentation.report,
@@ -132,14 +120,9 @@ class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
                 CompositionLocalProvider(LocalTopNoticeHost provides noticeHost) {
                     Column(Modifier.fillMaxSize()) {
                         TopNoticeSlot()
-                        MediaViewerFrame(
-                            senderLabel = "Alex",
-                            recordedAtLabel = "Oct 7, 2026",
-                            onDismiss = {},
-                            onSave = {},
-                            onShare = {},
-                            snackbarHostState = remember { SnackbarHostState() },
-                        ) {}
+                        ShotsMediaViewerFrame(
+                            ShotsMediaViewerSpec(recordedAtLabel = "Oct 7, 2026", modifier = Modifier),
+                        )
                     }
                 }
             }

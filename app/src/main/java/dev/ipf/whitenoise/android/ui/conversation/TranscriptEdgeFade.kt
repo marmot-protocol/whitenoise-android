@@ -1,16 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -23,9 +28,11 @@ import dev.ipf.whitenoise.android.ui.common.scrollEdgeFadeState
 import dev.ipf.whitenoise.android.ui.common.verticalEdgeFade
 import dev.ipf.whitenoise.android.ui.common.verticalEdgeFadeOpaqueRange
 import dev.ipf.whitenoise.android.ui.common.verticalEdgeFadeStops
+import kotlinx.coroutines.flow.collectLatest
 
 /** How far a message dissolves before it reaches the chrome above or below it. */
 internal val TRANSCRIPT_EDGE_FADE_HEIGHT: Dp = 28.dp
+private const val TRANSCRIPT_EDGE_FADE_ANIMATION_MILLIS = 120
 
 /**
  * The fade's stops as fractions of the transcript's height, or null when there is nothing to fade.
@@ -88,7 +95,18 @@ internal class TranscriptEdgeFadeGeometry {
     }
 
     /** The interval, in px from the top of a [heightPx]-tall transcript, left at full opacity. */
-    fun opaqueRangePx(heightPx: Float): ClosedFloatingPointRange<Float>? {
+    fun opaqueRangePx(heightPx: Float): ClosedFloatingPointRange<Float>? = opaqueRangePx(heightPx, topFadeActive = null)
+
+    /**
+     * The opaque interval for a [heightPx]-tall transcript, optionally projecting [topFadeActive]
+     * for a destination scroll position instead of reading the list's current top scroll edge.
+     * When [topFadeActive] is supplied and no composer overlap is present, the ordinary bottom fade
+     * cue is also projected active so available opaque room stays invariant across the travel.
+     */
+    fun opaqueRangePx(
+        heightPx: Float,
+        topFadeActive: Boolean?,
+    ): ClosedFloatingPointRange<Float>? {
         val spec = spec
         return when {
             heightPx <= 0f -> null
@@ -96,17 +114,20 @@ internal class TranscriptEdgeFadeGeometry {
             spec.composerOverlapPx > 0f ->
                 verticalEdgeFadeOpaqueRange(
                     heightPx = heightPx,
-                    topFadePx = if (spec.listState.transcriptTopFadeActive()) spec.fadeHeightPx else 0f,
+                    topFadePx =
+                        if (topFadeActive ?: spec.listState.transcriptTopFadeActive()) spec.fadeHeightPx else 0f,
                     bottomFadePx = spec.composerOverlapPx,
                 )
             else -> {
                 // The ordinary reversed-list cues: the same edge policy and band cap scrollEdgeFade paints with.
                 val listState = spec.listState
                 val edges = scrollEdgeFadeState(listState.canScrollBackward, listState.canScrollForward, true)
+                val topActive = topFadeActive ?: edges.top
+                val bottomActive = if (topFadeActive != null) true else edges.bottom
                 verticalEdgeFadeOpaqueRange(
                     heightPx = heightPx,
-                    topFadePx = if (spec.masking && edges.top) spec.fadeHeightPx else 0f,
-                    bottomFadePx = if (spec.masking && edges.bottom) spec.fadeHeightPx else 0f,
+                    topFadePx = if (spec.masking && topActive) spec.fadeHeightPx else 0f,
+                    bottomFadePx = if (spec.masking && bottomActive) spec.fadeHeightPx else 0f,
                     maxBandFraction = MAX_VIEWPORT_FADE_FRACTION,
                 )
             }
@@ -171,13 +192,27 @@ internal fun Modifier.transcriptEdgeFade(
         SideEffect { owner.publish(spec) }
     }
     // The transcript is reversed, so scrolling forward walks back through history towards the bar.
-    val topFade by
-        animateDpAsState(
-            targetValue = if (listState.transcriptTopFadeActive()) fadeHeight else 0.dp,
-            label = "transcript-top-fade",
-        )
+    // Mirror ScrollEdgeFade: drive an Animatable via snapshotFlow so scroll-edge changes and fade
+    // frames never recompose the transcript, and snap inactive edges to 0.dp to avoid bounce-back pops.
+    val topFade =
+        remember(listState) {
+            Animatable(
+                if (listState.transcriptTopFadeActive()) fadeHeight else 0.dp,
+                Dp.VectorConverter,
+            )
+        }
+    LaunchedEffect(listState, fadeHeight) {
+        snapshotFlow { listState.transcriptTopFadeActive() }
+            .collectLatest { active ->
+                if (active) {
+                    topFade.animateTo(fadeHeight, tween(TRANSCRIPT_EDGE_FADE_ANIMATION_MILLIS))
+                } else {
+                    topFade.snapTo(0.dp)
+                }
+            }
+    }
     return verticalEdgeFade(
-        topFade = { if (listState.transcriptTopFadeActive()) topFade else 0.dp },
+        topFade = { if (listState.transcriptTopFadeActive()) topFade.value else 0.dp },
         bottomFade = { composerOverlap },
         backdrop = backdrop,
         backdropReach = sideGutter,

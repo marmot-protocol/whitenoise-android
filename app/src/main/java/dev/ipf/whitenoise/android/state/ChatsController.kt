@@ -100,16 +100,6 @@ internal fun reconcileProvisionalOpenChat(
     return authoritative?.let { reconcileOpenChatWithAuthoritativeRow(open, it) }
 }
 
-internal fun cacheAppliedGroupMembers(
-    appState: WhiteNoiseAppState,
-    account: String,
-    groupIdHex: String,
-    members: List<AppGroupMemberRecordFfi>,
-) {
-    appState.cacheGroupMemberSnapshot(account, groupIdHex, members)
-    appState.requestProfiles(members.map { it.memberIdHex })
-}
-
 internal data class AuthoritativeChatListMembers(
     val memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>>,
     val removedGroupIds: Set<String>,
@@ -185,7 +175,8 @@ internal fun shouldPreserveChatListProjection(
 internal fun isEligibleForwardTarget(
     item: ChatListItem,
     activeAccountIdHex: String?,
-): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex)
+    dmPeerBlocked: Boolean = false,
+): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex) && !dmPeerBlocked
 
 internal fun AppGroupRecordFfi.debugSummary(): String =
     "id=${groupIdHex.take(8)} archived=$archived pending=$pendingConfirmation " +
@@ -456,7 +447,6 @@ class ChatsController private constructor(
         internal set
 
     internal var accountRef: String? = initialLocalSnapshot?.accountRef ?: initialAccountRef
-        internal set
     private var pendingInitialLocalSnapshot = initialLocalSnapshot
 
     internal fun chatRowKey(groupIdHex: String): String = groupIdHex.lowercase()
@@ -472,8 +462,8 @@ class ChatsController private constructor(
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
     internal var selectedPreviewsByGroup = emptyMap<String, SelectedChatPreviewFfi>()
     internal var selectedActionsByGroup = emptyMap<String, ChatListRowActionsFfi>()
-    internal val chatRows: Collection<ChatListRowFfi>
-        get() = chatRowsByGroup.values
+    internal val chatRows: Collection<ChatListRowFfi> get() = chatRowsByGroup.values
+    internal val upgrades = ChatUpgradeProbes(this)
     internal val invitationReads = mutableMapOf<String, InvitationSettlementRead>()
     internal var groupRecordsById by mutableStateOf(mapOf<String, AppGroupRecordFfi>())
     internal var groupRecordsLoaded = false // groupRecordsById holds the bound account's snapshot
@@ -512,6 +502,9 @@ class ChatsController private constructor(
     // a second persistent source of protocol truth.
     internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
 
+    // Pending pickers can retain their group's last roster across a stream invalidation.
+    internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
+
     // A live group-record update invalidates the authoritative roster, but its
     // last rendered values remain useful for title/avatar continuity while a
     // replacement loads. Keep only the display-shaped values separate from the
@@ -531,7 +524,7 @@ class ChatsController private constructor(
     // (account switch, sign-out, or re-bind), the captured epoch no
     // longer matches and the job drops its result instead of poisoning
     // the new account's cache with stale members.
-    private val bindLifetime = StalenessGuard()
+    internal val bindLifetime = StalenessGuard()
 
     /** Current account-binding token passed through projection helpers. */
     internal val bindEpoch: Long
@@ -597,9 +590,6 @@ class ChatsController private constructor(
     internal fun revalidateConnectionReadinessOnRelaySample() =
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
 
-    /** Records a closed rendered banner state in the active opt-in readiness episode. */
-    internal fun noteConnectionPresentation(phase: PerformancePhase) = connectionOwner.notePresentation(phase)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 
@@ -617,7 +607,7 @@ class ChatsController private constructor(
                 } else {
                     this.accountRef = null
                     boundAccountRef = null
-                    invalidateConnectionReadiness()
+                    detachReadinessAndUpgrades()
                     subscriptionOwner.take()
                 }
             } ?: return
@@ -656,7 +646,7 @@ class ChatsController private constructor(
             resetBackingState()
         }
         bindLifetime.advance()
-        presentationLifetime.reset()
+        resetPresentationAndUpgrades()
         val epoch = bindEpoch
         initialLoadWatchdog?.cancel()
         if (isLoading) {
@@ -1045,15 +1035,14 @@ class ChatsController private constructor(
      * is the less surprising default). Ordering reuses [sortChatListItems] so
      * the picker matches the chat list's "recent first" feel.
      */
-    fun forwardTargets(): List<ChatListItem> =
-        sortChatListItems(
+    internal fun forwardTargets(blocks: BlockListMirror = appState.runtimeMirrors.blocks): List<ChatListItem> {
+        val accountId = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        return sortChatListItems(
             currentProjectedItems().filter { item ->
-                isEligibleForwardTarget(
-                    item = item,
-                    activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
-                )
+                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
             },
         )
+    }
 
     /** Applies one ordered update emitted by the active chat-list subscription. */
     @VisibleForTesting
@@ -1409,7 +1398,7 @@ class ChatsController private constructor(
                 "markAllRead",
                 command = {
                     if (lastId != null) {
-                        markTimelineMessageRead(account, gid, lastId)
+                        markTimelineMessageRead(account, gid, lastId).also { appState.retentionWakes.invalidate() }
                     } else {
                         setChatManuallyUnread(account, gid, false)
                     }
@@ -1474,6 +1463,7 @@ class ChatsController private constructor(
     }
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val photoThumbnailWarm = ChatListPhotoThumbnailWarmState()
 
     internal val previewEnrichment =
         ChatListPreviewEnrichment(
@@ -1587,7 +1577,7 @@ class ChatsController private constructor(
     fun onCleared() {
         if (isCleared) return
         isCleared = true
-        bindLifetime.advance()
+        advanceBindEpoch()
         val jobToCancel =
             synchronized(liveSubscriptionLock) {
                 accountRef = null
@@ -1618,6 +1608,7 @@ class ChatsController private constructor(
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()
+        upgrades.clear()
         activitySequenceByGroup.clear()
         nextActivitySequence = 0uL
         optimisticChatListPreviewByGroup.clear()
@@ -1628,6 +1619,7 @@ class ChatsController private constructor(
         removedGroupIds = emptySet()
         memberFetches.clear()
         previewEnrichment.clear()
+        photoThumbnailWarm.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -1681,10 +1673,7 @@ class ChatsController private constructor(
         // independently warms each ingested sender/conversation on cold UI-less
         // process starts.
         if (scheduleBackgroundEnrichment) {
-            val warmCount = minOf(visible.size, CHAT_LIST_AVATAR_WARM_ROWS)
-            for (index in 0 until warmCount) {
-                preWarmNotificationAvatars(visible[index])
-            }
+            warmVisibleChatListMedia(visible, CHAT_LIST_AVATAR_WARM_ROWS)
         }
         chatsDebug {
             "recompute visible=${items.size} archived=${archivedItems.size} total=${visible.size + archived.size}"

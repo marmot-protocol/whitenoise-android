@@ -79,7 +79,10 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
         LocalNotificationPolicy.shouldPost(
             update = update,
             appInForeground = visibility.conversationHostInForeground,
-            activeConversationGroupIdHex = visibility.activeConversationGroupIdHex,
+            activeConversationGroupIdHex =
+                visibility.activeConversationGroupIdHex?.let { id ->
+                    boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
+                },
             activeConversationAccountRef = visibility.activeConversationAccountRef,
             appLockScreenVisible = appLock.screenVisible,
             conversationNotifyMode = chatMutePreferences::mode,
@@ -151,9 +154,11 @@ internal fun WhiteNoiseAppState.retainMemberMutesForAccounts(accountRefs: Collec
     conversationAlertPreferences.retainAccounts(accountRefs)
     notificationProfiles.retainAccounts(accountRefs)
     notificationProfileRepeats.retainAccounts(accountRefs)
+    val retainedAccountIds = accounts.filter { it.label in accountRefs }.map { it.accountIdHex }
     publicJpegPreviewPreferences
-        .retainAccounts(accounts.filter { it.label in accountRefs }.map { it.accountIdHex })
+        .retainAccounts(retainedAccountIds)
         .forEach(publicJpegPreviewLoader::clearPixels)
+    remoteGiphyAutoLoadPreferences.retainAccounts(retainedAccountIds)
 }
 
 /** Public-profile rename updates only existing Android channel labels for currently signed-in local owners. */

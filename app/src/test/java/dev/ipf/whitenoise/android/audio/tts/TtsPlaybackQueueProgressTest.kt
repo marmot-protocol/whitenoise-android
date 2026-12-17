@@ -6,22 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TtsPlaybackQueueProgressTest {
+    private val TtsQueueHarness.speakingProgress: Float get() = speakingState.messageProgressFraction
+
     @Test
     fun multiSentenceMessageStartsBelowFirstSentenceCompletion() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        val message =
-            ttsMessage(
-                senderKey = "alice",
-                senderDisplayName = "Alice",
-                "Sentence one is long.",
-                "Sentence two.",
-                "Sentence three.",
-                "Sentence four.",
-            )
-        queue.start(ttsMessages(message))
+        val harness =
+            startedQueue(aliceMessage("Sentence one is long.", "Sentence two.", "Sentence three.", "Sentence four."))
 
-        val state = queue.state.value as TtsState.Speaking
+        val state = harness.speakingState
         assertEquals(0, state.sentenceIndexWithinMessage)
         assertEquals(4, state.sentenceCountWithinMessage)
         assertTrue(
@@ -32,330 +24,238 @@ class TtsPlaybackQueueProgressTest {
 
     @Test
     fun rangeCallbackAdvancesProgressWithinTheActiveMessage() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessage("", "", "Alpha beta.", "Gamma delta."),
-            ),
-        )
+        val harness = startedQueue(anonymousMessage("Alpha beta.", "Gamma delta."))
 
-        val utteranceId = harness.utteranceId(0)
-        val spokenLength = harness.spokenTextLength()
-        queue.onRangeStart(utteranceId, spokenLength / 2, spokenLength)
+        harness.rangeHalf()
 
-        val progress = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val progress = harness.speakingProgress
         assertTrue(progress > 0.1f)
         assertTrue(progress < 0.5f)
     }
 
     @Test
     fun senderPrefixDoesNotInflateMessageProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("alice", "Alice", "Hello world.")))
+        val harness = startedQueue(aliceMessage("Hello world."))
 
-        val spoken = harness.spokenText()
         val prefixLength = "Alice: ".length
-        queue.onRangeStart(harness.utteranceId(0), prefixLength + 6, spoken.length)
+        harness.range(start = prefixLength + 6, end = harness.spokenTextLength())
 
-        val progress = (queue.state.value as TtsState.Speaking).messageProgressFraction
-        assertEquals(0.5f, progress, 0.01f)
+        assertEquals(0.5f, harness.speakingProgress, 0.01f)
     }
 
     @Test
     fun progressResetsWhenMovingToTheNextMessage() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessage("alice", "Alice", "First."),
-                ttsMessage("bob", "Bob", "Second."),
-            ),
-        )
-        queue.onDone(harness.utteranceId(0))
+        val harness = startedQueue(aliceMessage("First."), bobMessage("Second."))
+        harness.complete(0)
 
-        val state = queue.state.value as TtsState.Speaking
+        val state = harness.speakingState
         assertEquals(1, state.messageIndex)
         assertEquals(0f, state.messageProgressFraction, 0.001f)
     }
 
     @Test
     fun rangeCallbackAdvancesAfterAnAutomaticMessageTransition() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessage("", "", "First."),
-                ttsMessage("", "", "Second message."),
-            ),
-        )
-        queue.onDone(harness.utteranceId(0))
-        val spokenLength = harness.spokenTextLength(1)
+        val harness = startedQueue(anonymousMessage("First."), anonymousMessage("Second message."))
+        harness.complete(0)
 
-        queue.onRangeStart(harness.utteranceId(1), spokenLength / 2, spokenLength)
+        harness.rangeHalf(position = 1)
 
-        val state = queue.state.value as TtsState.Speaking
+        val state = harness.speakingState
         assertEquals(1, state.messageIndex)
         assertTrue(state.messageProgressFraction > 0f)
     }
 
     @Test
     fun pauseFreezesProgressAndResumeDoesNotMoveBackward() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One two three four.")))
+        val harness = startedQueue(anonymousMessage("One two three four."))
         val utteranceId = harness.utteranceId(0)
         val spokenLength = harness.spokenTextLength()
-        queue.onRangeStart(utteranceId, spokenLength / 2, spokenLength)
-        val pausedAt = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        harness.rangeHalf()
+        val pausedAt = harness.speakingProgress
 
-        queue.pause()
-        queue.onRangeStart(utteranceId, 0, spokenLength)
-        assertEquals(pausedAt, (queue.state.value as TtsState.Paused).messageProgressFraction, 0.001f)
+        harness.queue.pause()
+        harness.queue.onRangeStart(utteranceId, start = 0, end = spokenLength)
+        assertEquals(pausedAt, harness.pausedState.messageProgressFraction, 0.001f)
 
-        queue.resume()
-        val resumed = queue.state.value as TtsState.Speaking
-        assertTrue(resumed.messageProgressFraction >= pausedAt - 0.001f)
+        harness.queue.resume()
+        assertTrue(harness.speakingProgress >= pausedAt - 0.001f)
     }
 
     @Test
     fun appendedAutoReadDoesNotChangeTheCurrentMessageDenominator() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "Alpha.", "Beta.")))
-        val utteranceId = harness.utteranceId(0)
-        val spokenLength = harness.spokenTextLength()
-        queue.onRangeStart(utteranceId, spokenLength / 2, spokenLength)
-        val beforeAppend = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val harness = startedQueue(anonymousMessage("Alpha.", "Beta."))
+        harness.rangeHalf()
+        val beforeAppend = harness.speakingProgress
 
-        queue.append(ttsMessages(ttsMessage("", "", "Later.")))
-        val afterAppend = (queue.state.value as TtsState.Speaking).messageProgressFraction
-        assertEquals(beforeAppend, afterAppend, 0.001f)
+        harness.queue.append(listOf(anonymousMessage("Later.")))
+        assertEquals(beforeAppend, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun staleRangeCallbacksAreIgnored() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.")))
+        val harness = startedQueue(anonymousMessage("One.", "Two."))
         val staleId = harness.utteranceId(0)
-        queue.onDone(staleId)
+        harness.complete(0)
 
-        queue.onRangeStart(staleId, 0, 3)
-        val state = queue.state.value as TtsState.Speaking
+        harness.queue.onRangeStart(staleId, start = 0, end = 3)
+        val state = harness.speakingState
         assertEquals(1, state.sentenceIndexWithinMessage)
         assertEquals(0.5f, state.messageProgressFraction, 0.001f)
     }
 
     @Test
     fun splitSentenceProgressDoesNotRegressAtAChunkBoundary() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
+        val harness =
+            startedQueue(
                 ttsMessageWithChunks(
                     senderKey = "",
                     senderDisplayName = "",
                     preview = "One long sentence.",
                     chunks = listOf("Long first part" to 0, "and its second part." to 0),
                 ),
-            ),
-        )
-        val firstUtterance = harness.utteranceId(0)
-        val firstPayloadLength = harness.spokenTextLength(0)
-        queue.onRangeStart(firstUtterance, firstPayloadLength - 1, firstPayloadLength)
-        val beforeBoundary = (queue.state.value as TtsState.Speaking).messageProgressFraction
+            )
+        val firstLength = harness.spokenTextLength(0)
+        harness.range(start = firstLength - 1, end = firstLength, position = 0)
+        val beforeBoundary = harness.speakingProgress
 
-        queue.onDone(firstUtterance)
+        harness.complete(0)
 
-        val afterBoundary = (queue.state.value as TtsState.Speaking).messageProgressFraction
-        assertEquals(0, (queue.state.value as TtsState.Speaking).sentenceIndexWithinMessage)
-        assertTrue(afterBoundary >= beforeBoundary)
+        assertEquals(0, harness.speakingState.sentenceIndexWithinMessage)
+        assertTrue(harness.speakingProgress >= beforeBoundary)
     }
 
     @Test
     fun previousSentenceDoesNotRegressProgressWithinTheMessage() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "First.", "Second.")))
-        queue.onDone(harness.utteranceId(0))
-        val beforeNavigation = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val harness = startedQueue(anonymousMessage("First.", "Second."))
+        harness.complete(0)
+        val beforeNavigation = harness.speakingProgress
 
-        queue.skipPreviousSentence()
+        harness.queue.skipPreviousSentence()
 
-        assertTrue((queue.state.value as TtsState.Speaking).messageProgressFraction >= beforeNavigation)
+        assertTrue(harness.speakingProgress >= beforeNavigation)
     }
 
     @Test
     fun replacingTheCurrentSlotWithAnotherMessageResetsProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("old", "", "", "Old message.")))
+        val harness = startedQueue(anonymousMessage("Old message.", id = "old"))
         val staleUtterance = harness.utteranceId(0)
-        queue.onRangeStart(staleUtterance, 4, harness.spokenTextLength())
-        assertTrue((queue.state.value as TtsState.Speaking).messageProgressFraction > 0f)
+        harness.range(start = 4, end = harness.spokenTextLength())
+        assertTrue(harness.speakingProgress > 0f)
 
-        queue.replaceWindow(
-            window = ttsMessages(ttsMessageWithId("new", "", "", "New message.")),
-            targetMessageIdHex = "new",
-            targetSentence = TtsWindowSentenceTarget.First,
-        )
+        harness.replaceWith("new", TtsWindowSentenceTarget.First, anonymousMessage("New message.", id = "new"))
 
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
-        queue.onRangeStart(staleUtterance, 8, harness.spokenTextLength())
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(0f, harness.speakingProgress, 0.001f)
+        harness.queue.onRangeStart(staleUtterance, start = 8, end = harness.spokenTextLength())
+        assertEquals(0f, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun editingTheCurrentMessageResetsProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("same", "", "", "Original text.")))
-        queue.onRangeStart(harness.utteranceId(0), 4, harness.spokenTextLength())
-        assertTrue((queue.state.value as TtsState.Speaking).messageProgressFraction > 0f)
+        val harness = startedQueue(anonymousMessage("Original text.", id = "same"))
+        harness.range(start = 4, end = harness.spokenTextLength())
+        assertTrue(harness.speakingProgress > 0f)
 
-        queue.replaceWindow(
-            window = ttsMessages(ttsMessageWithId("same", "", "", "Edited text.")),
-            targetMessageIdHex = "same",
-            targetSentence = TtsWindowSentenceTarget.First,
-        )
+        harness.replaceWith("same", TtsWindowSentenceTarget.First, anonymousMessage("Edited text.", id = "same"))
 
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(0f, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun malformedRangeFallsBackToSentenceProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.", "Three.")))
-        val utteranceId = harness.utteranceId(0)
+        val harness = startedQueue(anonymousMessage("One.", "Two.", "Three."))
         val spokenLength = harness.spokenTextLength()
 
-        queue.onRangeStart(utteranceId, spokenLength, spokenLength - 1)
+        harness.range(start = spokenLength, end = spokenLength - 1)
 
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(0f, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun outOfBoundsRangeFallsBackToSentenceProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.")))
-        val utteranceId = harness.utteranceId(0)
-        val spokenLength = harness.spokenTextLength()
+        val harness = startedQueue(anonymousMessage("One.", "Two."))
 
-        queue.onRangeStart(utteranceId, 0, spokenLength + 1)
+        harness.range(start = 0, end = harness.spokenTextLength() + 1)
 
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(0f, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun nonMonotonicRangeKeepsTheHighestObservedProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "Alpha beta gamma delta.")))
-        val utteranceId = harness.utteranceId(0)
+        val harness = startedQueue(anonymousMessage("Alpha beta gamma delta."))
         val spokenLength = harness.spokenTextLength()
-        queue.onRangeStart(utteranceId, spokenLength / 2, spokenLength)
-        val midProgress = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        harness.rangeHalf()
+        val midProgress = harness.speakingProgress
 
-        queue.onRangeStart(utteranceId, 0, spokenLength / 4)
+        harness.range(start = 0, end = spokenLength / 4)
 
-        assertEquals(midProgress, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(midProgress, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun errorKeepsTheHighestObservedProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "Alpha beta gamma delta.")))
-        val utteranceId = harness.utteranceId(0)
-        val spokenLength = harness.spokenTextLength()
-        queue.onRangeStart(utteranceId, spokenLength / 2, spokenLength)
-        val progressBeforeError = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val harness = startedQueue(anonymousMessage("Alpha beta gamma delta."))
+        harness.rangeHalf()
+        val progressBeforeError = harness.speakingProgress
 
-        queue.onError(utteranceId, TextToSpeech.ERROR_SYNTHESIS)
+        harness.queue.onError(harness.utteranceId(0), TextToSpeech.ERROR_SYNTHESIS)
 
-        assertEquals(
-            progressBeforeError,
-            (queue.state.value as TtsState.Paused).messageProgressFraction,
-            0.001f,
-        )
+        assertEquals(progressBeforeError, harness.pausedState.messageProgressFraction, 0.001f)
     }
 
     @Test
     fun speechRateBoundaryRequeueDoesNotRegressProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "First sentence.", "Second sentence.")))
-        val completedUtterance = harness.utteranceId(0)
+        val harness = startedQueue(anonymousMessage("First sentence.", "Second sentence."))
         val staleNextUtterance = harness.utteranceId(1)
-        val firstPayloadLength = harness.spokenTextLength(0)
-        queue.onRangeStart(completedUtterance, firstPayloadLength - 1, firstPayloadLength)
-        val beforeRequeue = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val firstLength = harness.spokenTextLength(0)
+        harness.range(start = firstLength - 1, end = firstLength, position = 0)
+        val beforeRequeue = harness.speakingProgress
 
-        queue.refreshPendingChunksAtNextBoundary()
-        queue.onDone(completedUtterance)
+        harness.queue.refreshPendingChunksAtNextBoundary()
+        harness.complete(0)
 
-        val afterRequeue = (queue.state.value as TtsState.Speaking).messageProgressFraction
+        val afterRequeue = harness.speakingProgress
         assertTrue(afterRequeue >= beforeRequeue)
-        queue.onRangeStart(staleNextUtterance, 0, harness.spokenTextLength(1))
-        assertEquals(afterRequeue, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        harness.queue.onRangeStart(staleNextUtterance, start = 0, end = harness.spokenTextLength(1))
+        assertEquals(afterRequeue, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun oneChunkNoRangeCompletionPublishesTerminalIdleProgress() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "Hello.")))
+        val harness = startedQueue(anonymousMessage("Hello."))
 
-        queue.onDone(harness.utteranceId(0))
+        harness.complete(0)
 
-        val idle = queue.state.value as TtsState.Idle
+        val idle = harness.state as TtsState.Idle
         assertEquals(1f, idle.messageProgressFraction, 0.001f)
         assertEquals(1, idle.messageCount)
     }
 
     @Test
     fun sameSlotSamePreviewReplacementIncrementsProgressGeneration() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
         val sharedPreview = "A".repeat(120)
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("same", "", "", "Original tail.").copy(preview = sharedPreview),
-            ),
-        )
-        val before = (queue.state.value as TtsState.Speaking).messageProgressGeneration
-        queue.onRangeStart(harness.utteranceId(0), 4, harness.spokenTextLength())
-        assertTrue((queue.state.value as TtsState.Speaking).messageProgressFraction > 0f)
+        val harness = startedQueue(anonymousMessage("Original tail.", id = "same").copy(preview = sharedPreview))
+        val before = harness.speakingState.messageProgressGeneration
+        harness.range(start = 4, end = harness.spokenTextLength())
+        assertTrue(harness.speakingProgress > 0f)
 
-        queue.replaceWindow(
-            window =
-                ttsMessages(
-                    ttsMessageWithId("same", "", "", "Replacement tail.").copy(preview = sharedPreview),
-                ),
-            targetMessageIdHex = "same",
-            targetSentence = TtsWindowSentenceTarget.First,
+        harness.replaceWith(
+            "same",
+            TtsWindowSentenceTarget.First,
+            anonymousMessage("Replacement tail.", id = "same").copy(preview = sharedPreview),
         )
 
-        val after = (queue.state.value as TtsState.Speaking).messageProgressGeneration
-        assertTrue(after > before)
-        assertEquals(0f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertTrue(harness.speakingState.messageProgressGeneration > before)
+        assertEquals(0f, harness.speakingProgress, 0.001f)
     }
 
     @Test
     fun requeueInvalidatesRangeCallbacksFromThePreviousGeneration() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.")))
+        val harness = startedQueue(anonymousMessage("One.", "Two."))
         val staleId = harness.utteranceId(0)
-        queue.skipNextSentence()
-        val spokenLength = harness.spokenTextLength(harness.enqueued.lastIndex)
+        harness.queue.skipNextSentence()
 
-        queue.onRangeStart(staleId, 0, spokenLength)
+        harness.queue.onRangeStart(staleId, start = 0, end = harness.spokenTextLength(harness.enqueued.lastIndex))
 
-        assertEquals(0.5f, (queue.state.value as TtsState.Speaking).messageProgressFraction, 0.001f)
+        assertEquals(0.5f, harness.speakingProgress, 0.001f)
     }
 }

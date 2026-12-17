@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -45,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionConfirmBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.emojiPlainText
@@ -148,22 +146,12 @@ internal fun SelectedMembersReviewScreen(
             contentPadding = PaddingValues(bottom = Dimens.spaceXl),
         ) {
             items(members, key = { it.accountIdHex }) { member ->
-                val memberName = selectedMemberDisplayName(member, appState)
-                val memberNpub = appState.npubForDisplay(member.accountIdHex)
-                // Only an abbreviation of this member's own key is a key title; a name starting npub1 stays a name.
-                val nameIsKey = abbreviatesPublicKey(memberName, memberNpub)
+                val person = groupPickerPerson(appState, member)
+                val memberName = person.candidate.displayName
                 Column(Modifier.fillMaxWidth()) {
-                    PersonRow(
-                        title = memberName,
-                        subtitle =
-                            appState.shortNpub(member.accountIdHex).takeIf {
-                                it.isNotBlank() && !nameIsKey
-                            },
-                        // The copy reads the member's own canonical key, never the displayed short label (#3565).
-                        publicKey = memberNpub,
-                        publicKeyInTitle = nameIsKey,
-                        avatarSeed = member.accountIdHex,
-                        avatarUrl = selectedMemberAvatarUrl(member, appState.contactAvatarSource(member.accountIdHex)),
+                    RecipientPersonRow(
+                        person = person,
+                        isFollowed = false,
                         followedAccount = member.accountIdHex,
                         titleMaxLines = Int.MAX_VALUE,
                         trailing = {
@@ -179,7 +167,6 @@ internal fun SelectedMembersReviewScreen(
                                 )
                             }
                         },
-                        avatarDomain = AvatarImageLoader.publicProfiles(),
                     )
                     onInitialAdminChange?.let { change ->
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -235,9 +222,3 @@ internal fun SelectedMemberRoleControl(
 }
 
 internal const val SELECTED_MEMBERS_CONFIRM_TAG = "selected_members_confirm"
-
-/** Active-account private picture wins before the search result's published avatar. */
-private fun selectedMemberPicture(
-    member: RecipientSearch.Candidate,
-    appState: WhiteNoiseAppState,
-): String? = selectedMemberAvatarUrl(member, appState.contactAvatarSource(member.accountIdHex))

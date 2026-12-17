@@ -6,8 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +21,7 @@ import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.manageStorageAccess
 import dev.ipf.whitenoise.android.state.manageStorageEligible
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
 
 /** The list key that opens the account-wide largest-first list instead of one chat's. */
 internal const val LARGEST_ATTACHMENTS_LIST = "*"
@@ -50,6 +54,9 @@ internal fun ManageStorageScreen(
 ) {
     val controller = rememberManageStorageController(appState)
     val state by controller.state.collectAsStateWithLifecycle()
+    val documentDestination = rememberStorageDocumentDestinationState()
+    val onSelectDocumentDestination =
+        rememberStorageDocumentDestinationHandler(appState, documentDestination.preference)
     val context = LocalContext.current
     LaunchedEffect(state.outcome) {
         state.outcome?.let {
@@ -69,6 +76,8 @@ internal fun ManageStorageScreen(
                     onAction = controller::perform,
                     onOpenList = onOpenList,
                     onLoadMoreChats = controller::loadMoreChats,
+                    documentDestination = documentDestination,
+                    onSelectDocumentDestination = onSelectDocumentDestination,
                 ),
         )
     } else {
@@ -89,9 +98,11 @@ internal data class ManageStorageActions(
     val onOpenList: (String) -> Unit,
     val onLoadMoreChats: () -> Unit,
     val ownerKey: Any? = Unit,
+    val documentDestination: StorageDocumentDestinationState = StorageDocumentDestinationState(),
+    val onSelectDocumentDestination: (DocumentSaveDestinationMode) -> Unit = {},
 )
 
-/** The overview: usage, free-up actions, Keep media and chats by size, with its confirmations. */
+/** The overview: usage, free-up actions, Keep media, saved documents and chats by size, with its confirmations. */
 @Composable
 internal fun ManageStorageContent(
     appState: WhiteNoiseAppState,
@@ -100,13 +111,23 @@ internal fun ManageStorageContent(
     actions: ManageStorageActions,
 ) {
     val dialogs = rememberStorageDialogs(actions.ownerKey)
+    var documentDestinationPicker by rememberSaveable { mutableStateOf(false) }
     SettingsScaffold(title = stringResource(R.string.manage_storage_title), onBack = onBack) {
         SettingsList(listTag = "storage.list") {
             storageUsageItems(state, actions.onRefresh)
             storageFreeUpItems(state, dialogs, actions.onOpenList)
             storageKeepMediaItems(state, dialogs)
+            storageDocumentDestinationItems(actions.documentDestination) {
+                documentDestinationPicker = true
+            }
             storageChatItems(appState, state, actions)
         }
     }
     StorageOverviewDialogs(state, dialogs, actions.onAction)
+    StorageDocumentDestinationDialog(
+        visible = documentDestinationPicker,
+        destination = actions.documentDestination,
+        onDismiss = { documentDestinationPicker = false },
+        onSelect = actions.onSelectDocumentDestination,
+    )
 }

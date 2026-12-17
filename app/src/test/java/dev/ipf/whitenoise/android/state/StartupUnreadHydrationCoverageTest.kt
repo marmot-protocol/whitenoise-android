@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,15 +57,21 @@ class StartupUnreadHydrationCoverageTest {
     @Test
     fun bootstrapPublishesReadyOnlyAtTheLocalActivationBoundary() {
         val bootstrap = appStateSource().readText().functionBody("bootstrapLocked")
-        val activate = bootstrap.indexOf("setActiveAccount(")
-        val ready = bootstrap.indexOf("onActivated = { phase = AppPhase.Ready }", startIndex = activate)
-        val requireActivation =
-            bootstrap.indexOf("check(activated || accountSetup.controller != null)", startIndex = ready)
-        assertTrue("bootstrap must select an account before publishing Ready", activate >= 0)
-        assertTrue("Ready must be published from the account's local activation callback", ready > activate)
+        val startup =
+            mainSourceFile("state/AppStateBootstrapStartup.kt").readText().functionBody("activateStartupAccount")
+        val activate = startup.indexOf("setActiveAccount(")
+        val requireActivation = startup.indexOf("activated -> return", startIndex = activate)
+        assertTrue("bootstrap must pass startup targets through activation", "activateStartupAccount(" in bootstrap)
+        assertTrue("startup must select an account before publishing Ready", activate >= 0)
+        val activation =
+            appStateSource()
+                .readText()
+                .substringAfter("suspend fun setActiveAccount(", "")
+                .substringBefore("private suspend fun activateAccountSession(")
+        assertTrue("Ready belongs to the local activation callback", "phase = AppPhase.Ready" in activation)
         assertTrue(
             "bootstrap must require local activation or a mounted setup route before completing",
-            requireActivation > ready,
+            requireActivation > activate && "accountSetup.controller != null ->" in startup,
         )
         assertFalse(
             "failed activation must never fall through to Ready",
@@ -83,9 +90,5 @@ class StartupUnreadHydrationCoverageTest {
         )
     }
 
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppState.kt source file")
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 }

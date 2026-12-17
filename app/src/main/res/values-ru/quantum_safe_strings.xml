@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">Готов к квантовой защите</string>
+    <string name="quantum_safe_ready_details">Это устройство готово к чатам с квантово-безопасным шифрованием.</string>
+    <string name="quantum_safe_badge">Квантовая защита</string>
+    <string name="classical_badge">Классический</string>
+    <string name="key_package_current_slots">Это устройство</string>
+    <string name="key_package_other_relay">Другие пакеты ключей</string>
+    <string name="key_package_status_published">Опубликован</string>
+    <string name="key_package_status_not_published">Не опубликован</string>
+    <string name="key_package_status_updating">Обновление…</string>
+    <string name="key_package_previous_key">Предыдущий ключ</string>
+    <string name="key_package_d_tag">d-тег</string>
+    <string name="key_package_quantum_safe_key">Квантово-безопасный ключ</string>
+    <string name="chat_encryption_quantum_safe_title">Квантово-безопасное шифрование</string>
+    <string name="chat_encryption_quantum_safe_subtitle">Обновлено до квантово-безопасного шифрования.</string>
+    <string name="chat_encryption_upgrading_title">Переход на квантовую защиту…</string>
+    <string name="chat_encryption_upgrading_subtitle">Ожидание обновлённого чата.</string>
+    <string name="chat_encryption_unavailable_title">Квантово-безопасное обновление недоступно</string>
+    <string name="chat_encryption_not_received_subtitle">Обновлённый чат не получен.</string>
+    <string name="mls_component_unknown">Неизвестно</string>
+    <string name="explanation_settings_quantum_safe_badge">Показывает, опубликован ли на этом устройстве квантово-безопасный пакет ключей.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Отпечаток квантово-безопасного ключа аккаунта в этом пакете ключей.</string>
+</resources>

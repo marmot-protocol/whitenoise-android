@@ -38,15 +38,17 @@
         "test_ids": [
           "SET-001",
           "ACC-009",
-          "SET-072"
+          "SET-072",
+          "SET-122"
         ]
       },
       {
-        "surface": "WipeBullet",
+        "surface": "DestructiveWipeBody",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
-        "anchor": "fun WipeBullet(",
+        "anchor": "fun DestructiveWipeBody(",
         "test_ids": [
-          "SET-001"
+          "SET-001",
+          "SET-096"
         ]
       },
       {
@@ -80,6 +82,14 @@
         "anchor": "fun ProfileKeyWipeConfirmationBody(",
         "test_ids": [
           "ACC-014"
+        ]
+      },
+      {
+        "surface": "DestructiveWipeSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+        "anchor": "fun DestructiveWipeSheet(",
+        "test_ids": [
+          "ACC-020"
         ]
       }
     ],
@@ -161,7 +171,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
         "anchor": "R.string.sign_out_and_wipe_sheet_destroyed_heading",
         "test_ids": [
-          "SET-001"
+          "SET-001",
+          "SET-096"
         ]
       },
       {
@@ -217,7 +228,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
         "anchor": "R.string.sign_out_sheet_changes_body",
         "test_ids": [
-          "SET-001"
+          "SET-001",
+          "SET-122"
         ]
       },
       {
@@ -233,7 +245,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
         "anchor": "R.string.sign_out_sheet_stays_body",
         "test_ids": [
-          "SET-001"
+          "SET-001",
+          "SET-122"
         ]
       },
       {

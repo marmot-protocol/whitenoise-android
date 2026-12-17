@@ -6,7 +6,6 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isTimelineMessageVisible
@@ -119,6 +118,20 @@ internal fun ProfileJumpPredictiveBackHandler(
 }
 
 /**
+ * Every exit path (header arrow, shortcut, system Back) first honours a pending profile return.
+ */
+@Composable
+internal fun rememberProfileJumpExit(
+    surfaceState: ConversationSurfaceState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    staged: ConversationStagedAttachments,
+    exitRoute: () -> Unit,
+): () -> Unit {
+    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitRoute)
+    return { if (!surfaceState.consumeDetailsReturn()) exitConversation() }
+}
+
+/**
  * The latest route- and account-scoped focus target for a focus effect, or [focusMessageId] itself
  * outside a read-aloud session. Moved out of ConversationScreen so its effect stays within budget.
  */
@@ -128,17 +141,14 @@ internal fun latestFocusId(
     conversationAccountRef: String?,
     ttsFocusSessionId: Long?,
     focusMessageId: String?,
-): String? {
-    val sessionId = ttsFocusSessionId ?: return focusMessageId
-    return appState
-        .currentTtsConversationDestination()
-        ?.takeIf {
-            it.sessionId == sessionId &&
-                it.accountRef == conversationAccountRef &&
-                it.groupIdHex.equals(controller.group.groupIdHex, ignoreCase = true)
-        }?.passage
-        ?.messageIdHex
-}
+): String? =
+    resolveConversationFocusMessageId(
+        appState,
+        ttsFocusSessionId,
+        focusMessageId,
+        conversationAccountRef,
+        controller.group.groupIdHex,
+    )
 
 /** The canonical spelling of a message id, as MDK stores it: trimmed lowercase hex. */
 internal fun canonicalMessageId(messageIdHex: String): String = messageIdHex.trim().lowercase(Locale.ROOT)

@@ -19,10 +19,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.Send
 import dev.ipf.whitenoise.android.ui.icons.filled.Check
@@ -41,6 +44,30 @@ class SelectedMembersReviewScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** The review badge follows the account ID even when someone else uses the same display name. */
+    @Test fun officialAccountBadgeSurvivesReview() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val state = appState { id -> SupportContact.NPUB.takeIf { id == hex } }
+        val member = RecipientSearch.Candidate(hex, "White Noise Support", SupportContact.NPUB)
+        val recipients = mutableStateListOf(member)
+        composeRule.setUiOtherContent {
+            SelectedMembersReviewScreen(
+                members = recipients,
+                appState = state,
+                busy = false,
+                onBack = {},
+                onRemove = {},
+                onConfirm = {},
+                confirmIcon = Icons.Default.Check,
+                confirmLabel = context.getString(R.string.add_member),
+            )
+        }
+        val badge = composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        composeRule.runOnIdle { recipients[0] = member.copy(accountIdHex = "b".repeat(64)) }
+        badge.assertDoesNotExist()
+    }
 
     /** A member's name on the review screen replaces its placeholder once their profile resolves. */
     @Test

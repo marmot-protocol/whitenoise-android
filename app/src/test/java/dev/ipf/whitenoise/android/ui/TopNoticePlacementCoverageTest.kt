@@ -113,15 +113,20 @@ class TopNoticePlacementCoverageTest {
         assertTrue("topNoticeSlot = false" in chats)
         val frame = chats.functionBody("ChatListBodyFrame")
         val playback = frame.indexOf("ttsTransport()")
-        assertTrue("the list slot follows its playback strip", frame.indexOf("TopNoticeSlot()") > playback)
+        assertTrue(
+            "the list slot follows its playback strip and overlays Information notices",
+            frame.indexOf("TopNoticeSlot(overlayInformation = true)") > playback,
+        )
         assertTrue("the padded chat-list column must not pad for side insets twice", sideInsets in chats)
         val startup = mainSource("ui/common/StartupScreens.kt")
         assertTrue("a bar-less startup surface relies on the root slot", "topNoticeSlot = false" in startup)
         val sharePicker = mainSource("ui/share/ShareChatPickerFullScreen.kt").functionBody("ShareChatPickerScaffold")
         assertTrue("topNoticeSlot = false" in sharePicker)
-        val shareBar = sharePicker.indexOf("WhiteNoiseTopBar(")
-        val shareSlot = sharePicker.indexOf("TopNoticeSlot()")
-        val shareSnackbars = sharePicker.indexOf("WhiteNoiseSnackbarHost(")
+        assertTrue("ShareChatPickerTopBar(" in sharePicker)
+        val shareTopBar = mainSource("ui/share/ShareChatPickerChrome.kt").functionBody("ShareChatPickerTopBar")
+        val shareBar = shareTopBar.indexOf("WhiteNoiseTopBar(")
+        val shareSlot = shareTopBar.indexOf("TopNoticeSlot()")
+        val shareSnackbars = shareTopBar.indexOf("WhiteNoiseSnackbarHost(")
         assertTrue("the share picker's slot sits under its bar, above its snackbars", shareBar in 0 until shareSlot)
         assertTrue("the share picker's snackbars follow its slot", shareSlot < shareSnackbars)
         val optOuts = mainSources().count { (_, source) -> "topNoticeSlot = false" in source }
@@ -187,16 +192,51 @@ class TopNoticePlacementCoverageTest {
         assertTrue("presentationAllowed() && claims.lastOrNull() === claim" in owns)
     }
 
-    /** The confirmation's own height and insets never contribute to the destination constraints. */
+    /** Confirmation and Chats Information overlays report zero height and preserve inset ownership (#5094). */
     @Test fun successUsesAZeroHeightOverlayIndependentOfActionableFeedback() {
-        val overlay = mainSource("ui/common/ConfirmationBubble.kt").functionBody("AnchoredConfirmationBubble")
-        assertTrue("a shown confirmation must report zero layout height", "layout(width, 0)" in overlay)
-        val region = mainSource("ui/common/TopNotice.kt").functionBody("TopNoticeRegion")
+        val bubbleSource = mainSource("ui/common/ConfirmationBubble.kt")
+        val overlay = bubbleSource.functionBody("AnchoredConfirmationBubble")
+        assertTrue("a shown overlay must report zero layout height", "layout(width, 0)" in overlay)
+        assertTrue(
+            "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
+            "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
+        )
+        assertTrue(
+            "screen and media hosts must share the same compact notice rule",
+            "kind.canShowBubble(overlayInformation," in bubbleSource &&
+                "kind.canShowBubble(overlayInformation = true," in mainSource("ui/common/Snackbar.kt"),
+        )
+        val noticeSource = mainSource("ui/common/TopNotice.kt")
+        val region = noticeSource.functionBody("TopNoticeRegion")
         assertTrue(
             "the overlay follows actionable feedback so it never covers its controls",
             region.indexOf("WhiteNoiseSnackbarHost(") in 0 until region.indexOf("AnchoredConfirmationBubble("),
         )
-        assertTrue("the owning slot must present the confirmation overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue("the owning slot must present the overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue(
+            "the overlay keeps horizontal safe-drawing padding and conditional status-bar padding",
+            "val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice" in region &&
+                "if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier" in region,
+        )
+        val presents = noticeSource.functionBody("presents")
+        assertTrue(
+            "measured inset ownership excludes notices presented as zero-height overlays",
+            "rendersAsAnchoredOverlay(overlayInformation, context) == false" in presents,
+        )
+    }
+
+    /** The shared confirmation bubble uses the active pane's safe width rather than a fixed max-width cap (#5228). */
+    @Test fun confirmationBubbleUsesAvailablePaneWidthWithoutFixedCap() {
+        val bubble = mainSource("ui/common/ConfirmationBubble.kt").functionBody("ConfirmationBubble")
+        assertFalse(
+            "ConfirmationBubble must size to the active pane's safe width instead of hardcoding widthIn(max = ...)",
+            Regex("""\bwidthIn\s*\(""").containsMatchIn(bubble),
+        )
+        val snackbar = mainSource("ui/common/Snackbar.kt").functionBody("SwipeDismissibleSnackbar")
+        assertTrue(
+            "media-host confirmations must route through the shared ConfirmationBubble",
+            "ConfirmationBubble(" in snackbar,
+        )
     }
 
     /** Material `Scaffold(` calls in one source, as their balanced argument lists, skipping the app's own scaffold. */

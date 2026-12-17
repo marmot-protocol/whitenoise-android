@@ -5,20 +5,28 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.security.keystore.KeyProperties
 import androidx.annotation.StringRes
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
+import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
+import kotlinx.coroutines.delay
 import javax.crypto.Cipher
 
 /** A fresh, one-shot challenge for any private-key action: reveal, copy, raw export or encrypted export. */
@@ -222,5 +230,138 @@ internal fun RawKeyExportAuthentication.authorize(
         request {
             if (ui.rawKeyConsent === consent && canDeliver()) onAuthenticated()
         }
+    }
+}
+
+/** Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ProfileKeysEffects(
+    ui: ProfileKeysUiState,
+    lifecycle: Lifecycle,
+    cancelAuthentication: () -> Unit,
+    hasLocalKey: Boolean,
+    appState: WhiteNoiseAppState,
+) {
+    LaunchedEffect(ui.privateKey) {
+        if (ui.privateKey != null) {
+            delay(PRIVATE_KEY_EXPIRY_MILLIS)
+            ui.hidePrivateKey()
+        }
+    }
+    LaunchedEffect(ui.encryptedBackup) {
+        val backup = ui.encryptedBackup ?: return@LaunchedEffect
+        delay(backup.remainingMillis())
+        if (ui.encryptedBackup === backup) ui.encryptedBackup = null
+    }
+    LaunchedEffect(ui.copiedKey) {
+        if (ui.copiedKey != null) {
+            delay(COPIED_FEEDBACK_MILLIS)
+            ui.copiedKey = null
+        }
+    }
+    LaunchedEffect(hasLocalKey, appState.signOutInProgress, appState.wipeInProgress) {
+        if (!hasLocalKey || appState.signOutInProgress || appState.wipeInProgress) {
+            ui.stopSensitiveOperations()
+        }
+    }
+    DisposableEffect(lifecycle, ui) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    ui.stopSensitiveOperations()
+                    cancelAuthentication()
+                }
+            }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            ui.stopSensitiveOperations()
+        }
+    }
+}
+
+/** The key the copy glyph last acknowledged; it shows a check for two seconds. */
+internal enum class CopiedProfileKey { Public, Private, Encrypted }
+
+/** Explicit user-selected delivery of an account-bound native export. */
+internal enum class KeyExportDestination { File, Preview, Share }
+
+/** Transient screen state; everything sensitive clears on stop and on dispose. */
+internal class ProfileKeysUiState(
+    private val fileExport: KeyFileExport = KeyFileExport(),
+) {
+    var privateKey by mutableStateOf<String?>(null)
+    var revealRequested by mutableStateOf(false)
+    var copiedKey by mutableStateOf<CopiedProfileKey?>(null)
+    var encryptedBackup by mutableStateOf<PendingKeyExport?>(null)
+    var shareErrorDialog by mutableStateOf(false)
+    var nativeExportError by mutableStateOf<Int?>(null)
+    var passwordDialog by mutableStateOf(false)
+    var rawExportDialog by mutableStateOf(false)
+    var rawKeyConsent = Any()
+    var exportBusy by mutableStateOf(false)
+    var exportScreenLockRequired by mutableStateOf(false)
+    var wipeSheet by mutableStateOf(false)
+    var wipeConfirm by mutableStateOf(false)
+    var wipeConfirmInput by mutableStateOf("")
+    val exportOperation = ProfileKeyOperation()
+    val copyOperation = ProfileKeyOperation()
+    val revealOperation = ProfileKeyOperation()
+    val password = TextFieldState()
+    val confirmation = TextFieldState()
+
+    /** Hides the revealed key. */
+    fun hidePrivateKey() {
+        revealOperation.cancel()
+        revealRequested = false
+        privateKey = null
+    }
+
+    /** Invalidates native work immediately while the inert confirmation finishes its exit. */
+    fun cancelExportPreparation() {
+        rawKeyConsent = Any()
+        exportOperation.cancel()
+        exportBusy = false
+        exportScreenLockRequired = false
+        clearPasswords()
+    }
+
+    /** Removes the confirmation after exit, or immediately when its sensitive owner is lost. */
+    fun cancelExport() {
+        cancelExportPreparation()
+        rawExportDialog = false
+        passwordDialog = false
+        encryptedBackup = null
+    }
+
+    /** True when no export is being prepared, picked or written. */
+    val exportIdle: Boolean
+        get() = !exportBusy && fileExport.idle
+
+    /**
+     * Prevents delayed export preparation, clipboard writes and reveals after backgrounding or leaving
+     * this account.
+     */
+    fun stopSensitiveOperations() {
+        cancelExport()
+        copyOperation.cancel()
+        hidePrivateKey()
+        copiedKey = null
+    }
+
+    /** Clears both export password fields. */
+    fun clearPasswords() {
+        password.edit { replace(0, length, "") }
+        confirmation.edit { replace(0, length, "") }
+    }
+
+    /** Closes the export dialogs and hides the key; used before handing off to the file picker and on stop. */
+    fun hideSensitive() {
+        hidePrivateKey()
+        rawExportDialog = false
+        passwordDialog = false
+        encryptedBackup = null
+        clearPasswords()
     }
 }

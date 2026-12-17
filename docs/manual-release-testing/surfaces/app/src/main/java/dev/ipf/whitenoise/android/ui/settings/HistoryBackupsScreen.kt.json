@@ -36,6 +36,14 @@
         "test_ids": [
           "SET-073"
         ]
+      },
+      {
+        "surface": "HistoryBackupsRestoreSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
+        "anchor": "fun HistoryBackupsRestoreSlot(",
+        "test_ids": [
+          "SET-073"
+        ]
       }
     ],
     "string_resources": [
@@ -336,6 +344,16 @@
         "anchor": "R.string.history_backups_restore_scope",
         "test_ids": [
           "SET-074",
+          "SET-073"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "hasRestorableWordCount",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
+        "anchor": "fun hasRestorableWordCount(",
+        "test_ids": [
           "SET-073"
         ]
       }

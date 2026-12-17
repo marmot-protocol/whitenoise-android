@@ -8,15 +8,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceRecorder
+import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import dev.ipf.whitenoise.android.state.RetainedDraftHandling
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
-import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
-import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
@@ -35,7 +34,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
-import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.share.buildVCard
 import dev.ipf.whitenoise.android.ui.conversation.share.contactVCardFileName
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
@@ -132,14 +130,13 @@ internal class ConversationMediaSender(
             try {
                 if (!canSend()) return@launchMutation
                 val bytes =
-                    withContext(Dispatchers.IO) { runCatching { VoiceDraftStore.readAudioBytes(file) }.getOrNull() }
+                    withContext(Dispatchers.IO) {
+                        val raw = runCatching { VoiceDraftStore.readAudioBytes(file) }.getOrNull()
+                        raw?.let(VideoMetadataScrubber::scrubbedOrNull)
+                    }
                 if (!canSend() || bytes == null || bytes.isEmpty()) return@launchMutation
-                val attachment =
-                    PendingAttachment(
-                        plaintextBytes = bytes,
-                        mediaType = VoiceRecorder.MIME_TYPE,
-                        fileName = "voice-${durationMs}ms.${VoiceRecorder.FILE_EXTENSION}",
-                    )
+                val fileName = "voice-${durationMs}ms.${VoiceRecorder.FILE_EXTENSION}"
+                val attachment = PendingAttachment(bytes, VoiceRecorder.MIME_TYPE, fileName)
                 val seeded =
                     controller.queueAttachments(
                         listOf(attachment),
@@ -192,9 +189,10 @@ internal class ConversationMediaSender(
         preparedDocumentAttachments: Map<android.net.Uri, PendingAttachment> = emptyMap(),
         onAccepted: () -> Unit = {},
         onRejected: () -> Unit = {},
-        onSettled: () -> Unit = {},
+        onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
+        releasedModelChoices: AgentModelPromptChoices? = null,
     ) {
         val completion = StagedMediaSendCompletion(onAccepted, onRejected, onSettled)
         val replyTarget = controller.replyingTo?.messageIdHex
@@ -221,6 +219,7 @@ internal class ConversationMediaSender(
                     preparedDocumentAttachments,
                     pendingDraftClear,
                     keepPdfMetadata,
+                    releasedModelChoices,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -246,17 +245,16 @@ internal class ConversationMediaSender(
                         allowFileBacked = replyTarget == null,
                         staging = FileBackedSendStaging { stagedSources += it },
                         keepPdfMetadata = keepPdfMetadata,
-                    )
-                val ready =
-                    preparedForReplySend(prepared, imageSlots.size, documentUris.size, replyTarget != null)
+                    ).let { preparedForReplySend(it, imageSlots.size, documentUris.size, replyTarget != null) }
                         ?: return@launchMutation
                 val seeded =
                     seedPreparedAttachments(
-                        ready,
+                        prepared,
                         trimmedCaption,
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,
+                        releasedModelChoices = releasedModelChoices,
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)
                 if (seeded.isEmpty()) return@launchMutation
@@ -301,45 +299,6 @@ internal class ConversationMediaSender(
             prepared.copy(documents = documents)
         } else {
             null
-        }
-    }
-
-    /** A rejected attempt releases its UI claim while retry retains separate exact-shelf settlement. */
-    private suspend fun settleStagedUpload(
-        seeded: List<ConversationController.QueuedAttachmentSend>,
-        releases: List<() -> Unit>?,
-        pendingClear: dev.ipf.whitenoise.android.state.DraftSendClearToken?,
-        isReply: Boolean,
-        completion: StagedMediaSendCompletion,
-    ) {
-        var replyAccepted = false
-        val uploads = seeded.mapNotNull { controller.retainedMediaUploads.get(it.key) }
-        uploads.forEach { it.draftSendClearToken = pendingClear }
-        val sendsStoredFiles = uploads.any { it.isDraftStored }
-        uploadStagedAttachments(seeded, releases) {
-            if (isReply) {
-                replyAccepted = true
-                completion.accept()
-            }
-            pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
-        }
-        if (isReply && !replyAccepted) completion.reject()
-    }
-
-    /** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */
-    private suspend fun uploadStagedAttachments(
-        seeded: List<ConversationController.QueuedAttachmentSend>,
-        releases: List<() -> Unit>?,
-        clearDraft: (() -> Unit)?,
-    ) {
-        seeded.forEachIndexed { index, queued ->
-            controller.uploadQueued(
-                seeded = queued,
-                onDurablyAccepted = {
-                    if (index == 0) clearDraft?.invoke()
-                    releases?.get(index)?.invoke()
-                },
-            )
         }
     }
 
@@ -586,59 +545,6 @@ internal class ConversationMediaSender(
             if (failure != null) appState.present(failure.messageResource)
         }
         return !prepared.isEmpty
-    }
-
-    /** One reply owns one native draft/album; ordinary sends retain the existing document grouping. */
-    internal suspend fun seedPreparedAttachments(
-        prepared: PreparedStagedAttachments,
-        caption: String?,
-        outboundVisibleStartedAtElapsedMs: Long,
-        replyTarget: String?,
-        replyVersion: Long,
-    ): List<ConversationController.QueuedAttachmentSend> {
-        if (replyTarget != null) {
-            return listOfNotNull(
-                controller.queueAttachments(
-                    attachments = prepared.images + prepared.documents.attachments,
-                    caption = caption,
-                    canQueue = { controller.replySelectionVersion == replyVersion },
-                    outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                    replyTarget = replyTarget,
-                    replyVersion = replyVersion,
-                ),
-            )
-        }
-        val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
-        if (prepared.images.isNotEmpty()) {
-            controller
-                .queueAttachments(
-                    attachments = prepared.images,
-                    caption = caption,
-                    replyTarget = null,
-                    outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                )?.let(seeded::add)
-        }
-        val captionConsumedByImages = prepared.images.isNotEmpty()
-        prepared.documents.attachments.forEachIndexed { index, attachment ->
-            val userCaption = if (!captionConsumedByImages && index == 0) caption else null
-            // A raw .vcf goes out like the contact picker's share: text/vcard
-            // plus a name/phone caption, so every bubble draws the same card.
-            // A caption the user typed wins over the generated one.
-            val contact = withContext(Dispatchers.Default) { attachedVCardContact(attachment) }
-            val itemAttachment = if (contact == null) attachment else attachment.copy(mediaType = VCARD_MIME_TYPE)
-            val itemCaption = userCaption ?: contact?.let(::formatContactShareText)
-            controller
-                .queueAttachments(
-                    attachments = listOf(itemAttachment),
-                    caption = itemCaption,
-                    replyTarget = null,
-                    outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                )?.let(seeded::add)
-        }
-        seeded.forEach { queued ->
-            controller.retainedMediaUploads.get(queued.key)?.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
-        }
-        return seeded
     }
 }
 

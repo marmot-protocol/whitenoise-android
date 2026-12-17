@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -141,55 +142,30 @@ internal fun rememberTextAttachmentNativeActions(
                                 .AttachmentSpeechOwner(it, group, messageIdHex, attachmentIndex)
                         },
                     shareSource = {
-                        // The original file, so a preview truncated for display never narrows what is shared.
-                        runCatchingCancellable {
-                            shareAttachmentExternally(
-                                context = context,
-                                accountRef = checkNotNull(account),
-                                attachmentIndex = attachmentIndex,
-                                reference = reference,
-                                chooserTitle = shareTitle,
-                                isCurrent = owned::isCurrent,
-                            ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
-                        }.onFailure { failure ->
-                            if (owned.isCurrent()) appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)
-                        }
+                        shareOwnedTextAttachment(
+                            context = context,
+                            controller = controller,
+                            messageIdHex = messageIdHex,
+                            attachmentIndex = attachmentIndex,
+                            reference = reference,
+                            mine = mine,
+                            shareTitle = shareTitle,
+                            isCurrent = owned::isCurrent,
+                        )
                     },
                 ) {
                     val outcome =
-                        runCatchingCancellable {
-                            trackAttachmentSave(account) {
-                                saveOwnedTextAttachment(
-                                    isCurrent = owned::isCurrent,
-                                    // Streams the original file, as the message Save does, so a document of any size
-                                    // is never read into one array; a pending own send uses its retained bytes.
-                                    materialize = {
-                                        val retained =
-                                            retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
-                                        materializeDocumentFile(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = messageIdHex,
-                                            attachmentIndex = attachmentIndex,
-                                            reference = reference,
-                                            retained = retained,
-                                        )
-                                    },
-                                    publish = { file, beforePublish ->
-                                        val saved =
-                                            saveDocumentWithFallback(
-                                                context,
-                                                file,
-                                                reference.fileName,
-                                                reference.mediaType,
-                                                fallback,
-                                                beforePublish = beforePublish,
-                                            )
-                                        check(saved) { "MediaStore save returned false" }
-                                    },
-                                )
-                            }
-                        }
+                        saveTextAttachmentOutcome(
+                            context = context,
+                            controller = controller,
+                            account = account,
+                            messageIdHex = messageIdHex,
+                            attachmentIndex = attachmentIndex,
+                            reference = reference,
+                            mine = mine,
+                            fallback = fallback,
+                            isCurrent = owned::isCurrent,
+                        )
                     if (owned.isCurrent()) {
                         appState.presentMediaSaveOutcome(
                             outcome,
@@ -203,6 +179,83 @@ internal fun rememberTextAttachmentNativeActions(
         }
     DisposableEffect(actions) { onDispose { actions.release() } }
     return actions
+}
+
+@Suppress("LongParameterList")
+private suspend fun saveTextAttachmentOutcome(
+    context: Context,
+    controller: ConversationController,
+    account: String?,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    fallback: DocumentSaveFallback,
+    isCurrent: () -> Boolean,
+): Result<Unit> =
+    try {
+        runCatchingCancellable {
+            trackAttachmentSave(account) {
+                saveOwnedTextAttachment(
+                    isCurrent = isCurrent,
+                    // Streams the original file, as the message Save does, so a document of any
+                    // size is never read into one array; a pending own send uses its retained bytes.
+                    materialize = {
+                        val retained = retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
+                        materializeDocumentFile(
+                            context = context,
+                            controller = controller,
+                            messageIdHex = messageIdHex,
+                            attachmentIndex = attachmentIndex,
+                            reference = reference,
+                            retained = retained,
+                            requireVerification = false,
+                        )
+                    },
+                    publish = { file, beforePublish ->
+                        val saved =
+                            saveDocumentWithFallback(
+                                context,
+                                file,
+                                reference.fileName,
+                                reference.mediaType,
+                                fallback,
+                                beforePublish = beforePublish,
+                            )
+                        check(saved) { "MediaStore save returned false" }
+                    },
+                )
+            }
+        }
+    } catch (cancelled: DocumentDestinationCancelledException) {
+        Result.failure(cancelled)
+    }
+
+/** Shares the original attachment file for the text reader while the reader still owns it. */
+@Suppress("LongParameterList")
+private suspend fun shareOwnedTextAttachment(
+    context: Context,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    shareTitle: String,
+    isCurrent: () -> Boolean,
+) {
+    runCatchingCancellable {
+        shareAttachmentExternally(
+            context = context,
+            accountRef = checkNotNull(controller.boundAccountRef),
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            chooserTitle = shareTitle,
+            isCurrent = isCurrent,
+            messageIdHex = messageIdHex,
+        ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
+    }.onFailure { failure ->
+        if (isCurrent()) controller.appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)
+    }
 }
 
 /** Toggle only this native attachment source; another message's queue must never be stopped by this reader. */

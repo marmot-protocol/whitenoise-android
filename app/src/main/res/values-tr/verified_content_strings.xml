@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_reason_label">Bağlantı metni adresten farklı.</string>
+    <string name="link_reason_controls">Bağlantı metninde gizli karakterler var.</string>
+    <string name="link_reason_international">Bir alan adı uluslararası karakterler içeriyor.</string>
+    <string name="link_reason_address">Bağlantı bir IP adresine yönlendiriyor.</string>
+    <string name="link_reason_private">Hedef özel bir ağda olabilir.</string>
+    <string name="link_reason_credentials">URL bir kullanıcı adı veya parola içeriyor.</string>
+    <string name="link_reason_port">Bağlantı standart dışı bir bağlantı noktası kullanıyor.</string>
+    <string name="verified_attachment_save_only">Bu dosyayı açmak güvenli olmayabilir. Bunun yerine dosyayı kaydedebilirsiniz.</string>
+    <string name="media_external_open_confirm_title">Başka bir uygulamada açılsın mı?</string>
+    <string name="media_external_open_confirm_message">White Noise başka bir uygulamanın bu dosyayla ne yaptığını denetleyemez. Yalnızca güvendiğiniz dosyaları açın.</string>
+    <string name="media_external_open_confirm_type">Dosya türü: %1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">Dosya türü: %1$s (%2$s)</string>
+    <string name="media_external_open_confirm_action">Aç</string>
+</resources>

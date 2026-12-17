@@ -92,7 +92,10 @@ internal class MountedContractShell(
                 }
             }
             try {
-                awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
+                awaitCondition {
+                    controller.items.size + controller.archivedItems.size == fixture.rows.size &&
+                        !controller.isLoading
+                }
                 composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
                 composeRule.waitForIdle()
                 exercise(fixture, holder)
@@ -149,7 +152,10 @@ internal class MountedContractShell(
                 current
             }
             try {
-                awaitCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
+                awaitCondition {
+                    controller.items.size + controller.archivedItems.size == fixture.rows.size &&
+                        !controller.isLoading
+                }
                 composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
                 composeRule.waitForIdle()
                 exercise(fixture, holders.first(), restart)

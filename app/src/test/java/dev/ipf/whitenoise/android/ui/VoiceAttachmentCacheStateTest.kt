@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
@@ -68,12 +69,24 @@ class VoiceAttachmentCacheStateTest {
             }
         }
 
+    /** Files written before verification must never count as ready for playback. */
+    @Test fun legacyVoiceFileDoesNotBypassVerification() {
+        val context = RuntimeEnvironment.getApplication()
+        val dir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
+        val legacy = File(dir, "legacy-1-1.m4a").apply { writeBytes(byteArrayOf(42)) }
+        try {
+            assertNull(cachedVoiceAttachmentFile(context, "legacy", 1, mediaReference("audio/mp4")))
+        } finally {
+            legacy.delete()
+        }
+    }
+
     @Test fun cachedVoiceFileIsFoundOnEntry() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "voice-cache-hit"
         val reference = mediaReference(mediaType = "audio/mp4")
         val expected =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.m4a")
+            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.v2.m4a")
         expected.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(expected, cachedVoiceAttachmentFile(context, messageId, 1, reference))
         assertTrue(
@@ -90,7 +103,7 @@ class VoiceAttachmentCacheStateTest {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "voice-empty-cache"
         val reference = mediaReference(mediaType = "audio/aac")
-        File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-2-1.aac")
+        File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-2-1.v2.aac")
             .writeBytes(byteArrayOf())
         assertNull(cachedVoiceAttachmentFile(context, messageId, 2, reference))
     }
@@ -122,7 +135,7 @@ class VoiceAttachmentCacheStateTest {
         val messageId = "voice-corrupt-cache"
         val reference = mediaReference(mediaType = "audio/mp4")
         val cached =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-3-1.m4a")
+            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-3-1.v2.m4a")
         cached.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(cached, cachedVoiceAttachmentFile(context, messageId, 3, reference))
         assertTrue(shouldInvalidateVoiceAttachmentCache(VoicePlaybackController.PlaybackStartResult.PrepareFailed))
@@ -141,7 +154,7 @@ class VoiceAttachmentCacheStateTest {
         val epochOne = mediaReference(mediaType = "audio/mp4", sourceEpoch = 1uL)
         val epochTwo = mediaReference(mediaType = "audio/mp4", sourceEpoch = 2uL)
         val epochOneFile =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.m4a")
+            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.v2.m4a")
         epochOneFile.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(epochOneFile, cachedVoiceAttachmentFile(context, messageId, 1, epochOne))
         assertNull(cachedVoiceAttachmentFile(context, messageId, 1, epochTwo))
@@ -299,7 +312,7 @@ class VoiceAttachmentCacheStateTest {
         val cacheFile: File =
             File(
                 File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() },
-                "$messageId-$attachmentIndex-${reference.sourceEpoch}.m4a",
+                "$messageId-$attachmentIndex-${reference.sourceEpoch}.v2.m4a",
             )
     }
 
@@ -327,7 +340,7 @@ class VoiceAttachmentCacheStateTest {
                 val cacheFile =
                     File(
                         File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() },
-                        "$messageId-$attachmentIndex-${reference.sourceEpoch}.m4a",
+                        "$messageId-$attachmentIndex-${reference.sourceEpoch}.v2.m4a",
                     )
                 cacheFile.delete()
                 val fullBytes = ByteArray(128) { (it + 1).toByte() }
@@ -414,10 +427,5 @@ class VoiceAttachmentCacheStateTest {
             thumbhash = null,
         )
 
-    private fun bubbleContentBlocksSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing BubbleContentBlocks.kt source file")
+    private fun bubbleContentBlocksSource(): File = mainSourceFile("ui/conversation/messages/BubbleContentBlocks.kt")
 }

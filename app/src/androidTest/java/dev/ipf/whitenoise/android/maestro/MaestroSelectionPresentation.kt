@@ -6,19 +6,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
+import dev.ipf.whitenoise.android.state.ResolvedSetting
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupPhotoMenu
 import dev.ipf.whitenoise.android.ui.conversation.ConversationInitialLoadingOverlay
 import dev.ipf.whitenoise.android.ui.conversation.TtsTransportBarContent
 import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.group.GroupDisbandConfirmDialog
-import dev.ipf.whitenoise.android.ui.group.TtsAutoReadPickerDialog
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchMotion
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchTransition
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchTransitionOverlay
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingSavedAccountUi
 import dev.ipf.whitenoise.android.ui.onboarding.RetainedProfilesSheet
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 
 /** Production pickers verify selected callback payloads; platform acquisition remains a separate boundary. */
 @Composable
@@ -27,22 +27,7 @@ internal fun MaestroSelectionPresentation(fixture: MaestroPresentationFixture) {
     when {
         fixture.scenario.startsWith("selection-contact-") -> ContactSelection(fixture)
         fixture.scenario.startsWith("selection-retained-") -> RetainedSelection(fixture)
-        fixture.scenario.startsWith("selection-autoread-") ->
-            TtsAutoReadPickerDialog(
-                globalDefaultEnabled = true,
-                selectedOverride = TtsAutoReadOverride.OFF,
-                onDismiss = { fixture.finish("dismiss") },
-                onSelect = {
-                    val expected =
-                        when (fixture.scenario) {
-                            "selection-autoread-on" -> TtsAutoReadOverride.ON
-                            "selection-autoread-off" -> TtsAutoReadOverride.OFF
-                            else -> null
-                        }
-                    check(it == expected)
-                    fixture.record("override-selected")
-                },
-            )
+        fixture.scenario.startsWith("selection-autoread-") -> AutoReadSelection(fixture)
         fixture.scenario.startsWith("selection-disband-") ->
             GroupDisbandConfirmDialog(
                 onConfirm = { fixture.finish("confirm") },
@@ -51,23 +36,33 @@ internal fun MaestroSelectionPresentation(fixture: MaestroPresentationFixture) {
         fixture.scenario.startsWith("selection-photo-") -> PhotoSelection(fixture)
         fixture.scenario == "selection-transport-rate" -> TransportSelection(fixture)
         fixture.scenario == "selection-conversation-loading" -> ConversationInitialLoadingOverlay(visible = true)
-        fixture.scenario == "selection-quick-cue" ->
-            QuickAccountSwitchTransitionOverlay(
-                transition =
-                    QuickAccountSwitchTransition(
-                        requestId = 1,
-                        sourceAccountRef = "synthetic-source",
-                        targetAccountRef = "synthetic-target",
-                        targetTitle = "Fixture Target",
-                        targetSeed = "synthetic-target",
-                        targetPictureUrl = null,
-                        motion = QuickAccountSwitchMotion.Animated,
-                    ),
-                visible = true,
-                onFinished = { error("Awaiting-target cue cannot complete activation") },
-            )
         else -> error("Unknown selection presentation")
     }
+}
+
+/** The shared chat picker of read-aloud, inheriting On from the device: the kit closes the dialog before it selects. */
+@Composable
+@Suppress("FunctionNaming")
+private fun AutoReadSelection(fixture: MaestroPresentationFixture) {
+    val cancel = fixture.scenario == "selection-autoread-cancel"
+    ScopedSettingPicker(
+        TTS_AUTO_READ,
+        ScopedSettingEditRequest(
+            explicit = false,
+            parent = ResolvedSetting(true, SettingSource.Device, true),
+            onDismiss = { if (cancel) fixture.finish("dismiss") else fixture.record("dismiss") },
+            onSelect = {
+                val expected =
+                    when (fixture.scenario) {
+                        "selection-autoread-on" -> true
+                        "selection-autoread-off" -> false
+                        else -> null
+                    }
+                check(it == expected)
+                fixture.finish("override-selected")
+            },
+        ),
+    )
 }
 
 @Composable

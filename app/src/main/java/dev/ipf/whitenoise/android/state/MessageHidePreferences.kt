@@ -5,14 +5,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
-import org.json.JSONArray
 import java.security.GeneralSecurityException
-import java.util.Locale
 
-/**
- * Keystore-backed AES-256-GCM storage for per-account, per-group hidden message ids ("Delete for me").
- * Migrates legacy plaintext `hidden_messages:*` keys out of `"whitenoise"` one-way and deletes them with `commit()`.
- */
+/** Keystore-backed AES-256-GCM storage for per-account, per-group hidden message ids ("Delete for me"). */
 internal class MessageHideSecureStore private constructor(
     private val secureStore: KeystoreSecureStore,
     private val legacyPreferences: SharedPreferences,
@@ -40,22 +35,16 @@ internal class MessageHideSecureStore private constructor(
         try {
             migrateLegacyLocked()
             val current = secureStore.readAll()
-            val updated = if (ids.isEmpty()) current - key else current + (key to encodeIds(ids))
+            val encoded = encodeJsonStringSet(ids, sorted = true)
+            val updated = if (encoded == null) current - key else current + (key to encoded)
             val committed =
-                if (updated.isEmpty()) {
-                    secureStore.clearDurably()
-                } else {
-                    secureStore.replaceAllDurably(updated)
-                }
-            if (committed && legacyPreferences.contains(key)) {
-                legacyPreferences.edit().remove(key).commit()
-            }
+                if (updated.isEmpty()) secureStore.clearDurably() else secureStore.replaceAllDurably(updated)
+            if (committed && legacyPreferences.contains(key)) legacyPreferences.edit().remove(key).commit()
             committed
         } catch (_: GeneralSecurityException) {
             false
         }
 
-    /** Pre-opens the encrypted store and migrates any legacy plaintext hidden-message keys off Main. */
     @Synchronized
     fun warm() {
         runCatching {
@@ -64,47 +53,69 @@ internal class MessageHideSecureStore private constructor(
         }
     }
 
+    /** Moves hidden message IDs from [oldKey] to [newKey] as a union, throwing if Keystore is unavailable. */
     @Synchronized
-    @Suppress("ReturnCount")
+    fun moveGroup(
+        oldKey: String,
+        newKey: String,
+    ): Set<String>? {
+        if (oldKey == newKey) return null
+        migrateLegacyLocked()
+        check(legacyMigrated) { "legacy hidden message migration incomplete" }
+        val current = secureStore.readAll(fresh = true)
+        val oldRaw = current[oldKey]
+        return if (oldRaw == null) {
+            null
+        } else {
+            val merged = decodeIds(current[newKey]) + decodeIds(oldRaw)
+            val encoded = encodeJsonStringSet(merged, sorted = true)
+            val updated =
+                if (encoded == null) {
+                    current - oldKey
+                } else {
+                    (current - oldKey) + (newKey to encoded)
+                }
+            val committed =
+                if (updated.isEmpty()) secureStore.clearDurably() else secureStore.replaceAllDurably(updated)
+            check(committed) { "hidden message move not saved" }
+            if (legacyPreferences.contains(oldKey)) legacyPreferences.edit().remove(oldKey).commit()
+            merged
+        }
+    }
+
+    /** Returns normalized group IDs with stored hidden messages for [accountPrefix], throwing if Keystore fails. */
+    @Synchronized
+    fun groupIdsForAccount(accountPrefix: String): Set<String> {
+        migrateLegacyLocked()
+        check(legacyMigrated) { "legacy hidden message migration incomplete" }
+        return secureStore
+            .readAll(fresh = true)
+            .keys
+            .filter { it.startsWith(accountPrefix) }
+            .mapNotNullTo(mutableSetOf()) { key ->
+                MessageHidePreferences.normalizedGroupId(key.removePrefix(accountPrefix))
+            }
+    }
+
+    @Synchronized
     fun removeMatchingDurably(
         throwOnCommitFailure: Boolean,
         predicate: (String) -> Boolean,
-    ): Boolean {
-        val legacyKeys =
-            legacyPreferences.all.keys.filter { it.startsWith(MessageHidePreferences.KEY_PREFIX) && predicate(it) }
-        if (legacyKeys.isNotEmpty()) {
-            val edit = legacyPreferences.edit()
-            legacyKeys.forEach(edit::remove)
-            val committed = edit.commit()
-            if (!committed) {
-                check(!throwOnCommitFailure) { "legacy hidden message cleanup not saved" }
-                return false
-            }
-        }
-        val current =
-            try {
-                migrateLegacyLocked()
-                secureStore.readAll()
-            } catch (_: GeneralSecurityException) {
-                check(!throwOnCommitFailure) { "hidden message cleanup not saved" }
-                return false
-            }
-        val kept = current.filterKeys { !predicate(it) }
-        val removedEncrypted = kept.size != current.size
-        if (removedEncrypted) {
-            val committed =
-                try {
-                    if (kept.isEmpty()) secureStore.clearDurably() else secureStore.replaceAllDurably(kept)
-                } catch (_: GeneralSecurityException) {
-                    false
-                }
-            if (!committed) {
-                check(!throwOnCommitFailure) { "hidden message cleanup not saved" }
-                return false
-            }
-        }
-        return true
-    }
+    ): Boolean =
+        removeMatchingSecureAndLegacy(
+            secureStore = secureStore,
+            policy =
+                SecureStoreRemovalPolicy(
+                    legacyPreferences = legacyPreferences,
+                    legacyKeyFilter = { it.startsWith(MessageHidePreferences.KEY_PREFIX) },
+                    clearWhenEmpty = true,
+                    failureMessage = if (throwOnCommitFailure) "hidden message cleanup not saved" else null,
+                    legacyFailureMessage =
+                        if (throwOnCommitFailure) "legacy hidden message cleanup not saved" else null,
+                ),
+            migrateLegacy = ::migrateLegacyLocked,
+            predicate = predicate,
+        ).second
 
     @Suppress("ReturnCount")
     private fun migrateLegacyLocked() {
@@ -113,9 +124,8 @@ internal class MessageHideSecureStore private constructor(
             legacyPreferences.all.entries
                 .filter { (key, _) -> key.startsWith(MessageHidePreferences.KEY_PREFIX) }
                 .mapNotNull { (key, value) ->
-                    val rawSet = (value as? Set<*>)?.filterIsInstance<String>() ?: return@mapNotNull null
-                    val ids = rawSet.mapNotNull(MessageHidePreferences::normalizedMessageId).toSet()
-                    key to ids
+                    val raw = (value as? Set<*>)?.filterIsInstance<String>() ?: return@mapNotNull null
+                    key to raw.mapNotNull(MessageHidePreferences::normalizedMessageId).toSet()
                 }.toMap()
         if (legacyEntries.isEmpty()) {
             legacyMigrated = true
@@ -124,25 +134,23 @@ internal class MessageHideSecureStore private constructor(
         val existing = secureStore.readAll()
         val merged = existing.toMutableMap()
         legacyEntries.forEach { (key, legacyIds) ->
-            val combined = decodeIds(merged[key]) + legacyIds
-            if (combined.isNotEmpty()) merged[key] = encodeIds(combined)
+            encodeJsonStringSet(decodeIds(merged[key]) + legacyIds, sorted = true)?.let { merged[key] = it }
         }
-        val saved = merged == existing || secureStore.replaceAllDurably(merged)
-        if (!saved) return
+        if (merged != existing && !secureStore.replaceAllDurably(merged)) return
         val edit = legacyPreferences.edit()
         legacyEntries.keys.forEach(edit::remove)
-        if (edit.commit()) {
-            legacyMigrated = true
-        }
+        if (edit.commit()) legacyMigrated = true
     }
 
     companion object {
         private const val LEGACY_PREFERENCES_NAME = "whitenoise"
         const val SECURE_PREFERENCES_NAME = "whitenoise.hidden_messages.keystore"
         private const val KEY_ALIAS = "whitenoise.hidden_messages.aes_gcm.v1"
-
-        @Volatile
-        private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
+        private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
+        private val dynamicKeyProvider =
+            object : SecureStoreKeyProvider {
+                override fun secretKey() = keyProviders.current.secretKey()
+            }
 
         fun create(
             context: Context,
@@ -150,111 +158,71 @@ internal class MessageHideSecureStore private constructor(
         ): MessageHideSecureStore {
             val app = context.applicationContext
             val defaultLegacy = app.getSharedPreferences(LEGACY_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val isDefault = legacyPreferences === defaultLegacy
             val secure =
-                if (legacyPreferences === defaultLegacy) {
-                    KeystoreSecureStore(
-                        context = app,
-                        fileName = SECURE_PREFERENCES_NAME,
-                        keyProvider = keyProvider,
-                        cacheReads = true,
-                        rollbackOnFailedCommit = true,
-                    )
-                } else {
-                    KeystoreSecureStore(
-                        context = null,
-                        fileName = SECURE_PREFERENCES_NAME,
-                        keyProvider = keyProvider,
-                        cacheReads = true,
-                        backingPreferences = legacyPreferences,
-                        rollbackOnFailedCommit = true,
-                    )
-                }
+                KeystoreSecureStore(
+                    context = if (isDefault) app else null,
+                    fileName = SECURE_PREFERENCES_NAME,
+                    keyProvider = dynamicKeyProvider,
+                    cacheReads = true,
+                    backingPreferences = if (isDefault) null else legacyPreferences,
+                    rollbackOnFailedCommit = true,
+                )
             return MessageHideSecureStore(secure, legacyPreferences)
         }
 
-        fun forPreferences(preferences: SharedPreferences): MessageHideSecureStore =
-            MessageHideSecureStore(
-                secureStore =
-                    KeystoreSecureStore(
-                        context = null,
-                        fileName = SECURE_PREFERENCES_NAME,
-                        keyProvider = keyProvider,
-                        cacheReads = true,
-                        backingPreferences = preferences,
-                        rollbackOnFailedCommit = true,
-                    ),
-                legacyPreferences = preferences,
-            )
-
-        /** Robolectric cannot load Android Keystore; production always uses its Keystore-backed key. */
-        @VisibleForTesting
-        internal fun installKeyProvider(provider: SecureStoreKeyProvider?) {
-            keyProvider = provider ?: AndroidKeystoreSecretKeyProvider(KEY_ALIAS)
+        fun forPreferences(preferences: SharedPreferences): MessageHideSecureStore {
+            val secure =
+                KeystoreSecureStore(
+                    context = null,
+                    fileName = SECURE_PREFERENCES_NAME,
+                    keyProvider = dynamicKeyProvider,
+                    cacheReads = true,
+                    backingPreferences = preferences,
+                    rollbackOnFailedCommit = true,
+                )
+            return MessageHideSecureStore(secure, preferences)
         }
 
-        private fun encodeIds(ids: Set<String>): String = JSONArray(ids.sorted()).toString()
+        @VisibleForTesting
+        internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keyProviders.install(provider)
 
         private fun decodeIds(raw: String?): Set<String> {
-            if (raw.isNullOrEmpty()) return emptySet()
-            return runCatching {
-                val array = JSONArray(raw)
-                (0 until array.length())
-                    .mapNotNull { MessageHidePreferences.normalizedMessageId(array.optString(it)) }
-                    .toSet()
-            }.getOrDefault(emptySet())
+            val normalize = MessageHidePreferences::normalizedMessageId
+            return decodeJsonStringSet(raw, normalize)
         }
     }
 }
 
-/**
- * Local UI preference for per-account, per-group message hides ("Delete for me").
- * Stores only user-hidden message ids — not protocol data (AGENTS.md), encrypted at rest via [MessageHideSecureStore].
- */
+/** Local UI preference for per-account, per-group message hides ("Delete for me"). */
 internal object MessageHidePreferences {
     internal const val KEY_PREFIX = "hidden_messages:"
-    private const val KEY_SEPARATOR = ":"
 
-    fun normalizedAccountRef(accountRef: String?): String? =
-        accountRef
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+    fun normalizedAccountRef(accountRef: String?): String? = normalizedTrimmed(accountRef)
 
-    fun normalizedGroupId(groupIdHex: String): String? =
-        groupIdHex
-            .trim()
-            .lowercase(Locale.ROOT)
-            .takeIf { it.isNotEmpty() }
+    fun normalizedGroupId(groupIdHex: String): String? = normalizedLowerHex(groupIdHex)
 
-    fun normalizedMessageId(messageIdHex: String): String? =
-        messageIdHex
-            .trim()
-            .lowercase(Locale.ROOT)
-            .takeIf { it.isNotEmpty() }
-
-    private fun accountKeySegment(account: String): String = "${account.length}$KEY_SEPARATOR$account"
+    fun normalizedMessageId(messageIdHex: String): String? = normalizedLowerHex(messageIdHex)
 
     fun preferenceKey(
         accountRef: String?,
         groupIdHex: String,
     ): String? {
-        val account = normalizedAccountRef(accountRef) ?: return null
+        val prefix = accountKeyPrefix(accountRef) ?: return null
         val group = normalizedGroupId(groupIdHex) ?: return null
-        return "$KEY_PREFIX${accountKeySegment(account)}$KEY_SEPARATOR$group"
+        return prefix + group
     }
 
     fun accountKeyPrefix(accountRef: String?): String? {
         val account = normalizedAccountRef(accountRef) ?: return null
-        return "$KEY_PREFIX${accountKeySegment(account)}$KEY_SEPARATOR"
+        return "$KEY_PREFIX${account.length}:$account:"
     }
 
     fun readHiddenMessageIds(
         store: MessageHideSecureStore,
         accountRef: String?,
         groupIdHex: String,
-    ): Set<String> {
-        val key = preferenceKey(accountRef, groupIdHex) ?: return emptySet()
-        return store.readHiddenIds(key)
-    }
+    ): Set<String> = preferenceKey(accountRef, groupIdHex)?.let(store::readHiddenIds).orEmpty()
 
     fun readHiddenMessageIds(
         preferences: SharedPreferences,
@@ -285,10 +253,7 @@ internal object MessageHidePreferences {
         return when {
             key == null || messageId == null || current == null -> null
             messageId in current -> current
-            else -> {
-                val updated = current + messageId
-                if (store.writeHiddenIds(key, updated)) updated else null
-            }
+            else -> (current + messageId).takeIf { store.writeHiddenIds(key, it) }
         }
     }
 
@@ -313,10 +278,10 @@ internal object MessageHidePreferences {
     fun clearAccount(
         store: MessageHideSecureStore,
         accountRef: String?,
-    ): Boolean {
-        val prefix = accountKeyPrefix(accountRef) ?: return false
-        return store.removeMatchingDurably(throwOnCommitFailure = false) { it.startsWith(prefix) }
-    }
+    ): Boolean =
+        accountKeyPrefix(accountRef)?.let { prefix ->
+            store.removeMatchingDurably(throwOnCommitFailure = false) { it.startsWith(prefix) }
+        } == true
 
     @Synchronized
     fun clearAccount(

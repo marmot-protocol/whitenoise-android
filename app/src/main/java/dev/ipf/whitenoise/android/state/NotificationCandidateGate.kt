@@ -153,12 +153,14 @@ internal class NotificationCandidateGate(
         update: NotificationUpdateFfi,
         messageIdHex: String,
     ): NotificationCandidateState {
+        // Capture the caller's per-update scope before candidateReads dispatches on its own scope.
+        val readScope = currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
         repeat(NOTIFICATION_CANDIDATE_ATTEMPTS) {
             runCatchingCancellable {
                 candidateReads.read(
                     key = readKey(update, messageIdHex.lowercase()),
                     timeoutMillis = notificationCandidateTimeoutMillis,
-                ) { readState(update, messageIdHex) }
+                ) { readState(update, messageIdHex, readScope) }
             }.getOrNull()?.let { return it }
         }
         return NotificationCandidateState.Unknown
@@ -175,6 +177,7 @@ internal class NotificationCandidateGate(
     private suspend fun readState(
         update: NotificationUpdateFfi,
         messageIdHex: String,
+        readScope: NotificationUpdateReadScope? = null,
     ): NotificationCandidateState {
         val hidden = withContext(Dispatchers.IO) { host.hiddenMessageIds(update.accountRef, update.groupIdHex) }
         if (hidden.any { it.equals(messageIdHex, ignoreCase = true) }) return NotificationCandidateState.Removed
@@ -182,7 +185,9 @@ internal class NotificationCandidateGate(
         if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
             return NotificationCandidateState.PendingInvite
         }
-        val latest = host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
+        val latest =
+            readScope?.takeLatestTimelinePage()
+                ?: host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
         val page =
             if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
                 latest

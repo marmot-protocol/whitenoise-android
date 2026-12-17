@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 
 /**
  * Chat-list previews cap the flattened string here: the row is one ellipsized
@@ -101,14 +102,16 @@ private fun MarkdownPreviewProjection.previewSubSequence(maxLength: Int): Markdo
     return subSequence(0, end)
 }
 
-/** Clamps a requested UTF-16 offset and backs off when truncation would split a surrogate pair. */
+/** Clamps a requested UTF-16 offset and backs off when truncation would split a surrogate pair or subdivision flag. */
 private fun String.previewSafeEnd(maxLength: Int): Int {
     val end = maxLength.coerceIn(0, length)
-    return if (end > 0 && end < length && Character.isHighSurrogate(this[end - 1])) {
-        end - 1
-    } else {
-        end
-    }
+    val surrogateSafe =
+        if (end > 0 && end < length && Character.isHighSurrogate(this[end - 1])) {
+            end - 1
+        } else {
+            end
+        }
+    return ProfileSanitizer.subdivisionFlagSafeEnd(this, surrogateSafe)
 }
 
 /** Bounds raw code before sanitizing and collapsing whitespace into a single styled preview segment. */

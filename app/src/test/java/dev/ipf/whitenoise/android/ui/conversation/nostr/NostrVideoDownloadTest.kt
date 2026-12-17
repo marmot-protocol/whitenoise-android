@@ -169,9 +169,28 @@ class NostrVideoDownloadTest {
         File(current, "video-1.bin").writeText("open")
         val orphan = File(current.parentFile, "process-old").apply { mkdirs() }
         File(orphan, "video-2.bin").writeText("left behind")
+        val legacyReplayCache = File(orphan, "replay-cache").apply { mkdirs() }
+        File(legacyReplayCache, "stale.bin").writeText("legacy replay copy")
         sweepOrphanedNostrVideoFiles(cache)
         assertEquals(listOf(current.name), current.parentFile!!.list()!!.toList())
         assertEquals("open", File(current, "video-1.bin").readText())
+    }
+
+    @Test
+    fun downloadNostrVideoLeavesNoFilesOutsideGivenPlayerDirectory() {
+        val cache = temporary.newFolder("cache-no-sidecar")
+        val processDir = nostrVideoDirectory(cache).apply { mkdirs() }
+        val playerDir = File(processDir, "player-1").apply { mkdirs() }
+        val bytes = ByteArray(1024) { it.toByte() }
+        val downloaded = requireNotNull(download(playerDir, VIDEO_URL) { bytes.toResponseBody() })
+        assertEquals(playerDir, downloaded.parentFile)
+        val allFiles =
+            cache
+                .walkTopDown()
+                .filter(File::isFile)
+                .map(File::getCanonicalFile)
+                .toList()
+        assertEquals(listOf(downloaded.canonicalFile), allFiles)
     }
 
     private fun download(

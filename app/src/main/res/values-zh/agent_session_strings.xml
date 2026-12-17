@@ -32,6 +32,7 @@
     <string name="agent_approval_declined">已拒绝</string>
     <string name="agent_approval_expired">不再需要</string>
     <string name="agent_request_sent">等待 %1$s。</string>
+    <string name="agent_request_unanswered">尚未收到回复。请重试。</string>
     <string name="agent_question_send">发送回答</string>
     <string name="agent_question_single_choice">选择一项</string>
     <string name="agent_question_multiple_choice">可多选</string>
@@ -75,6 +76,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s，等待你。代理选项</string>
     <string name="agent_selector_description_waiting">%1$s，等待回复。代理选项</string>
     <string name="agent_selector_details">代理详细信息</string>
+    <string name="agent_selector_more_settings">更多设置</string>
     <string name="agent_selector_loading">正在加载…</string>
     <string name="agent_selector_description_unknown">%1$s。代理选项</string>
     <string name="composer_agent_commands">代理命令</string>
@@ -87,6 +89,32 @@
     <plurals name="agent_needs_you_many">
         <item quantity="other">%1$d 个请求需要你</item>
     </plurals>
+    <string name="agent_working_two">%1$s 和 %2$s 正在处理</string>
+    <plurals name="agent_working_many">
+        <item quantity="other">%1$d 个代理正在处理</item>
+    </plurals>
+    <string name="agent_working_show_stops">为每个代理显示停止按钮</string>
+    <string name="agent_working_description">正在处理：%1$s</string>
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的请求</string>
+    <string name="agent_selector_description_several">此聊天中有 %1$d 个代理。代理选项</string>
+    <string name="agent_selector_description_several_waiting_for_you">此聊天中有 %1$d 个代理，%2$s 等待你。代理选项</string>
+    <string name="agent_selector_description_several_waiting">此聊天中有 %1$d 个代理，%2$s 等待回复。代理选项</string>
+    <string name="agent_overview_no_session_status">无活动会话</string>
+    <string name="agent_overview_no_session_message">此代理暂未提供会话控制。你可以打开下方的“活动”查看聊天活动。</string>
+    <string name="agent_account_badge_label">代理</string>
+    <string name="agent_account_badge_description">AI 代理</string>
+    <string name="agent_setting_suggestions">仅供参考。可用选项取决于智能体。</string>
+    <string name="agent_setting_no_choices">此智能体尚未提供选项。</string>
+    <string name="agent_attachment_cant_read_one">%1$s 无法读取这个文件</string>
+    <string name="agent_attachment_cant_read_all">%1$s 无法读取其中的部分文件</string>
+    <string name="agent_attachment_some_agents_cant_read">部分代理无法读取所有文件</string>
+    <string name="agent_model_change_pending">正在等待 %1$s 确认 %2$s。</string>
+    <string name="agent_model_change_unconfirmed">%1$s 尚未确认下一轮会使用 %2$s。</string>
+    <string name="agent_model_next_prompt">%1$s 将在下一轮使用 %2$s。</string>
+    <string name="agent_model_wait_for_turn">当前轮次结束后，%1$s 将使用 %2$s。</string>
+    <string name="agent_model_follow_up_selected">发送后，消息将加入与 %1$s 正在进行的对话轮次。%2$s 将用于下一轮。</string>
+    <string name="agent_model_follow_up">继续当前轮次</string>
+    <string name="agent_model_use_current">使用 %1$s</string>
+    <string name="agent_model_send_wait">发送前请检查代理的模型</string>
 </resources>

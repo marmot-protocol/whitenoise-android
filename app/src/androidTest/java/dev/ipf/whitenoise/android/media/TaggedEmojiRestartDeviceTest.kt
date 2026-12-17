@@ -11,7 +11,6 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.EmojiUploadCache
 import dev.ipf.whitenoise.android.state.LocalEmojiArtwork
@@ -22,6 +21,7 @@ import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.recoverOrRecordTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.recoverTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.sendConversationText
 import dev.ipf.whitenoise.android.state.sendTextWithCustomEmoji
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +65,7 @@ class TaggedEmojiRestartDeviceTest {
                     root.absolutePath,
                     relays,
                     MarmotOptions(
-                        deployment = marmotDeploymentWhiteNoise(),
+                        deployment = FixtureSession.mediaDeployment(blobPort),
                         relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
                     ),
                 )

@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Você ainda tem este dispositivo?</string>
     <string name="sign_in_detail_new">Alguém entrou em outro dispositivo. Se foi você, pode vinculá-lo. Se for um app seu que você não quer vincular, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
+    <string name="sign_in_detail_new_external_signer">Alguém entrou em outro dispositivo. Se for seu, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
     <string name="sign_in_detail_before">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, vincule este dispositivo a partir dele ou comece do zero. Se não o reconhece, toque em “Não reconheço”.</string>
+    <string name="sign_in_detail_before_external_signer">Este dispositivo já estava conectado à conta antes deste. Se não o reconhece, toque em “Não reconheço”.</string>
     <string name="sign_in_previously_linked">Um dispositivo vinculado aqui anteriormente não está na lista atual deste dispositivo. Abra os dois dispositivos para verificar o vínculo.</string>
     <string name="sign_in_reject">Não fui eu</string>
     <string name="sign_in_reject_confirm">Todos os seus dispositivos vão registrar que esse acesso não foi seu e exibir um alerta de segurança. O dispositivo continuará conectado à conta e sua chave continuará a mesma.</string>
@@ -171,9 +173,6 @@
     <string name="link_offer_detail">Se você usa esta conta em outro dispositivo, vincule este para ver suas conversas aqui. Você vai comparar os emojis nos dois dispositivos.</string>
     <string name="link_offer_reminder">Vincule este dispositivo para ver as conversas dos seus outros dispositivos.</string>
     <string name="link_request_default_label">Novo dispositivo</string>
-    <string name="link_request_options">Opções</string>
-    <string name="link_request_options_detail">Escolha se deseja compartilhar as conversas e o histórico delas.</string>
-    <string name="explanation_link_request_options">Abre o que o novo dispositivo recebe.</string>
     <string name="device_move_advanced">Avançado</string>
     <string name="setup_device_link_next">Depois de entrar, você pode vincular este dispositivo para receber as conversas dos seus outros dispositivos.</string>
     <string name="unlinked_account_remove_for">Remover %1$s deste dispositivo</string>
@@ -219,14 +218,16 @@
     <string name="link_request_expired_attempt">Um dispositivo tentou vincular-se em %1$s.</string>
     <string name="link_consent_requested_at">Pedido às %1$s</string>
     <string name="link_consent_access">Um dispositivo vinculado pode ler suas conversas, receber o histórico e enviar mensagens em seu nome.</string>
-    <string name="link_consent_have_device">Continue apenas se você começou a configurar o White Noise em um dispositivo que está à sua frente.</string>
     <string name="link_consent_scam">O White Noise nunca entrará em contato para pedir que você vincule um dispositivo ou confira emojis. Se alguém pediu isso, é um golpe.</string>
     <string name="link_consent_on_call">Você está em uma chamada. Golpistas costumam orientar as vítimas por telefone a vincular um dispositivo.</string>
     <string name="link_consent_with_me">Estou com o novo dispositivo</string>
     <string name="link_consent_did_not_start">Não fui eu que iniciei isso</string>
     <string name="link_consent_someone_asked">Alguém me pediu para fazer isso</string>
     <string name="link_consent_unlock">Desbloqueie este telefone para comparar os emojis</string>
-    <string name="link_consent_lock_required">Configure um bloqueio de tela neste telefone para vincular um dispositivo.</string>
+    <string name="link_device_auth_title">Confirme sua identidade para vincular este dispositivo</string>
+    <string name="device_move_auth_title">Confirme sua identidade para mover este dispositivo</string>
+    <string name="device_detail_remove_auth_title">Confirme sua identidade para remover este dispositivo</string>
+    <string name="devices_repair_auth_title">Confirme sua identidade para reparar o vínculo deste dispositivo</string>
     <string name="link_consent_report_guidance">Vinculação recusada. Abra o acesso em Dispositivos para denunciá-lo.</string>
     <string name="link_touch_blocked">Outro aplicativo está cobrindo o White Noise. Feche a janela dele e tente novamente.</string>
 </resources>

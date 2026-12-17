@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -141,8 +140,8 @@ class PhotoEditorCommitterTest {
         sourceBytes: ByteArray = solidPng(),
         onEncode: () -> Unit = {},
     ): CommitFixture {
-        val payloads = CommitPayloads()
-        val sourceStrings = CommitStrings()
+        val payloads = InMemoryEditorPayloads()
+        val sourceStrings = InMemoryEditorStrings()
         val sources =
             EditorSourceStore(
                 payloads = payloads,
@@ -151,8 +150,8 @@ class PhotoEditorCommitterTest {
             )
         val lease = (sources.stageBytes(sourceBytes) as EditorSourceStageResult.Success).lease
         val original = attachment(sourceBytes)
-        val gateway = CommitGateway(draft(original))
-        val sessions = EditorSessionStore(CommitStrings())
+        val gateway = InMemoryMessageDraftGateway(draft(original))
+        val sessions = EditorSessionStore(InMemoryEditorStrings())
         val dispatcher = UnconfinedTestDispatcher()
         val repository = MessageDraftRepository(gateway, sessions, dispatcher)
         val renderer =
@@ -208,7 +207,7 @@ class PhotoEditorCommitterTest {
     private data class CommitFixture(
         val original: MessageDraftAttachmentFfi,
         val sourceLeaseId: String,
-        val gateway: CommitGateway,
+        val gateway: InMemoryMessageDraftGateway,
         val sessions: EditorSessionStore,
         val committer: PhotoEditorCommitter,
     )
@@ -216,83 +215,5 @@ class PhotoEditorCommitterTest {
     companion object {
         private const val ACCOUNT = "account"
         private const val GROUP = "group"
-    }
-}
-
-private class CommitGateway(
-    var current: MessageDraftFfi?,
-) : MessageDraftGateway {
-    var saveCalls = 0
-
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current
-
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi =
-        MessageDraftFfi(
-            groupIdHex = groupIdHex,
-            content = content,
-            replyToMessageIdHex = replyToMessageIdHex,
-            mediaAttachments = mediaAttachments,
-            createdAtMs = current?.createdAtMs ?: 1,
-            updatedAtMs = (current?.updatedAtMs ?: 0) + 1,
-        ).also {
-            saveCalls += 1
-            current = it
-        }
-
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        current = null
-    }
-
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private class CommitPayloads : EditorEncryptedPayloadStore {
-    private val values = mutableMapOf<String, ByteArray>()
-
-    override fun prepare() = Unit
-
-    override fun contains(key: String): Boolean = key in values
-
-    override fun get(key: String): ByteArray? = values[key]?.copyOf()
-
-    override fun put(
-        key: String,
-        bytes: ByteArray,
-    ): Boolean {
-        values[key] = bytes.copyOf()
-        return true
-    }
-
-    override fun remove(key: String) {
-        values.remove(key)
-    }
-
-    override fun clear() = values.clear()
-}
-
-private class CommitStrings : EditorStringStore {
-    private var values = mapOf<String, String>()
-
-    override fun readAll(): Map<String, String> = values
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() {
-        values = emptyMap()
     }
 }

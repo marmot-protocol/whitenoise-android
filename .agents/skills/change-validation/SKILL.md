@@ -7,17 +7,25 @@ description: Choose and report White Noise Android verification for a specific c
 
 Identify the changed behavior, real entry point, current base and candidate commit. Read the
 [CI request policy](../../../docs/ci-request-policy.md) for exact-head checks, test selection, retries and previews.
-Run applicable non-compiling preflight such as patch whitespace and checked links. Hosted CI runs compilation,
-tests, lint and APK builds. Record the actual classifier result, applicable tooling and documentation validators,
-and required aggregate even for docs-only changes. Regular allowlisted guidance can qualify as docs-only. Skill
-files, symlink adapters and workflows use the classifier's conservative path.
+Before a `develop` PR is ready for review, run `just precommit` and the tests affected by the change. Record commands
+and results in the PR, and use exact-head hosted CI for tests that require it. Keep the existing device and
+release qualification gates. Record the actual classifier result, applicable tooling and documentation
+validators, and required aggregate even for docs-only changes. Regular allowlisted guidance can qualify as
+docs-only. Skill files, symlink adapters and workflows use the classifier's conservative path.
 
 Load the policy for the part of the change that needs it.
 
+- When adding a `scripts/test_*.py` suite, wire it into a workflow step and check the registration
+  before pushing with `python3 -m unittest scripts.test_tooling_tests_are_wired`.
+- Check the workflow path filter and `@PullRequestDeviceSmoke` selection for changed `androidTest` cases.
+  For cases the PR run omits, dispatch `android-instrumented.yml` on the branch or use the case's dedicated
+  fixture if the connected suite excludes it. Cite each result at the head before marking the PR ready.
 - Bug fixes use a [registered invariant or supported exemption](../../../docs/invariant-gates.md).
 - Update the [permanent manual scenario and source fragments](../../../docs/manual-release-testing/README.md) for user-visible behavior.
   Rendering changes also use [screenshot coverage](../../../README.md#screenshot-tests). Commit intentional
   baseline updates and verify both distributions. English changes need [every shipped locale](../../../docs/translating.md#keep-shipped-locales-current).
+  When shortening a translation for large text, check that it still conveys the English meaning
+  and meets the expectations in the corresponding manual test case.
 - Native artifacts follow the [MarmotKit guide](../../../docs/updating-marmotkit.md). Dependency changes use the
   [dependency security guide](../../../docs/dependency-security.md).
 

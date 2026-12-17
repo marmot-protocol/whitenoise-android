@@ -34,6 +34,15 @@
         "test_ids": [
           "ONB-027"
         ]
+      },
+      {
+        "surface": "RemoteSignerQrScanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairingContent.kt",
+        "anchor": "fun RemoteSignerQrScanner(",
+        "test_ids": [
+          "ONB-027",
+          "SEC-022"
+        ]
       }
     ],
     "settings_controls": [

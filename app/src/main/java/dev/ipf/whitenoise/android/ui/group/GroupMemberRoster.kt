@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -219,15 +220,7 @@ internal fun GroupMemberRosterRow(
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val invitationLine = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary: (@Composable () -> Unit)? =
-        if (deviceBlock == null) {
-            invitationLine
-        } else {
-            {
-                invitationLine?.invoke()
-                AccountDeviceBlockerLine(deviceBlock)
-            }
-        }
+    val secondary = memberSecondaryContent(invitationLine, deviceBlock)
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
             // The member list is already the group context (#4892); the sheet keeps it for this
@@ -256,6 +249,8 @@ internal fun GroupMemberRosterRow(
             avatarSeed = member.memberIdHex,
             avatarUrl = controller.memberAvatarUrl(member),
             followedAccount = member.memberIdHex,
+            officialAccount = member.memberIdHex,
+            agentAccount = member.memberIdHex.takeUnless { isSelfRow },
             modifier =
                 if (index == 0) {
                     profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
@@ -263,13 +258,22 @@ internal fun GroupMemberRosterRow(
                     profileLaunch.first
                 },
             onClick = if (opensProfile) profileLaunch.second else null,
-            trailing =
-                if (opensProfile) {
-                    { ChatInfoRowChevron() }
-                } else {
-                    null
-                },
+            trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
             avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
         )
     }
 }
+
+private fun memberSecondaryContent(
+    invitationLine: (@Composable () -> Unit)?,
+    deviceBlock: AccountDevicesBlockFfi?,
+): (@Composable () -> Unit)? =
+    if (deviceBlock == null) {
+        invitationLine
+    } else {
+        {
+            invitationLine?.invoke()
+            AccountDeviceBlockerLine(deviceBlock)
+        }
+    }

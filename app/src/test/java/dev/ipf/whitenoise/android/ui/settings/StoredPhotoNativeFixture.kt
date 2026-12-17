@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.nativeBoundary
 import dev.ipf.whitenoise.android.ui.medialibrary.FakeAttachmentVersion
 import dev.ipf.whitenoise.android.ui.medialibrary.historyEntry
@@ -48,7 +49,7 @@ internal class StoredPhotoNative(
         WhiteNoiseAppState::class.java
             .getDeclaredField("marmotRuntime")
             .apply { isAccessible = true }
-            .set(state, AppMarmotRuntime("stored-photo-test", nativeBoundary(::answer)))
+            .set(state, AppMarmotRuntime("stored-photo-test", nativeBoundary(handler = ::answer)))
         return state
     }
 
@@ -78,9 +79,9 @@ internal class StoredPhotoNative(
         val target = AttachmentLocalTargetFfi(STORED_PHOTO_MESSAGE, STORED_PHOTO_SOURCE, 0u)
         val exact = args[0] == ACCOUNT_REF && args[1] == STORED_PHOTO_GROUP && args[2] == listOf(target)
         return if (expect("attachmentLocalAssets", exact)) {
-            AttachmentLocalAssetFfi(RETAINED_PHOTO, photo.size.toULong())
+            localAssetFixture(RETAINED_PHOTO, photo.size.toULong())
         } else {
-            AttachmentLocalAssetFfi(null, 0u)
+            localAssetFixture(null, 0u)
         }
     }
 

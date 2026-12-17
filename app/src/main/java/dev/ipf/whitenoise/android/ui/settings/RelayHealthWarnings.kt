@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -19,7 +17,6 @@ import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -95,8 +92,6 @@ internal fun LazyListScope.relayHealthSection(
     addition?.let { warning ->
         item(key = "${warning.tag()}.repair") {
             val label = if (backup) R.string.relay_health_add_backup_inbox else R.string.relay_health_add_inbox
-            val explanation =
-                Explanation(stringResource(label), stringResource(R.string.explanation_relays_health_repair))
             WhiteNoiseButton(
                 onClick = view.onAddInbox,
                 modifier =
@@ -104,7 +99,7 @@ internal fun LazyListScope.relayHealthSection(
                         .fillMaxWidth()
                         .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                         .testTag("${warning.tag()}.repair")
-                        .explainOnLongPress(explanation),
+                        .explainOnLongPress(label, R.string.explanation_relays_health_repair),
                 enabled = !busy && listsLoaded,
             ) { Text(stringResource(label)) }
         }

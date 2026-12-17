@@ -211,6 +211,22 @@
         "test_ids": [
           "SET-079"
         ]
+      },
+      {
+        "surface": "Update the approving device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
+        "anchor": "R.string.link_request_update_this",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
+        "surface": "Incompatible linking methods",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
+        "anchor": "R.string.link_request_missing_capability",
+        "test_ids": [
+          "SET-061"
+        ]
       }
     ]
   },

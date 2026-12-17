@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -68,7 +66,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -80,23 +77,21 @@ import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
+import dev.ipf.whitenoise.android.state.bubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
@@ -242,14 +237,9 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly = readOnly || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
-    val protocolAttachments =
-        rememberMessageAttachments(
-            tags = record.tags,
-            messageIdHex = record.messageIdHex,
-            sourceEpoch = record.sourceEpoch,
-            projectedMedia = item.projected?.media,
-        )
+    val actionsReadOnly =
+        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
     val messageAttachments =
@@ -273,12 +263,7 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability =
-        if (readOnly) {
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
-        } else {
-            controller.deleteCapabilityFor(record, alreadyDeleted = deleted, optimisticKeyOverride = item.id)
-        }
+    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled
@@ -309,11 +294,7 @@ internal fun MessageBubble(
     val bubbleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
     val bubbleSide = if (mine) BubbleSide.Mine else BubbleSide.Other
     val customBubbleArgb =
-        appState.effectiveBubbleColorArgb(
-            theme = bubbleTheme,
-            side = bubbleSide,
-            groupIdHex = controller.group.groupIdHex,
-        )
+        appState.bubbleColorArgb(bubbleTheme, bubbleSide, controller.group.groupIdHex, controller.boundAccountRef)
     val colorScheme = MaterialTheme.colorScheme
     val customBubbleColorActive =
         bubbleTheme != BubbleTheme.Amoled && customBubbleArgb != null && !deleted && !persistedFailure
@@ -472,7 +453,7 @@ internal fun MessageBubble(
                 },
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
-            automaticEligible = !mine && !readOnly,
+            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, readOnly),
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
             sourceRevision = translationSourceRevision(record, editState),
@@ -606,11 +587,7 @@ internal fun MessageBubble(
             onActionMenuOpenChange(false)
         }
     }
-    val reserveSenderAvatarSlot =
-        GroupProjector.shouldShowTranscriptSenderAvatar(
-            isDm = controller.usesDirectTranscriptChrome,
-            mine = mine,
-        )
+    val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
     val showReactionSummary = reactionTallies.isNotEmpty()
@@ -746,11 +723,7 @@ internal fun MessageBubble(
 
     val pendingAttachmentsForRecord = controller.pendingAttachmentsList(record.messageIdHex)
     val bubbleMedia = rememberBubbleMedia(messageAttachments, pendingAttachmentsForRecord)
-    val mediaCaption =
-        MessageProjector.mediaCaption(
-            message = record,
-            body = editState?.latestText ?: record.plaintext,
-        )
+    val mediaCaption = bubbleMediaCaption(item, editState?.latestText)
     val outboundShareText =
         when {
             mediaReferences.isNotEmpty() || pendingAttachmentsForRecord.isNotEmpty() -> mediaCaption
@@ -763,6 +736,7 @@ internal fun MessageBubble(
         }
     val canShareMessage =
         !isPollRecord &&
+            !item.isInitialSeed &&
             !deleted &&
             !invalidated &&
             !persistedFailure &&
@@ -799,31 +773,19 @@ internal fun MessageBubble(
                     )
             )
 
-    // Whether each of the two most recent presses landed on a link: a link tap followed by a nearby text tap has
-    // already activated the link, so that pair must not also open the editor.
     val recentPressesOnLink = remember { BooleanArray(2) }
-    val canEditMessage =
-        !actionsReadOnly &&
-            mine &&
-            record.kind == 9uL &&
-            record.messageIdHex.isNotBlank() &&
-            !deleted &&
-            record.sticker == null
+    val ordinaryMessage = !actionsReadOnly && !deleted && record.supportsTextShortcut()
+    val canEditMessage = mine && ordinaryMessage
+    val shortcut =
+        swipeSettings.doubleTapReaction?.takeIf {
+            !mine && ordinaryMessage && !invalidated && it in quickReactionEmojis
+        }
 
-    /**
-     * Double-tapping the ordinary text of your own editable message opens it for editing (#3388). While this
-     * conversation's read-aloud session is active the same gesture keeps seeking there, and other messages seek or
-     * start read-aloud as before.
-     */
     val messageTextDoubleTap: (Offset) -> Unit = { position ->
-        val pressInWindow = pressState.rowCoordinates[0]?.localToWindow(position)
-        when {
-            pressInWindow == null -> Unit
-            canEditMessage && !readAloud.ownsActiveReadAloud() ->
-                if (recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(pressInWindow)) {
-                    messageActions.beginEdit()
-                }
-            else -> readAloud.seekSpeakAloudAt(pressInWindow)
+        pressState.rowCoordinates[0]?.localToWindow(position)?.let { press ->
+            readAloud.handleTextDoubleTap(press, messageActions, canEditMessage, shortcut, swipeRuntime) {
+                recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(press)
+            }
         }
     }
 
@@ -1135,7 +1097,7 @@ internal fun MessageBubble(
                             right = rightSwipe != SwipeAction.Off,
                             onDistance = { distance, direction ->
                                 swipeDirection = direction
-                                replySwipe.dragTo(distance)
+                                replySwipe.dragTo(distance, direction)
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
@@ -1144,7 +1106,11 @@ internal fun MessageBubble(
                     ).then(
                         Modifier.observeMessageTextDoubleTap(
                             enabled =
-                                !deleted && !selectionMode && !textSelectionMode && (canSpeakAloud || canEditMessage),
+                                !deleted &&
+                                    !selectionMode &&
+                                    !textSelectionMode &&
+                                    (canSpeakAloud || canEditMessage || shortcut != null),
+                            owner = listOf(swipeOwner, swipeGroup, shortcut),
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
@@ -1190,9 +1156,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.longPressWindowPosition = null
-                                        pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                        pressState.anchorMenuToMessage()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1300,7 +1264,8 @@ internal fun MessageBubble(
 
                 /** Saves the message's accepted media, ignoring taps while a save runs, then reports the outcome. */
                 fun saveAttachments() {
-                    if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return
+                    val unavailable = deleted || item.isInitialSeed || mediaReferences.isEmpty()
+                    if (unavailable || surfaces.attachmentSaveInFlight) return
                     onActionMenuOpenChange(false)
                     surfaces.attachmentSaveInFlight = true
                     appState.launchMutation {
@@ -1523,9 +1488,7 @@ internal fun MessageBubble(
                     ) {
                         {
                             if (!selectionMode && !textSelectionMode) {
-                                pressState.longPressWindowPosition = null
-                                pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                pressState.anchorMenuToMessage()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1676,31 +1639,21 @@ internal fun MessageBubble(
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
-                        EmojiLabel(
-                            appState.displayName(record.sender),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color =
-                                if (insideBubble) {
-                                    bubbleContentColor
-                                } else {
-                                    groupAuthorColor(record.sender)
-                                },
-                            modifier =
-                                Modifier
-                                    .messageRowChrome(rowMerged, appState.displayName(record.sender))
-                                    .combinedClickable(
-                                        enabled = !textSelectionMode,
-                                        onClick = { appState.openSenderProfile(controller, record.sender) },
-                                        onLongClick = {
-                                            if (!deleted && !selectionMode && !textSelectionMode) {
-                                                pressState.longPressWindowPosition = null
-                                                pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
-                                                onActionMenuOpenChange(true)
-                                            }
-                                        },
-                                    ),
+                        MessageSenderNameHeader(
+                            displayName = appState.displayName(record.sender),
+                            senderAccountIdHex = record.sender,
+                            insideBubble = insideBubble,
+                            bubbleContentColor = bubbleContentColor,
+                            rowMerged = rowMerged,
+                            clickableEnabled = !textSelectionMode,
+                            onClick = { appState.openSenderProfile(controller, record.sender) },
+                            onLongClick = {
+                                if (!deleted && !selectionMode && !textSelectionMode) {
+                                    pressState.anchorMenuToMessage()
+                                    onActionMenuOpenChange(true)
+                                }
+                            },
+                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
                 }
@@ -2329,7 +2282,8 @@ internal fun MessageBubble(
                         item = item,
                         controller = controller,
                         appState = appState,
-                        onRemoveOwnReaction = if (actionsReadOnly || deleted) null else messageActions::reactWithEmoji,
+                        onRemoveOwnReaction =
+                            if (actionsReadOnly || deleted) null else { emoji -> messageActions.reactWithEmoji(emoji) },
                         onDismissRequest = { surfaces.reactionSheetOpen = false },
                         initialEmoji = surfaces.reactionSheetEmoji,
                     )

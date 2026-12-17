@@ -34,6 +34,15 @@
         "test_ids": [
           "MED-010"
         ]
+      },
+      {
+        "surface": "Attachment read-aloud stable sentence chooser actions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentTtsPresentation.kt",
+        "anchor": "fun rememberReaderSentenceActions(",
+        "test_ids": [
+          "MED-010",
+          "TTS-004"
+        ]
       }
     ],
     "source_coverage": [

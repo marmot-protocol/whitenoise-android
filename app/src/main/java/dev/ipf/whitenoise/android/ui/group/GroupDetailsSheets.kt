@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setConversationVibrationPattern
-import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
@@ -88,7 +87,6 @@ internal fun GroupDetailsSheets(
     val conversationTitle = inputs.conversationTitle
     val isDm = inputs.isDm
     val conversationVibrationPattern = inputs.conversationVibrationPattern
-    val showBubbleColors = inputs.showBubbleColors
     val showNotificationSettings = inputs.showNotificationSettings
     val showGroupInfo = inputs.showGroupInfo
     var showVibrationPatternDialog by inputs.showVibrationPatternDialogState
@@ -99,19 +97,6 @@ internal fun GroupDetailsSheets(
     @Composable
     fun detailsRoute(content: @Composable () -> Unit) {
         GroupDetailsRoute(inputs.detailsMorph, inputs.detailsViewport, inputs.detailsMotion, appState, content)
-    }
-
-    if (showBubbleColors) {
-        BackHandler { subScreens.close() }
-        detailsRoute {
-            ChatBubbleColorsScreen(
-                appState = appState,
-                onBack = subScreens::close,
-                groupIdHex = controller.group.groupIdHex,
-                destination = "bubble-colors",
-            )
-        }
-        return true
     }
 
     MuteDurationHost(muteControl)
@@ -180,11 +165,6 @@ internal fun GroupDetailsSheets(
 
     if (inputs.addMember.showAddMemberState.value && inputs.addMember.canAdministerMembers) {
         GroupDetailsAddMembersRoute(inputs, actions)
-        return true
-    }
-
-    if (showGroupInfo) {
-        inputs.GroupInfoRoute()
         return true
     }
 

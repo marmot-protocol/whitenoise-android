@@ -38,8 +38,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleBodyFooterAndRetry
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownInlinesToAnnotatedString
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
@@ -133,7 +135,7 @@ class NostrReferencePresentationCoverageTest {
                 paragraph(uri(NEVENT, MarkdownNostrHrpFfi.NEVENT)),
                 paragraph(
                     text("Read "),
-                    MarkdownInlineFfi.Link(WEB_LINK, null, listOf(text("the docs")), LINK_WEB),
+                    linkFixture(WEB_LINK, null, listOf(text("the docs")), LINK_WEB),
                     text(" with "),
                     MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, NPUB)),
                 ),
@@ -182,7 +184,7 @@ class NostrReferencePresentationCoverageTest {
         val notes = (1..4).map { fill -> nip19("note", List(32) { fill }) }
         val inlines =
             notes.flatMap { listOf(uri(it), text(" ")) } +
-                MarkdownInlineFfi.Autolink(WEB_NEVENT, MarkdownAutolinkKindFfi.URI, LINK_WEB)
+                autolinkFixture(WEB_NEVENT, MarkdownAutolinkKindFfi.URI, LINK_WEB)
         val document = document(MarkdownBlockFfi.Paragraph(inlines))
         val represented = nostrEventReferences(document).mapTo(HashSet()) { it.reference.stableId }
 
@@ -203,7 +205,7 @@ class NostrReferencePresentationCoverageTest {
     /** A web link labelled with a carded reference keeps its label, so the link never vanishes from the prose. */
     @Test
     fun aWebLinkLabelledWithACardedReferenceKeepsItsLabel() {
-        val link = MarkdownInlineFfi.Link(WEB_LINK, null, listOf(uri(NOTE)), LINK_WEB)
+        val link = linkFixture(WEB_LINK, null, listOf(uri(NOTE)), LINK_WEB)
         val represented = nostrEventReferences(document(paragraph(link))).mapTo(HashSet()) { it.reference.stableId }
 
         val rendered =
@@ -270,7 +272,13 @@ class NostrReferencePresentationCoverageTest {
         document: MarkdownDocumentFfi,
         resolver: NostrEventCardResolver,
     ) {
-        val appState = emptyAppState()
+        val appState =
+            emptyAppState().also { state ->
+                state.runtimeMirrors.blocks.install(
+                    dev.ipf.marmotkit.BlockListSnapshotFfi(0uL, emptyList()),
+                    accountRef = state.activeAccountRef,
+                )
+            }
         val controller = ConversationController(appState, group("02".repeat(16)))
         composeRule.setContent {
             WhiteNoiseTheme {

@@ -1,6 +1,16 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPlatformLaunchers.kt",
   "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberAttachmentOpener",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPlatformLaunchers.kt",
+        "anchor": "fun rememberAttachmentOpener(",
+        "test_ids": [
+          "MED-089"
+        ]
+      }
+    ],
     "source_coverage": [
       {
         "surface": "Document save fallback dispatch preserves the guarded save request",

@@ -76,7 +76,7 @@ import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
-import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
+import dev.ipf.whitenoise.android.ui.profile.rememberImageAvailable
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -89,8 +89,9 @@ import kotlinx.coroutines.launch
  * back, so a host that answers with anything but a safe HTTPS URL can never
  * become the group's public avatar.
  */
-@Suppress("MaxLineLength")
-internal fun safeAvatarUploadUrl(url: String): String = ProfileSanitizer.androidOwnedHttpsImageUrl(url) ?: error("unsafe upload URL")
+internal fun safeAvatarUploadUrl(url: String): String =
+    ProfileSanitizer.androidOwnedHttpsImageUrl(url)
+        ?: error("unsafe upload URL")
 
 /** The name field accepts emoji only for an admin while no save or mutation runs. */
 internal fun groupNameEmojiEditable(
@@ -203,12 +204,7 @@ internal fun GroupEditScreen(
         val groupAvatar = rememberConversationGroupAvatar(appState, controller)
         val groupAvatarUrl = groupAvatar.pictureUrl
         val encryptedGroupAvatar = groupAvatar.image
-        val legacyGroupAvatarAvailable =
-            rememberAvatarImageAvailable(
-                groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
-                groupAvatar.pictureDomain,
-            )
-        val groupAvatarImageAvailable = encryptedGroupAvatar != null || legacyGroupAvatarAvailable
+        val groupAvatarImageAvailable = groupAvatar.rememberImageAvailable()
         val hasGroupImage =
             ProfileSanitizer.protocolImageUrl(controller.group.avatarUrl) != null ||
                 controller.group.imageHashHex != null
@@ -246,39 +242,61 @@ internal fun GroupEditScreen(
             }
         }
 
+        /** Runs one group image mutation with shared busy gating, failure capture, and sheet dismissal. */
+        @Suppress("TooGenericExceptionCaught")
+        fun runImageMutation(
+            attempt: Long,
+            isCurrent: () -> Boolean,
+            onSuccess: () -> Unit,
+            onError: (Exception) -> Unit,
+            action: suspend () -> Boolean,
+        ) {
+            imageSaving = true
+            controller.clearLastMutationError()
+            appState.launchMutation {
+                try {
+                    if (action()) {
+                        onSuccess()
+                    } else if (isCurrent() && controller.lastMutationError != null) {
+                        imageFailureScope.captureFailure(attempt)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (!isCurrent()) return@launchMutation
+                    onError(error)
+                    imageFailureScope.captureFailure(attempt)
+                } finally {
+                    imageSaving = false
+                }
+            }
+        }
+
         /** Apply or remove the encrypted group image and own any preparation failure shown here. */
-        @Suppress("TooGenericExceptionCaught") // The callback can surface any non-cancellation preparation failure.
         fun updateImage(prepare: suspend () -> ImageUploadDraft?) {
             val searchExit = searchTerminal
             val emojiExit = emojiImageTerminal
             if (imageSaving || controller.mutationInFlight) return
             val failureAttempt = imageFailureScope.begin()
-            imageSaving = true
-            controller.clearLastMutationError()
-            appState.launchMutation {
-                try {
-                    val draft = prepare()
-                    val change = ScopedGroupImageMutation(draft) { imageFailureScope.isCurrent(failureAttempt) }
-                    if (controller.updateGroupImage(change)) {
-                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
-                        emojiExit.closeWhenReady(ready = { !sheetBusy }) { showGroupEmojiImagePicker = false }
-                    } else if (controller.lastMutationError != null) {
-                        imageFailureScope.captureFailure(failureAttempt)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (!imageFailureScope.isCurrent(failureAttempt)) return@launchMutation
+            runImageMutation(
+                attempt = failureAttempt,
+                isCurrent = { imageFailureScope.isCurrent(failureAttempt) },
+                onSuccess = {
+                    searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
+                    emojiExit.closeWhenReady(ready = { !sheetBusy }) { showGroupEmojiImagePicker = false }
+                },
+                onError = { error ->
                     appState.presentFailure(
                         R.string.toast_couldnt_prepare_image,
                         "GROUP_IMAGE_PREPARE",
                         error,
                         detail = groupImageFailureDetail(error),
                     )
-                    imageFailureScope.captureFailure(failureAttempt)
-                } finally {
-                    imageSaving = false
-                }
+                },
+            ) {
+                val draft = prepare()
+                val change = ScopedGroupImageMutation(draft) { imageFailureScope.isCurrent(failureAttempt) }
+                controller.updateGroupImage(change)
             }
         }
 
@@ -296,7 +314,6 @@ internal fun GroupEditScreen(
                 !controller.group.unrecoverable
 
         /** Validate and publish a public HTTPS avatar URL for this group's current editor. */
-        @Suppress("TooGenericExceptionCaught") // The FFI boundary can surface unchecked non-cancellation failures.
         fun setPublicAvatarUrl(url: String) {
             val searchExit = searchTerminal
             val accountRef = appState.activeAccountRef
@@ -310,38 +327,21 @@ internal fun GroupEditScreen(
                 imageFailureScope.captureFailure(failureAttempt)
                 return
             }
-            imageSaving = true
-            controller.clearLastMutationError()
-            appState.launchMutation {
-                val attemptIsCurrent = { imageAttemptIsCurrent(failureAttempt, accountRef) }
-                try {
-                    val change = ScopedGroupImageMutation(safeUrl, attemptIsCurrent)
-                    if (controller.updateGroupAvatarUrl(change)) {
-                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
-                    } else if (attemptIsCurrent() && controller.lastMutationError != null) {
-                        imageFailureScope.captureFailure(failureAttempt)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (!attemptIsCurrent()) return@launchMutation
-                    appState.presentFailure(
-                        R.string.toast_couldnt_upload_group_image,
-                        "GROUP_AVATAR_UPDATE",
-                        error,
-                    )
-                    imageFailureScope.captureFailure(failureAttempt)
-                } finally {
-                    imageSaving = false
-                }
-            }
+            val attemptIsCurrent = { imageAttemptIsCurrent(failureAttempt, accountRef) }
+            runImageMutation(
+                attempt = failureAttempt,
+                isCurrent = attemptIsCurrent,
+                onSuccess = { searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false } },
+                onError = { error ->
+                    appState.presentFailure(R.string.toast_couldnt_upload_group_image, "GROUP_AVATAR_UPDATE", error)
+                },
+            ) { controller.updateGroupAvatarUrl(ScopedGroupImageMutation(safeUrl, attemptIsCurrent)) }
         }
 
         /**
          * Upload a device photo as a public avatar after preparation. Its plaintext bytes go to
          * Blossom because people outside the encrypted group cannot read the private group image.
          */
-        @Suppress("TooGenericExceptionCaught") // Preparation, upload, and FFI calls have different failure types.
         fun uploadPublicAvatar(
             acceptedCrop: Boolean = false,
             load: suspend () -> ImageUploadDraft,
@@ -353,45 +353,15 @@ internal fun GroupEditScreen(
             if (!imageOwnerIsCurrent() || !editable || busy) return
             if (acceptedCrop) cropRecovery.accepted()
             val failureAttempt = imageFailureScope.begin()
-            imageSaving = true
-            controller.clearLastMutationError()
-            appState.launchMutation {
-                val attemptIsCurrent = {
-                    imageAttemptIsCurrent(failureAttempt, accountRef) &&
-                        (!acceptedCrop || appState.runtimeGeneration == imageRuntime)
-                }
-                try {
-                    val attempt =
-                        GroupAvatarUploadAttempt(
-                            isCurrent = attemptIsCurrent,
-                            clockMillis = android.os.SystemClock::elapsedRealtime,
-                        )
-                    val updated =
-                        attempt.run(
-                            prepare = load,
-                            upload = { draft ->
-                                appState.marmotIo {
-                                    uploadProfileImage(accountRef, draft.plaintext, draft.mediaType, null)
-                                }
-                            },
-                            publish = { safeUrl ->
-                                val change = ScopedGroupImageMutation(safeUrl, attemptIsCurrent)
-                                controller.updateGroupAvatarUrl(change, commitIfCurrent = attemptIsCurrent)
-                            },
-                            // Any outcome — including a stale owner or an unreported `false` —
-                            // clears the saved crop evidence, so only a real interruption
-                            // shows the "interrupted" notice after recreation.
-                            finished = { if (acceptedCrop) cropRecovery.settled() },
-                        )
-                    if (updated) {
-                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
-                    } else if (attemptIsCurrent() && controller.lastMutationError != null) {
-                        imageFailureScope.captureFailure(failureAttempt)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (!attemptIsCurrent()) return@launchMutation
+            val attemptIsCurrent = {
+                imageAttemptIsCurrent(failureAttempt, accountRef) &&
+                    (!acceptedCrop || appState.runtimeGeneration == imageRuntime)
+            }
+            runImageMutation(
+                attempt = failureAttempt,
+                isCurrent = attemptIsCurrent,
+                onSuccess = { searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false } },
+                onError = { error ->
                     val uploadFailure = error as? GroupAvatarUploadFailure
                     appState.presentFailure(
                         titleRes = groupAvatarFailureTitle(uploadFailure?.stage),
@@ -399,10 +369,27 @@ internal fun GroupEditScreen(
                         throwable = error,
                         detail = groupImageFailureDetail(error),
                     )
-                    imageFailureScope.captureFailure(failureAttempt)
-                } finally {
-                    imageSaving = false
-                }
+                },
+            ) {
+                GroupAvatarUploadAttempt(
+                    isCurrent = attemptIsCurrent,
+                    clockMillis = android.os.SystemClock::elapsedRealtime,
+                ).run(
+                    prepare = load,
+                    upload = { draft ->
+                        appState.marmotIo {
+                            uploadProfileImage(accountRef, draft.plaintext, draft.mediaType, null)
+                        }
+                    },
+                    publish = { safeUrl ->
+                        val change = ScopedGroupImageMutation(safeUrl, attemptIsCurrent)
+                        controller.updateGroupAvatarUrl(change, commitIfCurrent = attemptIsCurrent)
+                    },
+                    // Any outcome — including a stale owner or an unreported `false` —
+                    // clears the saved crop evidence, so only a real interruption
+                    // shows the "interrupted" notice after recreation.
+                    finished = { if (acceptedCrop) cropRecovery.settled() },
+                )
             }
         }
 
@@ -595,6 +582,8 @@ internal fun GroupEditScreen(
                                 picture = encryptedGroupAvatar,
                                 groupAnimation = groupAvatar.groupAnimation,
                                 pictureDomain = groupAvatar.pictureDomain,
+                                publicUrl = groupAvatar.legacyPublicUrl,
+                                profileOwner = groupAvatar.profileOwner,
                             )
                         }
                     },
@@ -659,6 +648,9 @@ internal fun GroupEditScreen(
                 picture = encryptedGroupAvatar,
                 onDismiss = { avatarViewerOpen = false },
                 readLocalBytes = groupAvatar.readOriginalBytes,
+                publicUrl = groupAvatar.legacyPublicUrl,
+                profileOwner = groupAvatar.profileOwner,
+                domain = groupAvatar.pictureDomain,
                 editActionLabel = if (canEdit) stringResource(R.string.group_image_search_edit) else null,
                 onEditPicture =
                     if (canEdit) {

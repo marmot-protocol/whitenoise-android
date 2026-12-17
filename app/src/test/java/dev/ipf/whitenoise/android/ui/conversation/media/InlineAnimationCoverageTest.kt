@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Received inline image surfaces promote through one local-only, lifecycle-bound isolated playback owner. Behavior
@@ -40,9 +40,33 @@ class InlineAnimationCoverageTest {
         assertFalse("SafeHttpsGet" in source)
     }
 
-    private fun source(name: String): String =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .map { File(it, "dev/ipf/whitenoise/android/ui/conversation/media/$name") }
-            .first(File::exists)
-            .readText()
+    /** Over-budget GIFs stay idle until explicit Play and run single-pass in the isolated worker (#5365). */
+    @Test
+    fun overBudgetGifPlaybackKeepsBubbleAndViewerIdleUntilExplicitSinglePass() {
+        val bubble = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
+        val viewer = source("MediaViewerPage.kt").functionBody("ViewerPage")
+        val budget = source("ViewerGifPreviewBudget.kt")
+        val worker = mainSource("media/sandbox/WorkerAnimation.kt")
+        val service = mainSource("media/sandbox/MediaAnimationService.kt")
+        val playback = mainSource("media/ViewerGifPlayback.kt")
+        val decoder = mainSource("media/sandbox/IsolatedMediaDecoder.kt")
+        val session = mainSource("media/sandbox/IsolatedAnimationSession.kt")
+        assertTrue("decodeBubbleAttachmentImage(" in bubble)
+        assertTrue("loadViewerPageOutcome(" in viewer)
+        assertTrue("ViewerPageLoadOutcome.GifPlaybackFailed" in viewer)
+        assertTrue("admitAttachmentAnimation" in budget)
+        assertTrue("withContext(Dispatchers.Default)" in budget.functionBody("decodeBubbleAttachmentImage"))
+        assertTrue("withContext(Dispatchers.Default)" in budget.functionBody("loadViewerPageOutcome"))
+        assertTrue("precomputedAdmission =" in budget)
+        assertTrue("decodeViewerGifPlaybackDrawable(" in budget)
+        assertTrue("viewerGifPlaybackAnimation(bytes, admission)" in playback)
+        assertTrue("viewerAnimation(bytes, admission)" in playback)
+        assertTrue("precomputedAdmission = precomputedAdmission" in decoder)
+        assertTrue("admitViewerAnimationOutput(bytes, singlePassGifBudget, precomputedAdmission)" in session)
+        assertTrue("admitViewerGifAnimationSource(bytes)" in worker)
+        assertTrue("drawable.repeatCount = if (singlePass) 0" in worker)
+        assertTrue("VIEWER_SINGLE_PASS_MAX_DURATION_MS" in service)
+    }
+
+    private fun source(name: String): String = mainSource("ui/conversation/media/$name")
 }

@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Gib Wort %1$d und Wort %2$d aus deiner Liste ein. Falls du sie nicht aufgeschrieben hast, brich ab und beginne neu, um neue Wörter zu erhalten.</string>
     <string name="history_backups_word_label">Wort %1$d</string>
     <string name="history_backups_restore_words">Wiederherstellungswörter</string>
-    <string name="history_backups_restore_words_help">Tritt den Chats zuerst auf diesem Gerät bei. Gib dann alle 12 Wörter durch Leerzeichen getrennt ein.</string>
+    <string name="history_backups_restore_words_help">Tritt den Chats zuerst auf diesem Gerät bei. Gib dann alle deine Wiederherstellungswörter durch Leerzeichen getrennt ein.</string>
     <string name="history_backups_restore">Verlauf wiederherstellen</string>
     <string name="history_backups_restoring">Wiederherstellung startet</string>
     <string name="history_backups_cancel_restore">Wiederherstellung abbrechen</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Diese Wörter stimmen nicht überein. Prüfe deine Liste und versuche es erneut.</string>
     <string name="history_backups_problem_busy">Dein Konto ist mit einer anderen Änderung beschäftigt. Versuche es gleich noch einmal.</string>
     <string name="history_backups_problem_roster">Die Geräte deines Kontos konnten nicht gelesen werden. Versuche es später erneut.</string>
-    <string name="history_backups_problem_restore_words">Das sind keine gültigen Wiederherstellungswörter. Prüfe die Schreibweise und gib alle 12 Wörter ein.</string>
+    <string name="history_backups_problem_restore_words">Das sind keine gültigen Wiederherstellungswörter. Prüfe die Schreibweise und ob ein Wort fehlt.</string>
     <string name="history_backups_problem_restore_busy">Es läuft bereits eine Wiederherstellung.</string>
     <string name="history_backups_problem_expired">Diese Wörter sind nicht mehr gültig. Beginne neu, um neue Wörter zu erhalten.</string>
     <string name="history_backups_problem_failed">Etwas ist schiefgelaufen. Versuche es erneut.</string>
@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Richtiges Wort</string>
     <string name="history_backups_word_incorrect">Falsches Wort</string>
     <string name="history_backups_online_summary">Verschlüsselten Chatverlauf online sichern.</string>
+    <string name="history_backups_setup_auth_title">Bestätige deine Identität, um Verlaufssicherungen einzurichten</string>
+    <string name="history_backups_new_words_auth_title">Bestätige deine Identität, um neue Wiederherstellungswörter zu erhalten</string>
+    <string name="history_backups_reveal_auth_title">Bestätige deine Identität, um Wiederherstellungswörter anzuzeigen</string>
+    <string name="history_backups_turn_off_auth_title">Bestätige deine Identität, um Verlaufssicherungen zu deaktivieren</string>
 </resources>

@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -115,6 +116,78 @@ class ProfileGroupInviteWaitTest {
             assertEquals("promotion publishes exactly one notice", probeId + 1, notice.id)
             assertSame("the confirmation must not escape to the app-global host", notice, state.transientNotice)
             assertEquals(listOf(GROUP_A), promotions)
+            assertNull(state.toast)
+        }
+
+    /** Switching accounts while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
+    @Test
+    fun adminPromotionSkipsDispatchAndFeedbackWhenAccountSwitchesWhileWaitingForCommitLock() =
+        runBlocking {
+            val state = appState()
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val lockHeld = CompletableDeferred<Unit>()
+            val releaseLock = CompletableDeferred<Unit>()
+            val holder =
+                start {
+                    state.withGroupCommitLock(account, GROUP_A) {
+                        lockHeld.complete(Unit)
+                        releaseLock.await()
+                    }
+                }
+            lockHeld.await()
+            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
+            try {
+                state.switchMediaSessionForTest("other-account")
+                releaseLock.complete(Unit)
+                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
+            } finally {
+                releaseLock.complete(Unit)
+            }
+            assertNull(promotion.await())
+            assertTrue("stale promotion must not call native promoteAdminDetailed", promotions.isEmpty())
+            assertNull(state.transientNotice)
+            assertNull(state.toast)
+        }
+
+    /** Replacing the runtime while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
+    @Test
+    fun adminPromotionSkipsDispatchAndFeedbackWhenRuntimeChangesWhileWaitingForCommitLock() =
+        runBlocking {
+            val state = appState()
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val lockHeld = CompletableDeferred<Unit>()
+            val releaseLock = CompletableDeferred<Unit>()
+            val holder =
+                start {
+                    state.withGroupCommitLock(account, GROUP_A) {
+                        lockHeld.complete(Unit)
+                        releaseLock.await()
+                    }
+                }
+            lockHeld.await()
+            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
+            try {
+                val nextRuntimeState =
+                    DestructiveAccountWipeRuntimeState(
+                        activeAccountRef = account,
+                        activeConversationAccountRef = null,
+                        activeConversationGroupIdHex = null,
+                        runtimeGeneration = state.runtimeGeneration + 1,
+                    )
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod(
+                        "applyDestructiveWipeRuntimeState",
+                        DestructiveAccountWipeRuntimeState::class.java,
+                    ).apply { isAccessible = true }
+                    .invoke(state, nextRuntimeState)
+                releaseLock.complete(Unit)
+                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
+            } finally {
+                releaseLock.complete(Unit)
+            }
+            assertNull(promotion.await())
+            assertTrue("stale runtime promotion must not call native promoteAdminDetailed", promotions.isEmpty())
+            assertNull(state.transientNotice)
             assertNull(state.toast)
         }
 

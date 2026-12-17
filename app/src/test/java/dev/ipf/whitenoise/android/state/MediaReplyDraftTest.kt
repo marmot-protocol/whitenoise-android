@@ -388,7 +388,7 @@ class MediaReplyDraftTest {
                     }
                 }
             val retained = RetainedMediaUpload(listOf(attachment()), "caption", replyTarget = "target")
-            assertTrue(retained.admitsDraftlessReply)
+            assertTrue(retained.admitsPreparedReply)
             assertTrue(retained.uploadsBeforeAdmission)
             val admission = DraftFilesAdmission(consuming = null, token = "token")
             val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
@@ -398,11 +398,12 @@ class MediaReplyDraftTest {
         }
 
     /**
-     * A composer-shelf reply carries its captured draft revision and stays bound to sendMessageDraftWithClientToken,
-     * preserving the shelf cleanup contract (#4902).
+     * A composer-shelf photo or file reply admits via sendPreparedMediaReplyWithClientToken with its captured draft
+     * revision as consumingDraft, so MDK consumes the draft only while unchanged and still admits Retry after draft
+     * edits (#4902).
      */
     @Test
-    fun shelfMediaReplyStaysBoundToCapturedRevision() =
+    fun shelfMediaReplyAdmitsThroughPreparedReplyWithCapturedDraft() =
         runTest {
             val captured = revision()
             val calls = mutableListOf<String>()
@@ -411,19 +412,26 @@ class MediaReplyDraftTest {
                     calls += method
                     when (method) {
                         "localSendStatus" -> null
-                        "sendMessageDraftWithClientToken" -> {
-                            assertSame(captured, args[1])
-                            assertEquals("token", args[3])
+                        "sendPreparedMediaReplyWithClientToken" -> {
+                            assertEquals("account", args[0])
+                            assertEquals("group", args[1])
+                            assertEquals("target", args[2])
+                            assertEquals("caption", args[4])
+                            assertEquals("token", args[5])
+                            assertSame(captured, args[6])
                             LocalSendAcceptanceFfi("token", "reply")
                         }
                         else -> error("Shelf reply must not call: $method")
                     }
                 }
             val retained = RetainedMediaUpload(listOf(attachment()), "caption", "target", captured)
+            assertTrue(retained.admitsPreparedReply)
+            assertTrue(retained.uploadsBeforeAdmission)
             val admission = DraftFilesAdmission(consuming = null, token = "token")
             val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
             assertEquals(listOf("reply"), summary.messageIds)
-            assertEquals(1, calls.count { it == "sendMessageDraftWithClientToken" })
+            assertEquals(1, calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+            assertFalse(calls.contains("sendMessageDraftWithClientToken"))
         }
 
     /** Exercises the real admission seam with native staging order independent of outbound order. */

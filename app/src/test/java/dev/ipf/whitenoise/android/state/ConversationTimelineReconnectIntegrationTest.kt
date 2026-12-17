@@ -31,21 +31,9 @@ class ConversationTimelineReconnectIntegrationTest {
     @Test
     fun recoveryGenerationReachesTheAuthoritativeReplacementRow() =
         runBlocking {
-            val diagnostics =
-                NotificationNetworkRecoveryDiagnostics(
-                    traceFactory = { null },
-                    traceRecorder = { _, _, _, _, _, _, _ -> },
-                )
+            val diagnostics = testRecoveryDiagnostics()
             val fixtures = conversationTimelineReconnectFixtures()
-            val appState = conversationTimelineTestAppState(fixtures.scriptedSubscriptions.subscriptions, diagnostics)
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = conversationTimelineTestGroup(),
-                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                    startOnConstruction = true,
-                )
+            val controller = conversationController(fixtures.scriptedSubscriptions.subscriptions, diagnostics)
             try {
                 awaitConversationCondition {
                     ConversationTimelineTestIds.MESSAGE_A in timelineMessageIds(controller)
@@ -55,7 +43,7 @@ class ConversationTimelineReconnectIntegrationTest {
                 awaitConversationCondition { fixtures.firstSubscription.closeCallCount == 1 }
                 diagnostics.networkRestored(9L)
                 diagnostics.attemptStarted(9L, 1)
-                diagnostics.catchUpSucceeded(9L, 1)
+                diagnostics.catchUpReturned(9L, 1)
                 controller.retryLoadFailure()
                 awaitConversationCondition {
                     ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller) &&
@@ -67,7 +55,7 @@ class ConversationTimelineReconnectIntegrationTest {
                 )
                 val phases = diagnostics.samples().filter { it.generation == 9L }.map { it.phase }
                 assertTrue(
-                    phases.indexOf(PerformancePhase.CURRENT_REPLAY_COMPLETE) <
+                    phases.indexOf(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED) <
                         phases.indexOf(PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED),
                 )
                 assertTrue(
@@ -277,14 +265,16 @@ class ConversationTimelineReconnectIntegrationTest {
         hasMoreAfter: Boolean = false,
     ) = TimelinePageFfi(messages = messages, hasMoreBefore = hasMoreBefore, hasMoreAfter = hasMoreAfter)
 
-    private fun conversationController(subscriptions: ConversationLiveSubscriptions) =
-        ConversationController(
-            appState = conversationTimelineTestAppState(subscriptions),
-            initialGroup = conversationTimelineTestGroup(),
-            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-            startOnConstruction = true,
-        )
+    private fun conversationController(
+        subscriptions: ConversationLiveSubscriptions,
+        diagnostics: NotificationNetworkRecoveryDiagnostics = testRecoveryDiagnostics(),
+    ) = ConversationController(
+        appState = conversationTimelineTestAppState(subscriptions, diagnostics),
+        initialGroup = conversationTimelineTestGroup(),
+        initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+        groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        startOnConstruction = true,
+    )
 
     private companion object {
         val MESSAGE_OLD = "d0".repeat(32)

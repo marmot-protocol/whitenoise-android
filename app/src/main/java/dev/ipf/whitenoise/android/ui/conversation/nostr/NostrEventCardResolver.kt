@@ -28,6 +28,7 @@ import kotlin.coroutines.coroutineContext
 internal enum class NostrEventCardKind {
     Note,
     Article,
+    Highlight,
     Video,
     Release,
     File,
@@ -57,10 +58,15 @@ internal data class NostrEventCardModel(
      * language they render in, as Manage storage does, rather than in whatever language the card was read in.
      */
     val fileSizeBytes: Long? = null,
+    val highlight: NostrHighlightContent? = null,
+    /** Complete verified event fields and accepted JSON carried into the reader for inspection (#5160). */
+    val rawEventData: NostrEventRawData? = null,
 )
 
 internal val NostrEventCardModel.literalReaderBody: Boolean
-    get() = kind == NostrEventCardKind.Git && (eventKind == 1617 || eventKind == 1111)
+    get() =
+        kind == NostrEventCardKind.Highlight ||
+            (kind == NostrEventCardKind.Git && (eventKind == 1617 || eventKind == 1111))
 
 /**
  * The one date a card or reader shows for this event (#3317): an article's publication time when it has a valid

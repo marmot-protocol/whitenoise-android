@@ -9,14 +9,17 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewOwnerCurrent
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewUrls
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -126,7 +129,7 @@ class PublicJpegPreviewsTest {
     @Test
     fun hashtagParagraphAndBlankLineDoNotHideTheFollowingImageLink() {
         val url = "https://images.example/$digest.jpg"
-        val link = MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
+        val link = autolinkFixture(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
         val document =
             MarkdownDocumentFfi(
                 listOf(
@@ -317,19 +320,19 @@ class PublicJpegPreviewsTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context
-                .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()
             val present = mutableSetOf("alice", "bob")
-            val preferences = PublicJpegPreviewPreferences(context) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             preferences.retainAccounts(present)
             assertTrue(preferences.setEnabled("alice", true))
             present -= "alice"
             preferences.retainAccounts(present)
             assertFalse(preferences.setEnabled("alice", true))
             assertFalse(preferences.enabled("alice"))
-            assertFalse(PublicJpegPreviewPreferences(context) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             assertEquals(emptySet<String>(), preferences.retainAccounts(present))
             // Re-importing the key publishes the account again; consent starts off and can be granted.
             present += "alice"
@@ -342,12 +345,12 @@ class PublicJpegPreviewsTest {
     fun inactiveWipeOnlyRevokesItsOwnPreviewChoice() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val preferences = PublicJpegPreviewPreferences(context) { true }
+            val preferences = publicJpegPreviewPreferences(context) { true }
             assertTrue(preferences.setEnabled("survivor", true))
             assertTrue(preferences.setEnabled("removed", true))
             preferences.removeAccount("removed")
             assertTrue(preferences.enabled("survivor"))
-            val reopened = PublicJpegPreviewPreferences(context) { true }
+            val reopened = publicJpegPreviewPreferences(context) { true }
             assertTrue(reopened.enabled("survivor"))
             assertFalse(reopened.enabled("removed"))
         }
@@ -358,16 +361,16 @@ class PublicJpegPreviewsTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context
-                .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()
             val present = mutableSetOf("bob")
-            val preferences = PublicJpegPreviewPreferences(context) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             preferences.retainAccounts(present)
             present += "carol"
             assertTrue(preferences.setEnabled("carol", true))
-            assertTrue(PublicJpegPreviewPreferences(context) { true }.enabled("carol"))
+            assertTrue(publicJpegPreviewPreferences(context) { true }.enabled("carol"))
         }
 
     @Test
@@ -376,12 +379,12 @@ class PublicJpegPreviewsTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             for (intent in listOf("revoke", "disable", "remove-and-readd")) {
                 context
-                    .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                    .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .clear()
                     .commit()
                 val present = mutableSetOf("alice", "bob")
-                val preferences = PublicJpegPreviewPreferences(context) { it in present }
+                val preferences = publicJpegPreviewPreferences(context) { it in present }
                 val pending =
                     synchronized(preferences) {
                         val enable =
@@ -411,7 +414,7 @@ class PublicJpegPreviewsTest {
                 assertFalse(pending.first.await())
                 pending.second?.let { assertTrue(it.await()) }
                 assertFalse(preferences.enabled("alice"))
-                assertFalse(PublicJpegPreviewPreferences(context) { true }.enabled("alice"))
+                assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             }
         }
 
@@ -420,22 +423,22 @@ class PublicJpegPreviewsTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context
-                .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()
             val present = mutableSetOf("alice")
-            val preferences = PublicJpegPreviewPreferences(context) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             assertTrue(preferences.setEnabled("alice", true))
             preferences.revoke("alice")
             // No setEnabled(false): leaving the screen may cancel that coroutine before it starts.
             assertFalse(preferences.enabled("alice"))
-            assertFalse(PublicJpegPreviewPreferences(context) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             present.clear()
             preferences.retainAccounts(present)
             preferences.revoke("alice")
             assertFalse(preferences.state.value.containsKey("alice"))
-            val stored = context.getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            val stored = context.getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
             assertFalse(stored.contains("alice"))
         }
 
@@ -444,16 +447,46 @@ class PublicJpegPreviewsTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context
-                .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()
-            val preferences = PublicJpegPreviewPreferences(context) { true }
+            val preferences = publicJpegPreviewPreferences(context) { true }
             assertFalse(preferences.enabled("alice"))
             assertTrue(preferences.setEnabled("alice", true))
-            assertTrue(PublicJpegPreviewPreferences(context) { true }.enabled("alice"))
+            assertTrue(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             assertFalse(preferences.enabled("bob"))
             assertTrue(preferences.setEnabled("alice", false))
-            assertFalse(PublicJpegPreviewPreferences(context) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
+        }
+
+    /** Cancelling the caller before IO runs must not drop a started opt-in or leak its saving flag (#5264). */
+    @Test
+    fun cancelledCallerBeforeIoStillPersistsStartedOptIn() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            for (fileName in listOf(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME)) {
+                context
+                    .getSharedPreferences(fileName, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .commit()
+                val preferences = PerAccountConsentPreferences(context, fileName) { true }
+                val job =
+                    synchronized(preferences) {
+                        val started =
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                preferences.setEnabled("alice", true)
+                            }
+                        assertTrue("alice" in preferences.savingAccounts.value)
+                        // Cancel before releasing the monitor so the IO commit has not started yet.
+                        started.cancel()
+                        started
+                    }
+                job.join()
+                assertTrue(preferences.enabled("alice"))
+                assertTrue(PerAccountConsentPreferences(context, fileName) { true }.enabled("alice"))
+                assertFalse("alice" in preferences.savingAccounts.value)
+            }
         }
 }

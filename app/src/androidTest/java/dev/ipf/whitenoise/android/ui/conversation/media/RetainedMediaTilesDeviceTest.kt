@@ -89,7 +89,7 @@ class RetainedMediaTilesDeviceTest {
                     arguments.getString("fixtureRestartSession"),
                 )
             val relays = listOf("ws://127.0.0.1:$relayPort")
-            val marmot = TileFixtureSupport.openRuntime(root, relays)
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 marmot.start()

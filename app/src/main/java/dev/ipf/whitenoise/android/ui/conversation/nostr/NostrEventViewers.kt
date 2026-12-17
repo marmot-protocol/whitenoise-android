@@ -2,15 +2,19 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChrome
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChromeDefaults
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedActionIconSize
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
 
 /** Parses a verified event body and presents it without starting another event-resolution layer. */
@@ -56,7 +62,6 @@ internal fun NostrEventReaderDialog(
     onDismiss: () -> Unit,
     origin: Rect? = null,
 ) {
-    val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     val eventUri = authoredReference?.let(::nostrEventUri)
     val prepared = rememberNostrReaderPreparation(card, parseMarkdown)
@@ -74,6 +79,7 @@ internal fun NostrEventReaderDialog(
                 decorFitsSystemWindows = false,
             ),
     ) {
+        val externalOpen = rememberNostrEventExternalOpen()
         NostrEventReaderScreen(
             card = card,
             document = prepared.document,
@@ -87,10 +93,7 @@ internal fun NostrEventReaderDialog(
                         clipboard.copy(uri, "Nostr event")
                     }
                 },
-            onOpenExternal =
-                eventUri?.let { uri ->
-                    { openNostrEvent(context, uri) }
-                },
+            onOpenExternal = authoredReference?.let { reference -> { externalOpen.request(reference) } },
             onDismiss = dismiss,
             onPlayVideo = { url -> playing = url to null },
             onPlayVideoMeasured = { url, bounds -> playing = url to bounds },
@@ -126,31 +129,47 @@ internal fun NostrEventReaderScreen(
     onViewImage: ((String) -> Unit)? = null,
     preparation: NostrReaderPreparation? = null,
 ) {
+    val rawEventData = card.rawEventData
+    val clipboard = rememberClipboardCopier()
+    val readerListState = remember(card.eventIdHex) { LazyListState() }
+    var showingEventData by remember(card.eventIdHex, rawEventData) { mutableStateOf(false) }
+    BackHandler(enabled = showingEventData) { showingEventData = false }
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().nativePageBody()) {
-            NostrEventReaderHeader(
-                card = card,
-                onDismiss = onDismiss,
-                onCopyReference = onCopyReference,
-                onOpenExternal = onOpenExternal,
+        if (showingEventData && rawEventData != null) {
+            NostrEventRawDataView(
+                rawData = rawEventData,
+                onBack = { showingEventData = false },
+                onCopyJson = { clipboard.copy(rawEventData.rawJson, "Nostr event JSON") },
+                modifier = Modifier.systemBarsPadding().nativePageBody(),
             )
-            AppDivider()
-            NostrEventReaderBody(
-                card = card,
-                document = document,
-                parsing = parsing,
-                authorDisplayName = authorDisplayName,
-                mentionDisplayName = mentionDisplayName,
-                onNostrProfileTap = onNostrProfileTap,
-                onPlayVideo = onPlayVideo,
-                onPlayVideoMeasured = onPlayVideoMeasured,
-                preparation = preparation,
-                onViewImage = onViewImage,
-            )
+        } else {
+            Column(Modifier.fillMaxSize().systemBarsPadding().nativePageBody()) {
+                NostrEventReaderHeader(
+                    card = card,
+                    onDismiss = onDismiss,
+                    onCopyReference = onCopyReference,
+                    onOpenExternal = onOpenExternal,
+                    onViewEventData = rawEventData?.let { { showingEventData = true } },
+                )
+                AppDivider()
+                NostrEventReaderBody(
+                    card = card,
+                    document = document,
+                    listState = readerListState,
+                    parsing = parsing,
+                    authorDisplayName = authorDisplayName,
+                    mentionDisplayName = mentionDisplayName,
+                    onNostrProfileTap = onNostrProfileTap,
+                    onPlayVideo = onPlayVideo,
+                    onPlayVideoMeasured = onPlayVideoMeasured,
+                    preparation = preparation,
+                    onViewImage = onViewImage,
+                )
+            }
         }
     }
 }
@@ -165,6 +184,7 @@ private fun NostrEventReaderHeader(
     onDismiss: () -> Unit,
     onCopyReference: (() -> Unit)?,
     onOpenExternal: (() -> Unit)?,
+    onViewEventData: (() -> Unit)? = null,
 ) {
     AttachmentViewerChrome(
         title = card.kind.label(card.eventKind),
@@ -173,6 +193,19 @@ private fun NostrEventReaderHeader(
         // The parent pads the system bars; this adds only a side or top cutout it leaves uncovered.
         windowInsets = AttachmentViewerChromeDefaults.topInsets(),
         actions = {
+            if (onViewEventData != null) {
+                IconButton(
+                    onClick = onViewEventData,
+                    modifier = Modifier.size(48.dp).testTag(NOSTR_EVENT_VIEW_DATA_TAG),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_data_object),
+                        contentDescription = stringResource(R.string.nostr_event_view_data),
+                        modifier = Modifier.size(ConversationEmbedActionIconSize),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    )
+                }
+            }
             if (onCopyReference != null && onOpenExternal != null) {
                 EventCardActions(
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -191,6 +224,7 @@ private fun NostrEventReaderHeader(
 private fun NostrEventReaderBody(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
+    listState: LazyListState,
     parsing: Boolean,
     authorDisplayName: (String) -> String,
     mentionDisplayName: (String) -> String?,
@@ -205,7 +239,7 @@ private fun NostrEventReaderBody(
             document
                 ?.takeUnless { card.literalReaderBody }
                 ?.takeIf(::nostrReaderCanFormat)
-                ?.let(::nostrReaderBlocks)
+                ?.let(::nostrReaderBlockItems)
                 .orEmpty()
         }
     val textChunks =
@@ -222,36 +256,64 @@ private fun NostrEventReaderBody(
         }
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_READER_BODY_TAG),
-        contentPadding =
-            androidx.compose.foundation.layout
-                .PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("event-context") {
             NostrEventReaderContext(card, authorDisplayName, onPlayVideo, media.videoUrls, onPlayVideoMeasured)
         }
-        itemsIndexed(media.imageUrls, key = { _, url -> "image:$url" }) { _, url ->
-            NostrEventImagePane(url = url)
-        }
-        if (parsing) {
-            item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
-        } else if (blocks.isNotEmpty()) {
-            itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, block ->
-                NostrEventReaderBlock(
-                    block = block,
-                    onWebLinkActivated = onMediaLink,
-                    mentionDisplayName = mentionDisplayName,
-                    onNostrProfileTap = onNostrProfileTap,
-                )
-            }
+        val highlight = card.highlight?.takeIf { card.kind == NostrEventCardKind.Highlight }
+        if (highlight != null) {
+            nostrHighlightReaderItems(highlight, authorDisplayName, mentionDisplayName)
         } else {
-            itemsIndexed(textChunks) { _, chunk ->
-                val style = MaterialTheme.typography.bodyLarge
-                EmojiLabel(
-                    chunk,
-                    style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
-                )
-            }
+            nostrEventReaderStandardItems(
+                card = card,
+                parsing = parsing,
+                blocks = blocks,
+                textChunks = textChunks,
+                imageUrls = media.imageUrls,
+                onMediaLink = onMediaLink,
+                mentionDisplayName = mentionDisplayName,
+                onNostrProfileTap = onNostrProfileTap,
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun LazyListScope.nostrEventReaderStandardItems(
+    card: NostrEventCardModel,
+    parsing: Boolean,
+    blocks: List<NostrReaderBlockItem>,
+    textChunks: List<String>,
+    imageUrls: List<String>,
+    onMediaLink: (String) -> Boolean,
+    mentionDisplayName: (String) -> String?,
+    onNostrProfileTap: (String) -> Unit,
+) {
+    itemsIndexed(imageUrls, key = { _, url -> "image:$url" }) { _, url ->
+        NostrEventImagePane(url = url)
+    }
+    if (parsing) {
+        item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
+    } else if (blocks.isNotEmpty()) {
+        itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
+            NostrEventReaderBlock(
+                block = item.block,
+                onWebLinkActivated = onMediaLink,
+                mentionDisplayName = mentionDisplayName,
+                onNostrProfileTap = onNostrProfileTap,
+                allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
+            )
+        }
+    } else {
+        itemsIndexed(textChunks) { _, chunk ->
+            val style = MaterialTheme.typography.bodyLarge
+            EmojiLabel(
+                chunk,
+                style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
+            )
         }
     }
 }
@@ -320,22 +382,6 @@ private fun NostrEventReaderContext(
                 ) { Text(stringResource(R.string.nostr_event_play_video)) }
             }
         }
-    }
-}
-
-/** Normalizes a parser-authored reference for copy and external-open actions. */
-private fun nostrEventUri(authoredReference: String): String =
-    if (authoredReference.startsWith("nostr:", ignoreCase = true)) authoredReference else "nostr:$authoredReference"
-
-/** Sends an event reference to an installed Nostr handler without failing the in-app reader. */
-private fun openNostrEvent(
-    context: Context,
-    eventUri: String,
-) {
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(eventUri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
     }
 }
 

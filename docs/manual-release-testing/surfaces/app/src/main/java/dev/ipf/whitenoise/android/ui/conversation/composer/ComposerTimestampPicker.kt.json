@@ -1,0 +1,254 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerTimestampPickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun ComposerTimestampPickerSheet(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "ComposerTimestampPickerContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun ComposerTimestampPickerContent(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "ComposerTimestampPickerBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun ComposerTimestampPickerBody(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampPickerHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampPickerHeader(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampPreviewCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampPreviewCard(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampDateTimeSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampDateTimeSection(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampFieldTrigger",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampFieldTrigger(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampStyleSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampStyleSection(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampStyleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampStyleRow(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "TimestampPickerActionRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "fun TimestampPickerActionRow(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_picker_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_picker_title",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_timezone_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_timezone_note",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_preview_heading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_preview_heading",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_date_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_date_label",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_time_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_time_label",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_change_date",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_change_date",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_change_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_change_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_invalid_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_invalid_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_dst_adjusted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_dst_adjusted",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_heading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_heading",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_insert",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_insert",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_short_date_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_short_date_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_long_date_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_long_date_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_relative",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_relative",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_short_date",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_short_date",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_long_date",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_long_date",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_short_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_short_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_style_long_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": "R.string.composer_timestamp_style_long_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: ComposerTimestampPicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+        "anchor": ".fadingVerticalScroll(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

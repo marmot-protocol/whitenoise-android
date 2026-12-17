@@ -63,6 +63,9 @@ jobs:
           fetch-depth: 0
       # Resolve and pin the exact candidate BEFORE environment approval so the
       # reviewer approves an immutable build_run_id and manifest_sha256.
+      # Reproducibility verification runs inside publish prepare only when
+      # submitting, so reruns and dispatches with retained intent can always
+      # reach verification-only readback even without reproduction evidence.
       - name: Pin candidate identity before approval
         id: pin
         env:
@@ -95,10 +98,11 @@ jobs:
           BUILD_RUN_ID: ${{ needs.confirm-publication.outputs.build_run_id }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
           MANIFEST_SHA256: ${{ needs.confirm-publication.outputs.manifest_sha256 }}
+          EXPECTED_SOURCE: ${{ needs.confirm-publication.outputs.source }}
         run: >-
           python3 scripts/release_bundle.py fetch
           --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
-          --manifest-sha256 "$MANIFEST_SHA256"
+          --manifest-sha256 "$MANIFEST_SHA256" --expected-source "$EXPECTED_SOURCE"
       - name: Install pinned ZSP
         run: ./scripts/install-zsp.sh "$RUNNER_TEMP/bin/zsp"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

@@ -263,6 +263,51 @@ class RemoteSignerPairingTest {
             assertTrue("the spent link is cleared", flow.link.text.isEmpty())
         }
 
+    /** Back and Cancel after a failed handoff clear the spent bunker link and paste metadata immediately. */
+    @Test fun backAfterFailedHandoffReturnsToEmptyLinkFieldWithoutReusingSpentLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session).apply { finishError = IllegalStateException("relay down") }
+            val flow = pairing(host)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            flow.approve()
+            runCurrent()
+            session.connectReply.complete(ACCOUNT)
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
+            assertEquals(listOf(BUNKER), host.spentLinks)
+            assertTrue("spent link is cleared immediately on connect", flow.link.text.isEmpty())
+            assertNull("paste evidence is cleared immediately on connect", flow.clipboardPaste)
+            assertTrue(flow.back())
+            assertEquals(RemoteSignerStep.EnterLink, flow.step)
+            assertTrue("back/cancel leaves the link field empty", flow.link.text.isEmpty())
+            assertNull(flow.clipboardPaste)
+            assertEquals("no session reuses the spent link", 1, host.configs.size)
+        }
+
+    /** Back and Cancel after a wrong-account re-pair clear the spent bunker link and cancel the session. */
+    @Test fun backAfterWrongAccountClearsSpentBunkerLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session)
+            val flow = pairing(host, expected = ACCOUNT)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            flow.approve()
+            runCurrent()
+            session.connectReply.complete("ffff")
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount), flow.step)
+            assertEquals(listOf(BUNKER), host.spentLinks)
+            assertTrue("spent link is cleared immediately on connect", flow.link.text.isEmpty())
+            assertNull(flow.clipboardPaste)
+            assertTrue(flow.back())
+            assertEquals(RemoteSignerStep.EnterLink, flow.step)
+            assertTrue("back/cancel leaves the link field empty", flow.link.text.isEmpty())
+            assertTrue(session.cancelled)
+        }
+
     @Test fun connectionCodeRetryRecreatesASessionThatFailedToStart() =
         runTest {
             val host = FakeRemoteSignerHost(FakeRemoteSignerSession()).apply { failNextSession = true }

@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
@@ -29,6 +30,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
@@ -122,7 +124,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
         val key = VoiceNoteKey(account, groupIdHex)
-        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        val capture =
+            store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeBytes(minimalCleanM4aBytes()) }
         return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
     }
 
@@ -161,6 +164,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDraftDelete),
+                appLockPersistenceDispatcher = Dispatchers.Unconfined,
             )
         val calls = LifecycleCalls()
         val marmot =
@@ -231,8 +235,9 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
-                "localSendStatus" -> calls.localSendStatusReads.incrementAndGet().let { null }
+                "localSendStatus" -> readLocalSendStatus(calls, arguments)
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
+                "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
                 "sendText" -> calls.legacySend.incrementAndGet().let { countedSendResult(calls, sendResult) }
                 "groupMembers" -> if (soleMember) members().take(1) else members()
                 "groupRoster" -> lifecycleGroupRoster(groupRecord, calls.leave.get() > 0)
@@ -256,6 +261,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 "deleteGroupLocal" -> {
                     calls.order.add("delete")
                     val attempt = calls.delete.incrementAndGet()
+                    calls.onDeleteAttempt()
                     if (failDelete) {
                         failNativeCall(arguments, IllegalStateException("delete rejected"))
                     } else if (attempt <= deleteTransportFailures) {
@@ -366,6 +372,34 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             messageIdHex = summary.messageIds.single(),
         )
 
+    /** Records a localSendStatus probe and returns the fixture's configured status for the client token. */
+    private fun readLocalSendStatus(
+        calls: LifecycleCalls,
+        arguments: Array<out Any?>?,
+    ): LocalSendStatusFfi? {
+        calls.localSendStatusReads.incrementAndGet()
+        return calls.localSendStatus(arguments?.getOrNull(2) as? String)
+    }
+
+    /** Scripts token reply admissions, capturing the exact reply event id passed to MDK. */
+    protected fun tokenReplySend(
+        arguments: Array<out Any?>?,
+        calls: LifecycleCalls,
+        sendResult: () -> SendSummaryFfi,
+    ): Any {
+        calls.replyTargets += arguments!![2] as String
+        calls.sendTokens += arguments[4] as String
+        calls.onTokenSendAttempt()
+        return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
+            failNativeCall(arguments, MarmotKitException.TransportClosed())
+        } else {
+            LocalSendAcceptanceFfi(
+                clientToken = arguments[4] as String,
+                messageIdHex = countedSendResult(calls, sendResult).messageIds.single(),
+            )
+        }
+    }
+
     /** Scripts token admissions: the configured leading attempts close the transport, later ones are accepted. */
     protected fun tokenTextSend(
         arguments: Array<out Any?>?,
@@ -373,6 +407,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         sendResult: () -> SendSummaryFfi,
     ): Any {
         calls.sendTokens += arguments!![3] as String
+        calls.onTokenSendAttempt()
         return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
             failNativeCall(arguments, MarmotKitException.TransportClosed())
         } else {
@@ -541,12 +576,16 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
     protected class LifecycleCalls {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
         var onChatListRow: () -> Unit = {}
+        var onDeleteAttempt: () -> Unit = {}
+        var onTokenSendAttempt: () -> Unit = {}
+        var localSendStatus: (String?) -> LocalSendStatusFfi? = { null }
         val order = mutableListOf<String>()
         val send = AtomicInteger()
         val tokenSend = AtomicInteger()
         val legacySend = AtomicInteger()
         var tokenSendTransportFailures = 0
         val sendTokens = mutableListOf<String>()
+        val replyTargets = mutableListOf<String>()
         val localSendStatusReads = AtomicInteger()
         val leave = AtomicInteger()
         val delete = AtomicInteger()
@@ -561,6 +600,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         const val GROUP_ID = "group-a"
         const val OTHER_GROUP = "group-b"
         const val REPLY_MESSAGE_ID = "reply-message"
+        val CONFIRMED_REPLY_MESSAGE_ID = "c3".repeat(32)
+        val OTHER_CONFIRMED_REPLY_MESSAGE_ID = "d4".repeat(32)
 
         /** Builds the one stable group used by both leave and delete controller routes. */
         fun group() =

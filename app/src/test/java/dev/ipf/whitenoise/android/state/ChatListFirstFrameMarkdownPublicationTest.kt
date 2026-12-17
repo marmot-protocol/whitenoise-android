@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -156,7 +157,7 @@ class ChatListFirstFrameMarkdownPublicationTest {
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
@@ -182,7 +183,7 @@ class ChatListFirstFrameMarkdownPublicationTest {
                             MarkdownInlineFfi.Text(" "),
                             MarkdownInlineFfi.Code("v1"),
                             MarkdownInlineFfi.Text(" "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com/release",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("details")),
@@ -196,17 +197,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
                     ),
                 ),
         )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Starts each projection test without lifecycle draft state. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Ignores unrelated lifecycle writes during chat-list projection tests. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

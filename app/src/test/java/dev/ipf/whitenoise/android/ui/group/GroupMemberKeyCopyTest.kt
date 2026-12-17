@@ -7,15 +7,19 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -23,6 +27,7 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -38,6 +43,13 @@ class GroupMemberKeyCopyTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** The transfer picker identifies the same official account as the group roster. */
+    @Test fun transferShowsTheRosterBadge() {
+        val support = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        showTransferAdminSheet("White Noise Support", support, SupportContact.NPUB)
+        composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
 
     /** In the transfer-admin sheet the key copies without picking, and the member's name still picks. */
     @Test fun transferAdminKeyCopiesWithoutPickingTheMember() {
@@ -80,8 +92,12 @@ class GroupMemberKeyCopyTest {
             SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
 
     /** Shows the transfer-admin sheet with one peer candidate named [peerName], returning the picks it records. */
-    private fun showTransferAdminSheet(peerName: String?): List<String> {
-        val state = appState(peerName)
+    private fun showTransferAdminSheet(
+        peerName: String?,
+        peer: String = PEER,
+        npub: String = PEER_NPUB,
+    ): List<String> {
+        val state = appState(peerName, peer, npub)
         val controller =
             ConversationController(
                 appState = state,
@@ -90,7 +106,7 @@ class GroupMemberKeyCopyTest {
                     GroupMemberSnapshot(
                         listOf(
                             AppGroupMemberRecordFfi(SELF, account = SELF_REF, local = true),
-                            AppGroupMemberRecordFfi(PEER, account = null, local = false),
+                            AppGroupMemberRecordFfi(peer, account = null, local = false),
                         ),
                     ),
             )
@@ -99,7 +115,7 @@ class GroupMemberKeyCopyTest {
             TransferAdminSheet(controller, state, busy = false, onPick = { picked += it.memberIdHex }, onDismiss = {})
         }
         composeRule.waitUntil(5_000) {
-            state.npubForDisplay(PEER) == PEER_NPUB && (peerName == null || state.displayName(PEER) == peerName)
+            state.npubForDisplay(peer) == npub && (peerName == null || state.displayName(peer) == peerName)
         }
         composeRule.waitForIdle()
         return picked
@@ -115,17 +131,20 @@ class GroupMemberKeyCopyTest {
             ?.toString()
 
     /** An app state whose only account is self, with the peer's key and [peerName] resolved through the readers. */
-    private fun appState(peerName: String?) =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
-            accountIdHexResolver = { null },
-            accounts = listOf(UiOtherFixtures.account(SELF_REF, SELF)),
-            activeAccountRef = SELF_REF,
-            profileReader = { null },
-            profileDisplayNameReader = { hex -> peerName.takeIf { hex == PEER } },
-            npubPresentationReader = { hex -> PEER_NPUB.takeIf { hex == PEER } },
-        )
+    private fun appState(
+        peerName: String?,
+        peer: String,
+        npub: String,
+    ) = WhiteNoiseAppState(
+        context = context,
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        accountIdHexResolver = { null },
+        accounts = listOf(UiOtherFixtures.account(SELF_REF, SELF)),
+        activeAccountRef = SELF_REF,
+        profileReader = { null },
+        profileDisplayNameReader = { hex -> peerName.takeIf { hex == peer } },
+        npubPresentationReader = { hex -> npub.takeIf { hex == peer } },
+    )
 
     private companion object {
         val SELF = ConversationTimelineTestIds.ACCOUNT_ID

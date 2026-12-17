@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">Reativa os downloads automáticos para que voltem a seguir suas regras de rede.</string>
     <string name="explanation_privacy_data_quality">Escolhe o tamanho das fotos e mensagens de voz que você envia daqui em diante. Vídeos e arquivos de áudio nunca são recodificados, e as mensagens já enviadas não mudam.</string>
     <string name="explanation_privacy_data_jpeg_previews">Mostra nos chats prévias de links públicos de imagens JPEG. Vem desativado por padrão porque um link Blossom pode revelar seu endereço IP ao servidor dele. Desativar apaga as prévias já carregadas, e os links continuam abrindo.</string>
+    <string name="explanation_privacy_data_remote_giphy">Busca automaticamente links do GIPHY recebidos nas conversas. Vem desativado por padrão porque carregar um GIF compartilha seu endereço IP e o GIF solicitado com o GIPHY. Quando desativado, toque em qualquer cartão de GIF para carregá-lo sob demanda.</string>
     <string name="explanation_privacy_data_manage_storage">Abre uma visão do que o White Noise armazena neste dispositivo, com ferramentas para liberar espaço.</string>
     <string name="explanation_privacy_storage_retry">Tenta de novo carregar suas informações de armazenamento.</string>
     <string name="explanation_privacy_storage_largest">Abre uma lista dos maiores anexos neste dispositivo, do maior para o menor. Você pode selecionar alguns e removê-los. As mensagens permanecem, e você pode baixar os anexos de novo enquanto a cópia do remetente ainda estiver disponível.</string>
@@ -67,4 +68,5 @@
     <string name="explanation_privacy_profile_vibration">Escolhe o padrão de vibração das notificações desta pessoa.</string>
     <string name="explanation_privacy_storage_attachment_open">Abre este anexo para você conferir antes de removê-lo. A marca de seleção, ou tocar e segurar a linha, o seleciona para remover junto com outros. Nada é removido até você escolher Remover.</string>
     <string name="explanation_privacy_erase_all_app_data">Apaga todas as contas deste dispositivo com suas conversas, mídias e chaves, remove as chaves de convite delas dos relays e depois limpa as configurações, notificações e atalhos do White Noise. Você confirma digitando uma palavra e, se a autenticação do dispositivo for exigida, desbloqueia antes. Na próxima vez, o White Noise abre na tela de boas-vindas.</string>
+    <string name="explanation_privacy_storage_document_destination">Define onde os documentos das conversas são salvos quando você toca em Salvar: na pasta padrão de Downloads do White Noise, em uma pasta escolhida ou pelo seletor do sistema a cada vez. Fotos e vídeos continuam sendo salvos na galeria.</string>
 </resources>

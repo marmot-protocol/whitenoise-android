@@ -45,7 +45,6 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SCRIPTED_D
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SCRIPTED_DOCUMENT_BYTES
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SENDER_PICKS_AUTHORITY
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.STAGED_VIDEO_BYTES
-import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.TestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.VIDEO_BYTES
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.VIDEO_MEDIA_TYPE
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.acceptedPendingSummary
@@ -125,7 +124,7 @@ private fun mediaSendAppState(
 ) = WhiteNoiseAppState(
     context = ApplicationProvider.getApplicationContext(),
     marmotIoDispatcher = marmotIoDispatcher,
-    draftStore = DraftStore(TestDraftPersistence()),
+    draftStore = DraftStore(NoOpDraftPersistence),
     accountIdHexResolver = { ACCOUNT_ID },
     accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
     activeAccountRef = ACCOUNT_REF,
@@ -345,15 +344,6 @@ internal object ConversationMediaSendFixtures {
     /** Keeps media fixtures independent of asynchronous Markdown hydration. */
     fun emptyMarkdownDocument() = StateRecords.markdown()
 
-    class TestDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-
     const val ACCOUNT_REF = "alice"
     val ACCOUNT_ID = "a1".repeat(32)
     val GROUP_ID = "b2".repeat(32)
@@ -460,8 +450,9 @@ internal object ConversationMediaSendFixtures {
         controller.uploadQueued(seeded)
         assertEquals(1, calls.count { it == "uploadMediaWithClientToken" })
         assertFalse(calls.contains("sendMediaAttachments"))
-        assertEquals(replyTarget != null, calls.contains("sendMessageDraftWithClientToken"))
+        assertEquals(replyTarget != null, calls.contains("sendPreparedMediaReplyWithClientToken"))
         assertEquals(replyTarget == null, calls.contains("sendPreparedMediaWithClientToken"))
+        assertFalse(calls.contains("sendMessageDraftWithClientToken"))
         assertEquals("the upload itself never admits", false, uploadedRequest?.send)
         assertEquals(replyTarget, MessageProjector.replyTargetMessageId(controller.timeline.single().record))
         if (replyTarget != null) assertEquals("newer-poll", controller.replyingTo?.messageIdHex)
@@ -497,10 +488,11 @@ internal object ConversationMediaSendFixtures {
                     stagedTarget = args!![3] as String
                     SelectedMessageDraftFfi(draftRevision, null)
                 }
-                "sendMessageDraftWithClientToken" -> {
-                    assertTrue(args!![1] === draftRevision)
+                "sendPreparedMediaReplyWithClientToken" -> {
+                    assertEquals(replyTarget, args!![2])
                     assertEquals(replyTarget, stagedTarget)
-                    LocalSendAcceptanceFfi(args[3] as String, CONFIRMED_MESSAGE_ID)
+                    assertTrue(args[6] === draftRevision)
+                    LocalSendAcceptanceFfi(args[5] as String, CONFIRMED_MESSAGE_ID)
                 }
                 "uploadMediaWithClientToken" -> {
                     val request = args!![2] as MediaUploadRequestFfi

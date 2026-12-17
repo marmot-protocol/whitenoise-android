@@ -14,9 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,20 +58,24 @@ internal fun rememberAgentWaitingItems(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
-    val waiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
+    val blocks = appState.runtimeMirrors.blocks
+    val rawWaiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
     val account = controller.conversationAccountRef
-    val group = controller.group.groupIdHex
+    val waiting = rawWaiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
     val loadedSessions = rememberTimelineDerived(controller, agents) { it.loadedSessionItems(agents) }
-    val sessions by produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
-        value =
-            if (waiting.isEmpty() || account == null) {
-                emptyList()
-            } else {
-                appState.readAgentSessions(account, group, agents).sessions
-            }
-    }
+    // A failed read keeps the sessions last read and is retried; another chat starts without them. Once every waiting
+    // agent's first read has ended, even in failure, the loaded sessions count.
+    val chatSessions = rememberConversationAgentSessions(controller)
+    chatSessions.See(agents)
+    val keys = agents.map { it.lowercase() }
+    val sessions =
+        when {
+            waiting.isEmpty() || account == null -> emptyList()
+            chatSessions.attempted.containsAll(keys) -> keys.mapNotNull { chatSessions.read(it)?.session }
+            else -> null
+        }
     val viewer = controller.conversationAccountIdHex
     // A member change can make a secret question answerable here or not, so the roster is a key too.
     val members = controller.members
@@ -141,9 +143,6 @@ private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
         if (usable) AgentItemReader.read(row.record, projected) else null
     }.let(::agentWaitingItems)
 
-/** Most rows the bar stacks above the composer; the rest stay reachable from the activity sheet. */
-private const val RUNNING_BAR_MAX_TURNS = 3
-
 /** What the Review row says: how many requests wait and, for one, who asked and what. */
 @Immutable
 internal data class AgentNeedsYou(
@@ -163,8 +162,8 @@ internal data class AgentWorkingTurn(
 
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows, and, while several agents work, one named row
- * each with its own Stop. A single working agent keeps the composer's Stop.
+ * approval or question the viewer may answer among the loaded rows, and, while several agents work, one row naming
+ * them that opens each one's Stop. A single working agent keeps the composer's Stop.
  */
 @Composable
 internal fun AgentRunningBar(
@@ -176,16 +175,19 @@ internal fun AgentRunningBar(
     modifier: Modifier = Modifier,
 ) {
     val appState = controller.appState
-    val subagents = rememberSubagentBar(controller, waiting)
-    val named = working.size > 1
+    val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
+    val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val subagents = rememberSubagentBar(controller, allowedWaiting)
+    val named = allowedWorking.size > 1
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
-    val ownWaiting = waiting.filterNot { it.rowId in subagents.waitingRowIds }
+    val ownWaiting = allowedWaiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state
     val idle = (ownWaiting.isEmpty() || !canSend) && !named
     if (idle && subagentState == null) return
-    val account = controller.conversationAccountRef
     val needsYou =
         ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
@@ -197,7 +199,7 @@ internal fun AgentRunningBar(
         }
     val turns =
         if (named) {
-            working.take(RUNNING_BAR_MAX_TURNS).map { turn ->
+            allowedWorking.map { turn ->
                 key(turn.rowId) {
                     val requests =
                         rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))
@@ -210,6 +212,7 @@ internal fun AgentRunningBar(
                                 agentName = name,
                                 enabled = canSend,
                                 status = requests.status,
+                                noResponse = requests.noResponse,
                                 onSend = requests::send,
                             ),
                     )
@@ -218,13 +221,16 @@ internal fun AgentRunningBar(
         } else {
             emptyList()
         }
-    AgentRunningBarContent(
-        needsYou = needsYou,
-        working = turns,
-        modifier = modifier,
-        subagents = subagentState,
-        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
-    )
+    // Another chat or account starts with the working list closed.
+    key(controller, account) {
+        AgentRunningBarContent(
+            needsYou = needsYou,
+            working = turns,
+            modifier = modifier,
+            subagents = subagentState,
+            onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
+        )
+    }
 }
 
 /** The bar's rows, drawn from resolved names and actions. */
@@ -254,7 +260,7 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        working.forEach { AgentWorkingRow(it) }
+        if (working.size > 1) AgentWorkingSummary(working)
     }
 }
 
@@ -321,28 +327,6 @@ private fun AgentNeedsYouRow(
                 modifier = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier,
                 onClick = onReview,
             )
-        }
-    }
-}
-
-/** One working agent: its name above the turn line, which carries the Stop for that agent. */
-@Composable
-private fun AgentWorkingRow(row: AgentWorkingTurn) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag(AGENT_WORKING_TAG),
-        shape = RoundedCornerShape(Radii.md),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = Dimens.spaceXs, top = Dimens.spaceXs)) {
-            Text(
-                text = row.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            AgentTurnLine(row.turn, row.actions, showMeta = false)
         }
     }
 }

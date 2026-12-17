@@ -4,6 +4,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -234,7 +236,7 @@ class MainThreadConfinementCoverageTest {
         assertEquals(emptyList<String>(), readersTouchingWriterState(overrides, listOf("get", "hasChoice")))
         val appDetails = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt")
         val bypassesSnapshot = { source: String ->
-            listOf("contactNotes", "contactNicknameFor").filter { name ->
+            listOf("contactNotes", "contactNicknameFor", "contactNicknameWithoutRevision").filter { name ->
                 val section = source.functionSection(name)
                 // A composition reader must never read the live preferences or take the commit lock.
                 listOf("readNickname(", "readNotes(", "synchronized(").any(section::contains)
@@ -243,7 +245,7 @@ class MainThreadConfinementCoverageTest {
         assertEquals(emptyList<String>(), bypassesSnapshot(appDetails))
         mapOf(
             "contactNotes" to ("records.notes(" to "ContactNotesPreferences.readNotes(host.preferences, "),
-            "contactNicknameFor" to ("records.nickname(" to "synchronized(lock) { records }.nickname("),
+            "contactNicknameWithoutRevision" to ("records.nickname(" to "synchronized(lock) { records }.nickname("),
         ).forEach { (reader, change) ->
             val probe = appDetails.replace(change.first, change.second)
             assertEquals("a bypass in $reader must be caught", listOf(reader), bypassesSnapshot(probe))
@@ -266,12 +268,14 @@ class MainThreadConfinementCoverageTest {
                 .functionBody("GlobalAttachmentTile")
         assertTrue("library tiles must use the off-main thumbhash helper", "rememberThumbhashImage(" in tile)
         assertFalse("library tiles must not decode in composition", "Thumbhash.decodeToBitmap" in tile)
-        val helper =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt")
-                .functionBody("rememberThumbhashImage")
+        val helperPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt"
+        val helper = appModuleSource(helperPath).functionBody("rememberThumbhashImage")
         val offMain = helper.indexOf("withContext(Dispatchers.Default)")
         assertTrue("the shared helper must switch to Default", offMain >= 0)
-        assertTrue("the decode must run inside that switch", helper.indexOf("Thumbhash.decodeToBitmap") > offMain)
+        assertTrue(
+            "the decode must run inside that switch",
+            helper.indexOf("Thumbhash.decodeToImageBitmapCached") > offMain,
+        )
     }
 
     /** The retained-upload budget walks every conversation's upload queue, so debug builds trip when it leaves Main. */
@@ -376,7 +380,7 @@ class MainThreadConfinementCoverageTest {
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
-    private fun widgetSource(name: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/$name")
+    private fun widgetSource(name: String) = mainSource("widget/$name")
 
     private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")
 
@@ -389,12 +393,7 @@ class MainThreadConfinementCoverageTest {
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
         ).joinToString(separator = "\n")
 
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing $name source file")
+    private fun sourceFile(name: String): File = mainSourceFile("state/$name")
 
     private companion object {
         /** Visibility and suspend modifiers between a function's annotations and its `fun` keyword. */

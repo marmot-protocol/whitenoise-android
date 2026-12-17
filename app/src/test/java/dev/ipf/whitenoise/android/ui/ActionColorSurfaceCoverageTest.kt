@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Source-level guards that action and bubble colours flow from the account token and per-account drafts. */
 class ActionColorSurfaceCoverageTest {
@@ -48,9 +48,10 @@ class ActionColorSurfaceCoverageTest {
     @Test fun colorPickerDraftStateIsScopedToTheActiveAccount() {
         val bubbleColors = source("settings/ChatBubbleColorsScreen.kt")
         val actionColor = source("settings/ActionColorScreen.kt")
-        assertTrue(
-            "Bubble editor drafts must restart per account, chat and theme",
-            "key(accountScope, groupIdHex, bubbleTheme, initial, inherited)" in bubbleColors,
+        assertEquals(
+            "Bubble editor drafts must restart per theme and per level's stored and inherited colours",
+            6,
+            Regex("""rememberSaveable\(theme, initial, parent\)""").findAll(bubbleColors).count(),
         )
         assertTrue(
             "Action colour drafts must restart per account and theme",
@@ -59,10 +60,5 @@ class ActionColorSurfaceCoverageTest {
     }
 
     /** Reads one UI source file from either the module or repository root. */
-    private fun source(relativePath: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-        ).firstOrNull(File::isFile)?.readText()
-            ?: error("Missing UI source: $relativePath")
+    private fun source(relativePath: String): String = mainSource("ui/$relativePath")
 }

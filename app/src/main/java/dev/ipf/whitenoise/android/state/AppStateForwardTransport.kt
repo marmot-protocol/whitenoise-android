@@ -7,7 +7,9 @@ import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.media.UnverifiedForwardException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requireForwardable
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDiskClaims
 import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadCopyBytes
@@ -320,8 +322,8 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
     request: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
     diagnostics: ForwardDiagnostics? = null,
-    readRetained: suspend (AttachmentTransferRequest) -> ByteArray? = { retainedForwardPlaintext(it) },
-): ByteArray {
+    readRetained: suspend (AttachmentTransferRequest) -> ForwardPlaintext? = { retainedForwardPlaintext(it) },
+): ForwardPlaintext {
     val cacheKey =
         mediaCacheKey(
             request.accountRef,
@@ -330,6 +332,8 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
             request.attachmentIndex,
         )
     val lookupStartedAtMs = diagnostics?.startSpan()
+    // This host namespace only accepts this device's uploads. Received files always enter through the
+    // native retained read or direct download below, both of which require a verdict before forwarding.
     val cached =
         withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }
             ?: withContext(Dispatchers.IO) { diskMediaCache.get(cacheKey) }
@@ -338,8 +342,10 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
     val retained =
         if (cached == null) {
             runCatchingCancellable { readRetained(request) }
-                .onFailure { failure -> if (failure is ForwardPayloadTooLargeException) throw failure }
-                .getOrNull()
+                .onFailure { failure ->
+                    if (failure is ForwardPayloadTooLargeException) throw failure
+                    if (failure is UnverifiedForwardException) throw failure
+                }.getOrNull()
         } else {
             null
         }
@@ -350,19 +356,22 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
             native = retained != null,
         )
     }
-    return cached
+    return cached?.let { ForwardPlaintext(it) }
         ?: retained
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }
-            }.plaintext
+                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference) }
+            }.let {
+                it.verification.requireForwardable()
+                ForwardPlaintext(it.plaintext, it.verification)
+            }
 }
 
 /**
  * Copies MarmotKit's verified retained plaintext for one attachment into a private buffer, or null when absent. The
  * open carries the forward's cap, so an attachment declaring more is refused without being copied into a lease.
  */
-private suspend fun WhiteNoiseAppState.retainedForwardPlaintext(request: AttachmentTransferRequest): ByteArray? {
+private suspend fun WhiteNoiseAppState.retainedForwardPlaintext(request: AttachmentTransferRequest): ForwardPlaintext? {
     val maxBytes = ConversationController.MEDIA_RETAINED_MAX_BYTES
     return readRetainedForwardPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }
 }
@@ -379,9 +388,13 @@ private suspend fun WhiteNoiseAppState.retainedForwardPlaintext(request: Attachm
 internal suspend fun readRetainedForwardPlaintext(
     maxBytes: Long = ConversationController.MEDIA_RETAINED_MAX_BYTES,
     open: suspend () -> AttachmentPlaintext?,
-): ByteArray? =
+): ForwardPlaintext? =
     try {
-        open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }
+        open()?.useClosingOffMain { lease ->
+            val verification = lease.forwardVerification(maxBytes)
+            verification.requireForwardable()
+            ForwardPlaintext(lease.readWithin(maxBytes), verification)
+        }
     } catch (_: AttachmentTooLargeToPresentException) {
         throw ForwardPayloadTooLargeException()
     }

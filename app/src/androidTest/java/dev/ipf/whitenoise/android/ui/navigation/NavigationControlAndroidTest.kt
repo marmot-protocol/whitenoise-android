@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -46,10 +48,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatListBulkArchiveAction
@@ -59,7 +65,12 @@ import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.conversation.composer.APP_DICTATION_CONTROL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationCompactActions
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -144,6 +155,86 @@ class NavigationControlAndroidTest {
             } finally {
                 InstrumentationRegistry.getInstrumentation().uiAutomation.dropShellPermissionIdentity()
             }
+        }
+    }
+
+    /** A late recognizer result belongs to the confirmed reply, even after the composer detaches. */
+    @Test
+    fun sendThenLeaveChatDispatchesOneReplyAndClearsTheDraft() {
+        verifyDetachedReply { controller, detach ->
+            rule.runOnUiThread {
+                controller.send()
+                detach()
+            }
+        }
+    }
+
+    /** Tap the production Send button and dispose the controls before the recognizer finishes. */
+    @Test
+    fun tappingSendBeforeComposerDisposalDispatchesOneReply() {
+        verifyDetachedReply { controller, detach ->
+            var visible by mutableStateOf(true)
+            rule.setContent {
+                WhiteNoiseTheme(darkTheme = false) {
+                    if (visible) {
+                        DisposableEffect(Unit) { onDispose { detach() } }
+                        ConversationDictationCompactActions(controller.state, controller)
+                    }
+                }
+            }
+            val label = rule.activity.getString(R.string.send)
+            rule.onNodeWithContentDescription(label).assertIsDisplayed().performTouchInput { click() }
+            rule.runOnIdle { visible = false }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription(label).assertDoesNotExist()
+        }
+    }
+
+    private fun verifyDetachedReply(sendAndLeave: (ConversationDictationController, () -> Unit) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val reply = "ab".repeat(32)
+        val sent = mutableListOf<ConversationDictationSendRequest>()
+        var mounted: Boolean? = true
+        var draft = TextFieldValue("")
+        var revision = 0L
+        val platform = FakePlatform()
+        val controller =
+            ConversationDictationController(
+                platform = platform,
+                readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, revision) },
+                writeDraft = { _, _, expected, value ->
+                    check(expected == revision)
+                    draft = value
+                    ++revision
+                },
+                targetReplyAvailable = { _, _, _ -> mounted },
+                targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                targetValidationScope = scope,
+                providerDisclosureAccepted = { true },
+                sendTranscriptIfOriginUnchanged = { request ->
+                    request.beginDispatch().also { if (it) sent += request }
+                },
+            )
+        try {
+            rule.runOnUiThread {
+                assertTrue(controller.requestStart(ACCOUNT, GROUP, draft, replyToMessageIdHex = reply))
+                platform.listener.onReady()
+            }
+            sendAndLeave(controller) { mounted = null }
+            rule.runOnUiThread {
+                assertNull(mounted)
+                platform.listener.onResult("complete reply")
+                platform.listener.onResult("duplicate")
+            }
+            rule.runOnIdle {
+                assertEquals(ConversationDictationState.Idle, controller.state)
+                assertEquals(reply, sent.single().replyToMessageIdHex)
+                assertEquals("complete reply", sent.single().payload)
+                assertEquals("", draft.text)
+            }
+        } finally {
+            rule.runOnUiThread { controller.cancel() }
+            scope.cancel()
         }
     }
 

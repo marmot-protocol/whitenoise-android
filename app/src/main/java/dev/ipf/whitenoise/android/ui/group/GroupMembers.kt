@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,23 +12,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,46 +36,29 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PeoplePickerRanking
-import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.core.matchesFullNpubShape
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-
-internal enum class GroupMemberMenuAction {
-    GrantAdmin,
-    RevokeAdmin,
-    RemoveMember,
-    StepDownAsAdmin,
-}
-
-internal fun groupMemberMenuActions(
-    viewerIsMember: Boolean,
-    viewerIsAdmin: Boolean,
-    targetIsSelf: Boolean,
-    targetIsAdmin: Boolean,
-): List<GroupMemberMenuAction> =
-    when {
-        !viewerIsMember || !viewerIsAdmin -> emptyList()
-        targetIsSelf -> if (targetIsAdmin) listOf(GroupMemberMenuAction.StepDownAsAdmin) else emptyList()
-        targetIsAdmin -> listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember)
-        else -> listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember)
-    }
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Member rows are rendered in [Column] containers, so Compose would otherwise
@@ -123,13 +107,7 @@ internal fun rankedTransferAdminCandidates(
     }
 }
 
-/**
- * Bottom sheet listing the non-admin members eligible to receive a transferred
- * admin role, with a search/filter field. Picking a member hands selection
- * back to the caller, which confirms before mutating. Mirrors the Add member
- * sheet's structure (issue #417).
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Management and sole-admin leave both read the current roster, including role-only changes. */
 @Composable
 internal fun TransferAdminSheet(
     controller: ConversationController,
@@ -138,99 +116,130 @@ internal fun TransferAdminSheet(
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal =
-        rememberSheetTerminalMotion(sheetState, Triple(appState, appState.activeAccountRef, appState.runtimeGeneration))
-    var query by remember { mutableStateOf("") }
-    val candidates = remember(controller.members) { controller.transferAdminCandidates() }
-    val filtered =
-        remember(query, candidates) {
-            rankedTransferAdminCandidates(
-                query = query,
-                candidates = candidates,
-                displayName = controller::memberDisplayName,
-                npub = appState::npub,
+    key(controller, appState, appState.activeAccountRef, appState.runtimeGeneration) {
+        appState.showTransferAdminPicker(
+            description = stringResource(R.string.transfer_admin_picker_subtitle),
+            candidates = controller::transferAdminCandidates,
+            onPick = onPick,
+            onDismiss = onDismiss,
+        ) { member, index, count, pick ->
+            val memberName = controller.memberDisplayName(member)
+            val keys = transferAdminKeyPlacement(controller, appState, member, memberName)
+            PersonRow(
+                title = memberName,
+                subtitle = keys.subtitle,
+                avatarSeed = member.memberIdHex,
+                avatarUrl = controller.memberAvatarUrl(member),
+                index = index,
+                count = count,
+                followedAccount = member.memberIdHex,
+                officialAccount = member.memberIdHex,
+                enabled = !busy,
+                onClick = pick,
+                publicKey = keys.publicKey,
+                publicKeyInTitle = keys.inTitle,
+                avatarDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+                modifier = Modifier.testTag("entity.choice.${member.memberIdHex}"),
             )
         }
+    }
+}
 
-    WhiteNoiseModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = { terminal.close(onDismiss) },
-    ) {
-        WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin))
-        val sheetPadding = Modifier.padding(horizontal = WhiteNoiseSheetInset)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = WhiteNoiseSpacing.FormField),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                stringResource(R.string.transfer_admin_picker_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = sheetPadding,
-            )
-            if (candidates.isNotEmpty()) {
-                WhiteNoiseCompactSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = stringResource(R.string.conversation_search_open),
-                    modifier = sheetPadding.fillMaxWidth(),
-                    outlined = true,
-                )
-            }
-            when {
-                candidates.isEmpty() ->
-                    Text(
-                        stringResource(R.string.transfer_admin_no_candidates),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = sheetPadding,
-                    )
-                filtered.isEmpty() ->
-                    WhiteNoiseEmptyState(stringResource(R.string.no_matches))
-                else ->
-                    WhiteNoiseLazyColumn(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSheetInset - WhiteNoiseSpacing.CompactScreenMargin)
-                            .heightIn(max = 360.dp),
-                    ) {
-                        itemsIndexed(filtered, key = { _, member -> member.memberIdHex }) { index, member ->
-                            val memberName = controller.memberDisplayName(member)
-                            val keys =
-                                personKeyPlacement(
-                                    title = memberName,
-                                    subtitle = controller.memberSubtitle(member).takeIf { it.isNotBlank() },
-                                    npub = appState.npubForDisplay(member.memberIdHex),
-                                )
-                            PersonRow(
-                                title = memberName,
-                                subtitle = keys.subtitle,
-                                avatarSeed = member.memberIdHex,
-                                avatarUrl = controller.memberAvatarUrl(member),
-                                index = index,
-                                count = filtered.size,
-                                followedAccount = member.memberIdHex,
-                                enabled = !busy,
-                                onClick = { terminal.close(member, onPick) },
-                                publicKey = keys.publicKey,
-                                publicKeyInTitle = keys.inTitle,
-                                avatarDomain = AvatarImageLoader.publicProfiles(),
-                            )
-                        }
+/** Search only eligible members. A delayed profile or local nickname edit can change the order under a held query. */
+@Composable
+internal fun WhiteNoiseAppState.showTransferAdminPicker(
+    description: String,
+    candidates: () -> List<AppGroupMemberRecordFfi>,
+    onPick: (AppGroupMemberRecordFfi) -> Unit,
+    onDismiss: () -> Unit,
+    whileOpen: @Composable (isOpen: () -> Boolean) -> Unit = {},
+    row: @Composable (AppGroupMemberRecordFfi, Int, Int, () -> Unit) -> Unit,
+) {
+    val search = rememberSaveable { mutableStateOf("") }
+    val eligible = remember(candidates) { derivedStateOf(candidates) }.value
+    LaunchedEffect(this, eligible) { requestProfiles(eligible.map { it.memberIdHex }) }
+    // A named member may have no cached npub. Resolve a complete pasted key through the roster's off-main reader.
+    val query = search.value.trim()
+    val key = query.takeIf(::matchesFullNpubShape).orEmpty()
+    val resolution = rememberGroupMemberSearchResolution(key, this, owner = search, retry = 0)
+    val resolved = resolution.hex
+    val needsKeys = query.isNotEmpty() && (key.isEmpty() || resolution.canRetry)
+    val encoded = rememberTransferKeys(eligible, needsKeys)
+    val filtered =
+        remember(query, eligible, profileRevisionForCompose, resolved, encoded, accounts) {
+            rankedTransferAdminCandidates(
+                query = query,
+                candidates = eligible,
+                displayName = { contactNickname(it.memberIdHex) ?: accountDisplayNameCached(it.memberIdHex) },
+                npub = { hex ->
+                    if (hex.equals(resolved, ignoreCase = true)) {
+                        key
+                    } else {
+                        encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
                     }
+                },
+            )
+        }
+    WhiteNoiseEntityPickerSheet(
+        search = search,
+        title = stringResource(R.string.transfer_admin_picker_title),
+        description = description,
+        searchTag = "entity.search",
+        onDismiss = onDismiss,
+    ) { terminal ->
+        if (terminal.acceptsPendingResult) whileOpen { terminal.acceptsPendingResult }
+        WhiteNoiseLazyColumn(
+            modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .testTag("entity.list")
+                    .semantics { collectionInfo = CollectionInfo(filtered.size, 1) },
+            contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
+        ) {
+            if (filtered.isEmpty()) {
+                item {
+                    val message = if (eligible.isEmpty()) R.string.transfer_admin_no_candidates else R.string.no_matches
+                    WhiteNoiseEmptyState(stringResource(message))
+                }
+            }
+            itemsIndexed(filtered, key = { _, member -> member.memberIdHex }) { index, member ->
+                row(member, index, filtered.size) {
+                    terminal.close {
+                        // The roster can change while Material hides the sheet.
+                        val current = candidates().firstOrNull { it.memberIdHex == member.memberIdHex }
+                        if (current != null) onPick(current) else onDismiss()
+                    }
+                }
             }
         }
     }
 }
 
-/** The chat-list Delete flow when the active account is the sole admin (#1131). */
-internal data class SoleAdminDeletePrompt(
-    val item: ChatListItem,
-    val candidates: List<AppGroupMemberRecordFfi>,
-)
+/** Partial keys and failed decodes need canonical encodings, including for named members off screen. */
+@Composable
+private fun WhiteNoiseAppState.rememberTransferKeys(
+    eligible: List<AppGroupMemberRecordFfi>,
+    needed: Boolean,
+): Map<String, String> {
+    val keys =
+        remember(this, activeAccountRef, runtimeGeneration, eligible) { mutableStateOf<Map<String, String>?>(null) }
+    LaunchedEffect(keys, needed) {
+        if (needed && keys.value == null) {
+            keys.value =
+                withContext(Dispatchers.Default) {
+                    buildMap {
+                        for (member in eligible) {
+                            val hex = member.memberIdHex
+                            profiles.readNpubPresentation(hex)?.let { put(hex, it) }
+                        }
+                    }
+                }
+        }
+    }
+    return keys.value.orEmpty()
+}
 
 private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
     if (empty) {
@@ -240,12 +249,9 @@ private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
     }
 
 /**
- * Picker shown when deleting a group as sole admin of a 3+ member group (#1131):
- * choose who becomes admin before leaving. Self-contained (resolves member
- * identity off [appState]) so the chat-list surface doesn't depend on a
- * ConversationController the way [TransferAdminSheet] does.
+ * Choose a successor before deleting a group as its sole admin (#1131).
+ * The chat list resolves identity through [appState] without a conversation controller.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 // The member list and selection completion share one sheet terminal-motion lifetime.
 @Suppress("LongMethod", "FunctionNaming")
@@ -255,15 +261,12 @@ internal fun SoleAdminDeletePicker(
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal =
-        rememberSheetTerminalMotion(sheetState, Triple(appState, appState.activeAccountRef, appState.runtimeGeneration))
-    WhiteNoiseModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = { terminal.close(onDismiss) },
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
         modifier = soleAdminEmptyPickerTag(candidates.isEmpty()),
-    ) {
-        WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin))
+        ownerKey = Triple(appState, appState.activeAccountRef, appState.runtimeGeneration),
+    ) { terminal ->
+        WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin_picker_title))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -284,19 +287,16 @@ internal fun SoleAdminDeletePicker(
                     val npub = appState.npubForDisplay(member.memberIdHex)
                     val titleIsKey = abbreviatesPublicKey(title, npub)
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(role = Role.Button) { terminal.close(member, onPick) }
-                                .padding(vertical = 10.dp),
+                        modifier = soleAdminRowModifier { terminal.close(member, onPick) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PersonAvatar(
-                            title = appState.displayName(member.memberIdHex),
+                            title = title,
                             seed = member.memberIdHex,
                             size = WhiteNoiseSizes.AvatarCompact,
                             pictureUrl = appState.contactAvatarSource(member.memberIdHex),
                             followedAccount = member.memberIdHex,
+                            allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -318,3 +318,20 @@ internal fun SoleAdminDeletePicker(
         }
     }
 }
+
+private fun transferAdminKeyPlacement(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    member: AppGroupMemberRecordFfi,
+    memberName: String,
+) = personKeyPlacement(
+    title = memberName,
+    subtitle = controller.memberSubtitle(member).takeIf { it.isNotBlank() },
+    npub = appState.npubForDisplay(member.memberIdHex),
+)
+
+private fun soleAdminRowModifier(onClick: () -> Unit): Modifier =
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp)
+
+private fun WhiteNoiseAppState.allowsRemoteMemberAvatar(memberIdHex: String): Boolean =
+    !runtimeMirrors.blocks.isBlockedOrUnresolved(activeAccountRef, memberIdHex)

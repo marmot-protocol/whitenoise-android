@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "AgentActivityDetailsReveal",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "fun AgentActivityDetailsReveal(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
         "surface": "AgentActivityTrailing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
         "anchor": "fun AgentActivityTrailing(",
@@ -56,6 +64,54 @@
         "surface": "R.string.group_system_show_details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
         "anchor": "R.string.group_system_show_details",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "Modifier.agentDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "fun Modifier.agentDisclosure(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "agentDiagnosticTitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "fun agentDiagnosticTitle(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.agent_warning_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.agent_warning_title",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.agent_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.agent_error_title",
         "test_ids": [
           "CON-060"
         ]

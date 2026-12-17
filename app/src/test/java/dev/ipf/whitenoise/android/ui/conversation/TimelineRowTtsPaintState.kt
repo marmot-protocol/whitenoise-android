@@ -7,8 +7,8 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /** Builds an app state with one running local-signing account for TTS paint tests. */
@@ -18,7 +18,7 @@ internal fun paintTestAppState(
     accountId: String,
 ) = WhiteNoiseAppState(
     context = context,
-    draftStore = DraftStore(EmptyPaintDraftPersistence()),
+    draftStore = DraftStore(NoOpDraftPersistence),
     accountIdHexResolver = { null },
     accounts =
         listOf(
@@ -79,15 +79,9 @@ internal fun paintTestGroup(
     disbanding = false,
     disbandRequest = null,
     disbanded = false,
+    reinitialized = false,
+    successorGroupIdHex = null,
+    successorStatus = null,
     welcomerAccountIdHex = null,
     viaWelcomeMessageIdHex = null,
 )
-
-private class EmptyPaintDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}

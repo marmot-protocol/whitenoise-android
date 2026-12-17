@@ -8,7 +8,20 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/DialogInputProtection.kt",
         "anchor": "fun ProtectDialogInput(",
         "test_ids": [
-          "SET-079"
+          "SET-079",
+          "SET-074",
+          "ACC-010",
+          "ONB-001"
+        ]
+      },
+      {
+        "surface": "ProtectedDialogTitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/DialogInputProtection.kt",
+        "anchor": "fun ProtectedDialogTitle(",
+        "test_ids": [
+          "ACC-010",
+          "ACC-011",
+          "ONB-001"
         ]
       },
       {

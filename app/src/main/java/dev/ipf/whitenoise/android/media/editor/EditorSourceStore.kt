@@ -148,21 +148,18 @@ internal class EditorSourceStore(
         }
     }
 
+    /** The payload for a known lease, or null. */
     fun bytes(leaseId: String): ByteArray? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             if (leaseId !in leases) null else payloads.get(leaseId)
         }
 
-    fun lease(leaseId: String): EditorSourceLease? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
-            leases[leaseId]
-        }
+    /** The lease record for [leaseId], or null. */
+    fun lease(leaseId: String): EditorSourceLease? = withLoaded(null) { leases[leaseId] }
 
+    /** Adds a reference to the lease, or returns null when the lease or payload is missing or the write fails. */
     fun retain(leaseId: String): EditorSourceLease? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             val current = leases[leaseId]?.takeIf { payloads.contains(leaseId) } ?: return null
             val retained = current.copy(references = current.references + 1)
             if (!persistLocked(leases + (leaseId to retained))) return null
@@ -170,17 +167,16 @@ internal class EditorSourceStore(
             retained
         }
 
+    /** Drops a reference to the lease and deletes it at zero; false when it is missing or the write fails. */
     fun release(leaseId: String): Boolean =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return false
+        withLoaded(false) {
             val current = leases[leaseId] ?: return false
             if (current.references > 1) {
                 val retained = current.copy(references = current.references - 1)
                 if (!persistLocked(leases + (leaseId to retained))) return false
                 leases[leaseId] = retained
             } else {
-                val updated = leases - leaseId
-                if (!persistLocked(updated)) return false
+                if (!persistLocked(leases - leaseId)) return false
                 leases.remove(leaseId)
                 payloads.remove(leaseId)
             }
@@ -191,21 +187,25 @@ internal class EditorSourceStore(
 
     /** Reconciles both ownership and deduplicated reference counts after restart. */
     fun reconcile(liveLeaseReferences: Map<String, Int>): Int? =
-        synchronized(lock) {
-            if (!ensureLoadedLocked()) return null
+        withLoaded(null) {
             val validReferences = liveLeaseReferences.filterValues { it > 0 }
             val stale = leases.keys - validReferences.keys
             val updated =
                 leases
                     .filterKeys { it in validReferences }
                     .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
+            if (stale.isEmpty() && updated == leases) return 0
             if (!persistLocked(updated)) return null
-            stale.forEach {
-                payloads.remove(it)
-            }
+            stale.forEach(payloads::remove)
             leases = LinkedHashMap(updated)
             stale.size
         }
+
+    /** Runs [block] under the lock once records are loaded, or returns [fallback] when they cannot be read. */
+    private inline fun <T> withLoaded(
+        fallback: T,
+        block: () -> T,
+    ): T = synchronized(lock) { if (ensureLoadedLocked()) block() else fallback }
 
     fun clear() {
         synchronized(lock) {

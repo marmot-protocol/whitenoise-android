@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class ChatListConnectionPhase(
@@ -176,6 +177,18 @@ private fun ChatListConnectionState.sessionIdentityOrNull(): ChatListConnectionS
     accountRef?.let { ChatListConnectionSessionIdentity(it, runtimeGeneration, bindEpoch, sessionAttemptId) }
 
 /**
+ * How long one reconnect attempt may show "Catching up…" before the list shows Connected anyway. MDK can keep a route
+ * catching up for a long time, and a healthy list must never look stuck (#4753).
+ */
+internal const val CHAT_LIST_CATCHING_UP_CAP_MS = 30_000L
+
+/** The account and runtime whose reconnect has not yet seen message recovery settle. */
+internal data class ChatListPendingRecovery(
+    val accountRef: String?,
+    val runtimeGeneration: Int,
+)
+
+/**
  * Owns observable readiness and stale-result fences. The compatibility-named
  * hasValidatedInternet input is foreground route availability, not OS probe validation.
  */
@@ -205,18 +218,51 @@ internal class ChatListConnectionOwner(
     var state by mutableStateOf(ChatListConnectionState())
         private set
 
-    /** Starts a new bind lifetime and clears readiness inherited from the previous account. */
+    /**
+     * The reconnect whose message recovery the chat list still shows as catching up. It lives here rather than in the
+     * list's composition so leaving the list (Settings) and returning keeps showing it until recovery settles.
+     */
+    var pendingRecovery: ChatListPendingRecovery? = null
+
+    /** The connection attempt, by evidence epoch, that has shown catching up for [CHAT_LIST_CATCHING_UP_CAP_MS]. */
+    var catchingUpCapReached by mutableStateOf<Long?>(null)
+        private set
+    private var catchingUpCapAttempt: Long? = null
+    private var catchingUpCapJob: Job? = null
+
+    /** Starts the current attempt's catching-up cap once; leaving and re-entering catching up keeps the first start. */
+    fun startCatchingUpCap() {
+        val attempt = state.evidenceEpoch
+        if (cleared || catchingUpCapAttempt == attempt) return
+        catchingUpCapJob?.cancel()
+        catchingUpCapAttempt = attempt
+        catchingUpCapJob =
+            scope.launch {
+                delay(CHAT_LIST_CATCHING_UP_CAP_MS)
+                catchingUpCapReached = attempt
+            }
+    }
+
+    /**
+     * Starts a new bind lifetime and clears readiness inherited from the previous account. The evidence epoch keeps
+     * counting, so an attempt after the rebind never shares an epoch with one before it and cannot inherit its
+     * recovery read or catching-up cap.
+     */
     fun reset(
         accountRef: String?,
         bindEpoch: Long,
     ) {
         readinessJob?.cancel()
+        catchingUpCapJob?.cancel()
+        catchingUpCapAttempt = null
+        catchingUpCapReached = null
         diagnostics?.clear()
         state =
             ChatListConnectionState(
                 accountRef = accountRef,
                 runtimeGeneration = runtimeGeneration(),
                 bindEpoch = bindEpoch,
+                evidenceEpoch = state.evidenceEpoch + 1L,
             )
     }
 
@@ -386,6 +432,20 @@ internal class ChatListConnectionOwner(
         readinessJob?.cancel()
         scope.cancel()
         diagnostics?.clear()
+        pendingRecovery = null
         state = ChatListConnectionState()
     }
+}
+
+/**
+ * Limits automatic full account catch-up to the initial local projection of one chat-list bind.
+ *
+ * Local subscription streams can end and reopen without indicating that the network session has
+ * changed. Those stream retries must not amplify into repeated full account synchronization.
+ */
+internal class ChatListCatchUpGate {
+    private var claimed = false
+
+    /** Claims the bind's single automatic full account catch-up. */
+    fun claimInitial(): Boolean = (!claimed).also { if (it) claimed = true }
 }

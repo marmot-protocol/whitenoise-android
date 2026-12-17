@@ -69,33 +69,31 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
 /**
  * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside
  * [snapshotFlow] leaves composition alone. Rows outside the loaded window retain their last known snapshot.
+ * An empty selection has nothing to reconcile, so it reads none of [timeline]'s whole-timeline lookups.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
     controller: ConversationController,
     selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
-    selectableVisible: Map<String, BatchMessageSelection>,
-    renderedTimeline: List<TimelineMessage>,
-    invalidVisibleMessageIds: Set<String>,
+    timeline: ConversationTimelineSelectionIndex,
     pendingTimelineRemovedMessageIds: Set<String>,
     eligibilityNowSeconds: ULong,
     mediaCacheRevisionState: State<Long>,
 ) {
-    val visibleRowsByMessageId by lazy(LazyThreadSafetyMode.NONE) {
-        renderedTimeline.associateBy { it.record.messageIdHex }
-    }
     snapshotFlow {
         val selection = selectedMessages.toMap()
-        val tracksCache = selection.keys.any { id -> selectableVisible[id]?.action?.forwardingUsesMediaCache == true }
+        val tracksCache =
+            selection.keys.any { id -> timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true }
         selection to if (tracksCache) mediaCacheRevisionState.value else null
     }.collect { (selection) ->
+        if (selection.isEmpty()) return@collect
         val refreshedVisible =
             buildMap {
                 selection.keys.forEach { id ->
-                    val visible = selectableVisible[id] ?: return@forEach
+                    val visible = timeline.selectableMessages[id] ?: return@forEach
                     val refreshed =
                         if (visible.action.forwardingUsesMediaCache) {
-                            visibleRowsByMessageId[id]?.let {
+                            timeline.visibleRowsByMessageId[id]?.let {
                                 selectableMessageProjection(it, controller, eligibilityNowSeconds)
                             }
                         } else {
@@ -110,7 +108,7 @@ internal suspend fun observeBatchSelectionCache(
                 selectableVisible = refreshedVisible,
                 deletedMessageIds = controller.deletedMessageIds,
                 pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
-                invalidVisibleMessageIds = invalidVisibleMessageIds,
+                invalidVisibleMessageIds = timeline.invalidVisibleMessageIds,
             )
         selection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
         reconciled.forEach { (messageId, updated) ->
@@ -123,34 +121,37 @@ internal suspend fun observeBatchSelectionCache(
 private val BatchMessageActionItem.forwardingUsesMediaCache: Boolean
     get() = hasSaveableMedia && !pendingSend
 
+/** Visible rows only need a yes or no. Resolve delete capabilities only for a placeholder. */
+internal fun TimelineMessage.canJoinMessageBatch(controller: ConversationController): Boolean {
+    val messageId = record.messageIdHex
+    val deletedIds = controller.deletedMessageIds
+    val projectedDeleted = projected?.deleted == true
+    val canRemove =
+        (projectedDeleted || messageId in deletedIds) &&
+            !controller.group.pendingConfirmation &&
+            controller.deleteCapabilityFor(record, alreadyDeleted = true).canDeleteForMe
+    // A pending send can forward its accepted text. An edit in flight still cannot join a batch.
+    val committedMessage = status == MessageStatus.Received || status == MessageStatus.Sent || isPendingSend
+    return isBatchSelectableMessage(
+        messageId = messageId,
+        userVisibleMessage = MessageProjector.isChatKind(record.kind),
+        committedMessage = committedMessage,
+        projectedDeleted = projectedDeleted,
+        deletedMessageIds = deletedIds,
+        canRemovePlaceholder = canRemove,
+    )
+}
+
 /** Projects one timeline message to its batch selection entry, or null when it cannot join a batch. */
 private fun selectableMessageProjection(
     item: TimelineMessage,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
 ): BatchMessageSelection? {
+    if (!item.canJoinMessageBatch(controller)) return null
     val record = item.record
     val messageId = record.messageIdHex
-    val deleted = item.projected?.deleted == true || messageId in controller.deletedMessageIds
-    val deleteCapability = controller.deleteCapabilityFor(record, alreadyDeleted = deleted)
-    // A pending send joins a batch so its accepted text can be forwarded (#2794), while a
-    // sent message with an edit in flight stays out of selection as before.
-    val committedMessage =
-        item.status == MessageStatus.Received ||
-            item.status == MessageStatus.Sent ||
-            item.isPendingSend
-    if (
-        !isBatchSelectableMessage(
-            messageId = messageId,
-            userVisibleMessage = MessageProjector.isChatKind(record.kind),
-            committedMessage = committedMessage,
-            projectedDeleted = item.projected?.deleted == true,
-            deletedMessageIds = controller.deletedMessageIds,
-            canRemovePlaceholder = deleteCapability.canDeleteForMe && !controller.group.pendingConfirmation,
-        )
-    ) {
-        return null
-    }
+    val deleted = messageId in controller.deletedMessageIds
     return if (item.projected?.deleted == true) {
         BatchMessageSelection(
             action =

@@ -104,7 +104,33 @@ class AvatarStoredDecodeAbandonTest {
             blockers.awaitAll()
         }
 
-    /** Holds both stored-lane slots until [release], so later stored decodes queue behind them. */
+    /** A row abandoned during its byte read skips decoding, and a later request still succeeds. */
+    @Test
+    fun rowAbandonedDuringReadSkipsDecodeAndLoadsLater() =
+        runBlocking<Unit> {
+            val key = "marmot-avatar:owner:post-read-abandoned@1"
+            val readStarted = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
+            val row =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    AvatarImageLoader.loadStored(key, lifetime, MediaTrustDomain.Unique, abandonable = true) {
+                        readStarted.complete(Unit)
+                        releaseRead.await()
+                        onePixelPng()
+                    }
+                }
+            withTimeout(WAIT_MS) { readStarted.await() }
+            row.cancelAndJoin()
+            releaseRead.complete(Unit)
+            awaitSettled(key)
+            assertEquals("abandoned row must not publish decoded pixels", null, AvatarImageLoader.cachedImage(key))
+
+            val laterReads = AtomicInteger()
+            assertNotNull(withTimeout(WAIT_MS) { load(key, abandonable = true) { laterReads } })
+            assertEquals(1, laterReads.get())
+        }
+
+    /** Holds both stored read permits until [release], so later stored reads queue behind them. */
     private suspend fun CoroutineScope.fillStoredLane(): List<Deferred<Any?>> {
         val started = AtomicInteger()
         val bothBlocking = CompletableDeferred<Unit>()

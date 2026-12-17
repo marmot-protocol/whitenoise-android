@@ -3,6 +3,7 @@
     <string name="translation_automatic">Mesajları otomatik çevir</string>
     <string name="translation_detect_language">Dili algıla</string>
     <string name="translation_target_language">Hedef dil</string>
+    <string name="settings_search_alias_translation_target">çevir|çeviri</string>
     <string name="translation_loading">Cihazda çevriliyor…</string>
     <string name="translation_open_engine">Offline Translator’ı aç</string>
     <string name="translation_missing_engine">Bu cihazda çeviri için Offline Translator yükleyin.</string>
@@ -11,10 +12,6 @@
     <string name="translation_source_model_missing">Kaynak dil paketini çeviri uygulamasında yükleyin.</string>
     <string name="translation_engine_failed">Çeviri başarısız. Dil paketlerini kontrol edip tekrar deneyin.</string>
     <string name="translation_recovery_notice">Çeviri kullanılamıyor. Tekrar denemek için Çevir’e dokunun.</string>
-    <string name="translation_inherit">Genel ayarı kullan</string>
-    <string name="translation_on">Açık</string>
-    <string name="translation_off">Kapalı</string>
-    <string name="translation_inherit_language">Genel hedef dili kullan</string>
     <string name="translation_privacy_warning">Offline Translator, mesajları ve çevirileri Android sistem günlüklerine yazabilir.</string>
     <string name="translation_choose_language">Bir dil seçin</string>
     <string name="translation_unsupported_target">Kayıtlı hedef dil Offline Translator içinde kullanılamıyor. Başka bir dil seçin.</string>

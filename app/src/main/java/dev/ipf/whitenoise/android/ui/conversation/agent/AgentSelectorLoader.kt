@@ -3,23 +3,15 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.latestAgentSession
-import dev.ipf.whitenoise.android.state.latestAgentTurn
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -27,13 +19,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The chat's agents for the composer's agent button, most urgent first. Every agent in [knownAgents] or the loaded
- * timeline has a slot from the start; a slot gains its overview once a read finds the agent's session, and a failed
- * read keeps the last successful one.
+ * timeline has a slot from the start; a slot gains its overview once the chat's agent reads find the agent's session,
+ * and a failed read keeps the last successful one.
  *
  * The activity sheet's overview opens its own page of the chat's activity. The composer stays on screen for the whole
  * chat, so it reads less: the agent items already in the loaded [ConversationController.timeline], plus each agent's
- * latest session and turn from MDK, re-read when the timeline or a session changes. An approval or question counts
- * towards the status only while its row is loaded. Nothing runs until [knownAgents] names an agent.
+ * latest session and turn from [ConversationAgentSessions]. An approval or question counts towards the status only
+ * while its row is loaded. Nothing runs until [knownAgents] names an agent.
  */
 @Composable
 internal fun rememberAgentSelectorAgents(
@@ -42,57 +34,47 @@ internal fun rememberAgentSelectorAgents(
     knownAgents: List<String>,
 ): List<AgentSelectorSlot> {
     val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
     if (account == null || knownAgents.isEmpty()) return emptyList()
-    val group = controller.group.groupIdHex
+    val roster = controller.verifiedAgentRoster()
+
+    fun allowed(agent: String): Boolean {
+        if (roster != null && agent.lowercase() !in roster) return false
+        return !blocks.isBlockedOrUnresolved(account, agent)
+    }
+
+    val allowedKnown = knownAgents.filter(::allowed)
     val viewer = controller.conversationAccountIdHex
     val timeline = controller.timeline
     val deleted = controller.deletedMessageIds
     val items by produceState<List<AgentItem>?>(null, timeline, deleted) {
         value = withContext(Dispatchers.Default) { windowAgentItems(timeline, deleted) }
     }
+    val allowedItems = items?.filter { allowed(it.agentPubkeyHex) }
     val agents =
-        remember(knownAgents, items, viewer) {
-            (knownAgents + items.orEmpty().map { it.agentPubkeyHex })
+        remember(allowedKnown, allowedItems, viewer) {
+            (allowedKnown + allowedItems.orEmpty().map { it.agentPubkeyHex })
                 .distinctBy { it.lowercase() }
                 .filterNot { it.equals(viewer, ignoreCase = true) }
         }
-    val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
-    LaunchedEffect(changes) { observeAgentSessionChanges(controller, account, group, changes) }
-    val reads =
-        rememberAgentSelectorReads(
-            triggers = changes,
-            agents = agents,
-            inputs = (agents to items).takeIf { items != null },
-        ) { agent -> appState.readAgentSelectorSession(account, group, agent) }
+    LaunchedEffect(account, agents) {
+        if (agents.isNotEmpty()) appState.rememberKnownAgents(account, agents)
+    }
+    val sessions = rememberConversationAgentSessions(controller)
+    sessions.See(agents)
+    val allowedKeys = agents.mapTo(HashSet()) { it.lowercase() }
+    val reads = sessions.reads.filterKeys { it in allowedKeys }
     val read =
-        remember(reads, items, viewer) {
+        remember(reads, allowedItems, viewer) {
             val loaded = reads.values
-            agentOverviews(loaded.mapNotNull { it.session }, items.orEmpty(), viewer, loaded.mapNotNull { it.turn })
-                .map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
+            agentOverviews(
+                loaded.mapNotNull { it.session },
+                allowedItems.orEmpty(),
+                viewer,
+                loaded.mapNotNull { it.turn },
+            ).map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
         }
     return remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
-}
-
-/**
- * Each of [agents]' last successful [read], keyed by lowercase agent key, for the chat whose session changes arrive on
- * [triggers]. A new chat starts empty, and a read started for an earlier chat never lands in a later one. A new
- * [inputs] value, like a session change, asks for a read; nothing is asked while [inputs] is null.
- */
-@Composable
-internal fun <T : Any> rememberAgentSelectorReads(
-    triggers: Channel<Unit>,
-    agents: List<String>,
-    inputs: Any?,
-    read: suspend (String) -> T?,
-): Map<String, T> {
-    var reads by remember(triggers) { mutableStateOf(emptyMap<String, T>()) }
-    val currentAgents by rememberUpdatedState(agents)
-    val currentRead by rememberUpdatedState(read)
-    LaunchedEffect(triggers, inputs) { if (inputs != null) triggers.trySend(Unit) }
-    LaunchedEffect(triggers) {
-        agentSelectorReadLoop(triggers, { currentAgents }, { currentRead(it) }) { reads = it }
-    }
-    return reads
 }
 
 /**
@@ -100,14 +82,17 @@ internal fun <T : Any> rememberAgentSelectorReads(
  * within [AGENT_SELECTOR_READ_THROTTLE_MS] of its start fold into one read after that interval, so a stream of updates
  * reads at a steady pace instead of postponing every read. An agent whose read fails keeps its last result and is read
  * again on its own after a delay that doubles up to [AGENT_SELECTOR_RETRY_MAX_MS], unless a request comes first.
+ * [initial] holds results from an earlier run, keyed by lowercase key, which a restarted loop keeps until reads
+ * succeed.
  */
 internal suspend fun <T : Any> agentSelectorReadLoop(
     triggers: ReceiveChannel<Unit>,
     agents: () -> List<String>,
     read: suspend (String) -> T?,
+    initial: Map<String, T> = emptyMap(),
     publish: (Map<String, T>) -> Unit,
 ) {
-    var results = emptyMap<String, T>()
+    var results = initial
     var failed = emptyList<String>()
     var retry = AGENT_SELECTOR_RETRY_MS
     while (true) {
@@ -150,35 +135,6 @@ internal fun windowAgentItems(
                 record.messageIdHex !in deletedMessageIds
         if (usable) AgentItemReader.read(row.record, record) else null
     }
-
-/** An agent's latest session and turn, and when the newer of the two landed. */
-internal class AgentSelectorRead(
-    val session: AgentItem?,
-    val turn: AgentItem?,
-    val activity: ULong,
-)
-
-/** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
-internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
-    account: String,
-    group: String,
-    agent: String,
-): AgentSelectorRead? =
-    runCatchingCancellable {
-        marmotIo {
-            fun read(record: TimelineMessageRecordFfi?) =
-                record?.let {
-                    AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it)
-                }
-            val session = latestAgentSession(account, group, agent)
-            val turn = latestAgentTurn(account, group, agent)
-            AgentSelectorRead(
-                session = read(session),
-                turn = read(turn),
-                activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
-            )
-        }
-    }.getOrNull()
 
 internal const val AGENT_SELECTOR_READ_THROTTLE_MS = 300L
 internal const val AGENT_SELECTOR_RETRY_MS = 2_000L

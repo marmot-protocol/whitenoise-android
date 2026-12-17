@@ -19,14 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
@@ -39,114 +35,76 @@ import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.TranslationRendition
 import dev.ipf.whitenoise.android.translation.TranslationSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleBottomAlignmentLine
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReactionSummary
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
-    @Test fun reactionAlignmentLight() =
-        captureGallery(
-            name = "message_reaction_alignment_light",
-            dark = false,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-        )
+    @Test fun reactionAlignmentLight() = captureGallery("message_reaction_alignment_light")
 
     /** Dark, right to left, at 1.6x font scale: reactions stay aligned under their bubbles. */
     @Test fun reactionAlignmentDarkLargeRtl() =
         captureGallery(
-            name = "message_reaction_alignment_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
+            "message_reaction_alignment_dark_large_rtl",
+            look = ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true),
         )
 
-    @Test fun reactionAlignmentWithTranslationLight() =
-        captureGallery(
-            name = "message_reaction_alignment_translation_light",
-            dark = false,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-            translated = true,
-        )
+    @Test fun reactionAlignmentWithTranslationLight() {
+        captureGallery("message_reaction_alignment_translation_light", translated = true)
+    }
 
-    @Test fun reactionAlignmentWithPendingTranslationLight() =
-        captureGallery(
-            name = "message_reaction_alignment_pending_light",
-            dark = false,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-            pending = true,
-        )
+    @Test fun reactionAlignmentWithPendingTranslationLight() {
+        captureGallery("message_reaction_alignment_pending_light", pending = true)
+    }
 
     /** AMOLED, right to left, with the original text shown after translation: reactions stay aligned. */
     @Test fun reactionAlignmentWithOriginalShownAmoledRtl() =
         captureGallery(
-            name = "message_reaction_alignment_original_amoled_rtl",
-            dark = true,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Rtl,
+            "message_reaction_alignment_original_amoled_rtl",
+            look = ShotsLook(darkTheme = true, amoled = true, rtl = true),
             translated = true,
-            amoled = true,
             showTranslation = false,
         )
 
     /** Seed real pending/completed sessions and assert the expected controls before capturing alignment. */
     private fun captureGallery(
         name: String,
-        dark: Boolean,
-        fontScale: Float,
-        layoutDirection: LayoutDirection,
+        look: ShotsLook = ShotsLook.Light,
         translated: Boolean = false,
         pending: Boolean = false,
-        amoled: Boolean = false,
         showTranslation: Boolean = true,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                val density = LocalDensity.current
-                val scope = rememberCoroutineScope()
-                val session =
-                    remember {
-                        ConversationTranslationSession(
-                            scope,
-                            { if (pending) awaitCancellation() else error("No translation requested") },
-                            { true },
-                        ).apply {
-                            if (translated) {
-                                renditions[OUTGOING_SOURCE] = TranslationRendition("Sieht gut aus", showTranslation)
-                                renditions[INCOMING_SOURCE] =
-                                    TranslationRendition("Kannst du die Datei prüfen?", showTranslation)
-                            }
-                            if (pending) {
-                                request(OUTGOING_SOURCE)
-                                request(INCOMING_SOURCE)
-                            }
+        composeRule.setScaledContent(look) {
+            val scope = rememberCoroutineScope()
+            val session =
+                remember {
+                    ConversationTranslationSession(
+                        scope,
+                        { if (pending) awaitCancellation() else error("No translation requested") },
+                        { true },
+                    ).apply {
+                        if (translated) {
+                            renditions[OUTGOING_SOURCE] = TranslationRendition("Sieht gut aus", showTranslation)
+                            renditions[INCOMING_SOURCE] =
+                                TranslationRendition("Kannst du die Datei prüfen?", showTranslation)
+                        }
+                        if (pending) {
+                            request(OUTGOING_SOURCE)
+                            request(INCOMING_SOURCE)
                         }
                     }
-                CompositionLocalProvider(
-                    LocalConversationTranslation provides session,
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    ReactionAlignmentGallery()
                 }
+            CompositionLocalProvider(LocalConversationTranslation provides session) {
+                ReactionAlignmentGallery()
             }
         }
 
-        val toggles = composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG)
-        val rings = composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG)
-        toggles.assertCountEquals(if (translated) 2 else 0)
-        rings.assertCountEquals(if (pending) 2 else 0)
-        composeRule
-            .onNodeWithTag(GALLERY_TAG)
-            .captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_TOGGLE_TEST_TAG).assertCountEquals(if (translated) 2 else 0)
+        composeRule.onAllNodesWithTag(MESSAGE_TRANSLATION_PENDING_TEST_TAG).assertCountEquals(if (pending) 2 else 0)
+        composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     @Composable
@@ -183,7 +141,9 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
                 modifier = Modifier.widthIn(max = 220.dp).alignBy(MessageBubbleBottomAlignmentLine),
                 horizontalAlignment = Alignment.Start,
             ) {
-                ReactionBubble(text = "Can you review the file?", mine = false)
+                ShotsBubbleFrame(mine = false) {
+                    Text(text = "Can you review the file?", style = MaterialTheme.typography.bodyLarge)
+                }
                 MessageReactionSummary(
                     tallies = listOf(ReactionTally(emoji = "👍", count = 2, mine = true)),
                     mine = false,
@@ -213,29 +173,15 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
                 modifier = Modifier.widthIn(max = 220.dp).alignBy(MessageBubbleBottomAlignmentLine),
                 horizontalAlignment = Alignment.End,
             ) {
-                ReactionBubble(text = "Looks good to me", mine = true)
+                ShotsBubbleFrame(mine = true) {
+                    Text(text = "Looks good to me", style = MaterialTheme.typography.bodyLarge)
+                }
                 MessageReactionSummary(
                     tallies = listOf(ReactionTally(emoji = "❤️", count = 3, mine = false)),
                     mine = true,
                     onClick = {},
                 )
             }
-        }
-    }
-
-    @Composable
-    private fun ReactionBubble(
-        text: String,
-        mine: Boolean,
-    ) {
-        MessageBubbleFrame(
-            presentation = messageBubblePresentation(deleted = false, mine = mine),
-            highlighted = false,
-            mine = mine,
-            mentionedSelf = false,
-            mentionedYouLabel = "Mentioned you",
-        ) {
-            Text(text = text, style = MaterialTheme.typography.bodyLarge)
         }
     }
 

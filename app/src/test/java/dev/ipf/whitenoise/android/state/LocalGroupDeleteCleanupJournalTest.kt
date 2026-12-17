@@ -90,6 +90,7 @@ class LocalGroupDeleteCleanupJournalTest {
         assertEquals(0, nativeDeletes)
     }
 
+    /** A logged rename failure fails the stage and unlinks the staged `.new` intent. */
     @Test
     fun loggedAtomicFileRenameFailureCannotAuthorizeNativeMutation() {
         val directory = folder.newFolder("failed-atomic-rename")
@@ -108,6 +109,10 @@ class LocalGroupDeleteCleanupJournalTest {
         assertTrue(result.isFailure)
         assertEquals(0, nativeDeletes)
         assertTrue(base.isDirectory)
+        assertFalse(
+            "a failed readback must not leave the staged journal outside replay and sign-out sweeps",
+            File(directory, base.name + ".new").exists(),
+        )
     }
 
     @Test

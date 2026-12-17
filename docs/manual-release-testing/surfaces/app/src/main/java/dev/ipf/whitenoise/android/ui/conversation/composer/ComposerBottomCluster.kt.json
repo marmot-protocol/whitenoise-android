@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBottomCluster.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberComposerBottomInset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBottomCluster.kt",
+        "anchor": "fun rememberComposerBottomInset(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Remaining inset during keyboard handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBottomCluster.kt",
+        "anchor": "fun composerBottomInset(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Poistu ryhmistä</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Poistutaanko %1$d ryhmästä säilyttäen paikallinen historia? Se siirtyy Poistuneet-näkymään, jossa aiemmat viestit pysyvät luettavina normaalin säilytysajan mukaisesti.</item>
+        <item quantity="other">Poistutaanko %1$d ryhmästä säilyttäen paikallinen historia? Ne siirtyvät Poistuneet-näkymään, jossa aiemmat viestit pysyvät luettavina normaalin säilytysajan mukaisesti.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Ei mukana tässä poistumisessa:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d poistuttu · %2$d odottaa · %3$d estetty</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d poistuttu · %2$d odottaa · %3$d estetty · %4$d kesken. Uusi yritys jatkaa vain keskeneräisiä vaiheita.</string>
+    <string name="chat_bulk_leave_outcome_completed">Poistuttu — historia säilytetty Poistuneissa</string>
+    <string name="chat_bulk_leave_outcome_pending">Poistumispyyntö odottaa</string>
+    <string name="chat_bulk_leave_reason_sole_member">Ainoa jäsen — historiaa ei voi säilyttää poistumalla</string>
+    <string name="chat_bulk_leave_reason_already_left">Ei enää jäsen</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Kutsua ei ole vielä hyväksytty</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Ohitettu — toista ylläpitäjää ei valittu</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Poistuminen estetty — olet viimeinen ylläpitäjä. Peru pyyntö ryhmän tiedoissa, anna ylläpitäjyys toiselle ja yritä uudelleen.</string>
+</resources>

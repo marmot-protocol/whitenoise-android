@@ -18,10 +18,10 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -74,11 +74,11 @@ class ConversationHeaderNicknameTest {
         render(appState, controller)
 
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Alex Cousin") }
-        composeRule.onNodeWithText("Alex Cousin").assertExists()
+        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Ⓜ️") }
+        composeRule.onNodeWithText("Ⓜ️").assertExists()
         composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "") }
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
+        composeRule.onNodeWithText("Ⓜ️").assertDoesNotExist()
     }
 
     /** A group keeps its prepared title even when a member carries a private nickname. */
@@ -175,7 +175,7 @@ class ConversationHeaderNicknameTest {
     private fun appState(activeAccountRef: String = ACCOUNT_REF) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(
@@ -252,19 +252,12 @@ class ConversationHeaderNicknameTest {
             disbanding = false,
             disbandRequest = null,
             disbanded = false,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
-
-    /** Drafts are irrelevant here; persistence is a no-op. */
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "personal"

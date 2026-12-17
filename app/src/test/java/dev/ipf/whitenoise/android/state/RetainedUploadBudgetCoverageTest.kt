@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
@@ -98,12 +98,7 @@ class RetainedUploadBudgetCoverageTest {
         )
     }
 
-    private fun mainSources(): List<Pair<String, String>> =
-        appModuleFile("src/main/java")
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.name to it.readText() }
-            .toList()
+    private fun mainSources(): List<Pair<String, String>> = appMainKotlinFiles().map { it.name to it.readText() }
 
     private companion object {
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"

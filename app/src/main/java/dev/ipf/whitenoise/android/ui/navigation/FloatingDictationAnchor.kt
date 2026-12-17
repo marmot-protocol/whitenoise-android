@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.navigation
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -40,16 +38,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
-import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Visible layout obstacles owned by the current route or persistent shell chrome. */
@@ -282,32 +277,32 @@ private data class DictationContentSpace(
 )
 
 /**
- * Reuses one shell-content lambda per footer space. Subcomposition recomposes only for a new lambda, so
- * remeasuring without dictation, or with unchanged space, leaves the shell's composition untouched.
+ * Reuses one shell-content lambda for the lifetime of the layout, updating the provided space
+ * through snapshot state so only direct local readers recompose during capsule size animation.
  */
 private class DictationContentSlots(
     private val content: @Composable () -> Unit,
 ) {
-    private var space = DictationContentSpace()
-    private var slot: @Composable () -> Unit = provide(space)
+    private var lastSpace = DictationContentSpace()
+    private var footer by mutableStateOf<DictationFooterSpace?>(null)
+    private var floatingClearance by mutableStateOf(0.dp)
+    private val slot: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalDictationFooterSpace provides footer,
+            LocalFloatingDictationClearance provides floatingClearance,
+            content = content,
+        )
+    }
 
-    /** Returns the cached lambda while [next] equals the previous footer space. */
+    /** Updates the provided space without allocating a new subcomposition lambda. */
     fun forSpace(next: DictationContentSpace): @Composable () -> Unit {
-        if (next != space) {
-            space = next
-            slot = provide(next)
+        if (next != lastSpace) {
+            lastSpace = next
+            footer = next.footer
+            floatingClearance = next.floatingClearance
         }
         return slot
     }
-
-    private fun provide(space: DictationContentSpace): @Composable () -> Unit =
-        {
-            CompositionLocalProvider(
-                LocalDictationFooterSpace provides space.footer,
-                LocalFloatingDictationClearance provides space.floatingClearance,
-                content = content,
-            )
-        }
 }
 
 /**
@@ -320,10 +315,11 @@ internal fun Modifier.floatingDictationFooter(): Modifier {
     val space = LocalDictationFooterSpace.current
     val anchor = LocalFloatingDictationAnchor.current
     val current = LocalControlHandoffEndpointCurrent.current
-    val token = remember(anchor, space?.capsuleSlot) { Any() }
+    val token = remember(anchor) { Any() }
     val scroll = rememberScrollState()
-    DisposableEffect(anchor, token, current) {
-        if (!current) anchor?.remove(token)
+    val footerActive = current && space != null && space.capsuleSlot > 0.dp
+    DisposableEffect(anchor, token, footerActive) {
+        if (!footerActive) anchor?.remove(token)
         onDispose { anchor?.remove(token) }
     }
     val boundedActions =
@@ -432,17 +428,11 @@ internal fun FloatingDictationLayout(
         val safeTop = if (bubble != null) (statusBars.getTop(this) - rootTop).roundToInt().coerceAtLeast(0) else 0
         val fallbackInset = if (bubble != null) maxOf(ime.getBottom(this), navigationBars.getBottom(this)) else 0
         val capsuleHeight = bubble?.height ?: 0
-        val capsuleSlot = if (capsuleHeight == 0) 0 else capsuleHeight + FloatingControlGap.roundToPx()
+        val scaledGap = floatingControlGapPx(capsuleHeight)
+        val capsuleSlot = capsuleHeight + scaledGap
         val handingBack = inlineControl && controlMotion?.active == true && !controlMotion.entranceActive
         val footerSpace =
-            capsuleSlot.takeIf { it > 0 && !inlineControl }?.let { slot ->
-                val available = (constraints.maxHeight - fallbackInset - safeTop).coerceAtLeast(0)
-                if (available < slot + 48.dp.roundToPx()) {
-                    DictationFooterSpace(available.toDp(), slot.toDp())
-                } else {
-                    DictationFooterSpace((available - slot).toDp(), 0.dp)
-                }
-            }
+            floatingDictationFooterSpace(capsuleSlot, inlineControl, constraints.maxHeight, fallbackInset, safeTop)
         val floatingClearance = if (!inlineControl || handingBack) capsuleSlot.toDp() else 0.dp
         val body =
             subcompose("content", contentSlots.forSpace(DictationContentSpace(footerSpace, floatingClearance)))
@@ -450,20 +440,17 @@ internal fun FloatingDictationLayout(
                 .measure(constraints)
         layout(constraints.maxWidth, constraints.maxHeight) {
             body.place(0, 0)
-            if (bubble == null) anchor.reportFloatingCapsule(null)
-            if (bubble != null) {
+            if (bubble == null) {
+                anchor.reportFloatingCapsule(null)
+                settle.reset()
+            } else {
                 val inlineBounds = anchor.composerControlBounds.takeIf { inlineControl }
-                // The composer slot reports during body placement, before its shell controls are placed.
-                // Missing current slot geometry uses the existing safe capsule position, never stale bounds.
-                // Chats and another chat share the Persistent owner, so there is no action
-                // handoff to animate. Follow the already-drawn container on its existing clock.
-                // Inline owner changes retain their own captured command trajectory instead.
                 val movingObstacle =
                     composerFabMotion?.renderedBounds?.takeIf { !inlineControl && controlMotion?.active != true }
                 val bottom =
                     anchor.topInWindow(movingObstacle)?.minus(rootTop)?.roundToInt()
                         ?: (constraints.maxHeight - fallbackInset)
-                val availableGap = (bottom - bubble.height - safeTop).coerceIn(0, FloatingControlGap.roundToPx())
+                val availableGap = (bottom - bubble.height - safeTop).coerceIn(0, scaledGap)
                 val scrolling = anchor.scrollingCapsule.takeIf { footerSpace?.capsuleSlot != 0.dp }
                 val x =
                     inlineBounds?.let { (it.right - rootLeft - bubble.width).roundToInt() }
@@ -475,28 +462,21 @@ internal fun FloatingDictationLayout(
                         inlineBounds?.let { (it.top - rootTop).roundToInt() }
                             ?: (bottom - bubble.height - availableGap).coerceAtLeast(safeTop)
                     }
-                // Only a pen, notice or footer arriving or leaving glides the capsule; keyboard frames,
-                // scrolling footers and handoffs keep carrying it directly.
-                val glide =
-                    settle.offsetFor(
-                        y = y,
-                        generation = anchor.obstacleGeneration,
-                        routeGeneration = anchor.routeChromeGeneration,
-                        follow = inlineControl || scrolling != null || controlMotion?.active == true,
-                    )
+                settle.update(
+                    y = y,
+                    generation = anchor.obstacleGeneration,
+                    routeGeneration = anchor.routeChromeGeneration,
+                    follow = inlineControl || scrolling != null || controlMotion?.active == true,
+                )
                 val owner =
                     if (inlineControl) {
                         ConversationDictationControlOwner.Composer
                     } else {
                         ConversationDictationControlOwner.Persistent
                     }
-                // Registration reads its previous geometry before writing it. Those bookkeeping
-                // reads must not subscribe this placement to the map it updates every motion frame.
                 val placed = Rect(rootLeft + x, rootTop + y, rootLeft + x + bubble.width, rootTop + y + bubble.height)
                 Snapshot.withoutReadObservation {
                     controlMotion?.report(owner, controlToken, placed)
-                    // Route overlays such as the conversation jump stack clear the painted position. An
-                    // inline control publishes too, so a hand-back to the composer is cleared until it lands.
                     anchor.reportFloatingCapsule(
                         FloatingCapsulePlacement(
                             placed = placed,
@@ -510,7 +490,7 @@ internal fun FloatingDictationLayout(
                 val localClip =
                     scrolling?.takeUnless { inlineControl }?.second?.translate(-rootLeft - x, -rootTop - y)
                 bubble.placeWithLayer(x, y) {
-                    // No command, session or editor is duplicated by the handoff.
+                    val glide = settle.painted.value
                     translationY = glide
                     controlMotion?.capsuleHandoffShift(layoutDirection == LayoutDirection.Rtl)?.let { shift ->
                         translationX = shift.x
@@ -518,7 +498,6 @@ internal fun FloatingDictationLayout(
                     }
                     if (localClip != null) {
                         clip = true
-                        // Layer motion must not move the footer viewport in window coordinates.
                         val fixedClip = localClip.translate(-translationX, -translationY)
                         shape = GenericShape { _, _ -> addRect(fixedClip) }
                     }
@@ -528,62 +507,18 @@ internal fun FloatingDictationLayout(
     }
 }
 
-/**
- * Glides the floating capsule from its previous slot when bottom chrome appears or leaves, on the floating
- * control clock. The published capsule bounds include [painted], so overlays stacked above the capsule
- * follow the glide frame by frame instead of running a clock of their own.
- */
-private class CapsuleSettle(
-    private val scope: CoroutineScope,
-    private val motionEnabled: Boolean,
-) {
-    private val offset = Animatable(0f)
-
-    /** The current glide, read lazily by whoever paints or stacks against the capsule. */
-    val painted: State<Float> get() = offset.asState()
-    private var lastY: Int? = null
-    private var lastGeneration = 0
-    private var lastRouteGeneration = 0
-
-    /**
-     * Layer offset to paint at for a capsule placed at [y]. A route chrome change or [follow] drops any
-     * glide at once, so navigation and its handoff alone own the capsule's path.
-     */
-    fun offsetFor(
-        y: Int,
-        generation: Int,
-        routeGeneration: Int,
-        follow: Boolean,
-    ): Float {
-        val previous = lastY
-        val chromeChanged = generation != lastGeneration
-        val routeChanged = routeGeneration != lastRouteGeneration
-        lastY = y
-        lastGeneration = generation
-        lastRouteGeneration = routeGeneration
-        val glide = chromeChanged && !routeChanged && !follow && motionEnabled
-        return when {
-            // Rising clears new chrome in the same frame; only settling down glides.
-            glide && previous != null && y > previous -> {
-                val from = offset.value + (previous - y)
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    offset.snapTo(from)
-                    offset.animateTo(0f, floatingControlMotionSpec())
-                }
-                from
-            }
-            (routeChanged || follow || previous != y) && offset.value != 0f -> {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(0f) }
-                0f
-            }
-            else -> offset.value
+private fun Density.floatingDictationFooterSpace(
+    capsuleSlot: Int,
+    inlineControl: Boolean,
+    maxHeight: Int,
+    fallbackInset: Int,
+    safeTop: Int,
+): DictationFooterSpace? =
+    capsuleSlot.takeIf { it > 0 && !inlineControl }?.let { slot ->
+        val available = (maxHeight - fallbackInset - safeTop).coerceAtLeast(0)
+        if (available < slot + 48.dp.roundToPx()) {
+            DictationFooterSpace(available.toDp(), slot.toDp())
+        } else {
+            DictationFooterSpace((available - slot).toDp(), 0.dp)
         }
     }
-}
-
-@Composable
-private fun rememberCapsuleSettle(): CapsuleSettle {
-    val scope = rememberCoroutineScope()
-    val motionEnabled = rememberSystemAnimationsEnabled()
-    return remember(scope, motionEnabled) { CapsuleSettle(scope, motionEnabled) }
-}

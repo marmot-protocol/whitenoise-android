@@ -1,11 +1,42 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerBottomInset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Compact height follows the measured post-inset viewport, not orientation; the composer keeps a viable fallback. */
 class ConversationCompactHeightTest {
+    /** A returning keyboard cannot force compact controls by charging the same inset twice. */
+    @Test
+    fun returningKeyboardUsesOnlyTheInsetStillOutsideTheScaffoldHold() {
+        val held = 300.dp
+        val available = 780.dp - held
+        val topClearance = 76.dp
+        listOf(280.dp to 0.dp, 300.dp to 0.dp, 340.dp to 40.dp).forEach { (target, expectedInset) ->
+            val inset =
+                composerBottomInset(
+                    imeTargetBottom = target,
+                    navigationBottom = 24.dp,
+                    heldImeBottom = held,
+                    liveImeBottom = 100.dp,
+                )
+            assertEquals(expectedInset, inset)
+            val ceiling = resolveAutomaticComposerCeiling(available - topClearance - inset)
+            assertFalse(composerMultilineControlsSuppressed(ceiling))
+        }
+    }
+
+    /** Navigation space still occupies the viewport until the rising keyboard consumes it. */
+    @Test
+    fun heldKeyboardBudgetIncludesUnconsumedNavigationSpace() {
+        assertEquals(48.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 0.dp))
+        assertEquals(32.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 16.dp))
+        assertEquals(40.dp, composerBottomInset(340.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 16.dp))
+        assertEquals(300.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = null, liveImeBottom = 16.dp))
+    }
+
     /** Compact height is decided from the viewport left after the status bar, IME and navigation insets. */
     @Test
     fun compactHeightFollowsTheMeasuredPostInsetViewport() {

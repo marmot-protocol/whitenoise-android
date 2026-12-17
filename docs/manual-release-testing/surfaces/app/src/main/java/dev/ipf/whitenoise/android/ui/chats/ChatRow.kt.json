@@ -59,17 +59,6 @@
         ]
       },
       {
-        "surface": "ChatRowTitleStatus",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "fun ChatRowTitleStatus(",
-        "test_ids": [
-          "CHL-002",
-          "CHL-011",
-          "CHL-016",
-          "FIND-003"
-        ]
-      },
-      {
         "surface": "EvictedLabel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "fun EvictedLabel(",
@@ -92,6 +81,30 @@
         "test_ids": [
           "CHL-020",
           "CON-035"
+        ]
+      },
+      {
+        "surface": "Chat row resolves mention labels in the selected draft preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "rememberChatDraftMentionText(draft.text, appState, accountRef)",
+        "test_ids": [
+          "CHL-049"
+        ]
+      },
+      {
+        "surface": "Chat row resolves viewing-account private nicknames in sent mention previews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "appState.mentionDisplayNameFor(accountRef, bech32)",
+        "test_ids": [
+          "CHL-049"
+        ]
+      },
+      {
+        "surface": "Pinned selected-message preview expiry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "fun rememberChatPreviewExpired(",
+        "test_ids": [
+          "MSG-018"
         ]
       }
     ],
@@ -123,14 +136,6 @@
         ]
       },
       {
-        "surface": "R.string.chat_muted_badge",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "R.string.chat_muted_badge",
-        "test_ids": [
-          "CHL-002"
-        ]
-      },
-      {
         "surface": "R.string.chat_row_draft_prefix",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "R.string.chat_row_draft_prefix",
@@ -150,14 +155,6 @@
         "surface": "R.string.chat_row_removed_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "R.string.chat_row_removed_description",
-        "test_ids": [
-          "CHL-002"
-        ]
-      },
-      {
-        "surface": "R.string.disappearing_messages",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "R.string.disappearing_messages",
         "test_ids": [
           "CHL-002"
         ]
@@ -201,10 +198,10 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "titleMetadata = {",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "PRO-015"
         ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

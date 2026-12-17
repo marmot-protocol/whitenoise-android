@@ -23,11 +23,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
+import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
@@ -53,11 +54,14 @@ internal const val FOCUSED_ACTION_DISCLOSURE_TEST_TAG = "focused-action-disclosu
 // The chevron points down to open the full set and up to return from it.
 private const val DISCLOSURE_OPEN_ROTATION = 180f
 
-// Each further row of revealed actions starts this much later.
-private const val REVEALED_ROW_STAGGER_MILLIS = 40
+// Each further row of revealed actions starts slightly later for a crisp wave without sluggish delay.
+private const val REVEALED_ROW_STAGGER_MILLIS = 20
 
 // A revealed cell starts a little small, so it settles into its slot rather than blinking on.
 private const val REVEALED_CELL_INITIAL_SCALE = 0.92f
+
+// Leaving rows clear quickly on collapse so the gliding disclosure never crosses visible text.
+private const val REVEALED_CELL_EXIT_MILLIS = 90
 
 /**
  * How the actions behind More actions arrive and leave (#4077), on the app's open and close curves.
@@ -75,7 +79,9 @@ internal class FocusedActionReveal(
 
     private fun <T> close(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Close.spec() else snap()
 
-    private val boundsTransform = BoundsTransform { _, _ -> open() }
+    private val openBoundsTransform = BoundsTransform { _, _ -> open() }
+
+    private val closeBoundsTransform = BoundsTransform { _, _ -> close() }
 
     /** Rows further down start later, so the disclosure gliding past them reaches its slot first. */
     private fun cellEnter(row: Int): EnterTransition {
@@ -92,8 +98,15 @@ internal class FocusedActionReveal(
         return fadeIn(delayed) + scaleIn(delayed, initialScale = REVEALED_CELL_INITIAL_SCALE)
     }
 
+    private fun cellExitSpec(): FiniteAnimationSpec<Float> =
+        if (animated) {
+            tween(durationMillis = REVEALED_CELL_EXIT_MILLIS, easing = AppMotionCloseEasing)
+        } else {
+            snap()
+        }
+
     private val cellExit: ExitTransition
-        get() = fadeOut(close()) + scaleOut(close(), targetScale = REVEALED_CELL_INITIAL_SCALE)
+        get() = fadeOut(cellExitSpec()) + scaleOut(cellExitSpec(), targetScale = REVEALED_CELL_INITIAL_SCALE)
 
     /**
      * The action grid: each cell in the column its slot falls in, rows as tall as their tallest cell, and
@@ -104,13 +117,18 @@ internal class FocusedActionReveal(
     fun Grid(
         columnWidths: List<Dp>,
         lastMayPair: Boolean,
+        showingAll: Boolean = true,
         content: @Composable LookaheadScope.() -> Unit,
     ) {
         LookaheadScope {
             val scope = this
             Layout(
                 content = { scope.content() },
-                modifier = Modifier.animateContentSize(open(), alignment = Alignment.TopStart),
+                modifier =
+                    Modifier.animateContentSize(
+                        animationSpec = if (showingAll) open() else close(),
+                        alignment = Alignment.TopStart,
+                    ),
             ) { measurables, _ ->
                 val columns = columnWidths.size
                 val gap = messageActionColumnGap.roundToPx()
@@ -147,7 +165,14 @@ internal class FocusedActionReveal(
 
     /** Moves a cell to its new slot along the panel's curve instead of jumping there. */
     @OptIn(ExperimentalSharedTransitionApi::class)
-    fun glide(scope: LookaheadScope): Modifier = Modifier.animateBounds(scope, boundsTransform = boundsTransform)
+    fun glide(
+        scope: LookaheadScope,
+        showingAll: Boolean = true,
+    ): Modifier =
+        Modifier.animateBounds(
+            scope,
+            boundsTransform = if (showingAll) openBoundsTransform else closeBoundsTransform,
+        )
 
     /**
      * A hidden action, settling into its slot after the first level; [row] counts from the first hidden row.
@@ -166,16 +191,14 @@ internal class FocusedActionReveal(
         }
     }
 
-    /** The disclosure chevron's turn, in step with the panel. */
+    /** The disclosure chevron's turn as a state, read in graphicsLayer to avoid per-frame recomposition. */
     @Composable
-    fun chevronRotation(showingAll: Boolean): Float {
-        val rotation by animateFloatAsState(
+    fun chevronRotation(showingAll: Boolean): State<Float> =
+        animateFloatAsState(
             targetValue = if (showingAll) DISCLOSURE_OPEN_ROTATION else 0f,
             animationSpec = if (showingAll) open() else close(),
             label = "focused-action-disclosure-chevron",
         )
-        return rotation
-    }
 }
 
 /** Swallows every pointer event before the cell's button sees it and hides the cell from accessibility. */
@@ -215,10 +238,11 @@ internal fun focusedActionDisclosure(
         enabled = true,
         destructive = false,
         icon = {
+            val rotation = reveal.chevronRotation(showingAll)
             Icon(
                 painter = painterResource(R.drawable.ic_expand_more),
                 contentDescription = null,
-                modifier = Modifier.size(FocusedActionIconSize).rotate(reveal.chevronRotation(showingAll)),
+                modifier = Modifier.size(FocusedActionIconSize).graphicsLayer { rotationZ = rotation.value },
             )
         },
         onClick = onToggle,

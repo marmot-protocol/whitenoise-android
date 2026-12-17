@@ -215,6 +215,14 @@
         {
           "declaration": "channel.id",
           "represented_by": "Notifications.categories"
+        },
+        {
+          "declaration": "\"push-storage-recovery\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
+        },
+        {
+          "declaration": "\"spoken-audio\"",
+          "represented_by": "Notifications.spoken_audio"
         }
       ]
     },
@@ -247,14 +255,6 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        }
-      ]
-    },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SpokenAudioAlertControl.kt": {
-      "controls": [
-        {
-          "declaration": "\"spoken-audio\"",
-          "represented_by": "Notifications.spoken_audio"
         }
       ]
     },
@@ -437,6 +437,10 @@
           "represented_by": "Data.public_jpeg_previews"
         },
         {
+          "declaration": "\"remote_giphy_auto_load\"",
+          "represented_by": "Data.remote_giphy_auto_load"
+        },
+        {
           "declaration": "\"quality\"",
           "represented_by": "Data.quality"
         },
@@ -451,6 +455,30 @@
         {
           "declaration": "type.preferenceKey",
           "represented_by": "Data.download.Image"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageTrustedPeopleGroup.kt": {
+      "controls": [
+        {
+          "declaration": "\"trusted_audience\"",
+          "represented_by": "Data.trusted_audience"
+        },
+        {
+          "declaration": "\"manage_trusted_people\"",
+          "represented_by": "Data.manage_trusted_people"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt": {
+      "controls": [
+        {
+          "declaration": "\"add_person\"",
+          "represented_by": "Data.manage_trusted_people"
+        },
+        {
+          "declaration": "\"clear_all\"",
+          "represented_by": "Data.manage_trusted_people"
         }
       ]
     },
@@ -643,10 +671,6 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"support_identity\"",
-          "excluded": "Fixed support identity or transient retry; support management remains indexed, no account/contact values enter metadata."
         }
       ],
       "non_row_controls": [
@@ -671,16 +695,16 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt": {
       "controls": [
         {
+          "declaration": "\"default\"",
+          "represented_by": "Appearance.chat_bubble_colors"
+        },
+        {
           "declaration": "\"mine\"",
           "represented_by": "Appearance.chat_bubble_colors"
         },
         {
           "declaration": "\"other\"",
           "represented_by": "Appearance.chat_bubble_colors"
-        },
-        {
-          "declaration": "\"preview\"",
-          "excluded": "Noninteractive visual preview, not a preference control."
         }
       ]
     },
@@ -807,6 +831,26 @@
         }
       ]
     },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt": {
+      "controls": [
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.wide_group_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.collapse_long_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.tts_auto_read"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.bubble_colors"
+        }
+      ]
+    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt": {
       "controls": [
         {
@@ -828,6 +872,10 @@
         {
           "declaration": "\"linked_devices\"",
           "represented_by": "Account.linked_devices"
+        },
+        {
+          "declaration": "\"chat_defaults\"",
+          "represented_by": "Account.chat_defaults"
         },
         {
           "declaration": "\"chat_folders\"",
@@ -852,6 +900,14 @@
         {
           "declaration": "\"custom_emoji\"",
           "represented_by": "Chats.custom_emoji"
+        },
+        {
+          "declaration": "\"wide_group_messages\"",
+          "represented_by": "Chats.wide_group_messages"
+        },
+        {
+          "declaration": "\"collapse_long_messages\"",
+          "represented_by": "Chats.collapse_long_messages"
         },
         {
           "declaration": "\"quick_account_switching\"",
@@ -960,6 +1016,9 @@
     },
     "ManageStorage": {
       "catalog_id": "Data.manage_storage"
+    },
+    "TrustedPeople": {
+      "catalog_id": "Data.manage_trusted_people"
     },
     "Profile": {
       "catalog_id": "home.Profile"
@@ -1088,6 +1147,9 @@
     "AgentKeyReview": {
       "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
       "catalog_id": "AiAgents.review_agent_key"
+    },
+    "ChatDefaults": {
+      "catalog_id": "Account.chat_defaults"
     }
   },
   "exclusions": {

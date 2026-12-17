@@ -2,9 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchCache
+import dev.ipf.whitenoise.android.media.GiphySearchPage
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
-import dev.ipf.whitenoise.android.media.decodeGiphySearchResults
+import dev.ipf.whitenoise.android.media.decodeGiphySearchPage
+import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
 import dev.ipf.whitenoise.android.ui.conversation.media.RemoteGiphyByteCache
 import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
@@ -38,8 +41,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Regression invariants for media-cache bandwidth reductions: GIPHY compact preview renditions,
- * shared picker/search caches with sign-out and trim lifecycle hooks, and same-process Nostr
- * video replay caching with inactive-account wipe cleanup.
+ * shared picker/search caches with sign-out and trim lifecycle hooks, and zero plaintext video
+ * retention after a Nostr video player closes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -84,7 +87,7 @@ class BandwidthMediaCacheInvariantsTest {
         val item = JSONObject().put("title", "Wave").put("username", "creator").put("images", images)
         val body = JSONObject().put("data", JSONArray().put(item)).toString()
 
-        val result = requireNotNull(decodeGiphySearchResults(body)).single()
+        val result = requireNotNull(decodeGiphySearchPage(body)).results.single()
         assertEquals("https://media.giphy.com/media/abc123/giphy.gif", result.media.url)
         assertEquals("https://media.giphy.com/media/abc123/100w.webp", result.previewMedia.url)
         assertEquals("image/webp", requireNotNull(result.previewMedia.imageRequest()).mediaType)
@@ -104,10 +107,14 @@ class BandwidthMediaCacheInvariantsTest {
                         previewMedia = RemoteGiphyMedia("https://media.giphy.com/media/cat/100w.webp", null),
                     ),
                 )
-            searchCache.put("  Cats ", "EN", sample)
-            assertSame(sample, searchCache.get("cats", "en"))
+            searchCache.putSearchPage(
+                "  Cats ",
+                "EN",
+                page = GiphySearchPage(sample, nextOffset = null, hasMore = false),
+            )
+            assertSame(sample, searchCache.getSearchPage("cats", "en")?.results)
             now += 60_000L
-            assertNull(searchCache.get("cats", "en"))
+            assertNull(searchCache.getSearchPage("cats", "en"))
 
             val sharedBytes = RemoteGiphyByteCache(maxBytes = 1024L * 1024L)
             val fetches = AtomicInteger()
@@ -129,11 +136,16 @@ class BandwidthMediaCacheInvariantsTest {
             assertEquals(1, fetches.get())
         }
 
-    /** Verifies sign-out clear and memory trim evict the process-wide GIPHY caches. */
+    /** Verifies sign-out clear and memory trim evict the process-wide GIPHY caches and fence stale writes. */
     @Test
     fun remoteGiphyLifecycleHooksClearAndTrimSharedPickerCaches() {
         val url = "https://media.giphy.com/media/trim/100w.webp"
-        GiphySearchCache.shared.put("cats", "en", emptyList())
+        val generationBeforeClear = GiphySearchCache.shared.currentGeneration()
+        GiphySearchCache.shared.putSearchPage(
+            "cats",
+            "en",
+            page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false),
+        )
         GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
 
         trimRemoteGiphyMemory(PresentationMemoryTrim.EMPTY)
@@ -141,15 +153,24 @@ class BandwidthMediaCacheInvariantsTest {
 
         GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
         clearRemoteGiphyPickerCaches()
-        assertNull(GiphySearchCache.shared.get("cats", "en"))
+        assertNull(GiphySearchCache.shared.getSearchPage("cats", "en"))
         assertNull(GiphyPreviewLoader.sharedCache.get(url))
+
+        // An in-flight search captured before sign-out clear must not refill the cache.
+        GiphySearchCache.shared.putSearchPage(
+            "cats",
+            "en",
+            page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false),
+            expectedGeneration = generationBeforeClear,
+        )
+        assertNull(GiphySearchCache.shared.getSearchPage("cats", "en"))
     }
 
-    /** Verifies reopening the same Nostr video reuses the bounded replay cache with zero network refetches. */
+    /** Verifies closing a Nostr video player leaves zero plaintext video copies anywhere on disk. */
     @Test
-    fun nostrVideoReplayCacheServesSecondOpenAfterFirstPlayerDeletesDirectory() =
+    fun closingNostrVideoPlayerLeavesNoPlaintextReplayFilesOnDisk() =
         runBlocking {
-            val cacheRoot = temporary.newFolder("nostr-video-cache")
+            val cacheRoot = temporary.newFolder("nostr-video-no-replay-disk")
             val processDir = nostrVideoDirectory(cacheRoot).apply { mkdirs() }
             val networkRequests = AtomicInteger()
             val videoBytes = ByteArray(4096) { (it % 251).toByte() }
@@ -169,50 +190,51 @@ class BandwidthMediaCacheInvariantsTest {
                     }.build()
 
             val videoUrl = "https://cdn.example/video-${UUID.randomUUID()}.mp4"
-            val firstPlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
-            val firstFile = requireNotNull(downloadNostrVideo(firstPlayerDir, videoUrl, client = client))
-            assertArrayEquals(videoBytes, firstFile.readBytes())
-            assertEquals(1, networkRequests.get())
-
-            assertTrue(firstPlayerDir.deleteRecursively())
-
-            val secondPlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
-            val secondFile = requireNotNull(downloadNostrVideo(secondPlayerDir, videoUrl, client = client))
-            assertArrayEquals(videoBytes, secondFile.readBytes())
-            assertEquals(1, networkRequests.get())
-        }
-
-    /** Verifies inactive-account erase clears disposable replay copies while still reporting active players. */
-    @Test
-    fun inactiveAccountEraseClearsNostrVideoReplayCacheWithoutReportingResidue() =
-        runBlocking {
-            val cacheRoot = temporary.newFolder("nostr-video-inactive-wipe")
-            val processDir = nostrVideoDirectory(cacheRoot).apply { mkdirs() }
-            val videoBytes = ByteArray(1024) { 7 }
-            val client =
-                OkHttpClient
-                    .Builder()
-                    .addInterceptor { chain ->
-                        Response
-                            .Builder()
-                            .request(chain.request())
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(200)
-                            .message("OK")
-                            .body(videoBytes.toResponseBody())
-                            .build()
-                    }.build()
-
-            val videoUrl = "https://cdn.example/wipe-${UUID.randomUUID()}.mp4"
             val playerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
-            requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
+            val downloaded = requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
+            assertArrayEquals(videoBytes, downloaded.readBytes())
+            assertEquals(1, networkRequests.get())
+            assertEquals(
+                listOf(downloaded.canonicalFile),
+                cacheRoot
+                    .walkTopDown()
+                    .filter(File::isFile)
+                    .map(File::getCanonicalFile)
+                    .toList(),
+            )
 
-            // While an active player still owns a file in its player directory, residue is still reported.
-            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
-
-            // Re-seed replay cache after closing the player; inactive erase must clear it with no residue.
-            requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
+            // Closing the player deletes its private directory; no plaintext replay copy may remain.
             assertTrue(playerDir.deleteRecursively())
+            val remainingFiles = cacheRoot.walkTopDown().filter(File::isFile).toList()
+            assertTrue("expected zero lingering video files, found $remainingFiles", remainingFiles.isEmpty())
+            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+
+            // An open player still counts as active playback until its directory is removed.
+            val activePlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
+            requireNotNull(downloadNostrVideo(activePlayerDir, videoUrl, client = client))
+            assertEquals(2, networkRequests.get())
+            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+            assertTrue(activePlayerDir.deleteRecursively())
             assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
         }
+
+    /** Inactive cleanup flags a remaining camera capture without deleting it; full session cleanup deletes it. */
+    @Test
+    fun cameraOnlyCacheReportsResidualMediaOnInactiveCleanupAndIsRemovedByFullSessionWipe() {
+        val cacheRoot = temporary.newFolder("camera-residual-media-check")
+        val cameraDir = File(cacheRoot, MediaCacheDirs.CAMERA).apply { mkdirs() }
+        val capture = File(cameraDir, "capture.jpg").apply { writeText("camera-plaintext") }
+
+        assertTrue(
+            "camera captures must count as unattributed residual media on inactive wipe",
+            clearInactivePlaybackAndCheckRemaining(cacheRoot),
+        )
+        assertTrue("inactive cleanup must not delete unattributed camera captures", capture.isFile)
+
+        wipeSessionAttachmentPlaintext(cacheRoot) { area, failure ->
+            throw AssertionError("unexpected failure wiping $area", failure)
+        }
+        assertFalse("full session cleanup must delete camera captures", capture.exists())
+        assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+    }
 }

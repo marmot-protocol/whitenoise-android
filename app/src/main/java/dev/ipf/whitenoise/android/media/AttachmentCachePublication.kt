@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -27,6 +28,7 @@ internal object AttachmentCachePublication {
 
     private val wipeLifetime = StalenessGuard()
     private val messageFence = MessagePublicationFence()
+    private val messageFenceListeners = CopyOnWriteArraySet<() -> Unit>()
 
     @Volatile
     private var wipesInProgress = 0
@@ -127,11 +129,15 @@ internal object AttachmentCachePublication {
         attachmentKey: String,
         finalFile: File,
         ciphertextSha256: String? = null,
+        previewMediaType: String? = null,
         loadSource: suspend () -> AttachmentPlaintext,
     ): Boolean {
         val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
-            loadSource().use { source -> publishSourceWithPermit(attachmentKey, finalFile, source, permit) }
+            loadSource().use { source ->
+                previewMediaType?.let { source.requirePreview(it) }
+                publishSourceWithPermit(attachmentKey, finalFile, source, permit)
+            }
         }
     }
 
@@ -246,6 +252,40 @@ internal object AttachmentCachePublication {
         evictionError?.let { throw it }
     }
 
+    /** Captures the current message-removal fence generation for shared-media staging callers. */
+    fun captureMessageFence(): Long = messageFence.capture()
+
+    /** Verifies no removal of [messageIdHex] or [ciphertextSha256] occurred after [captured]. */
+    fun isMessageFenceCurrent(
+        captured: Long,
+        messageIdHex: String? = null,
+        ciphertextSha256: String? = null,
+    ): Boolean {
+        val messageCurrent = messageIdHex.isNullOrBlank() || messageFence.isCurrent(messageIdHex, captured)
+        val ciphertextCurrent =
+            ciphertextSha256.isNullOrBlank() ||
+                messageFence.isCurrent(MessagePublicationFence.ciphertextId(ciphertextSha256), captured)
+        return messageCurrent && ciphertextCurrent
+    }
+
+    /** True when [messageIdHex] or [ciphertextSha256] has an exact removal record, ignoring overflow floor. */
+    fun hasExactMessageRemoval(
+        messageIdHex: String? = null,
+        ciphertextSha256: String? = null,
+    ): Boolean {
+        val messageRemoved = !messageIdHex.isNullOrBlank() && messageFence.hasExactFence(messageIdHex)
+        val ciphertextRemoved =
+            !ciphertextSha256.isNullOrBlank() &&
+                messageFence.hasExactFence(MessagePublicationFence.ciphertextId(ciphertextSha256))
+        return messageRemoved || ciphertextRemoved
+    }
+
+    /** Registers a callback invoked whenever [fenceMessagePublications] fences a removed or expired message. */
+    fun addMessageFenceListener(listener: () -> Unit): () -> Unit {
+        messageFenceListeners.add(listener)
+        return { messageFenceListeners.remove(listener) }
+    }
+
     /**
      * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
      * was captured before this call, file or not.
@@ -253,7 +293,10 @@ internal object AttachmentCachePublication {
     fun fenceMessagePublications(
         messageIdsHex: Collection<String>,
         ciphertextSha256: Collection<String> = emptyList(),
-    ) = messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
+    ) {
+        messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
+        messageFenceListeners.forEach { it() }
+    }
 
     /** Creates the temp-file parent only while both captured publication lifetimes remain current. */
     private fun prepareParentForTempWrite(

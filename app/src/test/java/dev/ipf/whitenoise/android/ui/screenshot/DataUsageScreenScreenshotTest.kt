@@ -9,11 +9,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.DataUsageScreen
 import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_TAG
@@ -28,18 +29,22 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
     @Test fun dataUsageLight() = capture("data_usage_light")
 
     /** RTL at 200 %: wrapping summaries and mirrored chevrons. */
-    @Test fun dataUsageRtlLargeFont() {
-        capture("data_usage_rtl_large_font", fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
-    }
+    @Test fun dataUsageRtlLargeFont() = capture("data_usage_rtl_large_font", ShotsLook.LargeRtl)
+
+    /** Restricted audience with zero trusted people clearly warns that auto-downloads are blocked (#3375). */
+    @Test fun dataUsageTrustedOnlyEmptyLight() =
+        capture(
+            name = "data_usage_trusted_only_empty_light",
+            scrollToTag = "data_usage.trusted_people.group",
+            senderAudience = AutoFetchSenderAudienceFfi.TRUSTED_ONLY,
+        )
 
     @Test fun dataUsagePreviewLight() = capture("data_usage_preview_light", scrollToTag = PREVIEW_TAG)
 
     /** The final Data & storage group in light theme. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun eraseAllAppDataRowLight() {
-        capture("erase_all_app_data_row_light", scrollToTag = ERASE_ALL_APP_DATA_TAG)
-    }
+    fun eraseAllAppDataRowLight() = capture("erase_all_app_data_row_light", scrollToTag = ERASE_ALL_APP_DATA_TAG)
 
     /** Videos' network dialog at the defaults: Wi-Fi on with a filled row, the other networks off. */
     @Test fun dataUsageNetworkDialogLight() = capture("data_usage_network_dialog_light", networkDialog = true)
@@ -48,30 +53,18 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
      * Renders the screen for one account on cleared preferences and records the window, or, with [networkDialog],
      * opens Videos' network dialog and records the dialog.
      */
-    @Suppress("LongParameterList")
     private fun capture(
         name: String,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        look: ShotsLook = ShotsLook.Light,
         scrollToTag: String? = null,
         networkDialog: Boolean = false,
+        senderAudience: AutoFetchSenderAudienceFfi = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
     ) {
-        val appState = testAppState(name)
-        composeRule.setContent {
-            ShotsTheme(
-                darkTheme = false,
-                amoled = false,
-                fontScale = fontScale,
-                rtl = layoutDirection == LayoutDirection.Rtl,
-            ) {
-                DataUsageScreen(appState = appState, onBack = {})
-            }
-        }
+        val appState = testAppState(name, senderAudience)
+        composeRule.setThemedContent(look) { DataUsageScreen(appState = appState, onBack = {}) }
         composeRule.waitForIdle()
         if (scrollToTag != null) {
-            composeRule
-                .onNodeWithTag("settings.list")
-                .performScrollToNode(hasTestTag(scrollToTag))
+            composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(scrollToTag))
             composeRule.onNodeWithTag(scrollToTag).assertIsDisplayed()
         }
         if (networkDialog) {
@@ -83,23 +76,25 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    private fun testAppState(name: String): WhiteNoiseAppState {
-        context
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
-        val preferences = context.getSharedPreferences("data-usage-screenshot-$name", Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
-            activeAccountRef = ACCOUNT_REF,
-            preferences = preferences,
-        )
+    private fun testAppState(
+        name: String,
+        senderAudience: AutoFetchSenderAudienceFfi,
+    ): WhiteNoiseAppState {
+        ShotsSettingsFixtures.clearedPrefs(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, context)
+        ShotsSettingsFixtures.clearedPrefs(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, context)
+        val preferences = ShotsSettingsFixtures.clearedPrefs("data-usage-screenshot-$name", context)
+        return ShotsSettingsFixtures
+            .settingsAppState(
+                activeAccountRef = ACCOUNT_REF,
+                accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
+                context = context,
+                preferences = preferences,
+            ).also { state ->
+                state.runtimeMirrors.trustedFetch.installForTest(
+                    accountRef = ACCOUNT_REF,
+                    senderAudience = senderAudience,
+                )
+            }
     }
 
     private companion object {

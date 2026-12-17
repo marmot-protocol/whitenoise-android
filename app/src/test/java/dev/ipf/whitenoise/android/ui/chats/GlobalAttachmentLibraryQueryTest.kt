@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
+import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchEpochBounds
@@ -71,6 +72,18 @@ class GlobalAttachmentLibraryQueryTest {
         val query = globalAttachmentLibraryQuery(null, null, setOf(GlobalSearchContentKind.ANY_ATTACHMENT), "PHOTO-7")
         assertTrue(query.admits(accountEntry(7)))
         assertFalse(query.admits(accountEntry(8)))
+    }
+
+    /** Search matches exactly the safe name the user sees, never a hidden sender-supplied path. */
+    @Test fun librarySearchAndLabelUseTheNativeDisplayName() {
+        val row = accountEntry(7)
+        val reference = (row.entry.attachment as MediaAttachmentOutcomeFfi.Accepted).reference
+        reference.fileName = "private/photo-7.png"
+        reference.displayName = "photo-7.png"
+        val kinds = setOf(GlobalSearchContentKind.ANY_ATTACHMENT)
+        assertEquals("photo-7.png", row.toLibraryItem { "Files" }?.label)
+        assertFalse(globalAttachmentLibraryQuery(null, null, kinds, "private").admits(row))
+        assertTrue(globalAttachmentLibraryQuery(null, null, kinds, "photo-7").admits(row))
     }
 
     /** A library item keeps the full native identity the openers revalidate, titled by its chat. */

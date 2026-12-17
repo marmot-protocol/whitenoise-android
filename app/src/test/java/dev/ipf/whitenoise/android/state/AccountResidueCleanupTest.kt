@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Looper
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.NetworkType
@@ -12,9 +11,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.audio.DictationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
+import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
+import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
+import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticFileStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -29,8 +35,10 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.testNotificationAction
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
-import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetChoice
@@ -42,6 +50,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,9 +58,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
@@ -127,10 +136,12 @@ class AccountResidueCleanupTest {
             val exports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
             File(exports, "staged.zip").writeText("audit copy")
             val capture = cameraCapture()
-            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true)
+            val shareAccount = accountId(LEAVING)
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true, wipedShareAccount = shareAccount)
             state.clearWipedAccountResidue(
                 LEAVING,
-                wipedShareAccount = accountId(LEAVING),
+                wipedShareAccount = shareAccount,
                 knownGroupIds = setOf(GROUP),
             )
             assertFalse(clipboard.hasPrimaryClip())
@@ -147,17 +158,208 @@ class AccountResidueCleanupTest {
             assertFalse(capture.exists())
         }
 
+    /**
+     * Wiping one account of several clears staged audit exports while preserving device-wide diagnostics and
+     * notification emoji artwork for the surviving account; wiping the last account clears every device-wide
+     * diagnostic store and notification emoji cache (#5398).
+     */
     @Test
-    fun wipeTellsTheOpenTranslationStoreThatChoicesChanged() =
+    fun lastAccountWipeClearsDiagnosticsAndNotificationEmojiWhileNonLastPreservesDeviceCaches() =
+        runBlocking {
+            DictationDiagnostics.attach(context)
+            DmCreationDiagnostics.attach(context)
+            val dirs = deviceDiagnosticDirs()
+            try {
+                DictationDiagnostics.setEnabled(true)
+                DmCreationDiagnostics.setEnabled(true)
+                val emojiFile = seedDeviceDiagnostics(dirs, session = 1)
+                assertNotNull(prepareAuditAndDictationLogArchive(context, emptyList(), performanceLogBytes = null))
+
+                // Non-last account wipe clears staged exports while preserving surviving device-wide diagnostics.
+                val multiState = appState(accounts = listOf(account(LEAVING), account(STAYING)))
+                multiState.clearWipedAccountResidue(
+                    LEAVING,
+                    wipedShareAccount = accountId(LEAVING),
+                    knownGroupIds = setOf(GROUP),
+                )
+                assertFalse(dirs.auditExports.exists())
+                assertTrue(
+                    "surviving account keeps dictation diagnostics",
+                    dirs.dictation.listFiles()?.isNotEmpty() == true,
+                )
+                assertTrue(
+                    "surviving account keeps DM-create diagnostics",
+                    dirs.dmCreate.listFiles()?.isNotEmpty() == true,
+                )
+                assertTrue(
+                    "surviving account keeps performance diagnostics",
+                    File(dirs.performance, "performance-session.log").isFile,
+                )
+                assertTrue("surviving account keeps startup diagnostics", File(dirs.startupFiles, "latest.txt").isFile)
+                assertTrue("surviving account keeps notification emoji artwork", emojiFile.isFile)
+
+                // Wiping the final account removes every device-wide diagnostic store and notification emoji cache.
+                val lastState = appState(accounts = listOf(account(STAYING)))
+                assertNull(
+                    lastState.clearWipedAccountResidue(
+                        STAYING,
+                        wipedShareAccount = accountId(STAYING),
+                        knownGroupIds = setOf(GROUP),
+                    ),
+                )
+
+                assertFalse("dictation diagnostics must be removed on last-account wipe", dirs.dictation.exists())
+                assertFalse("DM-create diagnostics must be removed on last-account wipe", dirs.dmCreate.exists())
+                assertFalse("performance diagnostics must be removed on last-account wipe", dirs.performance.exists())
+                assertFalse("startup files diagnostics must be removed", dirs.startupFiles.exists())
+                assertFalse("startup cache diagnostics must be removed", dirs.startupCache.exists())
+                assertFalse(
+                    "notification emoji cache must be removed on last-account wipe",
+                    dirs.notificationEmoji.exists(),
+                )
+                assertFalse("staged audit exports must be removed on last-account wipe", dirs.auditExports.exists())
+                assertNull(prepareAuditAndDictationLogArchive(context, emptyList(), performanceLogBytes = null))
+            } finally {
+                DictationDiagnostics.setEnabled(false)
+                DmCreationDiagnostics.setEnabled(false)
+                dirs.all.forEach { it.deleteRecursively() }
+            }
+        }
+
+    /** App-private diagnostic and notification-emoji directories checked by last-account wipe tests. */
+    private class DeviceDiagnosticDirs(
+        val dictation: File,
+        val dmCreate: File,
+        val performance: File,
+        val startupFiles: File,
+        val startupCache: File,
+        val notificationEmoji: File,
+        val auditExports: File,
+    ) {
+        val all = listOf(dictation, dmCreate, performance, startupFiles, startupCache, notificationEmoji, auditExports)
+    }
+
+    /** Resolves the app-private diagnostic and notification-emoji directories under the test context. */
+    private fun deviceDiagnosticDirs() =
+        DeviceDiagnosticDirs(
+            dictation = File(context.noBackupFilesDir, "dictation-diagnostics"),
+            dmCreate = File(context.noBackupFilesDir, "dm-create-diagnostics"),
+            performance = File(context.filesDir, "diagnostics"),
+            startupFiles = File(context.filesDir, "startup_diagnostics"),
+            startupCache = File(context.cacheDir, "startup_diagnostics"),
+            notificationEmoji = File(context.cacheDir, "notification_emoji"),
+            auditExports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY),
+        )
+
+    /** Seeds every device-wide diagnostic store and cached notification emoji directory for wipe assertions. */
+    private fun seedDeviceDiagnostics(
+        dirs: DeviceDiagnosticDirs,
+        session: Int,
+    ): File {
+        DictationDiagnostics.record("event=session_started session=$session")
+        DmCreationInteraction().nextAttempt().record(DmCreationPhase.CREATE, DmCreationOutcome.START)
+        dirs.performance.mkdirs()
+        File(dirs.performance, "performance-session.log").writeText("schema=2 op=app_start\n")
+        dirs.startupFiles.mkdirs()
+        File(dirs.startupFiles, "latest.txt").writeText("startup trace")
+        dirs.startupCache.mkdirs()
+        File(dirs.startupCache, "startup-$session.txt").writeText("startup export")
+        dirs.notificationEmoji.mkdirs()
+        dirs.auditExports.mkdirs()
+        File(dirs.auditExports, "staged.zip").writeText("audit copy")
+        return File(dirs.notificationEmoji, "${UUID.randomUUID()}.png").apply { writeBytes(byteArrayOf(1)) }
+    }
+
+    /**
+     * Startup file store clear and last-account cleanup remove files without following nested symbolic links in
+     * either `notification_emoji` or `audit_logs` (#5398).
+     */
+    @Test
+    fun lastAccountCleanupRemovesStartupStoreAndDoesNotFollowSymlinks() =
+        runBlocking {
+            val outsideDir = File(context.cacheDir, "symlink-target-${System.nanoTime()}").apply { mkdirs() }
+            val outsideFile = File(outsideDir, "keep.txt").apply { writeText("must survive") }
+            val startupFilesDir = File(context.filesDir, "startup_diagnostics").apply { mkdirs() }
+            val notificationEmojiDir = File(context.cacheDir, "notification_emoji").apply { mkdirs() }
+            val auditLogsDir = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
+            try {
+                val store = StartupDiagnosticFileStore(startupFilesDir)
+                store.offer("startup-snapshot")
+                withTimeout(5_000) {
+                    while (!File(startupFilesDir, "latest.txt").isFile) delay(10)
+                }
+                assertTrue("startup store clear must report removal", store.clear())
+                assertFalse("startup store clear must remove directory", startupFilesDir.exists())
+
+                Files.createSymbolicLink(File(notificationEmojiDir, "escape").toPath(), outsideDir.toPath())
+                Files.createSymbolicLink(File(auditLogsDir, "escape").toPath(), outsideDir.toPath())
+                File(startupFilesDir.apply { mkdirs() }, "latest.txt").writeText("leftover")
+
+                val lastState = appState(accounts = listOf(account(LEAVING)))
+                lastState.clearWipedAccountResidue(
+                    LEAVING,
+                    wipedShareAccount = accountId(LEAVING),
+                    knownGroupIds = setOf(GROUP),
+                )
+
+                assertFalse("notification_emoji directory must be removed", notificationEmojiDir.exists())
+                assertFalse("audit_logs directory must be removed", auditLogsDir.exists())
+                assertFalse("startup_diagnostics directory must be removed", startupFilesDir.exists())
+                assertTrue("symlink target outside private directory must remain intact", outsideFile.isFile)
+            } finally {
+                outsideDir.deleteRecursively()
+                startupFilesDir.deleteRecursively()
+                notificationEmojiDir.deleteRecursively()
+                auditLogsDir.deleteRecursively()
+            }
+        }
+
+    /** A wipe removes the shared legacy entry after saving the choice for the remaining account. */
+    @Test
+    fun wipePreservesUnimportedAutoReadForAnAccountWithTheSameTrimmedLabel() =
+        runBlocking {
+            val departing = " $STAYING "
+            val legacy = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val group = GROUP.lowercase()
+            legacy.edit().putStringSet(READ_ALOUD_ON, setOf("$STAYING|$group")).commit()
+            val state = appState(accounts = listOf(account(LEAVING), account(departing), account(STAYING)))
+            val survivor = SettingScope.Chat(SettingOwner(STAYING, accountId(STAYING)), group)
+            val wiped = SettingScope.Chat(SettingOwner(departing, accountId(departing)), group)
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+
+            val cleanup = AccountWipeCleanup(departing, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            assertTrue(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
+
+            assertEquals(true, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
+            assertTrue(legacy.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty().isEmpty())
+
+            state.migrateScopedSettings().getOrThrow()
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
+        }
+
+    /** Wiping one account removes its translation overrides and preserves the other account's choices. */
+    @Test
+    fun wipeDropsTheLeavingAccountsScopedTranslationChoices() =
         runBlocking {
             val state = appState()
-            seed(state, LEAVING)
-            val translation = TranslationPreferences(context)
-            shadowOf(Looper.getMainLooper()).idle()
-            val before = translation.changes.value
-            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(translation.changes.value > before)
+            val leaving = checkNotNull(state.settingOwner(LEAVING))
+            val staying = checkNotNull(state.settingOwner(STAYING))
+            for (owner in listOf(leaving, staying)) {
+                val chat = SettingScope.Chat(owner, GROUP)
+                assertTrue(state.saveSetting(TRANSLATION_ENABLED_SETTING, chat, true).isSuccess)
+                assertTrue(state.saveSetting(TRANSLATION_TARGET_SETTING, SettingScope.Account(owner), "de").isSuccess)
+            }
+            val shareAccount = accountId(LEAVING)
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true, wipedShareAccount = shareAccount)
+            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = shareAccount, knownGroupIds = setOf(GROUP))
+            val settings = state.scopedSettings
+            assertNull(settings.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(leaving, GROUP)))
+            assertNull(settings.explicit(TRANSLATION_TARGET_SETTING, SettingScope.Account(leaving)))
+            assertEquals(true, settings.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(staying, GROUP)))
+            assertEquals("de", settings.explicit(TRANSLATION_TARGET_SETTING, SettingScope.Account(staying)))
         }
 
     @Test
@@ -282,6 +484,9 @@ class AccountResidueCleanupTest {
         assertTrue(mainPreferenceAccountKey("media_auto_download_matrix:ab12", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:ab123", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:default", departing))
+        assertTrue(mainPreferenceAccountKey("default_disappearing_messages:3:a:b", departing))
+        assertFalse(mainPreferenceAccountKey("default_disappearing_messages:4:a:b2", departing))
+        assertFalse(mainPreferenceAccountKey("default_disappearing_messages:1:a", departing))
         val retained = AccountResidueMatch.absentFrom(listOf(account(STAYING)))
         assertFalse(mainPreferenceAccountKey("collapse_long_messages:$STAYING:$GROUP", retained))
         assertTrue(mainPreferenceAccountKey("collapse_long_messages:$LEAVING:$GROUP", retained))
@@ -310,7 +515,9 @@ class AccountResidueCleanupTest {
         state.chatFolderPreferences.setChatInFolder(account, folder.id, GROUP, included = true)
         state.keepUnlinkedAccount(account)
         vibration().setPattern(account, GROUP, ConversationVibrationPattern.LONG)
-        state.ttsAutoReadPreferences.setConversationOverride(account, GROUP, TtsAutoReadOverride.ON)
+        val readAloud = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val readAloudOn = readAloud.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty()
+        readAloud.edit().putStringSet(READ_ALOUD_ON, readAloudOn + "$account|$GROUP").commit()
         translations()
             .edit()
             .putBoolean("global", true)
@@ -419,10 +626,11 @@ class AccountResidueCleanupTest {
         assertEquals("kept unlinked entry for $account", keptUnlinkedPresent, account in keptUnlinkedAccounts(state))
         val vibrates = vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG
         assertEquals("vibration for $account", present, vibrates)
-        val readAloud = state.ttsAutoReadPreferences.overrideFor(account, GROUP)
-        assertEquals("read aloud for $account", present, readAloud != null)
-        val storedReadAloud = TtsAutoReadPreferences(context).overrideFor(account, GROUP)
-        assertEquals("stored read aloud for $account", present, storedReadAloud != null)
+        val readAloud = "$account|${GROUP.lowercase()}"
+        val liveReadAloud = state.ttsAutoReadPreferences.state.value.overrides
+        assertEquals("read aloud for $account", present, readAloud in liveReadAloud)
+        val storedReadAloud = TtsAutoReadPreferences(context).state.value.overrides
+        assertEquals("stored read aloud for $account", present, readAloud in storedReadAloud)
         val translationKeys = translations().all.keys.filter { it.startsWith(translationKey(account)) }
         assertEquals("translation for $account", if (present) 3 else 0, translationKeys.size)
         val waveKeys = waves().all.keys.filter { it.startsWith(waveKeyPrefix(account)) }
@@ -477,22 +685,24 @@ class AccountResidueCleanupTest {
     private fun mainKeys(account: String) =
         listOf(
             "${LongMessageCollapsePreferences.KEY_PREFIX}$account:$GROUP",
+            "${AgentMessageTargetPreferences.CHAT_KEY_PREFIX}$account:$GROUP",
             "${ActionColorPreferences.PREFIX}$account:dark",
-            "${BubbleColorPreferences.CHAT_PREFIX}$account:$GROUP:outgoing",
-            "${BubbleColorPreferences.GLOBAL_PREFIX}$account:dark:outgoing",
+            "${LegacyBubbleColors.CHAT_PREFIX}$account:$GROUP:outgoing",
+            "${LegacyBubbleColors.GLOBAL_PREFIX}$account:dark:outgoing",
             "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}${accountId(account)}",
+            checkNotNull(DefaultDisappearingMessagesPreferences.preferenceKey(account)),
         )
 
     private fun transfer(account: String) = AttachmentTransferRequest(account, GROUP, MESSAGE, attachmentIndex = 0)
 
     private fun widgetId(account: String) = if (account == LEAVING) 1 else 2
 
-    private fun appState() =
+    private fun appState(accounts: List<AccountSummaryFfi> = listOf(account(LEAVING), account(STAYING))) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = listOf(account(LEAVING), account(STAYING)),
+            accounts = accounts,
             activeAccountRef = LEAVING,
         )
 
@@ -532,8 +742,9 @@ class AccountResidueCleanupTest {
         const val LEAVING = "account-a"
         const val STAYING = "account-a2"
         val GROUP = "ab".repeat(32)
+        const val READ_ALOUD_ON = "overrideOnConversations"
         val MESSAGE = "cd".repeat(32)
         val MATRIX_DEFAULT = "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}default"
-        val LEGACY_BUBBLE_GLOBAL = "${BubbleColorPreferences.GLOBAL_PREFIX}dark:outgoing"
+        val LEGACY_BUBBLE_GLOBAL = "${LegacyBubbleColors.GLOBAL_PREFIX}dark:outgoing"
     }
 }

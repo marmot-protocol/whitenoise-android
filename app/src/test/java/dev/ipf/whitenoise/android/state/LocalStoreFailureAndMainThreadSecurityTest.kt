@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecorderHooks
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingStopReason
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
@@ -262,7 +263,7 @@ class LocalStoreFailureAndMainThreadSecurityTest {
             assertTrue(hooks.onPermissionRequest())
             val rawRecording =
                 File(voiceStore.recordingDirectory(voiceKey), "voice-main.m4a").apply {
-                    writeBytes("ftypM4A off-main-voice".toByteArray(Charsets.UTF_8))
+                    writeBytes(minimalCleanM4aBytes("off-main-voice".toByteArray(Charsets.UTF_8)))
                 }
             hooks.onRecordingComplete(rawRecording, 2_000L)
             val deadline = System.nanoTime() + 5_000_000_000L
@@ -486,7 +487,7 @@ class LocalStoreFailureAndMainThreadSecurityTest {
 
         val visibleRaw =
             File(voiceStore.recordingDirectory(visibleChat), "voice-visible.m4a").apply {
-                writeBytes("ftypM4A visible-draft".toByteArray(Charsets.UTF_8))
+                writeBytes(minimalCleanM4aBytes("visible-draft".toByteArray(Charsets.UTF_8)))
             }
         val visibleDraft =
             checkNotNull(voiceStore.commit(visibleChat, visibleRaw, 2_500L, VoiceRecordingStopReason.LimitReached))

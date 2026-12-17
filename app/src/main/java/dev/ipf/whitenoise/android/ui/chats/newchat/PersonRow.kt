@@ -15,36 +15,47 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults.segmentedShapes
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
+import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing.CompactScreenMargin
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
@@ -65,6 +76,7 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * row passes [dev.ipf.whitenoise.android.core.AvatarImageLoader.publicProfiles], a group row its presentation's.
  * [publicKey] is the person's complete canonical npub: when the subtitle, or with [publicKeyInTitle] the nameless
  * title, displays that key, its own text copies the whole value while the row keeps its action (#3565).
+ * [wrapPublicKey] keeps both ends of a short key visible at large font sizes, in either title or subtitle.
  * [publicKeyCopyEnabled] defaults to [enabled]; a row that refuses selection can still offer its key for copying,
  * and then the key takes its own keyboard focus, since the disabled row cannot. A row without [onClick] is read-only.
  * [nativeDestination] registers the card as an outlined destination of the settings card morph.
@@ -91,6 +103,8 @@ internal fun PersonRow(
     isFollowed: Boolean = false,
     followedAccount: String? = null,
     readyAccount: String? = null,
+    officialAccount: String? = null,
+    agentAccount: String? = null,
     selectionState: Boolean? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -98,23 +112,23 @@ internal fun PersonRow(
     publicKey: String? = null,
     publicKeyInTitle: Boolean = false,
     publicKeyCopyEnabled: Boolean = enabled,
+    wrapPublicKey: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     titleMaxLines: Int = 1,
     groupAnimation: GroupAvatarAnimation? = null,
     secondaryContent: (@Composable () -> Unit)? = null,
     avatarDomain: MediaTrustDomain = MediaTrustDomain.Unique,
+    allowRemoteAvatarFetch: Boolean = true,
     nativeDestination: String? = null,
     role: Role? = null,
     selectionIndicator: ToggleableState? = selectionState?.takeIf { role == null }?.let(::ToggleableState),
 ) {
     val followed = isFollowedPerson(isFollowed, followedAccount)
     val followedStateDescription = if (followed) stringResource(R.string.user_search_you_follow) else null
-    val ready = LocalReadyPeople.current.contains(readyAccount)
     // The key takes its own focus stop only when the row offers none, so a selectable row keeps one stop.
     val keyFocusable = publicKeyCopyEnabled && (onClick == null || !enabled)
     val clickRole = role ?: if (selectionState == null) Role.Button else Role.Checkbox
-    val shapes =
-        if (segmented) WhiteNoiseListItemDefaults.segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
+    val shapes = if (segmented) segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
     val surface = if (segmented) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
     val colors = ListItemDefaults.colors(containerColor = surface)
     val rowModifier =
@@ -125,41 +139,30 @@ internal fun PersonRow(
             .recipientRelationshipSemantics(followedStateDescription, selectionState)
     val leading: @Composable () -> Unit = {
         PersonRowLeading(selectionIndicator, enabled, followed) {
-            Avatar(
+            PersonRowAvatar(
                 title = title,
                 seed = avatarSeed,
-                size = WhiteNoiseSizes.AvatarPicker,
-                pictureUrl = avatarUrl?.takeIf { avatarImage == null },
-                picture = avatarImage,
+                url = avatarUrl,
+                image = avatarImage,
                 animationKey = avatarAnimationKey,
                 groupAnimation = groupAnimation,
-                pictureDomain = avatarDomain,
+                domain = avatarDomain,
+                allowRemoteFetch = allowRemoteAvatarFetch,
             )
         }
     }
     val headline: @Composable () -> Unit = {
-        val titleStyle = MaterialTheme.typography.bodyLarge
-        NameWithReadyToChat(ready, titleStyle) { nameModifier ->
-            if (publicKey != null && publicKeyInTitle) {
-                PublicKeyCopyText(
-                    title,
-                    publicKey,
-                    nameModifier,
-                    style = titleStyle,
-                    maxLines = titleMaxLines,
-                    enabled = publicKeyCopyEnabled,
-                    keyboardFocusable = keyFocusable,
-                )
-            } else {
-                EmojiLabel(
-                    title,
-                    nameModifier,
-                    style = titleStyle,
-                    maxLines = titleMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        PersonRowHeadline(
+            title = title,
+            readyAccount = readyAccount,
+            officialAccount = officialAccount,
+            agentAccount = agentAccount,
+            publicKey = publicKey,
+            publicKeyInTitle = publicKeyInTitle,
+            titleMaxLines = if (wrapPublicKey && publicKeyInTitle) Int.MAX_VALUE else titleMaxLines,
+            publicKeyCopyEnabled = publicKeyCopyEnabled,
+            keyFocusable = keyFocusable,
+        )
     }
     val supporting: (@Composable () -> Unit)? =
         if (subtitle == null && secondaryContent == null) {
@@ -174,14 +177,14 @@ internal fun PersonRow(
                             publicKey = publicKey?.takeUnless { publicKeyInTitle },
                             enabled = publicKeyCopyEnabled,
                             keyboardFocusable = keyFocusable,
+                            wrapPublicKey = wrapPublicKey,
                         )
                     }
                     secondaryContent?.invoke()
                 }
             }
         }
-    val margin = if (segmented) WhiteNoiseSpacing.CompactScreenMargin else 0.dp
-    Column(Modifier.fillMaxWidth().padding(horizontal = margin)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (segmented) CompactScreenMargin else 0.dp)) {
         if (onClick == null) {
             Surface(shape = shapes.shape, color = surface) {
                 ListItem(
@@ -211,6 +214,130 @@ internal fun PersonRow(
         if (segmented && index < count - 1) Spacer(Modifier.height(WhiteNoiseListItemDefaults.segmentedGap))
     }
 }
+
+/** Draws the row's avatar with its declared worker domain and remote-fetch policy. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowAvatar(
+    title: String,
+    seed: String,
+    url: String?,
+    image: ImageBitmap?,
+    animationKey: String?,
+    groupAnimation: GroupAvatarAnimation?,
+    domain: MediaTrustDomain,
+    allowRemoteFetch: Boolean,
+) {
+    Avatar(
+        title = title,
+        seed = seed,
+        size = WhiteNoiseSizes.AvatarPicker,
+        pictureUrl = url?.takeIf { image == null },
+        picture = image,
+        animationKey = animationKey,
+        groupAnimation = groupAnimation,
+        pictureDomain = domain,
+        allowRemoteFetch = allowRemoteFetch,
+    )
+}
+
+/** Headline text with optional Ready-to-chat marker, official badge, and AI agent badge. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowHeadline(
+    title: String,
+    readyAccount: String?,
+    officialAccount: String?,
+    agentAccount: String?,
+    publicKey: String?,
+    publicKeyInTitle: Boolean,
+    titleMaxLines: Int,
+    publicKeyCopyEnabled: Boolean,
+    keyFocusable: Boolean,
+) {
+    val ready = LocalReadyPeople.current.contains(readyAccount)
+    val official = OfficialAccounts.isOfficialAccount(officialAccount)
+    val isAgent = isKnownAgentAccount(agentAccount)
+    val titleStyle = MaterialTheme.typography.bodyLarge
+    val nameSlot: @Composable (Modifier) -> Unit = { nameModifier ->
+        NameWithReadyToChat(ready, titleStyle, modifier = nameModifier) { textModifier ->
+            PersonRowTitleContent(
+                title = title,
+                official = official,
+                titleStyle = titleStyle,
+                publicKey = publicKey,
+                publicKeyInTitle = publicKeyInTitle,
+                titleMaxLines = titleMaxLines,
+                publicKeyCopyEnabled = publicKeyCopyEnabled,
+                keyFocusable = keyFocusable,
+                modifier = textModifier,
+            )
+        }
+    }
+    if (!isAgent) {
+        nameSlot(Modifier)
+    } else {
+        val compactBadge = LocalDensity.current.fontScale >= PERSON_ROW_COMPACT_BADGE_FONT_SCALE
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            nameSlot(Modifier.weight(1f, fill = false))
+            AgentAccountBadge(compact = compactBadge)
+        }
+    }
+}
+
+/** Renders the row's display name or copyable key alongside an optional compact official badge. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowTitleContent(
+    title: String,
+    official: Boolean,
+    titleStyle: TextStyle,
+    publicKey: String?,
+    publicKeyInTitle: Boolean,
+    titleMaxLines: Int,
+    publicKeyCopyEnabled: Boolean,
+    keyFocusable: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val textContent: @Composable (Modifier) -> Unit = { textModifier ->
+        if (publicKey != null && publicKeyInTitle) {
+            PublicKeyCopyText(
+                title,
+                publicKey,
+                textModifier,
+                style = titleStyle,
+                maxLines = titleMaxLines,
+                enabled = publicKeyCopyEnabled,
+                keyboardFocusable = keyFocusable,
+            )
+        } else {
+            EmojiLabel(
+                title,
+                textModifier,
+                style = titleStyle,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (!official) {
+        textContent(modifier)
+        return
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        textContent(Modifier.weight(1f, fill = false))
+        OfficialVerifiedBadge(compact = true)
+    }
+}
+
+private const val PERSON_ROW_COMPACT_BADGE_FONT_SCALE = 1.5f
 
 /** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */
 @Suppress("FunctionNaming")
@@ -280,3 +407,53 @@ internal fun Modifier.nativeOutlineDestination(
             ).first,
         )
     }
+
+/**
+ * The row's second line: a [stateOnly] subtitle is already announced by the row, a [publicKey] subtitle copies that
+ * whole key on its own tap (and by keyboard when [keyboardFocusable]), and anything else is plain text.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ContactRowSubtitle(
+    subtitle: String,
+    stateOnly: Boolean,
+    publicKey: String?,
+    enabled: Boolean,
+    keyboardFocusable: Boolean = false,
+    wrapPublicKey: Boolean = false,
+) {
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (publicKey != null && !stateOnly) {
+        PublicKeyCopyText(
+            subtitle,
+            publicKey,
+            style = style,
+            color = color,
+            maxLines = if (wrapPublicKey) Int.MAX_VALUE else 1,
+            enabled = enabled,
+            keyboardFocusable = keyboardFocusable,
+        )
+    } else {
+        Text(
+            subtitle,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (stateOnly) Modifier.clearAndSetSemantics { } else Modifier,
+        )
+    }
+}
+
+/** Adds followed and selection state to rows that expose either relationship. */
+internal fun Modifier.recipientRelationshipSemantics(
+    followedStateDescription: String?,
+    selectionState: Boolean?,
+): Modifier {
+    if (followedStateDescription == null && selectionState == null) return this
+    return semantics(mergeDescendants = true) {
+        followedStateDescription?.let { stateDescription = it }
+        selectionState?.let { selected = it }
+    }
+}

@@ -94,9 +94,87 @@ class SafeHttpsGetDeadlineTest {
         assertTrue(first.disconnected)
     }
 
+    /** A deadline spent during the final EOF body read rejects the response and disconnects. */
+    @Test
+    fun deadlineSpentDuringFinalBodyReadRejectsResponseAndDisconnects() {
+        val response =
+            DeadlineHttpConnection(
+                url = URL(TEST_URL),
+                bodyStream = {
+                    eofHookStream { clock.advanceMillis(REQUEST_BUDGET_MILLIS) }
+                },
+            )
+
+        val result = get(openPinnedConnection = { response })
+
+        assertNull(result)
+        assertTrue(response.disconnected)
+    }
+
+    /** A final EOF body read completing within the monotonic budget returns the body and disconnects. */
+    @Test
+    fun finalBodyReadCompletingWithinBudgetReturnsBodyAndDisconnects() {
+        val response =
+            DeadlineHttpConnection(
+                url = URL(TEST_URL),
+                bodyStream = {
+                    eofHookStream { clock.advanceMillis(REQUEST_BUDGET_MILLIS - 1L) }
+                },
+            )
+
+        val result = get(openPinnedConnection = { response })
+
+        assertArrayEquals(BODY, result)
+        assertTrue(response.disconnected)
+    }
+
+    /** Cancellation arriving during the final EOF body read rejects the response and disconnects. */
+    @Test
+    fun cancellationDuringFinalBodyReadRejectsResponseAndDisconnects() {
+        var cancelRequest: (() -> Unit)? = null
+        val response =
+            DeadlineHttpConnection(
+                url = URL(TEST_URL),
+                bodyStream = {
+                    eofHookStream { cancelRequest?.invoke() }
+                },
+            )
+
+        val result =
+            get(
+                registerCancellation = { cancelRequest = it },
+                openPinnedConnection = { response },
+            )
+
+        assertNull(result)
+        assertTrue(response.disconnected)
+    }
+
+    private fun eofHookStream(onEofRead: () -> Unit): InputStream =
+        object : InputStream() {
+            private var servedBody = false
+
+            override fun read(): Int = -1
+
+            override fun read(
+                b: ByteArray,
+                off: Int,
+                len: Int,
+            ): Int =
+                if (!servedBody) {
+                    servedBody = true
+                    BODY.copyInto(b, off, 0, minOf(len, BODY.size))
+                    minOf(len, BODY.size)
+                } else {
+                    onEofRead()
+                    -1
+                }
+        }
+
     /** Runs [SafeHttpsGet.get] for [TEST_URL] on the fake clock with the given pinned transport. */
     private fun get(
         contentTypeAllowed: (String?) -> Boolean = { true },
+        registerCancellation: (onCancelled: () -> Unit) -> Unit = {},
         openPinnedConnection: (SafeHttpsPinnedRequest) -> HttpURLConnection?,
     ): ByteArray? =
         SafeHttpsGet.get(
@@ -105,6 +183,7 @@ class SafeHttpsGetDeadlineTest {
             connectTimeoutMillis = READ_TIMEOUT_MILLIS,
             readTimeoutMillis = READ_TIMEOUT_MILLIS,
             contentTypeAllowed = contentTypeAllowed,
+            registerCancellation = registerCancellation,
             dependencies = SafeHttpsGetDependencies({ PUBLIC_ADDRESSES }, openPinnedConnection, clock::nanos),
         )
 
@@ -125,6 +204,7 @@ class SafeHttpsGetDeadlineTest {
     private class DeadlineHttpConnection(
         url: URL,
         private val onConnect: (() -> Unit)? = null,
+        private val bodyStream: () -> InputStream = { ByteArrayInputStream(BODY) },
         private val beforeResponse: () -> Unit = {},
     ) : HttpURLConnection(url) {
         var readTimeoutAtResponseRead: Int? = null
@@ -157,7 +237,7 @@ class SafeHttpsGetDeadlineTest {
 
         override fun getInputStream(): InputStream {
             inputStreamOpens += 1
-            return ByteArrayInputStream(BODY)
+            return bodyStream()
         }
     }
 

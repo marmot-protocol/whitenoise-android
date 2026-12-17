@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android
 
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.core.AgentOperationProjector
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_APPROVAL_CHOICES
 import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_QUESTIONS
+import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.media.OutgoingMediaNames
@@ -23,6 +27,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 
 /**
  * Invariant gate for Issue #5055 untrusted-input, secret-surface, Play-build APK, cache-hygiene,
@@ -48,8 +54,11 @@ class UntrustedInputAndMediaHygieneCoverageTest {
             assertTrue(shouldConfirmMarkdownLink("${ch}apple.com", "https://evil.example"))
             assertTrue(shouldConfirmMarkdownLink("apple.com$ch", "https://evil.example"))
         }
-        assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertTrue(shouldConfirmMarkdownLink("Verify your device", "https://phish.example"))
+        assertTrue(shouldConfirmMarkdownLink("Click here", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/a"))
+        assertFalse(shouldConfirmMarkdownLink("HTTPS://EXAMPLE.COM/Path", "https://example.com/Path"))
     }
 
     @Test
@@ -110,7 +119,7 @@ class UntrustedInputAndMediaHygieneCoverageTest {
     fun nostrTextSanitizerAndContactParsersStripUnsafeBidiAndControls() {
         val nostrSource = appModuleSource(NOSTR_EVENT_TEXT_SANITIZER)
         assertTrue(
-            "fun String.sanitizedText(): String = ProfileSanitizer.stripUnsafe(this).trim()" in nostrSource,
+            "fun String.sanitizedText(): String = ProfileSanitizer.stripUnsafeDisplayText(this).trim()" in nostrSource,
         )
 
         val poisoned = "Ada\u202E\u200B\u0007\uDB40\uDC01" + "\u0301".repeat(12)
@@ -177,11 +186,13 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         assertNull(cache.get("account-a-query"))
 
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
-        val validIcc = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
+        val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
+        val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        val validIcc = "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() + realIcc
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
-                jpegSegment(0xe0, "JFIF".encodeToByteArray()) +
+                jpegSegment(0xe0, standardJfif) +
                 jpegSegment(0xe2, validIcc) +
                 jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +
                 jpegSegment(0xeb, "APP11-C2PA".encodeToByteArray()) +
@@ -192,11 +203,115 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val stripped = requireNotNull(stripJpegMetadata(jpeg))
         val ascii = String(stripped, Charsets.ISO_8859_1)
         assertTrue("JFIF" in ascii)
-        assertTrue("app2-icc" in ascii)
+        assertTrue("acsp" in ascii)
         assertTrue("Adobe" in ascii)
         assertFalse("app2-mpf" in ascii)
         assertFalse("APP11-C2PA" in ascii)
         assertFalse("APP15-VENDOR" in ascii)
+
+        val invalidIccJpeg =
+            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                jpegSegment(0xe2, "ICC_PROFILE\u0000\u0001\u0001not-an-icc".encodeToByteArray()) +
+                jpegSegment(0xda, byteArrayOf(0, 1, 2, 3)) +
+                scan
+        val strippedInvalidIcc = requireNotNull(stripJpegMetadata(invalidIccJpeg))
+        assertFalse("not-an-icc" in String(strippedInvalidIcc, Charsets.ISO_8859_1))
+    }
+
+    /** Legacy agent operation projection strips BiDi/control characters and bounds every displayed field (#5136). */
+    @Test fun agentOperationProjectorSanitizesAndBoundsUntrustedFields() {
+        val bidi = "\u202E"
+        val record =
+            AppMessageRecordFfi(
+                invalidated = false,
+                messageIdHex = "aa".repeat(32),
+                direction = "received",
+                groupIdHex = "11".repeat(32),
+                sender = "bb".repeat(32),
+                plaintext =
+                    """{"event_type":"tool${bidi}call","name":"run${bidi}cmd","status":"ok\u0007",""" +
+                        """"preview":"pre\u200Bview","text":"body${bidi}text",""" +
+                        """"details":{"args":{"cmd":"echo ${bidi}hi"}}}""",
+                contentTokens = EMPTY_MARKDOWN_DOCUMENT,
+                kind = 1202uL,
+                tags = emptyList(),
+                sourceEpoch = null,
+                retentionSeconds = null,
+                retentionExpiresAt = null,
+                recordedAt = 1uL,
+                receivedAt = 1uL,
+                sticker = null,
+            )
+        val projected = requireNotNull(AgentOperationProjector.project(record))
+        listOfNotNull(
+            projected.eventType,
+            projected.name,
+            projected.status,
+            projected.preview,
+            projected.text,
+            projected.argumentsJson,
+            projected.argumentsJson?.let(::formatAgentOperationArguments),
+        ).forEach { field ->
+            assertFalse("BiDi override must be stripped: $field", '\u202E' in field)
+            assertFalse("control characters must be stripped: $field", '\u0007' in field)
+            assertFalse("zero-width characters must be stripped: $field", '\u200B' in field)
+        }
+        assertEquals("toolcall", projected.eventType)
+        assertEquals("runcmd", projected.name)
+        assertEquals("ok", projected.status)
+        assertEquals("preview", projected.preview)
+        assertEquals("bodytext", projected.text)
+    }
+
+    /** Legacy agent rows, reaction details, delete prompts, and widgets scope lookups to the exact account (#5136). */
+    @Test fun conversationDetailAndWidgetSurfacesScopeLookupsToExactAccount() {
+        val agentRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt")
+        assertTrue("appState.displayNameForAccount(accountRef, record.sender)" in agentRow)
+        assertTrue("appState.contactAvatarSource(record.sender, accountRef = accountRef)" in agentRow)
+
+        val reactionHost =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt",
+            )
+        assertTrue("viewerAccountRef = controller.conversationAccountRef," in reactionHost)
+        val reactions =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt")
+        assertTrue("appState.displayNameForAccount(accountRef, participant.sender)" in reactions)
+        assertTrue("appState.contactAvatarSource(participant.sender, accountRef = accountRef)" in reactions)
+
+        val overlays =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+            )
+        assertTrue("appState.displayNameForAccount(controller.conversationAccountRef, record.sender)" in overlays)
+
+        val widgetProvider =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt")
+        assertFalse("\"\${row.account}:" in widgetProvider)
+        assertTrue("IdentityFormatter::isNostrIdentityFallback" in widgetProvider)
+
+        val widgetConfig =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetConfigureActivity.kt")
+        assertTrue("IdentityFormatter::isNostrIdentityFallback" in widgetConfig)
+
+        val widgetSignal =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/WidgetRefreshSignal.kt")
+        assertTrue("warmProfilePresentationsBlocking" in widgetSignal)
+        assertTrue("chatMemberNameCached" in widgetSignal)
+
+        val agentDetails =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityDetails.kt")
+        assertTrue("formatAgentToolInputJson(input)" in agentDetails)
+
+        val shell = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
+        assertTrue(
+            "contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY }" in shell,
+        )
+        val screen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        assertTrue(
+            "val attachmentRouteStates = rememberAttachmentRouteStates(attachmentOrigin, composerGate)" in screen,
+        )
     }
 
     private fun jpegSegment(

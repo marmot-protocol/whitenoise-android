@@ -32,6 +32,7 @@ name: smart-folders-draft-rotation-discard
     id: folder.name
     text: ^Maestro rotation draft$
 - hideKeyboard
+- runFlow: ../fixtures/expand-folder-filters.yaml
 - scrollUntilVisible:
     element:
       id: folder.add.

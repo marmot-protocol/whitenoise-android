@@ -18,9 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -40,7 +37,6 @@ import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
-import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
@@ -72,7 +68,8 @@ internal fun AgentActivityHistory(
     }
 
     val page = history.page
-    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty())
+    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
+    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty(), subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
     val rows =
@@ -81,11 +78,10 @@ internal fun AgentActivityHistory(
                 ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
                 .orEmpty()
         }
-    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =
-            if (threadTaskId == null) activeAgentSessions(history, appState, controller, account) else emptyMap()
+            if (threadTaskId == null) activeAgentSessions(history, controller) else emptyMap()
         key(threadTaskId) {
             AgentActivityList(
                 rows,
@@ -118,59 +114,26 @@ internal fun AgentActivityHistory(
 }
 
 /**
- * Maps each agent that has a usable session row on the visible page to its latest session message id, re-reading after
- * relevant runtime events and returning an empty map until the first read finishes.
+ * Maps each agent that has a usable session row on the visible page to its latest session message id, from the chat's
+ * agent reads, omitting agents not yet read.
  */
 @Composable
 private fun activeAgentSessions(
     history: ActivityHistoryWindow,
-    appState: WhiteNoiseAppState,
     controller: ConversationController,
-    account: String,
 ): Map<String, String> {
     val visible = history.page?.sessionRows().orEmpty()
     if (visible.isEmpty()) return emptyMap()
-    val group = controller.group.groupIdHex
-    val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
-    var selected by remember(changes, visible) { mutableStateOf(emptyMap<String, String>()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(changes, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            observeAgentSessionChanges(controller, account, group, changes)
-        }
-    }
-    LaunchedEffect(changes, visible, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val senders = visible.map { it.first }.toSet()
-            selected = appState.readActiveAgentSessions(account, group, senders)
-            for (ignored in changes) {
-                delay(AGENT_SESSION_REFRESH_MS)
-                selected = appState.readActiveAgentSessions(account, group, senders)
-            }
-        }
-    }
-    return selected
+    val senders = remember(visible) { visible.map { it.first }.distinct() }
+    val sessions = rememberConversationAgentSessions(controller)
+    sessions.See(senders)
+    return senders.mapNotNull { sender -> sessions.read(sender)?.session?.let { sender to it.rowId } }.toMap()
 }
 
 /**
- * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one and
- * returning an empty map if the read fails.
+ * Asks for a read on [changes] when the stream opens and whenever the runtime reports a change that could alter an
+ * agent's latest session or turn in this chat, since the bounded loaded window can omit a newer one and its deletion.
  */
-private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
-    account: String,
-    group: String,
-    senders: Set<String>,
-): Map<String, String> =
-    runCatchingCancellable {
-        marmotIo {
-            senders
-                .mapNotNull { agent ->
-                    latestAgentSession(account, group, agent)?.let { agent to it.messageIdHex }
-                }.toMap()
-        }
-    }.getOrDefault(emptyMap())
-
-/** The bounded history window can omit a newer session and its subsequent deletion. */
 internal suspend fun observeAgentSessionChanges(
     controller: ConversationController,
     account: String,
@@ -202,7 +165,7 @@ internal suspend fun observeAgentSessionChanges(
 
 /**
  * True when the event is a projection update for this account and group that adds, removes or upserts a row which could
- * be a session item, so callers should re-read sessions.
+ * be a session or turn item, so callers should re-read sessions and turns.
  */
 internal fun MarmotEventFfi.affectsAgentSessions(
     account: String,
@@ -224,12 +187,12 @@ internal fun MarmotEventFfi.affectsAgentSessions(
 }
 
 /**
- * True for agent item rows whose type is `session` or not yet decoded, the only rows that can change the latest
- * session.
+ * True for agent item rows whose type is `session`, `turn` or not yet decoded, the only rows that can change an agent's
+ * latest session or turn.
  */
 private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
     val type = agentItem?.itemType
-    return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session")
+    return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session" || type == "turn")
 }
 
 /**
@@ -261,7 +224,6 @@ internal fun AgentActivityHistoryState(
     }
 }
 
-internal const val AGENT_SESSION_REFRESH_MS = 250L
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
 /** Lists each usable session row on the page as a (sender, message id) pair, in page order. */

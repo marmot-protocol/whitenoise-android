@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
@@ -30,24 +31,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -77,16 +74,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ipf.marmotkit.MarkdownAlignmentFfi
-import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
-import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEvents
 import dev.ipf.whitenoise.android.core.withoutRepeatsOf
@@ -104,9 +101,6 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.PillShape
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import java.net.IDN
-import java.net.URI
-import java.util.Locale
 
 /**
  * Compose renderer for the Markdown AST the Rust core attaches to every
@@ -166,16 +160,9 @@ internal fun MarkdownMessageBody(
 ) {
     val context = LocalContext.current
     val inAppLinks = LocalInAppLinkHandler.current
-    // A tapped spoofable `[label](url)` link parks its destination here until
-    // the user confirms it in the dialog below (#273).
-    var pendingLinkUrl by remember(document, context) { mutableStateOf<String?>(null) }
-    // One listener for every link in the document; the tapped destination rides
-    // in on the annotation. Autolink URL annotations open directly because their
-    // visible text is the supplied destination; confirm-link Clickable annotations
-    // surface destinations hidden behind author-controlled labels first;
-    // nostr-profile and app-link Clickable annotations stay in-app.
+    var pendingLink by remember(document, context) { mutableStateOf<LinkAnnotation.Clickable?>(null) }
     val linkListener =
-        remember(context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
+        remember(document, context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
             LinkInteractionListener { annotation ->
                 val activate: () -> Unit = {
                     when (annotation) {
@@ -183,7 +170,7 @@ internal fun MarkdownMessageBody(
                         is LinkAnnotation.Clickable ->
                             when {
                                 annotation.tag.startsWith(CONFIRM_LINK_TAG_PREFIX) ->
-                                    pendingLinkUrl = annotation.tag.removePrefix(CONFIRM_LINK_TAG_PREFIX)
+                                    pendingLink = annotation
                                 annotation.tag.startsWith(NOSTR_PROFILE_LINK_TAG_PREFIX) ->
                                     onNostrProfileTap?.invoke(
                                         annotation.tag.removePrefix(NOSTR_PROFILE_LINK_TAG_PREFIX),
@@ -195,11 +182,7 @@ internal fun MarkdownMessageBody(
                         else -> Unit
                     }
                 }
-                if (deferLinkActivation != null) {
-                    deferLinkActivation(activate)
-                } else {
-                    activate()
-                }
+                if (deferLinkActivation != null) deferLinkActivation(activate) else activate()
             }
         }
     val bodyContext =
@@ -233,19 +216,12 @@ internal fun MarkdownMessageBody(
             blankLinesBefore = document.blankLinesBefore,
         )
     }
-    val currentOnWebLinkActivated by rememberUpdatedState(onWebLinkActivated)
-    pendingLinkUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingLinkUrl = null },
-            onConfirm = {
-                if (pendingLinkUrl == url) {
-                    pendingLinkUrl = null
-                    openMarkdownLink(context, url, currentOnWebLinkActivated)
-                }
-            },
-        )
-    }
+    MarkdownPendingLinkConfirmation(
+        url = pendingLink?.tag?.removePrefix(CONFIRM_LINK_TAG_PREFIX),
+        verdict = pendingLink?.externalVerdict(),
+        onDismiss = { pendingLink = null },
+        onOpen = { openMarkdownLink(context, it, onWebLinkActivated) },
+    )
 }
 
 /** Vertical gap between adjacent top-level Markdown blocks. */
@@ -341,13 +317,13 @@ private fun rememberMessageSearchHighlightModifier(
     return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
-private val LocalTtsLeafHighlightResolver =
+internal val LocalTtsLeafHighlightResolver =
     compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 private val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }
 
-private val LocalTtsSentenceLayoutReporter =
+internal val LocalTtsSentenceLayoutReporter =
     compositionLocalOf<TtsSentenceLayoutReporter?> { null }
 
 private val LocalMarkdownLinkTextLayoutReporter =
@@ -830,14 +806,10 @@ private fun MarkdownBlockView(
         is MarkdownBlockFfi.BlockQuote -> MarkdownBlockQuoteView(block.blocks, ctx, depth, path = "$path/q")
         is MarkdownBlockFfi.ListBlock -> MarkdownListView(block, ctx, depth, path = path)
         is MarkdownBlockFfi.Table -> MarkdownTableView(block, ctx, path = path)
-        // No math typesetting in v1 — show the raw TeX in the code treatment
-        // so it at least reads as "source", not as broken prose.
         is MarkdownBlockFfi.MathBlock ->
-            MarkdownCodeBlockView(
-                block.content,
-                ctx.useDecorativeBackgrounds,
-                leafId = "$path/math",
-            )
+            MarkdownMathBlockView(block.content, ctx.useDecorativeBackgrounds, leafId = "$path/math") {
+                MarkdownCodeBlockView(block.content, ctx.useDecorativeBackgrounds, leafId = "$path/math")
+            }
     }
 }
 
@@ -857,6 +829,7 @@ private fun MarkdownNativeDetailsView(
         initiallyExpanded = block.open,
         summaryInlineText = summary.takeIf { it.isNotEmpty() },
         summaryLeafId = "$path/summary",
+        activeLeafPrefixes = listOf("$path/d"),
     ) {
         MarkdownBlockList(
             blocks = block.body,
@@ -910,8 +883,15 @@ private fun MarkdownCodeBlockView(
     // cache the sanitization work instead of repeating it on every recomposition.
     val text = remember(content) { markdownSafeDisplayText(content, Int.MAX_VALUE).trimEnd('\n') }
     val scrollState = rememberSaveable(content, leafId, saver = ScrollState.Saver) { ScrollState(0) }
+    var layoutResult by remember(leafId, text) { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val sentenceReporter =
+        rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalTtsSentenceLayoutReporter provides sentenceReporter,
+    ) {
         Box(
             modifier =
                 Modifier
@@ -933,42 +913,16 @@ private fun MarkdownCodeBlockView(
                         fontFamily = FontFamily.Monospace,
                         textDirection = TextDirection.Ltr,
                     ),
+                onTextLayout = { layoutResult = it },
                 modifier =
                     Modifier
+                        .onSizeChanged { viewportWidthPx = it.width }
                         .codeOverflowFade(scrollState)
                         .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
             )
         }
     }
 }
-
-/** Masks just the scroll viewport's text edges, retaining the caller's background in every theme. */
-private fun Modifier.codeOverflowFade(scrollState: ScrollState): Modifier =
-    if (scrollState.maxValue == 0) {
-        this
-    } else {
-        graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-            drawContent()
-            val width = minOf(16.dp.toPx(), size.width / 2f)
-            if (scrollState.canScrollBackward) {
-                drawRect(
-                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = width),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-            if (scrollState.canScrollForward) {
-                drawRect(
-                    brush =
-                        Brush.horizontalGradient(
-                            listOf(Color.Black, Color.Transparent),
-                            startX = size.width - width,
-                            endX = size.width,
-                        ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }
 
 /** Whether [this] is a paragraph holding nothing but repeats of the [represented] events. */
 private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
@@ -978,8 +932,8 @@ private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<St
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
-/** Keeps disclosure expansion local to its content, honoring the native initial open state. */
-@Suppress("FunctionNaming")
+/** Keeps disclosure expansion local to its content, honoring the native open state and active TTS targets. */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun MarkdownDetailsScaffold(
     stateKey: Any?,
@@ -987,9 +941,16 @@ private fun MarkdownDetailsScaffold(
     initiallyExpanded: Boolean = false,
     summaryInlineText: AnnotatedString? = null,
     summaryLeafId: String? = null,
+    activeLeafPrefixes: List<String> = emptyList(),
     content: @Composable () -> Unit,
 ) {
-    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val highlightResolver = LocalTtsLeafHighlightResolver.current
+    val activeInDetails =
+        remember(highlightResolver, activeLeafPrefixes) {
+            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
+        }
+    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded || activeInDetails) }
+    LaunchedEffect(activeInDetails) { if (activeInDetails) expanded = true }
     val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -1014,7 +975,11 @@ private fun MarkdownDetailsScaffold(
                 )
             }
         }
-        AnimatedVisibility(visible = expanded, enter = expandVertically(), exit = shrinkVertically()) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
+            exit = shrinkVertically(),
+        ) {
             content()
         }
     }
@@ -1029,7 +994,7 @@ private fun MarkdownDetailsView(
     ctx: MarkdownBodyContext,
     path: String,
 ) {
-    MarkdownDetailsScaffold(stateKey = section, summary = section.summary) {
+    MarkdownDetailsScaffold(stateKey = section, summary = section.summary, activeLeafPrefixes = listOf(path)) {
         MarkdownBodyText(
             leafId = path,
             text = rememberMarkdownInlineText(section.content, ctx),
@@ -1051,7 +1016,11 @@ private fun MarkdownDetailsBlocksView(
     contentPathPrefix: String,
     contentSourceIndexOffset: Int,
 ) {
-    MarkdownDetailsScaffold(stateKey = content, summary = summary) {
+    val activeLeafPrefixes =
+        remember(contentPathPrefix, contentSourceIndexOffset, content.size) {
+            detailsBlockActiveLeafPrefixes(contentPathPrefix, contentSourceIndexOffset, content.size)
+        }
+    MarkdownDetailsScaffold(stateKey = content, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
         MarkdownBlockList(
             blocks = content,
             ctx = ctx,
@@ -1329,8 +1298,7 @@ internal const val NOSTR_PROFILE_LINK_TAG_PREFIX = "nostr-profile:"
 // `[label](url)` links (and images) carry an attacker-chosen label over a
 // possibly-different destination, so their taps route through a confirmation
 // that surfaces the real URL before leaving the app (anti-phishing, #273).
-// Autolinks show their supplied destination instead of an attacker-chosen label
-// and open directly, unless their host is non-ASCII (homoglyph risk).
+// Typed URLs also require confirmation when MDK flags the target or Android detects a non-ASCII host.
 internal const val CONFIRM_LINK_TAG_PREFIX = "confirm-link:"
 
 // `marmot://chat/…` and `marmot://profile/…` links (and their flavor schemes) open
@@ -1445,23 +1413,31 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                     appendMarkdownInlines(inline.children, ctx, depth + 1)
                 }
             is MarkdownInlineFfi.Link ->
-                appendMarkdownLink(inline.dest, inline.children, ctx, depth + 1)
+                appendMarkdownLink(
+                    inline.dest,
+                    inline.children,
+                    inline.classification,
+                    ctx,
+                    depth + 1,
+                    inline.verdict,
+                )
             // Text rendering never initiates image requests. The conversation-only,
             // opt-in JPEG decoration has its own bounded admission; every URL remains
             // tappable here even when previews are disabled, rejected or unavailable.
             is MarkdownInlineFfi.Image ->
-                appendMarkdownLink(inline.dest, inline.alt, ctx, depth + 1)
+                appendMarkdownLink(inline.dest, inline.alt, inline.classification, ctx, depth + 1)
             is MarkdownInlineFfi.Autolink -> {
-                val destination = markdownAutolinkDestination(inline.url, inline.kind)
-                val appLink = inAppMarkdownLink(destination)
-                val parsedLink = parsedOpenableMarkdownLink(destination)
+                val verdict = inline.verdict
+                val appLink = verdict.inAppTarget(inline.classification)
+                val parsedLink = verdict.externalTarget(inline.classification)
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
-                } else if (parsedLink != null) {
-                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
+                } else if (parsedLink != null && verdict is MarkdownLinkVerdictFfi.External) {
+                    val annotation =
+                        markdownAutolinkAnnotation(parsedLink, inline.url, verdict, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
-                    // Non-allowlisted URIs stay visible but inert.
+                    // Non-allowlisted or misclassified URIs stay visible but inert.
                     append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
                 }
             }
@@ -1550,6 +1526,8 @@ private fun AnnotatedString.Builder.appendNostrEntity(
             else -> ctx.codeStyle.copy(color = ctx.linkStyle.color)
         }
     val visible = display.visibleText
+    val visibleAnnotated =
+        if (name != null) EmojiShortcodes.annotate(AnnotatedString(visible), identityOnly = true) else null
     if (opensProfile) {
         withLink(
             LinkAnnotation.Clickable(
@@ -1560,13 +1538,15 @@ private fun AnnotatedString.Builder.appendNostrEntity(
         ) {
             // Keep the span on the text too so flattened copies (and the
             // pure-mapping tests) see the styling without the annotation.
-            withStyle(style) { append(visible) }
+            withStyle(style) {
+                if (visibleAnnotated != null) append(visibleAnnotated) else append(visible)
+            }
         }
     } else {
         // Inert entities inherit the surrounding color normally — no
         // annotation, no color override needed.
         withStyle(if (resolvedMention) SpanStyle(fontWeight = FontWeight.Bold) else ctx.codeStyle) {
-            append(visible)
+            if (visibleAnnotated != null) append(visibleAnnotated) else append(visible)
         }
     }
 }
@@ -1579,7 +1559,7 @@ private const val PLAINTEXT_RELAY_HINT_SUFFIX = "\\?relay=\\S+"
 // The suffix match consumes through the next whitespace, so sentence punctuation
 // after a relay hint is captured too. These characters are restored after the
 // hint is dropped from the rendered mention text.
-private const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
+internal const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
 
 // `@npub1…`, `nostr:npub1…`, and desktop/NIP-27 `nostr:nprofile1…` runs as
 // they appear in raw engine plaintext. npub bodies have a fixed 58-char bech32
@@ -1587,7 +1567,7 @@ private const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
 // left to the resolver rather than the regex. A `?relay=…` query appended to a
 // profile reference is a relay hint for the same account; it is ignored for
 // display/lookup while preserving any sentence punctuation after the hint.
-private val PLAINTEXT_PROFILE_MENTION =
+internal val PLAINTEXT_PROFILE_MENTION =
     Regex(
         "(@|nostr:)((?:$PLAINTEXT_NPUB)|(?:$PLAINTEXT_NPROFILE))(?:$PLAINTEXT_RELAY_HINT_SUFFIX)?",
         RegexOption.IGNORE_CASE,
@@ -1604,7 +1584,7 @@ internal fun resolveMentionsInPlaintext(
     text: String,
     resolver: ((String) -> String?)?,
 ): String =
-    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafe(text)) { match ->
+    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafeDisplayText(text)) { match ->
         val bech32 = match.groupValues[2]
         val relayHintSuffix = match.value.removePrefix(match.groupValues[1] + bech32)
         val trailingPunctuation =
@@ -1620,37 +1600,21 @@ internal fun resolveMentionsInPlaintext(
 private fun AnnotatedString.Builder.appendMarkdownLink(
     dest: String,
     children: List<MarkdownInlineFfi>,
+    classification: MarkdownLinkDestinationKindFfi,
     linkCtx: MarkdownInlineRenderContext,
     depth: Int,
+    verdict: MarkdownLinkVerdictFfi? = null,
 ) {
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
-    // Normalize once at the boundary so the openability gate, the stored
-    // annotation, and the eventual ACTION_VIEW all agree on the same string.
-    // A whitespace-padded URL would otherwise pass the (trimming) gate but
-    // lose its scheme in Uri.parse(" https://…").
-    val normalizedDest = dest.trim()
-    // A label-less link (`[](url)` or an image with empty alt) would otherwise
-    // produce a zero-length, untappable annotation — show the URL itself.
-    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(normalizedDest)) }
-    val parsedLink = parsedOpenableMarkdownLink(normalizedDest)
-    val appLink = inAppMarkdownLink(normalizedDest)
-    // The label is attacker-chosen, but only a URL-shaped label can
-    // misrepresent where the tap goes (issue #273's example). Plain-word
-    // labels open directly like autolinks; a label carrying host-shaped
-    // text that doesn't match the destination routes through the
-    // confirmation dialog that shows the real URL. An app link never
-    // leaves the app and only reaches the viewer's own chats or a profile,
-    // so it opens without the dialog.
-    val linkStyles = TextLinkStyles(style = ctx.linkStyle)
+    // Images have no verdict. A Link, including one with a blocked destination, always has one.
+    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
+    if (verdict == MarkdownLinkVerdictFfi.Inert) {
+        append(markdownSafeDisplayText(markdownInlinePlainText(visible), Int.MAX_VALUE))
+        return
+    }
     val annotation =
-        when {
-            appLink != null -> LinkAnnotation.Clickable(APP_LINK_TAG_PREFIX + appLink, linkStyles, ctx.linkListener)
-            parsedLink == null -> null
-            shouldConfirmMarkdownLink(markdownInlinePlainText(visible), parsedLink.destination) ->
-                LinkAnnotation.Clickable(CONFIRM_LINK_TAG_PREFIX + parsedLink.destination, linkStyles, ctx.linkListener)
-            else -> LinkAnnotation.Url(parsedLink.destination, linkStyles, ctx.linkListener)
-        }
+        markdownLabeledLinkAnnotation(dest, classification, verdict, visible, ctx.linkStyle, ctx.linkListener)
     if (annotation != null) {
         val label = buildAnnotatedString { appendMarkdownInlines(visible, ctx, depth) }
         val start = length
@@ -1772,83 +1736,13 @@ internal fun markdownDocumentToPreviewAnnotatedString(
     maxLength: Int = MARKDOWN_PREVIEW_MAX_LENGTH,
     mentionDisplayName: ((String) -> String?)? = null,
     applyProfileDirection: Boolean = true,
-): AnnotatedString {
-    val projection = markdownDocumentToPreviewProjection(document, maxLength, mentionDisplayName, captureStyles = true)
-    return EmojiShortcodes.annotate(
-        buildAnnotatedString {
-            append(projection.text)
-            if (applyProfileDirection && length > 0 && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
-                addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
-            }
-            projection.ranges.forEach { range ->
-                val style =
-                    when (range.style) {
-                        MarkdownPreviewStyle.Code -> codeStyle
-                        MarkdownPreviewStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
-                        MarkdownPreviewStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
-                        MarkdownPreviewStyle.Strike -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-                        MarkdownPreviewStyle.Timestamp -> SpanStyle()
-                    }
-                addStyle(style, range.start, range.end)
-                if (range.style == MarkdownPreviewStyle.Code) {
-                    addStringAnnotation(EmojiShortcodes.LITERAL_TAG, "", range.start, range.end)
-                }
-                range.timestampToken?.let { token ->
-                    addStringAnnotation(TIMESTAMP_TAG, token, range.start, range.end)
-                    addStringAnnotation(
-                        markdownTimestampInlineContentTag,
-                        "markdown-timestamp-clock:" + token,
-                        range.start,
-                        range.start + 1,
-                    )
-                }
-            }
-        },
+): AnnotatedString =
+    buildPreviewAnnotatedString(
+        document = document,
+        projection = markdownDocumentToPreviewProjection(document, maxLength, mentionDisplayName, captureStyles = true),
+        codeStyle = codeStyle,
+        applyProfileDirection = applyProfileDirection,
     )
-}
-
-/**
- * Schemes handed to `ACTION_VIEW`; everything else stays inert text. `tel:` and
- * custom app schemes are excluded so an untrusted peer link can't dial or
- * deep-link into another app; `nostr:` routes in-app via
- * [NOSTR_PROFILE_LINK_TAG_PREFIX], never out.
- */
-internal data class ParsedOpenableMarkdownLink(
-    val destination: String,
-    val effectiveAuthority: String?,
-)
-
-/**
- * Openable destination for an MDK autolink, normalized at the boundary so the gate,
- * the annotation and the eventual ACTION_VIEW all see the same trimmed value.
- * A bare email opens through `mailto:` and a bare `www.` host through `https://`,
- * while the visible text stays exactly what the sender typed.
- */
-internal fun markdownAutolinkDestination(
-    url: String,
-    kind: MarkdownAutolinkKindFfi,
-): String {
-    val trimmed = url.trim()
-    return when {
-        kind == MarkdownAutolinkKindFfi.EMAIL && !trimmed.startsWith("mailto:", ignoreCase = true) -> "mailto:$trimmed"
-        kind == MarkdownAutolinkKindFfi.WWW && trimmed.startsWith("www.", ignoreCase = true) -> "https://$trimmed"
-        else -> trimmed
-    }
-}
-
-/**
- * The canonical form of a chat or profile link the app opens itself (#3658), or null for any other
- * destination. A chat link with an unusable id stays inert rather than tappable.
- */
-internal fun inAppMarkdownLink(dest: String): String? {
-    val trimmed = dest.trim()
-    if (trimmed.substringBefore(':', "").lowercase(Locale.ROOT) !in ProfileLink.PROFILE_SCHEMES) return null
-    return when (val chat = ChatLink.parse(trimmed)) {
-        is ChatLinkParse.Valid -> ChatLink.uri(chat.groupIdHex)
-        ChatLinkParse.Malformed -> null
-        ChatLinkParse.NotChatLink -> ProfileLink.parse(trimmed)?.uri
-    }
-}
 
 /** Group ids of the chat links written out in [inlines], so the renderer can name chats the viewer is in. */
 internal fun markdownInlineChatLinkGroupIds(inlines: List<MarkdownInlineFfi>): Set<String> =
@@ -1903,101 +1797,3 @@ private fun AnnotatedString.Builder.appendInAppAutolink(
 }
 
 private const val CHAT_LINK_TITLE_MAX_LENGTH = 80
-
-/** Parses an allowed link and canonicalizes Unicode HTTP hosts to their ASCII form. */
-internal fun parsedOpenableMarkdownLink(dest: String): ParsedOpenableMarkdownLink? {
-    val trimmed = dest.trim()
-    if (trimmed.isEmpty() || ProfileSanitizer.stripUnsafe(trimmed) != trimmed) return null
-    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
-    return when (uri.scheme?.lowercase(Locale.ROOT)) {
-        "http", "https" -> parsedHttpMarkdownLink(uri)
-        "mailto" ->
-            uri.rawSchemeSpecificPart
-                ?.takeIf { it.isNotBlank() }
-                ?.let { ParsedOpenableMarkdownLink(trimmed, null) }
-        else -> null
-    }
-}
-
-internal fun isOpenableMarkdownLink(dest: String): Boolean = parsedOpenableMarkdownLink(dest) != null
-
-/** Security-relevant authority shown separately from the truncated full URL. */
-internal fun markdownLinkEffectiveAuthority(dest: String): String? = parsedOpenableMarkdownLink(dest)?.effectiveAuthority
-
-private fun parsedHttpMarkdownLink(uri: URI): ParsedOpenableMarkdownLink? {
-    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-    val rawAuthority = uri.rawAuthority ?: return null
-    if (rawAuthority.isBlank() || uri.rawUserInfo != null || '@' in rawAuthority) return null
-    val canonicalAuthority = canonicalHttpAuthority(rawAuthority, uri) ?: return null
-    val rawSchemeSpecificPart = uri.rawSchemeSpecificPart ?: return null
-    val authorityPrefix = "//$rawAuthority"
-    if (!rawSchemeSpecificPart.startsWith(authorityPrefix)) return null
-    val suffix = rawSchemeSpecificPart.removePrefix(authorityPrefix)
-    val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
-    val destination = "$scheme://$canonicalAuthority$suffix$fragment"
-    val canonicalUri = runCatching { URI(destination) }.getOrNull() ?: return null
-    if (canonicalUri.rawUserInfo != null || canonicalUri.host.isNullOrBlank()) return null
-    return ParsedOpenableMarkdownLink(
-        destination = destination,
-        effectiveAuthority = "$scheme://$canonicalAuthority",
-    )
-}
-
-private fun canonicalHttpAuthority(
-    rawAuthority: String,
-    uri: URI,
-): String? {
-    if (rawAuthority.startsWith('[')) {
-        val closingBracket = rawAuthority.indexOf(']')
-        if (closingBracket <= 1 || uri.host.isNullOrBlank()) return null
-        val host = rawAuthority.substring(0, closingBracket + 1).lowercase(Locale.ROOT)
-        val port = canonicalPortSuffix(rawAuthority.substring(closingBracket + 1)) ?: return null
-        return host + port
-    }
-    if (rawAuthority.count { it == ':' } > 1) return null
-    val portSeparator = rawAuthority.lastIndexOf(':')
-    val rawHost = if (portSeparator >= 0) rawAuthority.substring(0, portSeparator) else rawAuthority
-    val rawPort = if (portSeparator >= 0) rawAuthority.substring(portSeparator) else ""
-    val host =
-        runCatching { IDN.toASCII(rawHost, IDN.USE_STD3_ASCII_RULES) }
-            .getOrNull()
-            ?.lowercase(Locale.ROOT)
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-    val port = canonicalPortSuffix(rawPort) ?: return null
-    return host + port
-}
-
-private fun canonicalPortSuffix(rawPort: String): String? {
-    if (rawPort.isEmpty()) return ""
-    if (!rawPort.startsWith(':')) return null
-    val port = rawPort.drop(1).toIntOrNull()?.takeIf { it in 0..65535 } ?: return null
-    return ":$port"
-}
-
-/**
- * Same fire-and-catch pattern as `openAttachmentExternally`: no
- * `resolveActivity` pre-flight (package visibility makes it lie), just catch
- * `ActivityNotFoundException` as the authoritative "no handler" signal and
- * swallow it — a dead tap beats a crash. One ACTION_VIEW path serves every
- * allowed external scheme.
- */
-internal fun openMarkdownLink(
-    context: android.content.Context,
-    url: String,
-    onWebLinkActivated: ((String) -> Boolean)? = null,
-) {
-    // Re-parse at launch so ACTION_VIEW receives the same canonical target the
-    // annotation and confirmation UI were built from.
-    val parsedLink = parsedOpenableMarkdownLink(url) ?: return
-    if (onWebLinkActivated?.invoke(parsedLink.destination) == true) return
-    val intent =
-        android.content
-            .Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(parsedLink.destination))
-            .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
-    try {
-        context.startActivity(intent)
-    } catch (_: android.content.ActivityNotFoundException) {
-        // No handler for this scheme on the device — nothing sane to do.
-    }
-}

@@ -20,6 +20,22 @@ internal fun aggregateMessageAttachmentSaveSummaries(summaries: Iterable<Message
         MessageAttachmentSaveSummary(
             savedCount = aggregate.savedCount + summary.savedCount,
             totalCount = aggregate.totalCount + summary.totalCount,
-            firstFailure = aggregate.firstFailure ?: summary.firstFailure,
+            firstFailure = preferSubstantiveSaveFailure(aggregate.firstFailure, summary.firstFailure),
         )
+    }
+
+/**
+ * Prefers a substantive save failure over user picker cancellation so mixed failed batches never mask a provider
+ * error behind "Save cancelled".
+ */
+internal fun preferSubstantiveSaveFailure(
+    current: Throwable?,
+    candidate: Throwable?,
+): Throwable? =
+    when {
+        candidate == null -> current
+        current == null -> candidate
+        current is DocumentDestinationCancelledException && candidate !is DocumentDestinationCancelledException ->
+            candidate
+        else -> current
     }

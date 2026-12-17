@@ -10,7 +10,9 @@
         "test_ids": [
           "GRP-001",
           "GRP-049",
-          "GRP-051"
+          "GRP-051",
+          "SEC-014",
+          "PRO-014"
         ]
       },
       {
@@ -62,7 +64,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
         "anchor": "controller.profileGroupContextFor(member.memberIdHex)",
         "test_ids": [
-          "PRO-014"
+          "PRO-016"
         ]
       }
     ]

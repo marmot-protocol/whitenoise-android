@@ -185,6 +185,8 @@ class ComposerFabHandoffScreenshotTest : ShotsRobolectricTest() {
         }
         capture("voice_note_entry_first_light")
         rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle { assertEquals(0f, motion.renderedContentAlpha, 0f) }
+        rule.mainClock.advanceTimeBy(48)
         val midpoint = rule.runOnIdle { motion.renderedContentAlpha }
         assertTrue(midpoint > 0f && midpoint < 1f)
         rule.onNodeWithContentDescription(context.getString(R.string.voice_message_record)).assertExists()

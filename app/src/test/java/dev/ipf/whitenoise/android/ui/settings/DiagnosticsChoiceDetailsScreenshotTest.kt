@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
-import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,26 +22,27 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.isUsageDiagnosticsGranted
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+
     @Test fun usageDetailsExpandWithoutGrantingConsent() = captureDetails(logs = false, dark = false)
 
     @Test fun logDetailsExpandWithoutEnablingUploads() = captureDetails(logs = true, dark = true)
 
     @Test
     @Config(qualifiers = "ar-w360dp-h780dp-mdpi")
-    fun logDetailsRemainScrollableWithLargeRtlText() {
-        captureDetails(logs = true, dark = true, fontScale = 1.3f)
-    }
+    fun logDetailsRemainScrollableWithLargeRtlText() = captureDetails(logs = true, dark = true, fontScale = 1.3f)
 
     /** Exercises the disclosure saver in the restored composition, independently of dialog windows. */
     @Test fun expandedDetailsSurviveRecreationIndependently() {
@@ -51,8 +51,7 @@ class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
         restoration.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Column {
-                    listOf("usage", "logs").forEach { kind ->
-                        val title = if (kind == "usage") "Share usage" else "Share diagnostic logs"
+                    listOf("usage" to "Share usage", "logs" to "Share diagnostic logs").forEach { (kind, title) ->
                         DiagnosticsChoiceDetails(
                             title = title,
                             tag = "restore.$kind",
@@ -77,10 +76,7 @@ class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithContentDescription("Share diagnostic logs, Details").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Share usage, Hide details").performClick()
         composeRule.onNodeWithContentDescription("Share usage, Details").assertIsDisplayed()
-        composeRule.onAllNodes(isToggleable()).also { switches ->
-            switches[0].assertIsOff()
-            switches[1].assertIsOff()
-        }
+        assertBothSwitchesOff()
         assertEquals(0, changes)
     }
 
@@ -107,17 +103,11 @@ class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
             })
         val owner = StartupDiagnosticsCloseState()
         runBlocking { state.refreshSecurityPrivacySettings() }
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                StartupUsageDiagnosticsPrompt(state, owner)
-            }
+        composeRule.setFeatureShotContent(darkTheme = dark, fontScale = fontScale) {
+            StartupUsageDiagnosticsPrompt(state, owner)
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            owner.prompt == StartupDiagnosticsPromptState.CLOSE_ERROR
-        }
+        composeRule.waitUntilIdleLooper { owner.prompt == StartupDiagnosticsPromptState.CLOSE_ERROR }
         composeRule.onNodeWithText(context.getString(R.string.retry)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.usage_diagnostics_error)).assertIsDisplayed()
         // A failed close can be left unsaved (#2820), so the close glyph is enabled rather than a trap.
@@ -134,31 +124,18 @@ class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
     ) {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
-        val context = ApplicationProvider.getApplicationContext<Application>()
         val usageDisclosure = context.getString(R.string.usage_diagnostics_disclosure)
         val logsDisclosure = context.getString(R.string.diagnostics_group_disclosure)
         val tag = if (logs) "diagnostics.logs.details" else "diagnostics.usage.details"
         val text = if (logs) logsDisclosure else usageDisclosure
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
-            }
+        composeRule.setFeatureShotContent(darkTheme = dark, fontScale = fontScale) {
+            UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
         }
         composeRule.onNodeWithText(usageDisclosure).assertDoesNotExist()
         composeRule.onNodeWithText(logsDisclosure).assertDoesNotExist()
-        composeRule.onNodeWithTag(tag).assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.StateDescription,
-                context.getString(R.string.onboarding_details_collapsed),
-            ),
-        )
+        assertStateDescription(tag, R.string.onboarding_details_collapsed)
         composeRule.onNodeWithTag(tag).performClick()
-        composeRule.onNodeWithTag(tag).assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.StateDescription,
-                context.getString(R.string.onboarding_details_expanded),
-            ),
-        )
+        assertStateDescription(tag, R.string.onboarding_details_expanded)
         composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(if (logs) usageDisclosure else logsDisclosure).assertDoesNotExist()
         val suffix = if (logs) "logs" else "usage"
@@ -169,11 +146,21 @@ class DiagnosticsChoiceDetailsScreenshotTest : ShotsComposeV2Test() {
             .assertIsDisplayed()
         composeRule.onNodeWithTag(tag).performScrollTo().performClick()
         composeRule.onNodeWithText(text).assertDoesNotExist()
+        assertBothSwitchesOff()
+        assertEquals(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, state.usageDiagnosticsSettings?.decision)
+        assertFalse(state.auditLogSettings?.enabled ?: true)
+    }
+
+    private fun assertStateDescription(
+        tag: String,
+        resId: Int,
+    ) = composeRule.onNodeWithTag(tag).assert(
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(resId)),
+    )
+
+    private fun assertBothSwitchesOff() =
         composeRule.onAllNodes(isToggleable()).also { switches ->
             switches[0].assertIsOff()
             switches[1].assertIsOff()
         }
-        assertEquals(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, state.usageDiagnosticsSettings?.decision)
-        assertFalse(state.auditLogSettings?.enabled ?: true)
-    }
 }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -111,16 +112,21 @@ class ConversationAnchoringSourceCoverageTest {
     @Test
     fun entryUnreadLineReadsTheLiveChatListRow() {
         val screen = conversationScreenSource().motionOwnerSource()
-        val mainShell = conversationScreenSource().parentFile.resolve("../navigation/MainShell.kt").motionOwnerSource()
+        val entry =
+            conversationScreenSource()
+                .parentFile
+                .resolve("../../state/ConversationEntryChatListRow.kt")
+                .motionOwnerSource()
         assertTrue(
             "the unread line must start from the controller's live row and seed it from the backing row",
             screen.contains(
                 "rememberConversationEntryRow(entryUnreadSessionIdentity) " +
                     "{ controller.latestChatListRow ?: chat.projection }",
             ) &&
-                mainShell.contains(
-                    "initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
-                ),
+                entry.contains(
+                    "val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
+                ) &&
+                entry.contains("initialChatListRow = entryChatListRow,"),
         )
     }
 
@@ -164,10 +170,5 @@ class ConversationAnchoringSourceCoverageTest {
 
     private fun String.containsAll(vararg fragments: String): Boolean = fragments.all(::contains)
 
-    private fun conversationScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ConversationScreen.kt source file")
+    private fun conversationScreenSource(): File = mainSourceFile("ui/conversation/ConversationScreen.kt")
 }

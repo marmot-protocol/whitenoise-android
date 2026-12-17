@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -72,6 +73,8 @@ internal fun GroupDetailsHeader(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
     // A direct chat's peer, as public-key hex, for the followed-person badge; null for a group.
     followedAccount: String? = null,
+    legacyPublicUrl: Boolean = false,
+    profileOwner: String? = followedAccount,
 ) {
     val (editOrigin, editClick) =
         dev.ipf.whitenoise.android.ui.settings
@@ -81,8 +84,14 @@ internal fun GroupDetailsHeader(
             .rememberSettingsRouteClick { onAddDescription?.invoke() }
     val copier = rememberClipboardCopier()
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(pictureUrl)
-    val remoteImageAvailable = rememberAvatarImageAvailable(safePictureUrl.takeIf { picture == null }, pictureDomain)
-    val avatarImageAvailable = picture != null || remoteImageAvailable
+    val remote =
+        rememberAvatarImageAvailable(
+            safePictureUrl.takeIf { picture == null },
+            pictureDomain,
+            owner = profileOwner,
+            publicUrl = legacyPublicUrl,
+        )
+    val avatarImageAvailable = picture != null || remote
     var viewerOpen by remember(safePictureUrl, picture) { mutableStateOf(false) }
     var copied by remember(descriptionCopyValue) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -115,6 +124,8 @@ internal fun GroupDetailsHeader(
                         picture = picture,
                         groupAnimation = groupAnimation,
                         pictureDomain = pictureDomain,
+                        publicUrl = legacyPublicUrl,
+                        profileOwner = profileOwner,
                     )
                 }
             }
@@ -160,7 +171,7 @@ internal fun GroupDetailsHeader(
                 EmojiLabel(
                     description,
                     modifier = Modifier.widthIn(max = 440.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -184,26 +195,7 @@ internal fun GroupDetailsHeader(
                 )
             }
         }
-        if (subtitle.isNotBlank()) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        ) {
-            if (archived) {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(stringResource(R.string.archive_chat)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_archive), contentDescription = null) },
-                )
-            }
-        }
+        GroupHeaderMetadata(subtitle, archived)
     }
     if (viewerOpen && avatarImageAvailable) {
         AvatarFullScreenViewer(
@@ -213,7 +205,39 @@ internal fun GroupDetailsHeader(
             picture = picture,
             onDismiss = { viewerOpen = false },
             readLocalBytes = readLocalBytes,
+            publicUrl = legacyPublicUrl,
+            profileOwner = profileOwner,
+            domain = pictureDomain,
         )
+    }
+}
+
+/** Displays the group size and archived state below the description. */
+@Composable
+@Suppress("FunctionNaming")
+private fun GroupHeaderMetadata(
+    subtitle: String,
+    archived: Boolean,
+) {
+    if (subtitle.isNotBlank()) {
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        if (archived) {
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(stringResource(R.string.archived)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_archive), contentDescription = null) },
+            )
+        }
     }
 }
 

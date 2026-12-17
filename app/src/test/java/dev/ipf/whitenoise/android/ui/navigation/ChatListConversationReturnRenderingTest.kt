@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarBytesFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListPageDirectionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -343,6 +344,7 @@ internal class ReturnFixture(
     /** Whether an account holds a chat; by default every account holds every row's chat. */
     private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
     private val searchableMessages: List<TimelineMessageRecordFfi> = emptyList(),
+    inMemoryShareDrafts: Boolean = false,
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -399,10 +401,18 @@ internal class ReturnFixture(
             )
         }
     val appState: WhiteNoiseAppState =
-        conversationTimelineTestAppState(liveSubscriptions, additionalAccounts = additionalAccounts).also { state ->
+        conversationTimelineTestAppState(
+            liveSubscriptions,
+            additionalAccounts = additionalAccounts,
+            inMemoryShareDrafts = inMemoryShareDrafts,
+        ).also { state ->
             WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }.set(
                 state,
                 AppMarmotRuntime(rootPath = "test", marmot = runtime()),
+            )
+            state.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(0uL, emptyList()),
+                accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             )
             state.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(
@@ -429,11 +439,6 @@ internal class ReturnFixture(
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, args ->
             when (method.name.substringBefore('-')) {
-                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "onboardingRecoveryRequired" -> false
-                "onboardingSnapshot" -> null
-                "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
-                "subscribeBlockedUsers" -> MarmotWindowTestFakes.blockList()
                 "groupRoster" -> conversationTimelineGroupRoster()
                 "groupMembers" ->
                     listOf(
@@ -463,9 +468,25 @@ internal class ReturnFixture(
                     avatarRequests.incrementAndGet()
                     emptyList<AvatarAssetFfi>()
                 }
-                else -> objectMethod(proxy, method.name, args)
+                else -> shellRead(proxy, method.name, args)
             }
         } as MarmotInterface
+
+    /** Idle account services for the shell while the conversation fixture is in focus. */
+    private fun shellRead(
+        proxy: Any,
+        name: String,
+        args: Array<out Any?>?,
+    ): Any? =
+        when (name.substringBefore('-')) {
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "peerPqKeyAlerts" -> emptyList<dev.ipf.marmotkit.PeerPqKeyAlertFfi>()
+            "onboardingRecoveryRequired" -> false
+            "onboardingSnapshot" -> null
+            "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
+            "subscribeBlockedUsers" -> MarmotWindowTestFakes.blockList()
+            else -> objectMethod(proxy, name, args)
+        }
 
     private fun searchMessages(search: String?) =
         if (search == null) {

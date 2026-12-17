@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">聊天默认设置</string>
+    <string name="scoped_setting_save_failed">无法保存设置，请重试。</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="other">已在 %1$d 个聊天中自定义</item>
+    </plurals>
+    <string name="setting_on">开</string>
+    <string name="setting_off">关</string>
+    <string name="setting_default_value">默认 · %1$s</string>
+    <string name="setting_from_device">来自设备</string>
+    <string name="setting_from_account">来自账户</string>
+    <string name="setting_this_chat">此聊天</string>
+</resources>

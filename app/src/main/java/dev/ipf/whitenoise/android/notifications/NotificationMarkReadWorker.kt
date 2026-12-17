@@ -1,24 +1,49 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
-import android.util.Log
-import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isNotificationMarkReadRetrySuppressed
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
+
+/**
+ * Result of attempting to advance the native read cursor for a notification action.
+ *
+ * Callers that defer follow-up work after an accepted reply or reaction treat both
+ * [RetryableOrLocked.Locked] and [RetryableOrLocked.RetryableFailure] as [RetryableOrLocked]
+ * so transient errors enqueue a durable retry, while [NotificationMarkReadWorker] keeps App Lock
+ * deferral separate from the bounded operation-failure attempt cap.
+ */
+internal sealed interface NotificationMarkReadOutcome {
+    /** Native read cursor was updated (or was already at or past the target message). */
+    data object Marked : NotificationMarkReadOutcome
+
+    /**
+     * Target identifiers were valid, but native admission was denied by App Lock or failed
+     * transiently and should be retried.
+     */
+    sealed interface RetryableOrLocked : NotificationMarkReadOutcome {
+        /** App Lock denied native admission; workers defer on the independent lock-wait budget. */
+        data object Locked : RetryableOrLocked
+
+        /** Runtime or native/storage call failed transiently; workers retry on the attempt budget. */
+        data object RetryableFailure : RetryableOrLocked
+    }
+
+    /** Account, group, or message identifier is malformed and cannot succeed on retry. */
+    data object Invalid : NotificationMarkReadOutcome
+}
 
 class NotificationMarkReadWorker(
     appContext: Context,
@@ -31,45 +56,32 @@ class NotificationMarkReadWorker(
         val action =
             NotificationActionWorkData
                 .decode(inputData)
-                ?.takeIf { it.kind == NotificationActionKind.MARK_READ }
+                ?.takeIf {
+                    it.kind == NotificationActionKind.MARK_READ &&
+                        ConversationController.HEX_MESSAGE_ID.matches(it.target.messageIdHex.orEmpty())
+                }
                 ?: return Result.failure().also { retryStore.clear(retryKey) }
-        val actionsAllowed =
-            withContext(Dispatchers.Main.immediate) {
-                application.appState.appLock.notificationActionsAllowed
-            }
-        if (!actionsAllowed) return lockedMarkReadResult(retryStore, retryKey)
-        if (retryStore.operationFailureCount(retryKey) >= MAX_ATTEMPTS) {
+        if (!notificationActionsAllowed(application)) return lockedMarkReadResult(retryStore, retryKey)
+        if (retryStore.operationFailureCount(retryKey) >= NOTIFICATION_ACTION_MAX_ATTEMPTS) {
             return Result.failure().also { retryStore.clear(retryKey) }
         }
-
         return try {
             // Capture the baseline before the round-trip so a newer message,
             // reaction, or mention arriving meanwhile keeps its notification.
             val dismissBaselineMs = System.currentTimeMillis()
-            val markedRead =
+            val outcome =
                 withContext(Dispatchers.Main.immediate) {
                     application.appState.ensureNotificationRuntimeStarted()
-                    if (!application.appState.appLock.notificationActionsAllowed) return@withContext null
+                    if (!application.appState.appLock.notificationActionsAllowed) {
+                        return@withContext NotificationMarkReadOutcome.RetryableOrLocked.Locked
+                    }
                     application.appState.markNotificationMessageReadIfAllowed(
                         accountRef = action.target.accountRef,
                         groupIdHex = action.target.groupIdHex,
                         messageIdHex = action.target.messageIdHex.orEmpty(),
                     )
                 }
-            if (markedRead == null) return lockedMarkReadResult(retryStore, retryKey)
-            if (!markedRead) return markReadFailureResult(retryStore, retryKey)
-
-            if (inputData.getBoolean(DISMISS_CARD_KEY, true)) {
-                LocalNotificationPresenter(applicationContext).dismissActionNotificationAndOlderSiblings(
-                    notificationTag = action.notificationTag,
-                    notificationId = action.notificationId,
-                    actedMessageIdHex = action.target.messageIdHex,
-                    accountRef = action.target.accountRef,
-                    groupIdHex = action.target.groupIdHex,
-                    sinceMs = dismissBaselineMs,
-                )
-            }
-            Result.success().also { retryStore.clear(retryKey) }
+            settleMarkReadOutcome(outcome, action, dismissBaselineMs, retryStore, retryKey)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (throwable: Throwable) {
@@ -80,32 +92,55 @@ class NotificationMarkReadWorker(
         }
     }
 
-    /** Uses the independent lock-wait budget when the action cannot reach the runtime. */
-    private fun lockedMarkReadResult(
+    /** Translates a typed mark-read [outcome] into card dismissal, lock deferral, retry, or terminal failure. */
+    private suspend fun settleMarkReadOutcome(
+        outcome: NotificationMarkReadOutcome,
+        action: NotificationAction,
+        dismissBaselineMs: Long,
         retryStore: NotificationActionRetryStore,
         retryKey: String,
-    ): Result {
-        if (retryStore.shouldDeferForLock(retryKey, NotificationActionRetryStore.MAXIMUM_LOCK_WAIT_MILLIS)) {
-            return Result.retry()
+    ): Result =
+        when (outcome) {
+            NotificationMarkReadOutcome.Marked -> {
+                if (inputData.getBoolean(DISMISS_CARD_KEY, true)) {
+                    LocalNotificationPresenter(applicationContext).dismissActionNotificationAndOlderSiblings(
+                        notificationTag = action.notificationTag,
+                        notificationId = action.notificationId,
+                        actedMessageIdHex = action.target.messageIdHex,
+                        accountRef = action.target.accountRef,
+                        groupIdHex = action.target.groupIdHex,
+                        sinceMs = dismissBaselineMs,
+                    )
+                }
+                Result.success().also { retryStore.clear(retryKey) }
+            }
+            NotificationMarkReadOutcome.RetryableOrLocked.Locked -> lockedMarkReadResult(retryStore, retryKey)
+            NotificationMarkReadOutcome.RetryableOrLocked.RetryableFailure ->
+                markReadFailureResult(retryStore, retryKey)
+            NotificationMarkReadOutcome.Invalid -> Result.failure().also { retryStore.clear(retryKey) }
         }
-        return Result.failure().also { retryStore.clear(retryKey) }
-    }
 
-    private fun markReadFailureResult(
+    /** Uses the independent lock-wait budget when the action cannot reach the runtime. */
+    private suspend fun lockedMarkReadResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
-    ): Result {
-        val operationAttempt = retryStore.recordOperationFailureAttempt(retryKey)
-        if (operationAttempt != null && shouldRetryAfterFailure(operationAttempt)) return Result.retry()
-        retryStore.clear(retryKey)
-        return Result.failure()
-    }
+    ): Result =
+        deferNotificationActionForLock(retryStore, retryKey) {
+            Result.failure().also { retryStore.clear(retryKey) }
+        }
+
+    /** Retries a failed mark-read within the attempt budget, then clears retry state and fails. */
+    private suspend fun markReadFailureResult(
+        retryStore: NotificationActionRetryStore,
+        retryKey: String,
+    ): Result =
+        retryOrFinalizeNotificationAction(retryStore, retryKey) {
+            Result.failure().also { retryStore.clear(retryKey) }
+        }
 
     companion object {
         private const val TAG = "DMMarkReadWorker"
         private const val DISMISS_CARD_KEY = "dismiss_card"
-        private const val MAX_ATTEMPTS = 3
-        private const val BACKOFF_DELAY_SECONDS = 30L
 
         /** Keeps repeated actions durable, with a distinct key for a cursor-only update after sending. */
         suspend fun enqueue(
@@ -113,7 +148,7 @@ class NotificationMarkReadWorker(
             action: NotificationAction,
             dismissCard: Boolean = true,
         ): Boolean =
-            try {
+            enqueueNotificationAction(TAG, "notification_mark_read_enqueue_failed") {
                 WorkManager
                     .getInstance(context.applicationContext)
                     .enqueueUniqueWork(
@@ -122,33 +157,18 @@ class NotificationMarkReadWorker(
                         notificationMarkReadRequest(action, dismissCard),
                     ).await()
                 true
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Throwable) {
-                Log.w(TAG, "notification_mark_read_enqueue_failed")
-                false
             }
 
-        internal fun shouldRetryAfterFailure(runAttemptCount: Int): Boolean = runAttemptCount < MAX_ATTEMPTS - 1
+        /** Whether another attempt remains after [runAttemptCount] failed runs. */
+        internal fun shouldRetryAfterFailure(runAttemptCount: Int) = shouldRetryNotificationAction(runAttemptCount)
 
         /** Separates explicit card dismissal from cursor-only cleanup for the same message. */
         internal fun notificationMarkReadWorkName(
             action: NotificationAction,
             dismissCard: Boolean = true,
         ): String {
-            val canonical =
-                listOf(
-                    action.target.accountRef,
-                    action.target.groupIdHex,
-                    action.target.messageIdHex.orEmpty(),
-                ).joinToString("\u0000")
-            val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
             val suffix = if (dismissCard) "" else "_cursor"
-            return buildString {
-                append("notification_mark_read_")
-                digest.forEach { byte -> append("%02x".format(byte.toInt() and 0xff)) }
-                append(suffix)
-            }
+            return "notification_mark_read_${notificationActionTargetDigest(action)}$suffix"
         }
 
         /** Records whether this action owns card dismissal along with its read cursor. */
@@ -162,35 +182,48 @@ class NotificationMarkReadWorker(
                     .putAll(NotificationActionWorkData.encode(action))
                     .putBoolean(DISMISS_CARD_KEY, dismissCard)
                     .build()
-            return OneTimeWorkRequestBuilder<NotificationMarkReadWorker>()
-                .addTag(notificationActionAccountTag(action.target.accountRef))
-                .setInputData(input)
-                .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL,
-                    BACKOFF_DELAY_SECONDS,
-                    TimeUnit.SECONDS,
-                ).build()
+            return notificationActionWorkRequest<NotificationMarkReadWorker>(
+                action = action,
+                input = input,
+                requireNetwork = false,
+            )
         }
     }
 }
 
-/** Defers a denied read independently after a reply or reaction has already been accepted. */
+/**
+ * Advances the native read cursor after an accepted reply or reaction, enqueuing a durable
+ * cursor-only [NotificationMarkReadWorker] retry whenever a valid target is blocked by App Lock
+ * or fails transiently and [allowRetryEnqueue] still permits follow-up work.
+ */
 internal suspend fun markReadAfterNotificationSend(
     context: Context,
     appState: WhiteNoiseAppState,
     action: NotificationAction,
+    allowRetryEnqueue: () -> Boolean = { true },
 ): Boolean {
-    val markedRead =
+    val (outcome, retryAllowed) =
         withContext(Dispatchers.Main.immediate) {
-            appState.markNotificationMessageReadIfAllowed(
-                accountRef = action.target.accountRef,
-                groupIdHex = action.target.groupIdHex,
-                messageIdHex = action.target.messageIdHex.orEmpty(),
-            )
+            val readOutcome =
+                appState.markNotificationMessageReadIfAllowed(
+                    accountRef = action.target.accountRef,
+                    groupIdHex = action.target.groupIdHex,
+                    messageIdHex = action.target.messageIdHex.orEmpty(),
+                )
+            readOutcome to !appState.isNotificationMarkReadRetrySuppressed(action.target.accountRef)
         }
-    return markedRead ?: NotificationMarkReadWorker.enqueue(
-        context,
-        action.copy(kind = NotificationActionKind.MARK_READ),
-        dismissCard = false,
-    )
+    return when (outcome) {
+        NotificationMarkReadOutcome.Marked -> true
+        is NotificationMarkReadOutcome.RetryableOrLocked ->
+            if (allowRetryEnqueue() && retryAllowed) {
+                NotificationMarkReadWorker.enqueue(
+                    context,
+                    action.copy(kind = NotificationActionKind.MARK_READ),
+                    dismissCard = false,
+                )
+            } else {
+                false
+            }
+        NotificationMarkReadOutcome.Invalid -> false
+    }
 }

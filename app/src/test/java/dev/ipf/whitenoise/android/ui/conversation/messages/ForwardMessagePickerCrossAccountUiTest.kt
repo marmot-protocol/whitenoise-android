@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -37,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
@@ -172,9 +174,8 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         assertEquals(listOf(ACCOUNT_B_REF), boundAccounts)
-        composeRule.onNodeWithText("Person B").assertIsDisplayed()
         composeRule.onNodeWithText("Person A").assertDoesNotExist()
     }
 
@@ -218,7 +219,7 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithTag(filterTag).performClick().assertIsSelected()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         composeRule.onNodeWithTag("destination.filter.all").assertIsSelected()
         assertEquals(ACCOUNT_B_REF, lastState?.first)
         assertTrue(lastState!!.second.isEmpty())
@@ -359,7 +360,7 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithText("Forward to 2 chats").assertIsDisplayed()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         assertTrue(selected.isEmpty())
         composeRule.onNodeWithTag("destination.filter.${sourceFolders.first().id}").assertDoesNotExist()
         val destinationFirst = composeRule.onNodeWithTag("destination.filter.${destinationFolders.first().id}")
@@ -372,6 +373,27 @@ class ForwardMessagePickerCrossAccountUiTest {
         assertEquals(setOf(GROUP_UNDER_B, GROUP_UNDER_B_2), selected.toSet())
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_REF)
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_B_REF)
+    }
+
+    /** A short picker begins at the top after changing sending accounts, even after scrolling. */
+    @Test
+    @Config(qualifiers = "w360dp-h280dp-mdpi")
+    fun destinationListStartsAtTheTopAfterChangingAccounts() {
+        val appState = twoAccountAppState()
+        val (factory, _) = accountBControllerFactory()
+        composeRule.setContent { Picker(appState, factory, includeSecondDestinationChat = true) }
+        val destinations = composeRule.onNodeWithTag("forward.destinations")
+        val scrollPosition = {
+            destinations.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }
+        composeRule.awaitTextDisplayed("Person A")
+        destinations.performScrollToIndex(1)
+        assertTrue(scrollPosition() > 0f)
+
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
+        composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
+        composeRule.awaitTextDisplayed("Person B")
+        assertEquals(0f, scrollPosition(), 0.1f)
     }
 
     /** Persisted origin/stale IDs cannot inflate folder counts, bypass eligibility, or reach submission. */

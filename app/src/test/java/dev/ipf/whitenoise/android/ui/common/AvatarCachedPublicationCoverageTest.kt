@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.profile.ProfileAvatar
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,7 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -147,19 +148,10 @@ class AvatarCachedPublicationCoverageTest {
     }
 
     /** Every production Kotlin source with its path relative to the source root. */
-    private fun mainSources(): List<Pair<String, String>> =
-        sourceRoot()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(sourceRoot()).path to it.readText() }
-            .toList()
-
-    /** The app package's source root, from either the module or the repository working directory. */
-    private fun sourceRoot(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).first(File::isDirectory)
+    private fun mainSources(): List<Pair<String, String>> {
+        val root = mainSourceFile()
+        return mainKotlinFiles().map { it.relativeTo(root).path to it.readText() }
+    }
 
     private companion object {
         const val URL = "https://profiles.example/adopt-me"

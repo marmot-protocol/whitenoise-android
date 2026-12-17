@@ -22,6 +22,14 @@
         ]
       },
       {
+        "surface": "ObserveSettingsChildBusy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteMotion.kt",
+        "anchor": "fun ObserveSettingsChildBusy(",
+        "test_ids": [
+          "SET-069"
+        ]
+      },
+      {
         "surface": "Logical destination navigation motion",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteMotion.kt",
         "anchor": "fun <T> rememberRouteMotionModifier(",

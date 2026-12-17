@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_reason_label">Der Linktext weicht von der Adresse ab.</string>
+    <string name="link_reason_controls">Der Linktext enthält unsichtbare Zeichen.</string>
+    <string name="link_reason_international">Eine Domain enthält internationale Zeichen.</string>
+    <string name="link_reason_address">Der Link verweist auf eine IP-Adresse.</string>
+    <string name="link_reason_private">Das Ziel liegt möglicherweise in einem privaten Netzwerk.</string>
+    <string name="link_reason_credentials">Die URL enthält einen Benutzernamen oder ein Passwort.</string>
+    <string name="link_reason_port">Der Link verwendet einen abweichenden Port.</string>
+    <string name="verified_attachment_save_only">Diese Datei ist möglicherweise unsicher. Du kannst sie stattdessen speichern.</string>
+    <string name="media_external_open_confirm_title">In einer anderen App öffnen?</string>
+    <string name="media_external_open_confirm_message">White Noise kann nicht prüfen, was eine andere App mit dieser Datei macht. Öffne nur Dateien, denen du vertraust.</string>
+    <string name="media_external_open_confirm_type">Dateityp: %1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">Dateityp: %1$s (%2$s)</string>
+    <string name="media_external_open_confirm_action">Öffnen</string>
+</resources>

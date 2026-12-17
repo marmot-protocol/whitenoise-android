@@ -12,26 +12,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverride
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverridePreferences
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.group.VibrationPatternDialog
 import dev.ipf.whitenoise.android.ui.group.vibrationPatternLabel
 import dev.ipf.whitenoise.android.ui.settings.SettingsChoice
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 
 /** Bind one profile page to its disposable controller and the Android settings return lifecycle. */
 @Composable
@@ -59,16 +54,8 @@ internal fun ProfileNotificationOverrideRoot(
             )
         }
     val state by controller.state.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(controller) { onDispose { controller.dispose() } }
-    DisposableEffect(controller, lifecycle, title) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) controller.refresh(title)
-            }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, controller, title) { controller.refresh(title) }
     LaunchedEffect(controller, title) { controller.refresh(title) }
     ProfileNotificationOverrideScreen(
         state,
@@ -139,35 +126,32 @@ internal fun ProfileNotificationOverrideScreen(
                             explanation = stringResource(R.string.explanation_privacy_profile_mute),
                         )
                     }
-                    row("system") { row ->
-                        SettingsLink(
-                            row,
-                            stringResource(R.string.profile_notifications_system),
-                            onSystemSettings,
-                            value = profileNotificationSummary(state.selection),
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("profile_notifications.system"),
-                            explanation = stringResource(R.string.explanation_privacy_profile_system),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_open_in_new) },
-                        )
-                    }
-                    row("vibration") { row ->
-                        SettingsLink(
-                            row,
-                            stringResource(R.string.vibration_pattern),
-                            onChooseVibration,
-                            value =
-                                if (state.effectiveVibration?.overriddenByAndroid == true) {
-                                    stringResource(R.string.profile_notifications_android_vibration)
-                                } else {
-                                    vibrationPatternLabel(state.selection.vibration)
-                                },
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("profile_notifications.vibration"),
-                            explanation = stringResource(R.string.explanation_privacy_profile_vibration),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_vibration) },
-                        )
-                    }
+                    linkRow(
+                        "system",
+                        R.string.profile_notifications_system,
+                        onSystemSettings,
+                        iconRes = R.drawable.ic_open_in_new,
+                        explanationRes = R.string.explanation_privacy_profile_system,
+                        value = { profileNotificationSummary(state.selection) },
+                        modifier = Modifier.testTag("profile_notifications.system"),
+                        enabled = !state.busy,
+                    )
+                    linkRow(
+                        "vibration",
+                        R.string.vibration_pattern,
+                        onChooseVibration,
+                        iconRes = R.drawable.ic_vibration,
+                        explanationRes = R.string.explanation_privacy_profile_vibration,
+                        value = {
+                            if (state.effectiveVibration?.overriddenByAndroid == true) {
+                                stringResource(R.string.profile_notifications_android_vibration)
+                            } else {
+                                vibrationPatternLabel(state.selection.vibration)
+                            }
+                        },
+                        modifier = Modifier.testTag("profile_notifications.vibration"),
+                        enabled = !state.busy,
+                    )
                 }
             }
             item(key = "precedence") { SettingsExplainer(stringResource(R.string.profile_notification_precedence)) }
@@ -177,20 +161,5 @@ internal fun ProfileNotificationOverrideScreen(
                 }
             }
         }
-    }
-}
-
-/** Realistic custom state for design iteration without Android channel creation. */
-@Preview
-@Composable
-private fun ProfileNotificationOverridePreview() {
-    WhiteNoiseTheme {
-        ProfileNotificationOverrideScreen(
-            ProfileNotificationOverrideState(ProfileNotificationOverride(ProfileNotificationMode.CUSTOM)),
-            {},
-            {},
-            {},
-            {},
-        )
     }
 }

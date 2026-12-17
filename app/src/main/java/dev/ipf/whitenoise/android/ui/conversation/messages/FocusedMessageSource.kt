@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.ceil
 
 private const val FOCUSED_MEDIA_SNAPSHOT_TIMEOUT_MILLIS = 1_000L
 
@@ -103,8 +104,11 @@ internal class FocusedMessageSource(
     }
 
     private val ready: Boolean get() = recording != null && (!hasMedia || mediaCaptureComplete)
+    val isMedia: Boolean get() = hasMedia
     val canTravel: Boolean get() = ready && (!hasMedia || mediaPicture != null)
     val drawingWidth: Int get() = mediaPicture?.width ?: recording?.size?.width ?: 0
+    val naturalWidthPx: Int
+        get() = drawingWidth.takeIf { it > 0 } ?: bounds()?.full?.width?.let { ceil(it).toInt() } ?: 0
 
     /** Capture pixels while descendant graphics layers still use the natural transcript measurement. */
     suspend fun captureMediaPicture() {
@@ -123,19 +127,24 @@ internal class FocusedMessageSource(
             if (bitmap != null) drawImage(bitmap) else recording?.let { drawLayer(it) }
         }
 
-    /** Fits the whole natural media picture in the current frame and keeps it against its chat edge. */
+    /** Fits natural media uniformly inside [bounds] and keeps text bubbles at crisp 1:1 scale. */
     fun drawTravelPicture(
         scope: DrawScope,
         bounds: Rect,
     ) = with(scope) {
         val width = drawingWidth.takeIf { it > 0 } ?: return@with
-        val widthScale = bounds.width / width
-        val factor = mediaPicture?.let { minOf(widthScale, bounds.height / it.height) } ?: widthScale
+        val bitmap = mediaPicture
+        val factor =
+            when {
+                bitmap != null -> minOf(bounds.width / width, bounds.height / bitmap.height)
+                width > bounds.width + 1f -> bounds.width / width
+                else -> 1f
+            }
         val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
         val inset = if (alignRight) bounds.width - width * factor else 0f
         withTransform({
             translate(bounds.left + inset, bounds.top)
-            scale(factor, factor, Offset.Zero)
+            if (factor != 1f) scale(factor, factor, Offset.Zero)
         }) { drawPicture(this) }
     }
 

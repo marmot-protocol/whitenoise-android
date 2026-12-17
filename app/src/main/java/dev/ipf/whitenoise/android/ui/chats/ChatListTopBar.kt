@@ -111,6 +111,15 @@ internal class ChatListAccountSheets {
     var addIdentitySignsIn by mutableStateOf(false)
 
     val isOpen: Boolean get() = selectorOpen || addIdentityOpen
+
+    /** Set by Chats: runs once an account chosen in the selector has been activated. */
+    var onAccountActivated: () -> Unit = {}
+
+    /** Closes the selector after an account switch and reports the activation. */
+    fun closeAfterSwitch() {
+        selectorOpen = false
+        onAccountActivated()
+    }
 }
 
 /** Chat list header: the account avatars and quick switch, or the search field with its filter action. */
@@ -185,8 +194,8 @@ internal fun ChatListTopBar(
         state = searchHandoff,
         destination = searchOpen,
         allowed = !appState.appLock.screenVisible && !appState.signOutInProgress && !appState.wipeInProgress,
-        // The collapsing field is the closing cue; a travelling outline would draw a second pill.
-        outlineVisible = { searchOpen },
+        // The expanding/collapsing search field owns the pill chrome in both directions; a second outline lags behind.
+        outlineVisible = { false },
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().searchCollapseHost(searchCollapse)) {
             val topBarWidthDp = maxWidth
@@ -365,7 +374,7 @@ internal fun ChatListTopBar(
                 accountSheets.addIdentitySignsIn = false
                 accountSheets.addIdentityOpen = true
             },
-            onAccountSwitched = { accountSheets.selectorOpen = false },
+            onAccountSwitched = accountSheets::closeAfterSwitch,
             onSettings = {
                 accountSheets.selectorOpen = false
                 onOpenSettings()

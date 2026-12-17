@@ -234,6 +234,7 @@ class ConversationLiveReactionReferenceTest {
                             replyAuthor = null,
                             mentions = emptyList(),
                             mentionsTruncated = false,
+                            mentionsViewer = false,
                             replyMentions = emptyList(),
                             replyMentionsTruncated = false,
                             system = null,

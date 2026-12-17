@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager
 import android.net.Uri
+import android.os.Looper
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -28,6 +29,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
+import java.util.concurrent.TimeUnit
 
 /** Verifies ConversationCameraActivity matches MainActivity window security and enforces App Lock boundaries. */
 @RunWith(RobolectricTestRunner::class)
@@ -123,6 +125,7 @@ class ConversationCameraActivitySecurityTest {
         first.configurationChange(updatedConfig)
         val recreated = first.get()
         try {
+            awaitAppLockEvaluation()
             assertFalse("config recreation inside grace period must not finish camera", recreated.isFinishing)
             assertTrue("recreated camera must admit preview after post-start and resume", recreated.cameraAdmitted)
         } finally {
@@ -148,6 +151,7 @@ class ConversationCameraActivitySecurityTest {
             assertFalse("preview must stay hidden before foreground admission", activity.cameraAdmitted)
 
             recreated.start().resume()
+            awaitAppLockEvaluation()
             assertFalse(activity.isFinishing)
             assertTrue(activity.cameraAdmitted)
         } finally {
@@ -167,6 +171,7 @@ class ConversationCameraActivitySecurityTest {
         try {
             assertFalse("preview must stay hidden before resume", activity.cameraAdmitted)
             recreated.start().resume()
+            awaitAppLockEvaluation()
             assertTrue("expired App Lock must finish the camera on resume", activity.isFinishing)
             assertFalse(activity.cameraAdmitted)
         } finally {
@@ -285,6 +290,15 @@ class ConversationCameraActivitySecurityTest {
         assertFalse(lock.evaluationPending)
         assertFalse(lock.screenVisible)
         assertTrue(lock.foregroundWorkAllowed)
+    }
+
+    private fun awaitAppLockEvaluation() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (application.appState.appLock.evaluationPending && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun launchIntent(context: Context = application): Intent =

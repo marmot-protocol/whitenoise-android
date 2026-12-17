@@ -20,10 +20,6 @@ internal data class ConversationDictationPreferenceState(
     val recognitionServiceOverride: ComponentName? = null,
     val providerSelection: ConversationDictationProviderChoice? = null,
     val pauseOtherAudio: Boolean = true,
-    /**
-     * Received voice messages are transcribed on this device as soon as their audio is local. Null means the person
-     * has not chosen: transcription then follows whether verified Offline Speech to Text is ready.
-     */
     val transcribeVoiceMessages: Boolean? = null,
 )
 
@@ -32,80 +28,56 @@ internal class ConversationDictationPreferences(
     private val context: Context,
     providedPreferences: SharedPreferences? = null,
 ) {
-    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
     private val preferences by lazy {
         providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
-
-    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
     private val _state by lazy { MutableStateFlow(readState()) }
     val state: StateFlow<ConversationDictationPreferenceState> by lazy { _state.asStateFlow() }
 
-    /** Returns the immutable values that a newly created dictation target must capture. */
     fun current(): ConversationDictationPreferenceState = readState().also { _state.value = it }
 
-    /**
-     * Persists the chosen dictation provider together with its installed signing-certificate digest,
-     * or clears the selection when [value] is null. Refuses non-null choices with no readable single
-     * signer digest rather than storing an unverified record.
-     */
     fun setProviderSelection(value: ConversationDictationProviderChoice?) {
         val stored =
-            if (value == null) {
-                null
-            } else {
+            value?.let { choice ->
                 val signer =
-                    value.signerSha256?.takeIf(String::isNotBlank)
-                        ?: context.packageManager.speechProviderInstallation(value.packageName)?.signer
-                val verifiedSigner = signer?.takeIf(String::isNotBlank) ?: return
-                value.copy(
+                    choice.signerSha256?.takeIf(String::isNotBlank)
+                        ?: context.packageManager.speechProviderInstallation(choice.packageName)?.signer
+                val verified = signer?.takeIf(String::isNotBlank) ?: return
+                choice.copy(
                     callerAudio = ConversationDictationCallerAudioRequirement.Unknown,
-                    signerSha256 = verifiedSigner,
+                    signerSha256 = verified,
                 )
             }
         update(current().copy(providerSelection = stored, recognitionServiceOverride = stored?.service))
     }
 
-    /** Persists manual finish for null/unsupported values or one of the supported silence thresholds. */
     fun setFinishAfterSilenceMillis(value: Long?) {
         val normalized = value?.takeIf(ALLOWED_SILENCE_MILLIS::contains)
-        if (current().finishAfterSilenceMillis == normalized) return
-        update(current().copy(finishAfterSilenceMillis = normalized))
+        if (current().finishAfterSilenceMillis != normalized) {
+            update(current().copy(finishAfterSilenceMillis = normalized))
+        }
     }
 
-    /**
-     * Persists what automatic completion does with the transcript.
-     *
-     * Only silence-triggered completion reads this. An explicit Paste or Send always carries its own
-     * choice, so this can never override a button someone pressed.
-     */
     fun setSilenceDeliveryMode(value: ConversationDictationDeliveryMode) {
-        if (current().silenceDeliveryMode == value) return
-        update(current().copy(silenceDeliveryMode = value))
+        if (current().silenceDeliveryMode != value) update(current().copy(silenceDeliveryMode = value))
     }
 
-    /** Controls cooperative external media only; White Noise playback always pauses for capture safety. */
     fun setPauseOtherAudio(value: Boolean) {
-        if (current().pauseOtherAudio == value) return
-        update(current().copy(pauseOtherAudio = value))
+        if (current().pauseOtherAudio != value) update(current().copy(pauseOtherAudio = value))
     }
 
     fun setTranscribeVoiceMessages(value: Boolean) {
-        if (current().transcribeVoiceMessages == value) return
-        update(current().copy(transcribeVoiceMessages = value))
+        if (current().transcribeVoiceMessages != value) update(current().copy(transcribeVoiceMessages = value))
     }
 
-    /** Persists an explicit service identity, or clears it to follow Android's system default. */
     fun setRecognitionServiceOverride(value: ComponentName?) {
         val selection =
             value?.let { component ->
                 runCatching {
+                    val info = context.packageManager.getPackageInfo(component.packageName, 0)
                     ConversationDictationProviderChoice(
                         packageName = component.packageName,
-                        versionCode =
-                            PackageInfoCompat.getLongVersionCode(
-                                context.packageManager.getPackageInfo(component.packageName, 0),
-                            ),
+                        versionCode = PackageInfoCompat.getLongVersionCode(info),
                         appName = component.packageName,
                         engineName = component.className,
                         service = component,
@@ -115,7 +87,6 @@ internal class ConversationDictationPreferences(
         setProviderSelection(selection)
     }
 
-    /** Publishes and persists both fields as one coherent preference snapshot. */
     private fun update(value: ConversationDictationPreferenceState) {
         _state.value = value
         preferences
@@ -124,25 +95,14 @@ internal class ConversationDictationPreferences(
             .putString(KEY_SILENCE_DELIVERY_MODE, value.silenceDeliveryMode.name)
             .putBoolean(KEY_PAUSE_OTHER_AUDIO, value.pauseOtherAudio)
             .apply {
-                // An unset choice stays unset, so an unrelated write never turns the default into a decision.
                 value.transcribeVoiceMessages?.let { putBoolean(KEY_TRANSCRIBE_VOICE_MESSAGES, it) }
                     ?: remove(KEY_TRANSCRIBE_VOICE_MESSAGES)
-            }
-            // The old key governed every completion, including the ones a person ended by hand.
-            // Dropping it on the first write keeps an upgrade from acting on a choice made under
-            // those wider rules, so the narrower setting above starts from paste.
-            .remove(KEY_DELIVERY_MODE)
+            }.remove(KEY_DELIVERY_MODE)
             .remove(KEY_RECOGNITION_SERVICE_OVERRIDE)
             .putString(KEY_PROVIDER_SELECTION, value.providerSelection?.let(::encodeSelection))
             .apply()
     }
 
-    /**
-     * Reads preferences fail-closed to manual finish and paste-into-draft.
-     *
-     * The pre-per-use key is never read, so an upgrade cannot carry someone's old app-wide
-     * "send when finished" into a session that would act on it.
-     */
     private fun readState(): ConversationDictationPreferenceState {
         val silence =
             preferences
@@ -154,10 +114,10 @@ internal class ConversationDictationPreferences(
                 ?.let { stored -> ConversationDictationDeliveryMode.entries.firstOrNull { it.name == stored } }
                 ?: ConversationDictationDeliveryMode.PasteIntoDraft
         val selection = decodeSelection(preferences.getString(KEY_PROVIDER_SELECTION, null))
-        val pauseOtherAudio = runCatching { preferences.getBoolean(KEY_PAUSE_OTHER_AUDIO, true) }.getOrDefault(true)
+        val pauseOtherAudio = readPrefSafe(true) { preferences.getBoolean(KEY_PAUSE_OTHER_AUDIO, true) }
         val transcribeVoiceMessages =
             if (preferences.contains(KEY_TRANSCRIBE_VOICE_MESSAGES)) {
-                runCatching { preferences.getBoolean(KEY_TRANSCRIBE_VOICE_MESSAGES, false) }.getOrDefault(false)
+                readPrefSafe(false) { preferences.getBoolean(KEY_TRANSCRIBE_VOICE_MESSAGES, false) }
             } else {
                 null
             }
@@ -171,7 +131,6 @@ internal class ConversationDictationPreferences(
         )
     }
 
-    /** Serializes a dictation provider choice, its component surfaces, and its pinned signer digest to JSON. */
     private fun encodeSelection(value: ConversationDictationProviderChoice): String =
         JSONObject()
             .apply {
@@ -185,15 +144,12 @@ internal class ConversationDictationPreferences(
                 value.signerSha256?.takeIf(String::isNotBlank)?.let { put("signerSha256", it) }
             }.toString()
 
-    /** Parses a persisted dictation provider JSON record, returning null if any required field or digest is invalid. */
     private fun decodeSelection(value: String?): ConversationDictationProviderChoice? =
         runCatching {
             val json = JSONObject(value ?: return@runCatching null)
-            val pkg = json.getString("package")
-            require(pkg.isNotBlank())
+            val pkg = json.getString("package").also { require(it.isNotBlank()) }
             require(json.get("version") is Int || json.get("version") is Long)
-            val version = json.getLong("version")
-            require(version >= 0)
+            val version = json.getLong("version").also { require(it >= 0) }
 
             fun component(key: String): ComponentName? {
                 if (!json.has(key)) return null
@@ -207,9 +163,7 @@ internal class ConversationDictationPreferences(
             require(service != null || activity != null || keyboard != null)
             val signerSha256 =
                 if (json.has("signerSha256") && !json.isNull("signerSha256")) {
-                    val raw = json.get("signerSha256")
-                    require(raw is String && raw.isNotBlank())
-                    raw
+                    (json.get("signerSha256") as? String)?.takeIf(String::isNotBlank) ?: error("invalid signer")
                 } else {
                     null
                 }

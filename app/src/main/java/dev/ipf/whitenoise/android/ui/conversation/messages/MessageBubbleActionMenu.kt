@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
 import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /**
  * The bubble's action menu with the focused copy of the message it previews. Non-restartable, so every value
@@ -77,7 +80,6 @@ internal fun MessageBubbleActionMenuHost(
     val audioTranscription = inputs.audioTranscription
     val voiceTranscription = inputs.voiceTranscription
     val canSpeakAloud = inputs.canSpeakAloud
-    val speakableProjection = inputs.ttsPresentation.speakableProjection
     val ttsBodyExpanded = inputs.ttsPresentation.ttsBodyExpanded
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
@@ -88,6 +90,9 @@ internal fun MessageBubbleActionMenuHost(
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
     val showOutgoingStatus = focused.showOutgoingStatus
+    val editPreviewCapture = rememberComposerEditPreviewCapture()
+    val editHandoff = rememberMessageEditHandoff(editPreviewCapture, record.messageIdHex, displayedBody, messageActions)
+    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
@@ -147,7 +152,7 @@ internal fun MessageBubbleActionMenuHost(
         },
         onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
         canSpeak = !deleted && canSpeakAloud,
-        canSpeakCodeLiterally = !deleted && speakableProjection?.speechRoles?.isNotEmpty() == true,
+        canSpeakCodeLiterally = rememberCanSpeakCodeLiterally(menuExpanded, deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
         canKeepOnScreen =
             !isPollRecord &&
@@ -156,7 +161,7 @@ internal fun MessageBubbleActionMenuHost(
                 !deleted &&
                 !keptMessages.isKept(keptMessageKey),
         canShare = inputs.canShare,
-        canSave = !deleted && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
+        canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
         canInfo = !deleted,
         canReport = reportAudience != null,
         quickReactionEmojis = quickReactionEmojis,
@@ -164,11 +169,11 @@ internal fun MessageBubbleActionMenuHost(
         onReactionOrigin = localReactionMotion::choose,
         onReact = { emoji ->
             if (!deleted && !actionsReadOnly) {
-                onActionMenuOpenChange(false)
                 onEmojiUsed(emoji)
                 messageActions.reactWithEmoji(emoji)
             }
         },
+        onReactDismiss = { onActionMenuOpenChange(false) },
         onKeepOnScreen = {
             onActionMenuOpenChange(false)
             if (keptMessageKey != null) keptMessages?.keep(keptMessageKey)
@@ -180,14 +185,15 @@ internal fun MessageBubbleActionMenuHost(
             }
         },
         onReply = messageActions::beginReply,
-        onEdit = messageActions::beginEdit,
+        onEdit = { messageActions.beginEdit() },
+        onEditHandoff = editHandoff,
         onCopyText = messageActions::copyMessageText,
         onSpeak = {
             readAloud.speakFromHere()
             onActionMenuOpenChange(false)
         },
         onSpeakCodeLiterally = {
-            readAloud.startSpeakAloud(literalCode = true)
+            readAloud.speakFromHere(literalCode = true)
             onActionMenuOpenChange(false)
         },
         onShare = inputs.onShare,
@@ -238,17 +244,7 @@ internal fun MessageBubbleActionMenuHost(
                             emptyList()
                         },
                     time = rememberedMessageBubbleTime(record.recordedAt),
-                    status =
-                        if (showOutgoingStatus) {
-                            when (item.status) {
-                                MessageStatus.Pending -> stringResource(R.string.sending)
-                                MessageStatus.Sent -> stringResource(R.string.sent)
-                                MessageStatus.Failed -> stringResource(R.string.send_failed)
-                                else -> null
-                            }
-                        } else {
-                            null
-                        },
+                    status = focusedPreviewStatusLabel(showOutgoingStatus, item.status),
                     warning = focused.invalidationWarning,
                 )
             } else {
@@ -256,19 +252,59 @@ internal fun MessageBubbleActionMenuHost(
             },
         previewReady = focused.previewReady,
         liftSource = focused.liftSource,
+        liftContainerStyle = focusedLiftContainerStyle(focused, mine),
         preview = {
-            MessageBubbleFocusedPreview(
-                controller = controller,
-                appState = appState,
-                item = item,
-                mine = mine,
-                displayedBody = displayedBody,
-                pressState = pressState,
-                focused = focused,
-            )
+            ProvideComposerEditPreviewCapture(editPreviewCapture) {
+                MessageBubbleFocusedPreview(controller, appState, item, mine, displayedBody, pressState, focused)
+            }
         },
     )
 }
+
+/** Accessibility status suffix for outgoing message previews. */
+@Composable
+private fun focusedPreviewStatusLabel(
+    showOutgoingStatus: Boolean,
+    status: MessageStatus,
+): String? =
+    if (showOutgoingStatus) {
+        when (status) {
+            MessageStatus.Pending -> stringResource(R.string.sending)
+            MessageStatus.Sent -> stringResource(R.string.sent)
+            MessageStatus.Failed -> stringResource(R.string.send_failed)
+            else -> null
+        }
+    } else {
+        null
+    }
+
+/** Resolves bubble fill, border, and width-lock behavior for focused-message lift transitions. */
+@Composable
+private fun focusedLiftContainerStyle(
+    focused: MessageBubbleFocusedContent,
+    mine: Boolean,
+): FocusedLiftContainerStyle? =
+    when {
+        focused.hasMedia || focused.visiblePoll != null -> null
+        focused.stickerRef != null -> FocusedLiftContainerStyle(fillColor = Color.Unspecified, lockSourceWidth = false)
+        else -> {
+            val amoled = isAmoledSurfaceTheme()
+            val border =
+                messageBubbleBorder(
+                    highlighted = false,
+                    mine = mine,
+                    persistedFailure = focused.bubblePresentation.suppressBorder,
+                    customBorderArgb = focused.bubblePresentation.borderOverrideArgb,
+                    mentionAccentArgb =
+                        focused.bubblePresentation.mentionAccentArgb.takeIf { focused.mentionedSelf && amoled },
+                )
+            FocusedLiftContainerStyle(
+                fillColor = colorFromArgb(focused.bubblePresentation.backgroundArgb),
+                borderColor = (border?.brush as? SolidColor)?.value ?: Color.Unspecified,
+                borderWidth = border?.width ?: 0.dp,
+            )
+        }
+    }
 
 /**
  * The copy of the message the open menu shows: the poll card, the drawn media layer or the sticker, with the

@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
@@ -84,26 +83,39 @@ internal fun MediaFileBubbleContent(
     onCancelTransfer: (() -> Unit)? = null,
     nativeProgress: NativeAttachmentProgress? = null,
     cancellationState: AttachmentCancellationState = AttachmentCancellationState.None,
+    untrustedSenderBlocked: Boolean = false,
 ) {
     val progressDescription =
         when (cancellationState) {
             AttachmentCancellationState.Pending -> stringResource(R.string.media_cancelling_download)
             AttachmentCancellationState.Unconfirmed -> stringResource(R.string.media_cancel_unconfirmed)
             AttachmentCancellationState.None ->
-                if (openPending && transferState == AttachmentTransferState.Available) {
-                    stringResource(R.string.media_preparing_attachment)
-                } else {
-                    nativeProgressDescription(nativeProgress, transferState)
+                when {
+                    openPending && transferState == AttachmentTransferState.Available ->
+                        stringResource(R.string.media_preparing_attachment)
+                    transferState == AttachmentTransferState.StorageBlocked -> null
+                    else -> nativeProgressDescription(nativeProgress, transferState, untrustedSenderBlocked)
                 }
         }
+    val metadataText =
+        compactFileTransferMetadata(
+            progress = nativeProgress,
+            host = transferState,
+            cancellationState = cancellationState,
+            openPending = openPending,
+            fallbackTypeLabel = attachmentTypeLabel(presentation),
+            untrustedSenderBlocked = untrustedSenderBlocked,
+        )
     FileBubbleContent(
-        fileName = reference.fileName,
+        fileName = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },
         presentation = presentation,
         transferState = transferState,
         openPending = openPending,
-        metadataText = progressDescription ?: attachmentTypeLabel(presentation),
+        metadataText = metadataText,
         metadataIsError =
-            transferState == AttachmentTransferState.Failed || transferState == AttachmentTransferState.StorageBlocked,
+            transferState == AttachmentTransferState.Failed ||
+                transferState == AttachmentTransferState.StorageBlocked ||
+                cancellationState == AttachmentCancellationState.Unconfirmed,
         trailingMetadataText = timestampText,
         trailingMetadataIsError = false,
         trailingStatus = status.takeIf { showStatus },
@@ -114,13 +126,7 @@ internal fun MediaFileBubbleContent(
         onCancelTransfer = onCancelTransfer.takeUnless { cancellationState == AttachmentCancellationState.Pending },
         progressDescription = progressDescription,
         progressFraction = nativeProgress?.fraction.takeIf { cancellationState == AttachmentCancellationState.None },
-        animateIndeterminate =
-            nativeProgress?.phase !in
-                setOf(
-                    AttachmentTransferStateFfi.QUEUED,
-                    AttachmentTransferStateFfi.RETRY_SCHEDULED,
-                    AttachmentTransferStateFfi.PAUSED,
-                ),
+        animateIndeterminate = nativeProgress?.phase !in WAITING_TRANSFER_PHASES,
     )
 }
 
@@ -195,16 +201,20 @@ internal fun FileBubbleContent(
     }
 }
 
-/** The prototype's trailing glyph: a chevron into the file, or a warning when it cannot be opened. */
+/** Trailing glyph: a chevron only when tapping opens an available file, or a warning when unavailable. */
 @Composable
 private fun FileCardTrailingAffordance(transferState: AttachmentTransferState) {
-    val unavailable =
-        transferState == AttachmentTransferState.Failed ||
-            transferState == AttachmentTransferState.StorageBlocked ||
-            transferState == AttachmentTransferState.NotRetained
+    val iconRes =
+        when (transferState) {
+            AttachmentTransferState.Available -> R.drawable.ic_chevron_right
+            AttachmentTransferState.Failed,
+            AttachmentTransferState.StorageBlocked,
+            AttachmentTransferState.NotRetained,
+            -> R.drawable.ic_warning
+            else -> return
+        }
     Icon(
-        painter =
-            painterResource(if (unavailable) R.drawable.ic_warning else R.drawable.ic_chevron_right),
+        painter = painterResource(iconRes),
         contentDescription = null,
         modifier = Modifier.size(FileCardTrailingGlyph),
         tint = LocalContentColor.current.copy(alpha = FILE_CARD_SECONDARY_ALPHA),

@@ -218,6 +218,22 @@ class ChatListInlineConnectivityLayoutTest {
         assertTrue("offline status must not overlap search", indicatorsAreDisjoint)
     }
 
+    @Test fun hidingConnectivityRetainsLastVisibleLabelWhileFadingOut() {
+        val connectivityState = mutableStateOf(ConnectivityBannerState.JustConnected)
+        composeRule.setUiOtherContent {
+            ChatListInlineConnectivityIndicator(state = connectivityState.value)
+        }
+        val connectedLabel = context.getString(R.string.connectivity_connected)
+        composeRule.onNodeWithText(connectedLabel).assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { connectivityState.value = ConnectivityBannerState.Hidden }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText(connectedLabel).assertExists()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(connectedLabel).assertDoesNotExist()
+    }
+
     private fun renderConnectingTopBar(accountCount: Int) {
         composeRule.setUiOtherContent {
             ChatListTopBarConnectivityHarness(

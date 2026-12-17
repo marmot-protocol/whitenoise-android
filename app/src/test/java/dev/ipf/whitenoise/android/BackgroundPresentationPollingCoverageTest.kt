@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,14 +38,23 @@ class BackgroundPresentationPollingCoverageTest {
     @Test
     fun retainedSheetsAndMediaTimersAreInsideTheirStartedScope() {
         val agentSessions =
+            source("ui/conversation/agent/ConversationAgentSessions.kt").functionBody("rememberAgentSessionsOwner")
+        val activeSessions =
             source("ui/conversation/agent/AgentActivityHistory.kt").functionBody("activeAgentSessions")
         val giphy = source("ui/conversation/media/GiphySearchSheet.kt").functionBody("GiphyPreviewImage")
         val pollWatch = source("ui/conversation/PollVotesSheet.kt").functionBody("PollProjectionWatch")
         val videoSeek = source("ui/conversation/media/VideoViewerControls.kt").functionBody("VideoSeekSlider")
         val forwardClock =
             source("ui/conversation/ForwardEligibilityClock.kt").functionBody("rememberForwardEligibilityNowSeconds")
-        agentSessions.assertStartedWork("observeAgentSessionChanges(", occurrence = 0)
-        agentSessions.assertStartedWork("delay(AGENT_SESSION_REFRESH_MS)", occurrence = 1)
+        // The chat's agent reads, with their runtime stream and retry timers, run only in the holder's STARTED block.
+        agentSessions.assertStartedWork("holder.follow()")
+        val follow = source("ui/conversation/agent/ConversationAgentSessions.kt").functionBody("follow")
+        assertTrue("follow must own the session stream", "observeAgentSessionChanges(" in follow)
+        assertTrue("follow must own the read loop", "agentSelectorReadLoop(" in follow)
+        assertFalse(
+            "activeAgentSessions must read through the chat's holder",
+            "observeAgentSessionChanges(" in activeSessions || "repeatOnLifecycle" in activeSessions,
+        )
         giphy.assertStartedWork("delay(preview.frames[index].durationMs)")
         pollWatch.assertStartedWork("observePollProjection(")
         videoSeek.assertStartedWork("delay(VIDEO_PROGRESS_POLL_MILLIS)")

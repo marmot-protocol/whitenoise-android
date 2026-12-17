@@ -7,12 +7,14 @@ import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.answersUnaddressed
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import java.util.UUID
@@ -41,8 +43,15 @@ internal data class AgentItemActions(
     val groupChat: Boolean = false,
     /** Puts text in the composer draft without sending it; null where this row has no composer to fill. */
     val onInsertDraft: ((String) -> Unit)? = null,
+    /** Active account's public key in hex, used to evaluate declared session prompt/approval rights. */
+    val viewerPubkeyHex: String? = null,
+    /** An unanswered attempt has released this row for a manual retry. */
+    val noResponse: Boolean = false,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
+
+    /** A timed-out action may have become read-only before the agent answered. */
+    val canRetry: Boolean get() = canSend && noResponse
 }
 
 /** The default for rows that never take a secret answer; one shared instance keeps [AgentItemActions] equal. */
@@ -56,9 +65,12 @@ internal class AgentRequestSender(
     private val progress: AgentRequestProgress,
     private val rowId: String,
     private val agent: String,
+    private val session: String? = null,
+    private val answersUnaddressed: Boolean = false,
     private val start: (AgentRequest, String, (AgentRequestAdmission?) -> Unit) -> Unit,
 ) {
     val status: AgentRequestStatus get() = progress.status(rowId)
+    val noResponse: Boolean get() = progress.noResponse(rowId)
 
     /**
      * Starts the request with a fresh token unless the row already has one in flight or awaiting the agent, then
@@ -71,9 +83,22 @@ internal class AgentRequestSender(
     ) {
         if (status != AgentRequestStatus.Idle) return onAdmitted(false)
         val token = UUID.randomUUID().toString()
+        val modelTarget =
+            session?.let { sessionId ->
+                val change = (request as? AgentRequest.Set)?.takeIf { it.setting == AGENT_MODEL_SETTING_ID }
+                change?.let { selected ->
+                    AgentRequestTarget(rowId, agent, isSession = true).also { target ->
+                        progress.beginModelChange(
+                            AgentModelChange(target, sessionId, selected.value, token),
+                            answersUnaddressed,
+                        )
+                    }
+                }
+            }
         progress.begin(rowId, agent)
         start(request, token) { admission ->
             progress.completeAdmission(rowId, admission)
+            modelTarget?.let { progress.admitModelChange(it, token, admission) }
             onAdmitted(admission != null)
         }
     }
@@ -99,16 +124,25 @@ internal fun rememberAgentRequestSender(
     progress: AgentRequestProgress = LocalAgentRequestProgress.current,
 ): AgentRequestSender {
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
-    return remember(progress, controller, target) {
-        AgentRequestSender(progress, item.rowId, item.agentPubkeyHex) { request, token, onCompleted ->
-            appState.launchMutation {
-                var admission: AgentRequestAdmission? = null
-                try {
-                    admission = controller.sendAgentRequest(target, request, token)
-                } finally {
-                    onCompleted(admission)
+    val session = item.session.takeIf { target.isSession }
+    val answersUnaddressed = (item.body as? AgentItemBody.Session)?.answersUnaddressed == true
+    return remember(progress, controller, target, session, answersUnaddressed) {
+        AgentRequestSender(
+            progress = progress,
+            rowId = item.rowId,
+            agent = item.agentPubkeyHex,
+            start = { request, token, onCompleted ->
+                appState.launchMutation {
+                    var admission: AgentRequestAdmission? = null
+                    try {
+                        admission = controller.sendAgentRequest(target, request, token)
+                    } finally {
+                        onCompleted(admission)
+                    }
                 }
-            }
-        }
+            },
+            session = session,
+            answersUnaddressed = answersUnaddressed,
+        )
     }
 }

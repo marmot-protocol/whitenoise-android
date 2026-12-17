@@ -93,39 +93,22 @@ internal class ConversationDictationCompletionOwner(
     }
 
     /** Applies the captured insertion or appends to a concurrent edit using conditional draft writes. */
-    fun paste(operation: DraftOperation): PasteResult {
-        val (sessionId, target, text) = operation
-        var result: PasteResult? = null
-        var remaining = operation.attempts
-        while (remaining > 0 && result == null) {
-            remaining -= 1
-            if (operation.currentSessionId() != sessionId) {
-                result = PasteResult.Abandoned
-            } else if (operation.validate() != ConversationDictationTargetValidation.Available) {
-                result = PasteResult.Retained
-            } else {
-                val current = readDraft(target.accountRef, target.groupIdHex)
-                when (val merge = mergeConversationDictationTranscript(target.capturedDraft, current.value, text)) {
-                    is ConversationDictationMerge.Applied -> {
-                        val accepted =
-                            try {
-                                writeCompletionDraft(operation, current.revision, merge.value)
-                            } catch (_: Throwable) {
-                                result = PasteResult.Retained
-                                null
-                            }
-                        when (accepted) {
-                            is ConversationDictationDraftWrite.Written -> result = PasteResult.Accepted
-                            ConversationDictationDraftWrite.DeferredByHost -> result = PasteResult.DeferredByHost
-                            else -> Unit
-                        }
-                    }
-                    ConversationDictationMerge.NeedsAppendFallback -> result = appendLatest(operation)
-                }
+    fun paste(operation: DraftOperation): PasteResult =
+        runDraftAttempts(
+            operation = operation,
+            fallback = { appendLatest(operation) },
+        ) { current ->
+            val merge =
+                mergeConversationDictationTranscript(
+                    operation.target.capturedDraft,
+                    current.value,
+                    operation.text,
+                )
+            when (merge) {
+                is ConversationDictationMerge.Applied -> merge.value
+                ConversationDictationMerge.NeedsAppendFallback -> null
             }
         }
-        return result ?: appendLatest(operation)
-    }
 
     private fun writeCompletionDraft(
         operation: DraftOperation,
@@ -145,33 +128,56 @@ internal class ConversationDictationCompletionOwner(
         return result
     }
 
-    fun appendLatest(operation: DraftOperation): PasteResult {
-        val (sessionId, target, text) = operation
+    /** Appends the transcript to the latest draft, retaining it when no write lands. */
+    fun appendLatest(operation: DraftOperation): PasteResult =
+        runDraftAttempts(
+            operation = operation,
+            fallback = { PasteResult.Retained },
+        ) { current ->
+            appendConversationDictationTranscript(current.value, operation.text)
+        }
+
+    /** Retries the draft merge until it settles, the session changes, or attempts run out. */
+    private fun runDraftAttempts(
+        operation: DraftOperation,
+        fallback: () -> PasteResult,
+        mergedValue: (ConversationDictationDraftSnapshot) -> TextFieldValue?,
+    ): PasteResult {
         var result: PasteResult? = null
         var remaining = operation.attempts
         while (remaining > 0 && result == null) {
             remaining -= 1
-            if (operation.currentSessionId() != sessionId) {
+            if (operation.currentSessionId() != operation.sessionId) {
                 result = PasteResult.Abandoned
             } else if (operation.validate() != ConversationDictationTargetValidation.Available) {
                 result = PasteResult.Retained
             } else {
-                val current = readDraft(target.accountRef, target.groupIdHex)
-                val merged = appendConversationDictationTranscript(current.value, text)
-                val accepted =
-                    try {
-                        writeCompletionDraft(operation, current.revision, merged)
-                    } catch (_: Throwable) {
-                        result = PasteResult.Retained
-                        null
+                val current = readDraft(operation.target.accountRef, operation.target.groupIdHex)
+                val merged = mergedValue(current)
+                result =
+                    if (merged == null) {
+                        fallback()
+                    } else {
+                        attemptWrite(operation, current.revision, merged)
                     }
-                when (accepted) {
-                    is ConversationDictationDraftWrite.Written -> result = PasteResult.Accepted
-                    ConversationDictationDraftWrite.DeferredByHost -> result = PasteResult.DeferredByHost
-                    else -> Unit
-                }
             }
         }
-        return result ?: PasteResult.Retained
+        return result ?: fallback()
     }
+
+    /** Writes one merged draft revision; null means the host refused it and another attempt may run. */
+    private fun attemptWrite(
+        operation: DraftOperation,
+        revision: Long,
+        value: TextFieldValue,
+    ): PasteResult? =
+        try {
+            when (writeCompletionDraft(operation, revision, value)) {
+                is ConversationDictationDraftWrite.Written -> PasteResult.Accepted
+                ConversationDictationDraftWrite.DeferredByHost -> PasteResult.DeferredByHost
+                ConversationDictationDraftWrite.Refused -> null
+            }
+        } catch (_: Throwable) {
+            PasteResult.Retained
+        }
 }

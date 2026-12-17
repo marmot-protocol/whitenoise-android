@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +28,7 @@ class ComposerToolbarPreferencesTest {
     fun freshDefaultsAndResetPersistCompactPhysicalGroups() =
         runTest {
             val prefs = preferences("compact-defaults")
-            val owner = ComposerToolbarPreference(prefs, this, Mutex())
+            val owner = owner(prefs, this)
             val expected =
                 ComposerToolbarSettings(
                     listOf(
@@ -48,7 +50,7 @@ class ComposerToolbarPreferencesTest {
             owner.save(ComposerToolbarSettings()) { reset.complete(it) }
             assertTrue(reset.await())
             assertEquals(expected, owner.value)
-            assertEquals(expected, ComposerToolbarPreference(prefs, this, Mutex()).value)
+            assertEquals(expected, owner(prefs, this).value)
         }
 
     /** Explicit version-2 order, layout and physical sides survive a new default layout. */
@@ -275,12 +277,13 @@ class ComposerToolbarPreferencesTest {
         assertFalse(ComposerShortcut.Agent in decoded.onSide(ComposerShortcutSide.Left))
     }
 
+    /** Two quick saves commit in order, and a reopened owner reads the last one. */
     @Test
     fun rapidSavesAreSerializedAndTheFinalChoiceSurvivesANewOwner() =
         runTest {
             val prefs = preferences("completed")
             val lock = Mutex(locked = true)
-            val owner = ComposerToolbarPreference(prefs, this, lock)
+            val owner = owner(prefs, this, lock)
             val changed = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
             val result = CompletableDeferred<Boolean>()
             owner.save(changed) { result.complete(it) }
@@ -294,23 +297,24 @@ class ComposerToolbarPreferencesTest {
             assertTrue(result.await())
             assertTrue(second.await())
             assertEquals(finalChoice, owner.value)
-            assertEquals(finalChoice, ComposerToolbarPreference(prefs, this, Mutex()).value)
+            assertEquals(finalChoice, owner(prefs, this).value)
             assertFalse(owner.failed)
         }
 
+    /** A failed disk write restores the shown toolbar, reports failure and keeps the request for a retry. */
     @Test
     fun failedDiskCommitRestoresTheInMemoryPreferenceAndReportsFailure() =
         runTest {
             val actual = preferences("failed")
             val failing = failOnCommit(actual, 1)
-            val owner = ComposerToolbarPreference(failing, this, Mutex())
+            val owner = owner(failing, this)
             val result = CompletableDeferred<Boolean>()
             owner.save(
                 ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera)),
             ) { result.complete(it) }
             assertFalse(result.await())
             assertEquals(ComposerToolbarSettings(), owner.value)
-            assertEquals(owner.value, ComposerToolbarPreference(actual, this, Mutex()).value)
+            assertEquals(owner.value, owner(actual, this).value)
             assertTrue(owner.failed)
             assertEquals(listOf(ComposerShortcut.More, ComposerShortcut.Camera), owner.requestedValue.shortcuts)
             val retry = CompletableDeferred<Boolean>()
@@ -320,13 +324,14 @@ class ComposerToolbarPreferencesTest {
             assertEquals(owner.requestedValue, owner.value)
         }
 
+    /** Whichever of two queued saves fails, the last request is reported and can be retried. */
     @Test
     fun queuedFailureNeverReplacesTheLatestOutcomeAndFailedIntentCanRetry() =
         runTest {
             for (failAt in listOf(1, 2)) {
                 val actual = preferences("mixed-$failAt")
                 val lock = Mutex(locked = true)
-                val owner = ComposerToolbarPreference(failOnCommit(actual, failAt), this, lock)
+                val owner = owner(failOnCommit(actual, failAt), this, lock)
                 val first = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Camera))
                 val last = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Paste))
                 val done = CompletableDeferred<Boolean>()
@@ -344,9 +349,19 @@ class ComposerToolbarPreferencesTest {
                     assertFalse(owner.failed)
                     assertEquals(last, owner.value)
                 }
-                assertEquals(last, ComposerToolbarPreference(actual, this, Mutex()).value)
+                assertEquals(last, owner(actual, this).value)
             }
         }
+
+    /** GIF shortcut is unpinned by default, round-trips cleanly, and stays dictation-usable when pinned. */
+    @Test
+    fun gifShortcutRoundTripsAndStaysOptionalByDefault() {
+        val defaults = ComposerToolbarSettings()
+        assertFalse(ComposerShortcut.Gif in defaults.shortcuts)
+        val pinned = defaults.insertOnSide(ComposerShortcut.Gif, ComposerShortcutSide.Left, 1)
+        assertTrue(ComposerShortcut.Gif in pinned.displayedShortcuts)
+        assertEquals(pinned, ComposerToolbarSettings.decode(pinned.encode()))
+    }
 
     /** Fails one selected durable write while retaining the real preference editor. */
     private fun failOnCommit(
@@ -376,6 +391,21 @@ class ComposerToolbarPreferencesTest {
                 }
             }
         }
+    }
+
+    /** The device toolbar saver over its own scoped settings store, saving in request order like the app's. */
+    private fun owner(
+        prefs: SharedPreferences,
+        scope: CoroutineScope,
+        lock: Mutex = Mutex(),
+    ): ComposerToolbarPreference {
+        val store = ScopedSettingsStore(prefs, lock)
+        val order = Mutex()
+        return ComposerToolbarPreference(
+            scope = scope,
+            read = { store.resolve(COMPOSER_TOOLBAR_SETTING, SettingScope.Device).value },
+            commit = { next -> order.withLock { store.set(COMPOSER_TOOLBAR_SETTING, SettingScope.Device, next) } },
+        )
     }
 
     /** Returns an isolated preference file for one persistence scenario. */

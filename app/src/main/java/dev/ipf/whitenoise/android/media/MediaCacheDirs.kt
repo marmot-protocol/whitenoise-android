@@ -67,8 +67,6 @@ internal fun clearInactivePlaybackAndCheckRemaining(cacheRoot: File): Boolean {
     listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO).forEach { name ->
         AttachmentPlaintextCache.clearUnheldFiles(File(cacheRoot, name))
     }
-    dev.ipf.whitenoise.android.ui.conversation.nostr.NostrVideoReplayCache
-        .clearAll(File(cacheRoot, MediaCacheDirs.NOSTR_VIDEO))
     val exported = setOf(MediaCacheDirs.SHARED, ConversationTranscriptExport.CacheDirName)
     val privateCaches =
         listOf(
@@ -81,6 +79,7 @@ internal fun clearInactivePlaybackAndCheckRemaining(cacheRoot: File): Boolean {
             MediaCacheDirs.NATIVE_ATTACHMENT_LEASES,
             MediaCacheDirs.COMPOSER_PASTE,
             MediaCacheDirs.UPLOAD_SOURCES,
+            MediaCacheDirs.CAMERA,
         )
     return (privateCaches + exported).any { name ->
         val root = File(cacheRoot, name).toPath()

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
@@ -198,7 +199,8 @@ internal class NotificationFirstPostContentCoordinator(
             gate.release()
             return NotificationFirstPostContentResult.TimedOut
         }
-        val read = startRead(block)
+        val callerReadScope = currentCoroutineContext()[NotificationUpdateReadScope]
+        val read = startRead(callerReadScope, block)
         return if (read == null) {
             NotificationFirstPostContentResult.Failed
         } else {
@@ -207,9 +209,13 @@ internal class NotificationFirstPostContentCoordinator(
     }
 
     /** Creates lazy resolver work while releasing admission if construction itself fails. */
-    private fun <T : Any> startRead(block: suspend () -> T): Deferred<NotificationFirstPostContentCompletion<T>>? =
+    private fun <T : Any> startRead(
+        callerReadScope: NotificationUpdateReadScope?,
+        block: suspend () -> T,
+    ): Deferred<NotificationFirstPostContentCompletion<T>>? =
         try {
-            scope.async(dispatcher, start = CoroutineStart.LAZY) {
+            val context = if (callerReadScope != null) dispatcher + callerReadScope else dispatcher
+            scope.async(context, start = CoroutineStart.LAZY) {
                 val result =
                     try {
                         NotificationFirstPostContentResult.Resolved(block())

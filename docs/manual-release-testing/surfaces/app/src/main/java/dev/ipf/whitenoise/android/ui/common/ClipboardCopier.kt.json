@@ -32,6 +32,15 @@
         "test_ids": [
           "FLD-011"
         ]
+      },
+      {
+        "surface": "Field-scoped clipboard transform preserves native text menu while rewriting plain-text clips",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt",
+        "anchor": "internal fun transformingFieldClipboard(",
+        "test_ids": [
+          "FLD-011",
+          "MSG-024"
+        ]
       }
     ],
     "settings_controls": [

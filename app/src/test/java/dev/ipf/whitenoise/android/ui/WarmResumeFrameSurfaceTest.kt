@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,9 +18,5 @@ class WarmResumeFrameSurfaceTest {
         assertFalse("a keyed frame wait can be cancelled before recording a drawn surface", "withFrameNanos" in body)
     }
 
-    private fun whiteNoiseAppSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing WhiteNoiseApp.kt source file")
+    private fun whiteNoiseAppSource(): File = mainSourceFile("ui/WhiteNoiseApp.kt")
 }

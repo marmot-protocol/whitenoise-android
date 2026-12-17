@@ -44,8 +44,7 @@ internal fun ConversationDictationController.canBeginCapture(
             ConversationDictationKey.from(accountRef, groupIdHex) in parkedRecoveries -> "retained_audio"
             foregroundLease.releaseDeferred ||
                 (state is ConversationDictationState.Failed && foregroundMicrophoneRequired) -> "capture_closing"
-            state is ConversationDictationState.Failed &&
-                runCatching(platform::callerAudioHasPending).getOrDefault(true) -> "retained_audio"
+            state is ConversationDictationState.Failed && callerAudioHasPendingOr(true) -> "retained_audio"
             hasUnrecoveredTranscript -> "unsaved_transcript"
             (state as? ConversationDictationState.Failed)?.reason == ConversationDictationFailure.DeliveryUnknown ->
                 "delivery_unknown"
@@ -88,8 +87,13 @@ internal fun ConversationDictationController.completedTargetValidation(
     includeReply: Boolean = true,
 ): ConversationDictationTargetValidation =
     try {
+        val allowDetachedReply = requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
         val available =
-            if (includeReply) targetAvailable(target) else targetAvailable(target.accountRef, target.groupIdHex)
+            if (includeReply) {
+                targetAvailable(target, allowDetachedReply = allowDetachedReply)
+            } else {
+                targetAvailable(target.accountRef, target.groupIdHex)
+            }
         if (available) {
             ConversationDictationTargetValidation.Available
         } else {

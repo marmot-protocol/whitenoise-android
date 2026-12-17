@@ -28,7 +28,6 @@ class ComposeConstraintSafetyCoverageTest {
                 "conversation/composer/VoiceReviewComposer.kt" to "boundedIntrinsicWidth",
                 "conversation/replies/ReplyPreviewCard.kt" to "boundedIntrinsicHeight",
                 "MarkdownRenderer.kt" to "boundedIntrinsicHeight",
-                "settings/SmartFolderQuickFilterControls.kt" to "boundedIntrinsicHeight",
             )
         owners.forEach { (path, modifier) ->
             assertTrue(
@@ -41,8 +40,17 @@ class ComposeConstraintSafetyCoverageTest {
     /** The quote's first-frame plaintext follows the budget before Markdown parsing completes. */
     @Test fun firstFrameReplyFallbackIsBounded() {
         val source = uiRoot().resolve("conversation/replies/ReplyPreviewCard.kt").readText()
-        assertTrue(source.contains("mediaLabel ?: replyFallbackPreviewText(body, mentionDisplayName)"))
+        assertTrue(source.contains("replyFallbackPreviewAnnotatedText(body, mediaLabel, mentionDisplayName)"))
+        assertTrue(
+            source.contains("mediaLabel ?: replyFallbackPreviewText(preview.body, appState::mentionDisplayName)"),
+        )
         assertTrue(source.contains(".previewTake(MARKDOWN_PREVIEW_MAX_LENGTH)"))
+        assertTrue(
+            uiRoot()
+                .resolve("MarkdownPreviewAnnotated.kt")
+                .readText()
+                .contains(".previewTake(maxLength)"),
+        )
     }
 
     /** Animated composer insets use the sentinel-aware Compose offset primitive. */

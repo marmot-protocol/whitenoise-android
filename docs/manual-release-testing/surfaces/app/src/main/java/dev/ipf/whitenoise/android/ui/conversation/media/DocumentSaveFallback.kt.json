@@ -25,6 +25,14 @@
         "test_ids": [
           "MED-080"
         ]
+      },
+      {
+        "surface": "Unavailable chosen folder feedback: R.string.document_save_folder_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveFallback.kt",
+        "anchor": "R.string.document_save_folder_unavailable",
+        "test_ids": [
+          "MED-080"
+        ]
       }
     ]
   },

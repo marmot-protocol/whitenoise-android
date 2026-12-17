@@ -59,6 +59,10 @@ internal class TtsRangeCapabilityProbe(
 
     /** Evidence for the active utterance, used only to classify capability diagnostics. */
     val hasUsableRangeForCurrentUtterance: Boolean get() = sawRangeForCurrentUtterance
+
+    /** True while an utterance completion still needs answerable-character evidence to settle or overturn a verdict. */
+    val needsUtteranceEvidence: Boolean
+        get() = !isConfirmed && !sawRangeForCurrentUtterance
     private var silentChars = 0
 
     fun onUtteranceStart() {

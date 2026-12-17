@@ -16,7 +16,6 @@ import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -35,6 +34,7 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -107,6 +107,7 @@ internal object ZeroFetchGuardFixtures {
     ) {
         state.runtimeMirrors.blocks.install(
             BlockListSnapshotFfi(revision, listOf(BlockedUserFfi(pubkey, isPrivate = false, createdAtMs = 1L))),
+            accountRef = state.activeAccountRef ?: ACCOUNT,
         )
     }
 
@@ -215,7 +216,7 @@ internal object ZeroFetchGuardFixtures {
             listOf(
                 MarkdownBlockFfi.Paragraph(
                     listOf(
-                        MarkdownInlineFfi.Autolink(
+                        autolinkFixture(
                             url,
                             MarkdownAutolinkKindFfi.URI,
                             MarkdownLinkDestinationKindFfi.WEB,

@@ -5,23 +5,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Physical movement is stable across locale changes; Default alone follows the legacy reply direction. */
 internal enum class SwipeBinding { MessageLeft, MessageRight, ChatLeft, ChatRight }
 
-/** Only local interaction choices; commands continue to use their existing native eligibility. */
 internal enum class SwipeAction { Default, Off, Reply, Forward, React, ReadUnread, MuteUnmute, PinUnpin }
 
-/** App-wide gesture preferences, with no conversation or protocol data. */
 internal data class SwipePreferenceState(
     val messageLeft: SwipeAction = SwipeAction.Default,
     val messageRight: SwipeAction = SwipeAction.Default,
     val chatLeft: SwipeAction = SwipeAction.Off,
     val chatRight: SwipeAction = SwipeAction.Off,
     val pullUnread: Boolean = true,
-    /** Opt-in until the forward flip is qualified on more devices (#4413). */
     val flipToShowQr: Boolean = false,
+    val doubleTapReaction: String? = null,
 ) {
-    /** Returns the stored choice, before resolving the mirrored default. */
     fun choice(binding: SwipeBinding): SwipeAction =
         when (binding) {
             SwipeBinding.MessageLeft -> messageLeft
@@ -30,7 +26,6 @@ internal data class SwipePreferenceState(
             SwipeBinding.ChatRight -> chatRight
         }
 
-    /** Only unset/default message bindings mirror; explicit physical choices never swap. */
     fun resolved(
         binding: SwipeBinding,
         rtl: Boolean,
@@ -49,7 +44,6 @@ internal class SwipePreferences(
     var state by mutableStateOf(read())
         private set
 
-    /** Applies one binding without freezing the other side's locale-sensitive default. */
     fun set(
         binding: SwipeBinding,
         action: SwipeAction,
@@ -59,35 +53,35 @@ internal class SwipePreferences(
         state = read()
     }
 
-    /** Persists the pull-to-unread gesture independently of the four horizontal swipe bindings. */
     fun setPullUnread(enabled: Boolean) {
         preferences.edit().putBoolean("pull_unread", enabled).apply()
         state = read()
     }
 
-    /** Persists the opt-in for opening the profile QR with a forward flip on Chats. */
     fun setFlipToShowQr(enabled: Boolean) {
         preferences.edit().putBoolean(FLIP_TO_SHOW_QR_KEY, enabled).apply()
         state = read()
     }
 
-    /** Removes only these gesture preferences and restores upgrade-compatible behavior. */
+    /** Stores an explicit shortcut on this device. A missing choice keeps double-tap read-aloud. */
+    fun setDoubleTapReaction(emoji: String?) {
+        preferences.edit().putString(DOUBLE_TAP_REACTION_KEY, emoji).apply()
+        state = read()
+    }
+
     fun reset() {
         preferences
             .edit()
             .also { edit ->
                 SwipeBinding.entries.forEach { edit.remove(key(it)) }
-                edit.remove("pull_unread")
-                edit.remove(FLIP_TO_SHOW_QR_KEY)
+                edit.remove("pull_unread").remove(FLIP_TO_SHOW_QR_KEY).remove(DOUBLE_TAP_REACTION_KEY)
             }.apply()
         state = SwipePreferenceState()
     }
 
-    /** Decodes each key independently so one corrupt or newer choice cannot disable other bindings. */
     private fun read(): SwipePreferenceState {
-        /** Invalid or wrong-domain data follows the original default for this binding. */
         fun value(binding: SwipeBinding): SwipeAction {
-            val stored = runCatching { preferences.getString(key(binding), null) }.getOrNull()
+            val stored = readPrefSafe(null) { preferences.getString(key(binding), null) }
             return choices(binding).firstOrNull { it.name == stored } ?: choices(binding).first()
         }
         return SwipePreferenceState(
@@ -95,15 +89,16 @@ internal class SwipePreferences(
             value(SwipeBinding.MessageRight),
             value(SwipeBinding.ChatLeft),
             value(SwipeBinding.ChatRight),
-            runCatching { preferences.getBoolean("pull_unread", true) }.getOrDefault(true),
-            runCatching { preferences.getBoolean(FLIP_TO_SHOW_QR_KEY, false) }.getOrDefault(false),
+            readPrefSafe(true) { preferences.getBoolean("pull_unread", true) },
+            readPrefSafe(false) { preferences.getBoolean(FLIP_TO_SHOW_QR_KEY, false) },
+            readPrefSafe(null) { preferences.getString(DOUBLE_TAP_REACTION_KEY, null) }?.takeIf { it.isNotBlank() },
         )
     }
 
     companion object {
+        private const val DOUBLE_TAP_REACTION_KEY = "double_tap_reaction"
         private const val FLIP_TO_SHOW_QR_KEY = "flip_to_show_qr"
 
-        /** Message and conversation choices remain separate; destructive chat commands are excluded. */
         fun choices(binding: SwipeBinding): List<SwipeAction> =
             when (binding) {
                 SwipeBinding.MessageLeft, SwipeBinding.MessageRight ->
@@ -118,7 +113,6 @@ internal class SwipePreferences(
                     listOf(SwipeAction.Off, SwipeAction.ReadUnread, SwipeAction.MuteUnmute, SwipeAction.PinUnpin)
             }
 
-        /** Stable names survive app upgrades and keep the four settings independent. */
         private fun key(binding: SwipeBinding): String = "swipe_action_" + binding.name
     }
 }

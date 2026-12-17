@@ -42,13 +42,20 @@ private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteA
                 inviteConfirmationAuthority.finish()
                 group = group.copy(pendingConfirmation = false)
                 inviteAcceptanceAwaitingAuthority = attempt.generation
-                appState.attachedChatList.applyLocalGroupUpdate(group, attempt.account)
+                appState.attachedChatList.applyLocalGroupUpdate(
+                    group,
+                    attempt.account,
+                    unconfirmedInviteJoin = true,
+                )
                 refreshMembers()
             }
             return@getOrElse null
         }
         if (rollbackInviteAttempt(attempt)) {
-            appState.presentFailure(R.string.toast_couldnt_accept_invite, "GROUP_INVITE_ACCEPT", failure)
+            val blocked = failure is MarmotKitException.PeerPqKeyUnconfirmed
+            if (blocked) appState.peerKeyChanges.invalidate()
+            val message = if (blocked) R.string.peer_key_invite_blocked else R.string.toast_couldnt_accept_invite
+            appState.presentFailure(message, "GROUP_INVITE_ACCEPT", failure)
         }
         null
     }
@@ -60,7 +67,7 @@ private fun ConversationController.rollbackInviteAttempt(attempt: InviteAcceptan
     group = inviteConfirmationAuthority.rollback(currentGroup)
     val ownsPresentation = ownsInviteAcceptanceResult
     if (ownsPresentation && group != currentGroup) {
-        appState.attachedChatList.applyLocalGroupUpdate(group, attempt.account)
+        appState.attachedChatList.applyLocalGroupUpdate(group, attempt.account, unconfirmedInviteJoin = false)
     }
     return ownsPresentation
 }
@@ -106,7 +113,7 @@ suspend fun ConversationController.acceptInvite(
         inviteConfirmationAuthority.begin(previousGroup)
         val optimisticGroup = optimisticAcceptedInvite(previousGroup)
         group = optimisticGroup
-        appState.attachedChatList.applyLocalGroupUpdate(optimisticGroup, account)
+        appState.attachedChatList.applyLocalGroupUpdate(optimisticGroup, account, unconfirmedInviteJoin = true)
         val attempt =
             InviteAcceptanceAttempt(account, generation, inviteConfirmationAuthority.revision)
         val acceptedGroup = resolveInviteAttempt(attempt)
@@ -119,13 +126,14 @@ suspend fun ConversationController.acceptInvite(
                 inviteConfirmationAuthority.finish()
                 group = group.copy(pendingConfirmation = false)
                 inviteAcceptanceAwaitingAuthority = generation
+                appState.attachedChatList.applyLocalGroupUpdate(group, account, unconfirmedInviteJoin = true)
                 refreshMembers()
             }
             return@withMutationLockResult false
         }
         acceptedInvitePeerAccount = invitePeerAccount
         applyAcceptedInviteGroup(acceptedGroup, authorityEpochBefore)
-        appState.attachedChatList.applyLocalGroupUpdate(group, account)
+        appState.attachedChatList.applyLocalGroupUpdate(group, account, unconfirmedInviteJoin = false)
         appState.dismissConversationNotifications(account, generation.groupIdHex)
         // Accepting an invite (re-)joins the group, so clear any stale
         // local self-left latch before refreshMembers() so roster application
