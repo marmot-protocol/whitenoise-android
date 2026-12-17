@@ -1,20 +1,42 @@
 package dev.ipf.whitenoise.android.ui.share
 
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
+import dev.ipf.whitenoise.android.ui.common.pickerPeerIds
 
-/** One share target with its resolved title and the folded values search matches against. */
+/** One share target with its resolved title and searchable names and keys. */
 internal data class ShareChatPickerTargetPresentation(
     val item: ChatListItem,
     val title: String,
-    val foldedHumanSearchValues: List<String>,
-    val foldedIdentitySearchValues: List<String>,
-)
+    private val names: List<String>,
+    private val accountKeys: List<String>,
+) {
+    /** A pasted npub can identify a DM before its key label loads. Group IDs are never account keys. */
+    fun matches(query: PickerQuery): Boolean =
+        names.any(query::matchesName) ||
+            query.matchesKey(item.group.groupIdHex) ||
+            accountKeys.any(query::matchesAccount)
+}
+
+/** An unnamed pair can borrow a visible title and avatar even when the engine classifies it as a group. */
+internal fun shareProfileIds(
+    item: ChatListItem,
+    ownerHex: String?,
+): List<String> {
+    if (item.isDm()) return pickerPeerIds(item, ownerHex)
+    return listOfNotNull(
+        GroupProjector.avatarAccount(
+            item.group,
+            item.presentationOtherMemberAccount,
+            item.presentationMemberCount,
+            ownerHex ?: item.ownerAccountIdHex,
+        ),
+    )
+}
 
 /** Resolves a target's visible title and its human and identity search values from the owner's aliases. */
 internal fun shareTargetPresentation(
@@ -47,37 +69,16 @@ internal fun shareTargetPresentation(
                 title == groupTitleCopy.groupOfPeople(item.presentationMemberCount) ||
                 accountAliases.values.any { aliases -> title in aliases.human }
         }
+    // A group can match its visible title, never the other member's private aliases or public key.
+    val searchableAccounts = if (item.isDm()) accountAliases.values else emptyList()
     val humanSearchValues =
-        (listOfNotNull(searchableTitle) + accountAliases.values.flatMap { it.human })
+        (listOfNotNull(searchableTitle) + searchableAccounts.flatMap { it.human })
             .mapNotNull(ProfileSanitizer::displayName)
             .distinct()
     return ShareChatPickerTargetPresentation(
         item = item,
         title = title,
-        foldedHumanSearchValues = humanSearchValues.map(::localeInvariantFold),
-        foldedIdentitySearchValues =
-            (listOf(item.group.groupIdHex) + accountAliases.values.flatMap { it.identity })
-                .map(::localeInvariantFold)
-                .distinct(),
+        names = humanSearchValues,
+        accountKeys = searchableAccounts.flatMap { it.identity }.distinct(),
     )
 }
-
-/** The other people a direct target names, excluding the sending account, so their profiles can load. */
-internal fun shareTargetAccountIds(
-    item: ChatListItem,
-    selectedAccountIdHex: String?,
-): List<String> =
-    buildList {
-        item.presentationOtherMemberAccount?.let(::add)
-        val directTarget =
-            item.presentationOtherMemberAccount != null ||
-                item.projection?.conversationKind == ChatConversationKindFfi.DIRECT
-        if (directTarget) {
-            item.memberSnapshot
-                ?.members
-                .orEmpty()
-                .forEach { add(it.memberIdHex) }
-            item.group.welcomerAccountIdHex?.let(::add)
-            item.latest?.sender?.let(::add)
-        }
-    }.filter { it.isNotBlank() && !it.equals(selectedAccountIdHex, ignoreCase = true) }.distinct()

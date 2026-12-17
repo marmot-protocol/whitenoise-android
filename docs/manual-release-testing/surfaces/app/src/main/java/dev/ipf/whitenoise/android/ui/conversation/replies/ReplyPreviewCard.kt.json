@@ -19,6 +19,15 @@
           "MSG-006",
           "CON-012"
         ]
+      },
+      {
+        "surface": "TimelineReplyPreviewCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/replies/ReplyPreviewCard.kt",
+        "anchor": "fun TimelineReplyPreviewCard(",
+        "test_ids": [
+          "MSG-006",
+          "CON-012"
+        ]
       }
     ],
     "source_coverage": [

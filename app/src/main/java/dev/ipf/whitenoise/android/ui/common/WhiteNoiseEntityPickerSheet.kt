@@ -69,7 +69,7 @@ fun WhiteNoiseEntityPickerSheet(
     var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount, query = search.value)
     // An emptied selection falls back to the whole list.
     val narrowed = showingSelected && selectedCount > 0
-    val visible = entityPickerRows(items, search.value, selectedIds.takeIf { narrowed })
+    val visible = rememberEntityPickerRows(items, search.value, selectedIds.takeIf { narrowed }, appState)
     WhiteNoiseEntityPickerSheet(search, title, description, searchTag, onDismiss) { terminal ->
         WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
             if (show) search.value = ""
@@ -146,18 +146,6 @@ internal fun WhiteNoiseEntityPickerSheet(
             )
             content(terminal)
         }
-    }
-}
-
-/** [items] whose title contains [query], limited to [onlyIds] while the Selected filter narrows the list. */
-private fun entityPickerRows(
-    items: List<WhiteNoisePickerItem>,
-    query: String,
-    onlyIds: Set<String>?,
-): List<WhiteNoisePickerItem> {
-    val needle = query.trim()
-    return items.filter {
-        (onlyIds == null || it.id in onlyIds) && (needle.isEmpty() || it.title.contains(needle, ignoreCase = true))
     }
 }
 
@@ -270,6 +258,7 @@ internal fun WhiteNoisePickerRow(
         avatarSeed = item.avatarSeed,
         officialAccount = item.officialAccount,
         avatarUrl = item.avatarUrl,
+        allowRemoteAvatarFetch = item.allowRemoteAvatarFetch,
         avatarDomain = MediaTrustDomain.Unique,
         modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
         enabled = item.enabled,
@@ -287,6 +276,8 @@ data class WhiteNoisePickerItem(
     val chat: ChatListItem? = null,
     // A folder or chat can use the same avatar seed as a person. Only an explicit account can be verified.
     val officialAccount: String? = null,
+    val allowRemoteAvatarFetch: Boolean = true,
+    val searchNpub: String? = null,
 ) {
     companion object {
         /** A person has an explicit account even when the selection ID uses a different case. */
@@ -295,6 +286,8 @@ data class WhiteNoisePickerItem(
             title: String,
             avatarUrl: String? = null,
             id: String = accountIdHex,
+            allowRemoteAvatarFetch: Boolean = true,
+            searchNpub: String? = null,
         ): WhiteNoisePickerItem =
             WhiteNoisePickerItem(
                 id = id,
@@ -302,6 +295,8 @@ data class WhiteNoisePickerItem(
                 avatarSeed = accountIdHex,
                 avatarUrl = avatarUrl,
                 officialAccount = accountIdHex,
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch,
+                searchNpub = searchNpub,
             )
     }
 }

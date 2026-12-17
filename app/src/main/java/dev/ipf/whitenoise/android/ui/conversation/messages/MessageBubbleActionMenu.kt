@@ -25,9 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.PollCard
-import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
-import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
-import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
+import dev.ipf.whitenoise.android.ui.conversation.replies.TimelineReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
@@ -389,30 +387,12 @@ private fun MessageBubbleFocusedPreview(
                 FocusedPreviewSender(appState.displayName(record.sender), record.sender)
             }
             replyPreview?.let { preview ->
-                ReplyPreviewCard(
+                TimelineReplyPreviewCard(
+                    preview = preview,
+                    mine = mine,
                     appState = appState,
                     receivedEmoji = replyReceivedEmoji,
-                    senderTitle =
-                        if (preview.originalUnavailable) {
-                            ""
-                        } else {
-                            senderTitleForReply(preview.sender, appState)
-                        },
-                    isOwn =
-                        if (preview.originalUnavailable) {
-                            mine
-                        } else {
-                            isOwnReplySender(preview.sender, appState)
-                        },
-                    body = preview.body,
-                    mediaKind = preview.mediaKind,
-                    mediaFileName = preview.mediaFileName,
-                    mediaType = preview.mediaType,
-                    originalUnavailable = preview.originalUnavailable,
-                    warning = preview.warning,
                     onClick = null,
-                    onDismiss = null,
-                    fillWidth = true,
                     mentionDisplayName = appState::mentionDisplayName,
                     containerColor = null,
                     contentColor = null,
@@ -456,30 +436,12 @@ private fun MessageBubbleFocusedPreview(
             reply =
                 replyPreview?.let { preview ->
                     {
-                        ReplyPreviewCard(
+                        TimelineReplyPreviewCard(
+                            preview = preview,
+                            mine = mine,
                             appState = appState,
                             receivedEmoji = replyReceivedEmoji,
-                            senderTitle =
-                                if (preview.originalUnavailable) {
-                                    ""
-                                } else {
-                                    senderTitleForReply(preview.sender, appState)
-                                },
-                            isOwn =
-                                if (preview.originalUnavailable) {
-                                    mine
-                                } else {
-                                    isOwnReplySender(preview.sender, appState)
-                                },
-                            body = preview.body,
-                            mediaKind = preview.mediaKind,
-                            mediaFileName = preview.mediaFileName,
-                            mediaType = preview.mediaType,
-                            originalUnavailable = preview.originalUnavailable,
-                            warning = preview.warning,
                             onClick = null,
-                            onDismiss = null,
-                            fillWidth = true,
                             mentionDisplayName = appState::mentionDisplayName,
                             containerColor = replyFillColor.takeUnless { hasMedia },
                             contentColor = bubbleContentColor.takeUnless { hasMedia },

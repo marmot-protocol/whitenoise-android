@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -42,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -202,6 +207,53 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         assertEquals(0, keyboardShows)
     }
 
+    /**
+     * A conversation rehydrates its saved draft after the composer mounts, replacing the text owner. The Plus menu's
+     * Commands row must type `/` into the replacement the editor shows, not the retired owner.
+     */
+    @Test fun plusMenuCommandsWritesTheCurrentTextOwnerAfterDraftRehydration() {
+        val (retired, current) = renderAndRehydrate(ComposerToolbarSettings())
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertCommandsOpenedIn(current(), retired)
+    }
+
+    /** The pinned Commands button shares the menu row's callback, so it must follow the rehydrated owner too. */
+    @Test fun pinnedCommandsWritesTheCurrentTextOwnerAfterDraftRehydration() {
+        val (retired, current) = renderAndRehydrate(withCommands)
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertCommandsOpenedIn(current(), retired)
+    }
+
+    /** Renders with a hoisted text owner and replaces it once, as a conversation's draft hydration does. */
+    private fun renderAndRehydrate(toolbar: ComposerToolbarSettings): Pair<ComposerTextState, () -> ComposerTextState> {
+        var revision by mutableIntStateOf(0)
+        var owner: ComposerTextState? = null
+        render(listOf(claude), toolbar = toolbar) {
+            rememberComposerTextState(DRAFT_KEY, externalRevision = revision).also { owner = it }
+        }
+        val retired = owner!!
+        composeRule.runOnIdle { revision++ }
+        composeRule.waitForIdle()
+        assertNotSame(retired, owner)
+        return retired to { owner!! }
+    }
+
+    /** Checks that Commands wrote `/` into [current] and opened the list, leaving [retired] empty. */
+    private fun assertCommandsOpenedIn(
+        current: ComposerTextState,
+        retired: ComposerTextState,
+    ) {
+        assertEquals(TextFieldValue("/", TextRange(1)), current.valueState.value)
+        assertEquals("", retired.valueState.value.text)
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithText("/").assertIsDisplayed()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+    }
+
     /** Pressing Back while Plus is closing cancels a queued Commands tap so draft, keyboard and list stay closed. */
     @Test fun plusMenuCommandsBackDuringExitCancelsOpenAndKeepsKeyboardClosed() {
         composerImePaneHeightMemory.clear()
@@ -326,6 +378,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
         softwareKeyboardController: SoftwareKeyboardController? = null,
         waitForIdle: Boolean = true,
+        textState: (@Composable () -> ComposerTextState)? = null,
     ) {
         observed = TextFieldValue(draft, TextRange(draft.length))
         val appState =
@@ -359,6 +412,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
                                 overlayBackRegistrar = overlayBackRegistrar,
                                 softwareKeyboardController =
                                     softwareKeyboardController ?: LocalSoftwareKeyboardController.current,
+                                textState = textState?.invoke() ?: rememberComposerTextState(null, observed),
                             )
                         }
                     }
@@ -370,6 +424,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
 
     private companion object {
         const val TAG = "agent_commands.snapshot"
+        const val DRAFT_KEY = "agent_commands.draft"
 
         val claude =
             AgentCommandSet(

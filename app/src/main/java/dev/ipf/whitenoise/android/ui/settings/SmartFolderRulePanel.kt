@@ -37,7 +37,6 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
-import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -46,8 +45,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 @Suppress("LongMethod") // One bounded section with a shared replacement confirmation.
 internal fun SmartFolderRulePanel(
     state: SmartFolderPanelState,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onChange: (SmartFolderFilter.Group) -> Unit,
     onIncludeAll: (() -> Unit)? = null,
     legacyControls: @Composable () -> Unit,
@@ -72,7 +70,7 @@ internal fun SmartFolderRulePanel(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (state.advanced) {
-            SmartFolderAutomaticRules(state.root, people, resolveKey, onChange, requestRules, presets)
+            SmartFolderAutomaticRules(state.root, people, onChange, requestRules, presets)
         } else {
             if (openedWithRules || state.confirmSimpleReplacement || editSimpleRules) {
                 SavedFilterDisclosure(editSimpleRules) { editSimpleRules = !editSimpleRules }
@@ -84,7 +82,6 @@ internal fun SmartFolderRulePanel(
     if (adding) {
         SmartFolderAddFilter(
             people,
-            resolveKey,
             firstFilter = true,
             onDismiss = { adding = false },
             onDone = { condition ->
@@ -142,8 +139,7 @@ private fun SavedFilterDisclosure(
 @Composable
 private fun SmartFolderAutomaticRules(
     root: SmartFolderFilter.Group?,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onChange: (SmartFolderFilter.Group) -> Unit,
     requestRules: (SmartFolderFilter.Group) -> Unit,
     presets: @Composable () -> Unit,
@@ -172,7 +168,7 @@ private fun SmartFolderAutomaticRules(
         if (root.references(FolderField.PENDING_SEND)) {
             SettingsExplainer(stringResource(R.string.smart_folder_pending_hint))
         }
-        SmartFolderEditor(root, people, resolveKey, onChange, presets)
+        SmartFolderEditor(root, people, onChange, presets)
     }
 }
 
