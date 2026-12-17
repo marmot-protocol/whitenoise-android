@@ -99,6 +99,8 @@ internal fun rememberForwardSearch(
     val chats = remember(targets) { targets.map { it.first } }
     val matches = rememberChatAliasMatches(appState, chats, owner, ownerHex, search)
     return remember(targets, search, matches) {
-        targets.filter { (item, title) -> search.matchesName(title) || item.group.groupIdHex in matches }
+        targets.filter { (item, title) ->
+            search.matchesChatTitle(item, title) || item.group.groupIdHex in matches
+        }
     }
 }

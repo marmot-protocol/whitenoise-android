@@ -42,6 +42,17 @@ class PickerSearchTest {
         }
     }
 
+    /** Abbreviated identities are visible labels, but short fragments must not match them as names. */
+    @Test fun abbreviatedKeyLabelsRespectTheSameThresholdAsHiddenKeys() {
+        val saved = peopleConditionRows(emptyList(), listOf(hex))
+        val fallback = listOf(alice.copy(title = "npub142424...4qamrcaj"))
+        assertTrue(entityPickerRows(saved, PickerQuery("aaa")).isEmpty())
+        assertTrue(entityPickerRows(fallback, PickerQuery("npub1")).isEmpty())
+        assertEquals(saved, entityPickerRows(saved, PickerQuery("")))
+        assertEquals(saved, entityPickerRows(saved, PickerQuery("aaaaaaaa")))
+        assertEquals(fallback, entityPickerRows(fallback, PickerQuery(npub.take(8))))
+    }
+
     /** A two-person group can retain a peer presentation without becoming a searchable DM. */
     @Test fun projectedGroupDoesNotIndexItsMembersOrAStaleDirectChatPeer() {
         val owner = "c".repeat(64)
@@ -59,6 +70,8 @@ class PickerSearchTest {
         val group = dm.copy(projection = chatRow(id).copy(conversationKind = ChatConversationKindFfi.GROUP))
         assertEquals(listOf(hex), pickerPeerIds(dm, owner))
         assertTrue(pickerPeerIds(group, owner).isEmpty())
+        assertFalse(PickerQuery("npub1").matchesChatTitle(dm, "npub142424...4qamrcaj"))
+        assertTrue(PickerQuery("npub1").matchesChatTitle(group, "npub1 club"))
     }
 
     /** Key-shaped words are still valid names. */

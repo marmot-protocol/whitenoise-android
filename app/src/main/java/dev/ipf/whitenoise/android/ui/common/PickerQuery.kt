@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GROUP_ID_SEARCH_MIN_LENGTH
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.canonicalNpubHex
 import dev.ipf.whitenoise.android.core.localeInvariantFold
@@ -29,12 +30,28 @@ internal class PickerQuery(
     /** A blank query keeps every displayed row. */
     fun matchesName(value: String): Boolean = value.contains(needle, ignoreCase = true)
 
+    /** A key used as a fallback title still needs an identity query. */
+    fun matchesPersonTitle(
+        title: String,
+        account: String?,
+    ): Boolean {
+        if (empty) return true
+        if (!matchesName(title)) return false
+        val shortHex = title.endsWith("…") && account?.startsWith(title.dropLast(1), ignoreCase = true) == true
+        return identity || !(shortHex || IdentityFormatter.isNostrIdentityFallback(title))
+    }
+
+    /** Group names remain ordinary text even when they resemble a key. */
+    fun matchesChatTitle(
+        item: ChatListItem,
+        title: String,
+    ): Boolean = if (item.isDm()) matchesPersonTitle(title, item.presentationOtherMemberAccount) else matchesName(title)
+
     /** Match identifiers only after the minimum length, even when the value is a group ID. */
     fun matchesKey(value: String): Boolean = identity && value.contains(needle, ignoreCase = true)
 
     /** Decode a pasted npub once so a contact with no cached key label still matches. */
-    fun matchesAccount(value: String): Boolean =
-        matchesKey(value) || (hex != null && value.equals(hex, ignoreCase = true))
+    fun matchesAccount(value: String): Boolean = matchesKey(value) || hex.equals(value, ignoreCase = true)
 
     /** Share already folds the search values when the row presentation changes. */
     fun matchesFolded(
@@ -159,9 +176,13 @@ internal fun entityPickerRows(
 ): List<WhiteNoisePickerItem> =
     items.filter { row ->
         if (onlyIds != null && row.id !in onlyIds) return@filter false
-        val group = row.chat?.group?.groupIdHex
-        search.matchesName(row.title) ||
-            (group != null && group in matchingChats) ||
-            row.officialAccount?.let(search::matchesAccount) == true ||
-            row.searchNpub?.let(search::matchesKey) == true
+        when {
+            row.chat != null ->
+                search.matchesChatTitle(row.chat, row.title) || row.chat.group.groupIdHex in matchingChats
+            row.officialAccount != null ->
+                search.matchesPersonTitle(row.title, row.officialAccount) ||
+                    search.matchesAccount(row.officialAccount) ||
+                    row.searchNpub?.let(search::matchesKey) == true
+            else -> search.matchesName(row.title)
+        }
     }
