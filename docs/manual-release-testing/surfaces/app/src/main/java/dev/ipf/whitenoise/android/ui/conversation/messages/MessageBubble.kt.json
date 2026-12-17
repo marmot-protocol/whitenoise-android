@@ -225,6 +225,14 @@
           "MSG-005",
           "MSG-052"
         ]
+      },
+      {
+        "surface": "Sender profile opens with the conversation group context",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
+        "anchor": "openSenderProfile(controller, record.sender)",
+        "test_ids": [
+          "PRO-014"
+        ]
       }
     ],
     "message_rendering_contracts": [

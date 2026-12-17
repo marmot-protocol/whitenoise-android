@@ -66,10 +66,11 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
+import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
+import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
-import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutPreferences
 import dev.ipf.whitenoise.android.state.isLoadingOlder
@@ -162,6 +163,8 @@ internal fun ConversationScreen(
     focusMessageId: String? = null,
     // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
     focusFromSearch: Boolean = false,
+    // True only for a profile-sheet last-message jump (#4892), which must refuse stale targets.
+    focusRequiresShowableTarget: Boolean = false,
     // Advances for repeated shell-level focus requests to the same message.
     focusMessageRequestId: Long = 0L,
     // Non-null only for a transport-body return to a live TTS session.
@@ -1168,7 +1171,9 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
+    val exitConversationBase = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
+    // Every exit path (header arrow, shortcut, system Back) first honours a pending #4892 return.
+    val exitConversation: () -> Unit = { if (!presentationState.consumeDetailsReturn()) exitConversationBase() }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
     // Read the latest projections without changing every visible row callback when the timeline changes.
     val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)
@@ -1567,6 +1572,16 @@ internal fun ConversationScreen(
         messageNavigator.scrollToSearchMatch(target)
     }
 
+    fun currentBackAction() =
+        conversationBackAction(
+            textSelectionActive = textSelectionMessageId != null,
+            messageSelectionActive = selectionMode,
+            searchOpen = navigationState.searchOpen,
+            composerFocused = composerFocused,
+            imeIsOpen = imeIsOpen,
+            composerDismissInProgress = composerDismissInProgress,
+        )
+
     /** Owns the search filter picker, Back handling, search and keyboard effects, and the paging collectors. */
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -1579,26 +1594,17 @@ internal fun ConversationScreen(
             onStateChange = ::updateConversationSearch,
         )
 
-        fun currentBackAction() =
-            conversationBackAction(
-                textSelectionActive = textSelectionMessageId != null,
-                messageSelectionActive = selectionMode,
-                searchOpen = navigationState.searchOpen,
-                composerFocused = composerFocused,
-                imeIsOpen = imeIsOpen,
-                composerDismissInProgress = composerDismissInProgress,
-            )
-
         BackHandler(
             enabled =
-                !transcriptRoutedAway &&
-                    !conversationSearchState.filterSheetOpen &&
-                    (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP),
+                presentationState.returnToGroupDetailsOnBack.value ||
+                    (
+                        !transcriptRoutedAway &&
+                            !conversationSearchState.filterSheetOpen &&
+                            (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP)
+                    ),
         ) {
             scrollCoordinator.cancelForegroundRestoreForUserIntent()
-            dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
-                dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
-            )
+            WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.InputReceived)
             when (currentBackAction()) {
                 ConversationBackAction.CLEAR_TEXT_SELECTION -> clearTextSelection()
                 ConversationBackAction.CLEAR_MESSAGE_SELECTION -> {
@@ -1610,7 +1616,7 @@ internal fun ConversationScreen(
                     composerDismissInProgress = true
                     keyboardController?.hide()
                 }
-                ConversationBackAction.NAVIGATE_UP -> exitConversation()
+                ConversationBackAction.NAVIGATE_UP -> if (!presentationState.consumeDetailsReturn()) exitConversation()
             }
         }
 
@@ -1658,6 +1664,7 @@ internal fun ConversationScreen(
         }
     }
     searchBackAndPagingEffects()
+    ProfileJumpPredictiveBackHandler(presentationState, currentBackAction() == ConversationBackAction.NAVIGATE_UP)
     val entryUnreadDividerRetiredState = remember(entryUnreadSessionIdentity) { mutableStateOf(false) }
     var entryUnreadDividerRetired by entryUnreadDividerRetiredState
     LaunchedEffect(controller, entryFirstUnreadMessageId, controller.timeline) {
@@ -2012,21 +2019,13 @@ internal fun ConversationScreen(
             controller,
             focusMessageId,
             focusFromSearch,
+            focusRequiresShowableTarget,
             focusMessageRequestId,
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
         ) {
-            /** Reads the latest route- and account-scoped focus target for this effect generation. */
-            fun latestFocusMessageId(): String? {
-                val sessionId = ttsFocusSessionId ?: return focusMessageId
-                return appState
-                    .currentTtsConversationDestination()
-                    ?.takeIf {
-                        it.sessionId == sessionId &&
-                            it.accountRef == conversationAccountRef &&
-                            it.groupIdHex.equals(controller.group.groupIdHex, ignoreCase = true)
-                    }?.passage
-                    ?.messageIdHex
+            val latestFocusMessageId: () -> String? = {
+                latestFocusId(appState, controller, conversationAccountRef, ttsFocusSessionId, focusMessageId)
             }
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
@@ -2055,7 +2054,10 @@ internal fun ConversationScreen(
             }
             if (ttsFocusSessionId != null && latestFocusMessageId() != focus) return@LaunchedEffect
             val timelineIndex = target?.let(::currentTimelineListIndex)
-            if (target == null || timelineIndex == null) {
+            if (target == null ||
+                timelineIndex == null ||
+                controller.profileJumpBlocked(appState, target, focusRequiresShowableTarget, ttsFocusSessionId)
+            ) {
                 if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
                 appState.present(R.string.toast_original_message_unavailable)
                 return@LaunchedEffect
@@ -2121,7 +2123,7 @@ internal fun ConversationScreen(
     val openDetailsFromHeader: () -> Unit = {
         settingsMotion.launchFromComposer(captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)))
         keyboardController?.hide()
-        showDetails = true
+        presentationState.openDetailsManually()
     }
     val openConversationSearch =
         navigationState.searchShortcut(!freezeRoutePresentation && !transcriptRoutedAway && !selectionMode) {
@@ -2265,9 +2267,7 @@ internal fun ConversationScreen(
                 observedRevision = revision
                 if (scrollCoordinator.foregroundRestorePending) {
                     scrollCoordinator.cancelForegroundRestoreForUserIntent()
-                    dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
-                        dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
-                    )
+                    WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.InputReceived)
                 }
             }
         }

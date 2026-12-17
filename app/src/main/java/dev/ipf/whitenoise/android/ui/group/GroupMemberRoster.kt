@@ -19,6 +19,8 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentProfileInGroup
+import dev.ipf.whitenoise.android.state.profileGroupContextFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -228,7 +230,13 @@ internal fun GroupMemberRosterRow(
         }
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
-            appState.presentProfile(profileNpub, origin = origin)
+            // The member list is already the group context (#4892); the sheet keeps it for this
+            // presentation only, so opening anyone else afterwards is an ordinary profile.
+            appState.presentProfileInGroup(
+                profileNpub,
+                groupContext = controller.profileGroupContextFor(member.memberIdHex),
+                origin = origin,
+            )
         }
     ChatInfoMemberCard(
         index = index,

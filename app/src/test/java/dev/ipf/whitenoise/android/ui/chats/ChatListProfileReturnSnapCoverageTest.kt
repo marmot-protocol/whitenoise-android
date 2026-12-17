@@ -26,14 +26,16 @@ class ChatListProfileReturnSnapCoverageTest {
             "profile capture must not substitute the unfiltered controller head",
             "controller.items.firstOrNull()?.id" in presentProfileBody,
         )
+        val routing = File(mainShellSource().parentFile, "MainShellRouting.kt").readText()
         val openGroupFromProfileBlock =
-            mainShell.requiredSection(
-                start = "val openGroupFromProfile:",
-                end = "\n\n    val conversationControllerCopy",
+            routing.requiredSection(
+                start = "fun MainShellStateHolder.profileOpenGroupAction(",
+                end = "dispatchShellNav(ShellNavEvent.OpenConversation(target))",
             )
         assertTrue(
             "profile conversation open must transfer or clear return-head provenance via reducer",
-            Regex("""openGroupFromProfileSheet\(""").containsMatchIn(openGroupFromProfileBlock),
+            Regex("""openGroupFromProfileSheet\(""").containsMatchIn(openGroupFromProfileBlock) &&
+                "profileOpenGroupAction(" in mainShell,
         )
         val onPresentProfileBlock =
             mainShell.requiredSection(start = "onPresentProfile = {", end = "is ShellRoute.Settings ->")
@@ -216,7 +218,7 @@ class ChatListProfileReturnSnapCoverageTest {
         )
         assertTrue(
             "return-head provenance must remain composition-local and start unarmed",
-            "var chatListReturnHeadSnap by remember" in mainShell &&
+            "var chatListReturnHeadSnap by chatListReturnHeadSnapState" in mainShell &&
                 "ChatListReturnHeadSnapState.Unarmed" in mainShell,
         )
         assertFalse(

@@ -21,6 +21,14 @@ internal class PendingProfileSheet {
     var pendingProfileNpub by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * The group member list or message this profile was opened from (#4892). Owned by this
+     * presentation generation, so it never follows the sheet into the next profile; null for
+     * every entry point outside a group.
+     */
+    var pendingProfileGroupContext by mutableStateOf<ProfileGroupContext?>(null)
+        private set
+
     /** Ephemeral metadata carried by a live user-directory result. */
     var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
         private set
@@ -41,6 +49,7 @@ internal class PendingProfileSheet {
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = null
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
@@ -53,10 +62,12 @@ internal class PendingProfileSheet {
         groupsInCommon: Boolean,
         origin: Rect?,
         contour: SettingsContour?,
+        groupContext: ProfileGroupContext? = null,
     ) {
         pendingProfilePresentationId++
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
         pendingProfileContour = contour
+        pendingProfileGroupContext = groupContext
         pendingProfileGroupsInCommon = groupsInCommon
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
@@ -71,6 +82,7 @@ internal class PendingProfileSheet {
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = profile
         pendingProfileFromDiscovery = true
@@ -81,6 +93,7 @@ internal class PendingProfileSheet {
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = null
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileNpub = null
         pendingProfileMetadata = null

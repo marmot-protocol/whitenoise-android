@@ -1092,7 +1092,7 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileSheet = PendingProfileSheet()
     internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
     internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
     internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId

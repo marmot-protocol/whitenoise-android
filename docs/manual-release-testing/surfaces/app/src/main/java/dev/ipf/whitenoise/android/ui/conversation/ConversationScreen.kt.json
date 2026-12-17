@@ -152,6 +152,14 @@
         "test_ids": [
           "CON-002"
         ]
+      },
+      {
+        "surface": "Profile jump showable-target gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "focusRequiresShowableTarget",
+        "test_ids": [
+          "PRO-014"
+        ]
       }
     ]
   },

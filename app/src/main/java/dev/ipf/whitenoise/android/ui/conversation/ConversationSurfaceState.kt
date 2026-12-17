@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.chats.encodeGlobalSearchState
 
 private const val SAVED_SEARCH_STATE_INDEX = 6
 private const val SAVED_COMPOSER_SETTINGS_INDEX = 7
+private const val SAVED_RETURN_TO_DETAILS_INDEX = 8
 
 /**
  * Controller-scoped presentation shared by the shell and its conversation.
@@ -26,9 +27,17 @@ internal class ConversationSurfaceState(
     showDetailsInitially: Boolean = false,
     searchInitially: GlobalSearchState = GlobalSearchState(),
     showComposerSettingsInitially: Boolean = false,
+    returnToGroupDetailsInitially: Boolean = false,
 ) {
     val showDetails = mutableStateOf(showDetailsInitially)
     val showComposerSettings = mutableStateOf(showComposerSettingsInitially)
+
+    /**
+     * One-shot #4892 return: set only together with revealing the transcript for a profile
+     * last-message jump, so Back reopens group details (the Members page if it was open) once.
+     * Invariant: never true while [showDetails] is true.
+     */
+    val returnToGroupDetailsOnBack = mutableStateOf(returnToGroupDetailsInitially)
     val searchOpen = mutableStateOf(searchInitially.isOpen)
     val searchState = mutableStateOf(searchInitially)
     val initialTimelineBackfillNoProgress = mutableStateOf(false)
@@ -58,6 +67,7 @@ internal fun conversationSurfaceStateSaver(
                 state.showDetails.value,
                 encodeGlobalSearchState(state.searchState.value.copy(isOpen = state.searchOpen.value)),
                 state.showComposerSettings.value,
+                state.returnToGroupDetailsOnBack.value,
             )
         },
         restore = { saved ->
@@ -67,8 +77,9 @@ internal fun conversationSurfaceStateSaver(
                 savedAccountRef == accountRef &&
                     savedChatId == chatId &&
                     saved[4] == runtimeGeneration
+            val showDetails = identityMatches && saved[5] as Boolean
             ConversationSurfaceState(
-                showDetailsInitially = identityMatches && saved[5] as Boolean,
+                showDetailsInitially = showDetails,
                 searchInitially =
                     if (identityMatches && saved.size > SAVED_SEARCH_STATE_INDEX) {
                         decodeGlobalSearchState(saved[SAVED_SEARCH_STATE_INDEX] as String)
@@ -79,9 +90,32 @@ internal fun conversationSurfaceStateSaver(
                     identityMatches &&
                         saved.size > SAVED_COMPOSER_SETTINGS_INDEX &&
                         saved[SAVED_COMPOSER_SETTINGS_INDEX] as Boolean,
+                returnToGroupDetailsInitially =
+                    identityMatches &&
+                        !showDetails &&
+                        saved.size > SAVED_RETURN_TO_DETAILS_INDEX &&
+                        saved[SAVED_RETURN_TO_DETAILS_INDEX] as Boolean,
             )
         },
     )
+
+/**
+ * Consumes the one-shot #4892 return: reopening group details instead of navigating up from the
+ * revealed transcript. True only when a return was pending; the details page it reopens restores
+ * itself (including an expanded Members page) from its own saved state.
+ */
+internal fun ConversationSurfaceState.consumeDetailsReturn(): Boolean {
+    if (!returnToGroupDetailsOnBack.value) return false
+    returnToGroupDetailsOnBack.value = false
+    showDetails.value = true
+    return true
+}
+
+/** Manual details open from the header supersedes any pending #4892 return. */
+internal fun ConversationSurfaceState.openDetailsManually() {
+    returnToGroupDetailsOnBack.value = false
+    showDetails.value = true
+}
 
 /**
  * Owns the saveable conversation presentation for one stable account/chat/runtime tuple.

@@ -23,9 +23,11 @@ internal fun ProfileGroupForegroundCoordinator(
     profileGroupForegroundState: ProfileGroupForegroundState,
     secureWindowEnabled: Boolean?,
     profileSecurePolicy: SecureFlagPolicy,
-    onOpenConversation: (ChatListItem, Boolean) -> Unit,
+    // (item, justCreated, focusMessageId): focusMessageId is non-null only when a group-context
+    // profile's latest-message row opens the conversation on that message (#4892).
+    onOpenConversation: (ChatListItem, Boolean, String?) -> Unit,
     onGroupCreateSubmitted: () -> Long = { 0L },
-    onGroupCreateCompletedOpen: (ChatListItem, Long) -> Unit = { item, _ -> onOpenConversation(item, false) },
+    onGroupCreateCompletedOpen: (ChatListItem, Long) -> Unit = { item, _ -> onOpenConversation(item, false, null) },
     onGroupCreateFlowSuperseded: () -> Unit = {},
     onDismissProfile: () -> Unit,
     onClosePicker: () -> Unit,
@@ -62,18 +64,14 @@ internal fun ProfileGroupForegroundCoordinator(
         }
         else -> content()
     }
-    val profileNpub =
-        when (route) {
-            is ProfileForegroundRoute.ShellProfile -> route.npub
-            is ProfileForegroundRoute.ConversationProfile -> route.npub
-            else -> null
-        }
+    val profileNpub = profileForegroundNpub(route)
     profileNpub?.let {
         key(appState.pendingProfilePresentationId) {
             ProfileSheet(
                 appState = appState,
                 npub = it,
-                onOpenGroup = onOpenConversation,
+                onOpenGroup = { item, justCreated -> onOpenConversation(item, justCreated, null) },
+                onOpenGroupAtMessage = { item, messageIdHex -> onOpenConversation(item, false, messageIdHex) },
                 onStartGroupMeasured = { candidate, origin, contour ->
                     appState.clearPresentedProfile()
                     foregroundState.open(candidate, origin, contour)
@@ -90,3 +88,11 @@ internal fun ProfileGroupForegroundCoordinator(
         }
     }
 }
+
+/** The npub to present for [route], or null when the route shows no profile. */
+private fun profileForegroundNpub(route: ProfileForegroundRoute): String? =
+    when (route) {
+        is ProfileForegroundRoute.ShellProfile -> route.npub
+        is ProfileForegroundRoute.ConversationProfile -> route.npub
+        else -> null
+    }

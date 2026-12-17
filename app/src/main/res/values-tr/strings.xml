@@ -2416,6 +2416,13 @@
     </plurals>
     <string name="profile_actions">Profil işlemleri</string>
     <string name="group_actions">Grup işlemleri</string>
+    <string name="profile_last_message_section">Bu grupta</string>
+    <string name="profile_last_message">Son mesaj</string>
+    <string name="profile_last_message_loading">Bu cihazdaki mesajlar aranıyor…</string>
+    <string name="profile_last_message_none">Bu kişinin mesajları bu cihazda kayıtlı değil.</string>
+    <string name="profile_last_message_unavailable">Bu kişinin mesajları okunamadı.</string>
+    <string name="profile_last_message_attachment">Ek</string>
+    <string name="profile_last_message_description">Son mesaj gönderildi %1$s: %2$s</string>
     <string name="remove_from_group">Gruptan çıkar</string>
     <string name="make_admin_question">%1$s yönetici yapılsın mı?</string>
     <string name="remove_admin_question">%1$s yöneticilikten çıkarılsın mı?</string>

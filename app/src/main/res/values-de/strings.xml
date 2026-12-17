@@ -2438,6 +2438,13 @@
     </plurals>
     <string name="profile_actions">Profilaktionen</string>
     <string name="group_actions">Gruppenaktionen</string>
+    <string name="profile_last_message_section">In dieser Gruppe</string>
+    <string name="profile_last_message">Letzte Nachricht</string>
+    <string name="profile_last_message_loading">Nachrichten auf diesem Gerät werden durchsucht…</string>
+    <string name="profile_last_message_none">Von dieser Person sind auf diesem Gerät keine Nachrichten gespeichert.</string>
+    <string name="profile_last_message_unavailable">Die Nachrichten dieser Person konnten nicht gelesen werden.</string>
+    <string name="profile_last_message_attachment">Anhang</string>
+    <string name="profile_last_message_description">Letzte Nachricht gesendet am %1$s: %2$s</string>
     <string name="remove_from_group">Aus Gruppe entfernen</string>
     <string name="make_admin_question">%1$s zum Admin machen?</string>
     <string name="remove_admin_question">Adminrechte von %1$s entziehen?</string>

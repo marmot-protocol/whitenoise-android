@@ -16,6 +16,11 @@ internal fun MainShellStateHolder.auditShellRoute(origin: String) {
     ShellRouteAudit.check(origin, shellNavigator.stack, sectionState.persistenceProblem())
 }
 
+/** Releases the process-owned priority window, only for [requestId] when one is given. */
+internal fun MainShellStateHolder.releaseNotificationFirstFrameGate(requestId: Long? = null) {
+    notificationFirstFrame.release(requestId)
+}
+
 /** The route entry for [item] opened with [open], bound to its pinned account or else to the route owner. */
 internal fun MainShellStateHolder.conversationRoute(
     item: ChatListItem,

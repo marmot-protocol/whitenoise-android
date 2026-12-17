@@ -62,7 +62,7 @@ class ProfileSheetMessageActionTest {
                 profileGroupForegroundState = ProfileGroupForegroundState(),
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(OWNER_SURFACE) }

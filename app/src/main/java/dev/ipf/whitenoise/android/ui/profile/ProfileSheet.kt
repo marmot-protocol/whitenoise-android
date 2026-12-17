@@ -203,6 +203,9 @@ internal fun ProfileSheet(
             SettingsContour?,
         ) -> Unit
     )? = null,
+    // (item, messageIdHex): the group-context latest-message row opens this group focused on that
+    // message (#4892). Defaults to a plain open for entry points that own no jump.
+    onOpenGroupAtMessage: (ChatListItem, String) -> Unit = { item, _ -> onOpenGroup(item, false) },
 ) {
     val clipboard = rememberClipboardCopier()
     val context = LocalContext.current
@@ -748,15 +751,14 @@ internal fun ProfileSheet(
                 }
             },
             adminActions = {
-                if (adminController != null && hex != null) {
-                    ProfileSheetAdminActions(
-                        adminController,
-                        appState,
-                        hex!!,
-                        isCurrent = owner::canAct,
-                        onFeedback = { if (owner.canAct()) feedback = it },
-                    )
-                }
+                ProfileSheetGroupSection(
+                    appState = appState,
+                    adminController = adminController,
+                    personHex = hex,
+                    isCurrent = owner::canAct,
+                    onFeedback = { if (owner.canAct()) feedback = it },
+                    onOpenAtMessage = onOpenGroupAtMessage,
+                )
             },
         )
     }
@@ -942,24 +944,17 @@ internal fun ProfileSheet(
     feedback?.let { result ->
         PersonProfileFeedbackDialog(result, onDismiss = { feedback = null }, securePolicy = securePolicy)
     }
-    if (fullBannerOpen && bannerUrl != null) {
-        AvatarFullScreenViewer(
-            title = displayTitle,
-            seed = hex ?: npub,
-            pictureUrl = bannerUrl,
-            onDismiss = { fullBannerOpen = false },
-            securePolicy = securePolicy,
-        )
-    }
-    if (fullPictureOpen && pictureUrl != null && avatarImageAvailable) {
-        AvatarFullScreenViewer(
-            title = displayTitle,
-            seed = hex ?: npub,
-            pictureUrl = pictureUrl,
-            onDismiss = { fullPictureOpen = false },
-            securePolicy = securePolicy,
-        )
-    }
+    ProfileSheetFullScreenViewers(
+        title = displayTitle,
+        seed = hex ?: npub,
+        bannerUrl = bannerUrl,
+        bannerOpen = fullBannerOpen,
+        onDismissBanner = { fullBannerOpen = false },
+        pictureUrl = pictureUrl,
+        pictureOpen = fullPictureOpen && avatarImageAvailable,
+        onDismissPicture = { fullPictureOpen = false },
+        securePolicy = securePolicy,
+    )
 }
 
 internal const val PROFILE_FOLLOW_ACTION_TAG = "profile-follow-action"

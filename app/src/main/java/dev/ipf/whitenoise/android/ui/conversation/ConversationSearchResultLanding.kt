@@ -1,8 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.runtime.Composable
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
+import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
+import dev.ipf.whitenoise.android.state.isTimelineMessageVisible
 import java.util.Locale
 
 /** Where a global-search result lands once its conversation is open (#1945). */
@@ -40,13 +47,98 @@ internal fun searchTargetLanding(
     when {
         hidden || availability == MessageAvailability.MISSING -> SearchTargetLanding.UNAVAILABLE
         availability != MessageAvailability.AVAILABLE -> SearchTargetLanding.RETRY
-        target != null && target.noLongerShowable(nowMillis) -> SearchTargetLanding.UNAVAILABLE
+        target != null && target.isNoLongerShowableAt(nowMillis) -> SearchTargetLanding.UNAVAILABLE
         else -> SearchTargetLanding.NAVIGATE
     }
 
 /** Whether a loaded row may no longer be presented as the message search found. */
-private fun TimelineMessageRecordFfi.noLongerShowable(nowMillis: Long): Boolean =
+internal fun TimelineMessageRecordFfi.isNoLongerShowableAt(nowMillis: Long): Boolean =
     deleted || invalidationStatus != null || isRetentionExpiredForSearch(this, nowMillis)
+
+/**
+ * Whether a profile-sheet last-message jump (#4892) must refuse its target: gone, deleted locally,
+ * hidden on this device, or no longer showable under the search-expiry rules. Kind checks are not
+ * repeated — the row already proved the message kind eligible when it was shown.
+ */
+internal fun isNoLongerShowableForProfileJump(
+    record: TimelineMessageRecordFfi?,
+    deletedLocally: Boolean,
+    hiddenIds: Set<String>,
+    nowMillis: Long,
+): Boolean =
+    record == null ||
+        deletedLocally ||
+        !isTimelineMessageVisible(record.messageIdHex, hiddenIds) ||
+        record.isNoLongerShowableAt(nowMillis)
+
+/** The published-row gate behind [isNoLongerShowableForProfileJump], reading hides and local deletes fresh. */
+internal fun ConversationController.isProfileJumpTargetUnavailable(
+    appState: WhiteNoiseAppState,
+    targetId: String,
+    nowMillis: Long = System.currentTimeMillis(),
+): Boolean {
+    val projected = timeline.firstOrNull { it.record.messageIdHex.equals(targetId, ignoreCase = true) }?.projected
+    val deletedLocally = deletedMessageIds.any { it.equals(targetId, ignoreCase = true) }
+    val hiddenIds = appState.hiddenMessageIdsInGroup(boundAccountRef, group.groupIdHex)
+    return isNoLongerShowableForProfileJump(projected, deletedLocally, hiddenIds, nowMillis)
+}
+
+/**
+ * The ordinary focus path's #4892 gate: only a flagged profile jump outside a read-aloud session
+ * refuses a stale target; every other destination keeps its existing landing. Null target or an
+ * unflagged/TTS destination never blocks here (the caller's missing-target handling owns those).
+ */
+internal fun ConversationController.profileJumpBlocked(
+    appState: WhiteNoiseAppState,
+    targetId: String?,
+    requiresShowableTarget: Boolean,
+    ttsFocusSessionId: Long?,
+): Boolean =
+    requiresShowableTarget &&
+        ttsFocusSessionId == null &&
+        targetId != null &&
+        isProfileJumpTargetUnavailable(appState, targetId)
+
+/**
+ * Predictive-gesture counterpart of the plain BackHandler's #4892 return (see ConversationScreen):
+ * a gesture Back never reaches that handler (the shell's predictive pop wins), so when a return to
+ * group details is pending at the top of the ladder, a committed gesture consumes it instead.
+ * Registered only while pending; button Back keeps flowing through the plain handler.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ProfileJumpPredictiveBackHandler(
+    surfaceState: ConversationSurfaceState,
+    enabled: Boolean,
+) {
+    if (!enabled || !surfaceState.returnToGroupDetailsOnBack.value) return
+    PredictiveBackHandler { progress ->
+        progress.collect {}
+        surfaceState.consumeDetailsReturn()
+    }
+}
+
+/**
+ * The latest route- and account-scoped focus target for a focus effect, or [focusMessageId] itself
+ * outside a read-aloud session. Moved out of ConversationScreen so its effect stays within budget.
+ */
+internal fun latestFocusId(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    conversationAccountRef: String?,
+    ttsFocusSessionId: Long?,
+    focusMessageId: String?,
+): String? {
+    val sessionId = ttsFocusSessionId ?: return focusMessageId
+    return appState
+        .currentTtsConversationDestination()
+        ?.takeIf {
+            it.sessionId == sessionId &&
+                it.accountRef == conversationAccountRef &&
+                it.groupIdHex.equals(controller.group.groupIdHex, ignoreCase = true)
+        }?.passage
+        ?.messageIdHex
+}
 
 /** The canonical spelling of a message id, as MDK stores it: trimmed lowercase hex. */
 internal fun canonicalMessageId(messageIdHex: String): String = messageIdHex.trim().lowercase(Locale.ROOT)
@@ -112,7 +204,7 @@ internal suspend fun landSearchResult(steps: SearchResultLandingSteps): SearchTa
             val placement =
                 steps.center {
                     val current = steps.loadedRecord() ?: loadedRecord
-                    steps.hidden() || current?.noLongerShowable(steps.nowMillis()) == true
+                    steps.hidden() || current?.isNoLongerShowableAt(steps.nowMillis()) == true
                 }
             if (!steps.ownsNavigation() || placement == SearchResultPlacementOutcome.SUPERSEDED) return null
             if (placement == SearchResultPlacementOutcome.UNAVAILABLE) {

@@ -278,9 +278,11 @@ internal fun MainShell(
     // Visible active-list head provenance while a conversation opened from
     // ChatsScreen is foregrounded. Published back to the list only after
     // setChatListVisible(true) flushes pending recompute (issue #1313).
-    var chatListReturnHeadSnap by remember {
-        mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
-    }
+    val chatListReturnHeadSnapState =
+        remember {
+            mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
+        }
+    var chatListReturnHeadSnap by chatListReturnHeadSnapState
     // Active chat-list folder filter (null = All). Owned here so opening a
     // conversation does not dispose the selection when ChatsScreen leaves
     // composition (issue #1897).
@@ -367,10 +369,6 @@ internal fun MainShell(
     // Process-owned, so unmounting the shell for a frame cannot release the route's priority window (#586).
     val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate
 
-    /** Releases the process-owned priority window, only for [requestId] when one is given. */
-    fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
-        shellStateHolder.notificationFirstFrame.release(requestId)
-    }
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
         shellNavState =
@@ -1080,20 +1078,6 @@ internal fun MainShell(
         }
     }
 
-    // Navigate the shell to a (possibly different) group when a profile sheet's
-    // shared-group / Message action fires. The shell-owned profile coordinator
-    // uses this for both shell and in-conversation sheets (#635).
-    val openGroupFromProfile: (ChatListItem, Boolean) -> Unit = { item, justCreated ->
-        chatListReturnHeadSnap = openGroupFromProfileSheet(chatListReturnHeadSnap)
-        commitExplicitConversationOpen(item.group.groupIdHex)
-        selectedChatJustCreated = justCreated
-        // `justCreated` is true only for freshly-created DMs; group creation and
-        // existing-DM opens pass false. Reuse that DM-only invariant for the
-        // open-time subtitle hint (#998).
-        selectedChatOpenedAsDmHint = justCreated
-        shellNav(ShellNavEvent.OpenConversation(routeOf(item, ConversationOpenContext())))
-        appState.clearPresentedProfile()
-    }
     val openGroupFromGroupCreateCompletion: (ChatListItem, Long, ChatListReturnHead?) -> Unit = {
         item,
         requestToken,
@@ -1264,6 +1248,14 @@ internal fun MainShell(
             chatId = controllerChatId,
             runtimeGeneration = appState.runtimeGeneration,
         )
+    // Navigate the shell to a (possibly different) group when a profile sheet fires (#635).
+    val openGroupFromProfile =
+        shellStateHolder.profileOpenGroupAction(
+            selectedConversationSurfaceState,
+            chatListReturnHeadSnapState,
+            ::commitExplicitConversationOpen,
+            appState::clearPresentedProfile,
+        )
     val conversationTimelineVisibility = remember { ConversationTimelineVisibilityOwner<ConversationController>() }
     val currentConversationTimelineOwner by rememberUpdatedState(selectedConversationController)
     val currentConversationTimelineRequestId by
@@ -1403,7 +1395,7 @@ internal fun MainShell(
             conversationController?.terminalConversationUnavailable == true ||
             conversationController?.transcriptPresentationNeedsRetry == true
         ) {
-            releaseNotificationFirstFrameGate(requestId)
+            shellStateHolder.releaseNotificationFirstFrameGate(requestId)
             NotificationRouteTrace.finishRequest(requestId)
             return@LaunchedEffect
         }
@@ -1535,7 +1527,7 @@ internal fun MainShell(
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
                 requestId?.let {
-                    releaseNotificationFirstFrameGate(it)
+                    shellStateHolder.releaseNotificationFirstFrameGate(it)
                     NotificationRouteTrace.finishRequest(it)
                 }
             }
@@ -1911,6 +1903,7 @@ internal fun MainShell(
                                             selectedChat?.id == chat.id,
                                     focusMessageId = content.openContext.focusMessageId,
                                     focusFromSearch = content.openContext.focusFromSearch,
+                                    focusRequiresShowableTarget = content.openContext.focusRequiresShowableTarget,
                                     focusMessageRequestId = content.openContext.focusMessageRequestId,
                                     ttsFocusSessionId = content.openContext.ttsFocusSessionId,
                                     notificationOpenRequestId = content.openContext.notificationOpenRequestId,
@@ -1932,7 +1925,7 @@ internal fun MainShell(
                                     },
                                     onFirstFrameCommitted = {
                                         content.openContext.notificationRouteTraceRequestId?.let { requestId ->
-                                            releaseNotificationFirstFrameGate(requestId)
+                                            shellStateHolder.releaseNotificationFirstFrameGate(requestId)
                                             NotificationRouteTrace.endPhase(
                                                 requestId = requestId,
                                                 sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,

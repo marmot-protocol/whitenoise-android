@@ -971,7 +971,7 @@ internal fun MessageBubble(
                 MessageRowAction(
                     stringResource(R.string.chat_list_search_open_profile),
                     !mine && (showSenderName || showSenderAvatar),
-                ) { appState.presentProfile(appState.npub(record.sender)) },
+                ) { appState.openSenderProfile(controller, record.sender) },
                 MessageRowAction(stringResource(R.string.view_reactors), reactionTallies.isNotEmpty()) {
                     surfaces.openReactionDetails(null)
                 },
@@ -1230,7 +1230,7 @@ internal fun MessageBubble(
                     enabled = !textSelectionMode,
                     alignToBubbleBottom = reactionHostPresent,
                     rowOwnsSemantics = rowMerged,
-                    onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                    onClick = { appState.openSenderProfile(controller, record.sender) },
                 )
             }
             // The side discs sit in the bubble's empty opposite gutter, bottom-aligned with the bubble
@@ -1691,7 +1691,7 @@ internal fun MessageBubble(
                                     .messageRowChrome(rowMerged, appState.displayName(record.sender))
                                     .combinedClickable(
                                         enabled = !textSelectionMode,
-                                        onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                                        onClick = { appState.openSenderProfile(controller, record.sender) },
                                         onLongClick = {
                                             if (!deleted && !selectionMode && !textSelectionMode) {
                                                 pressState.longPressWindowPosition = null
