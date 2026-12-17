@@ -145,7 +145,8 @@ internal class ConversationVoiceOwnerReplacementTest : ConversationVoiceDownload
                 reference = scenario.oldFixture.references.getValue(scenario.voiceId),
             ) != null
         }
-        scenario.oldControl.awaitSuccessfulMaterializationReturn()
+        scenario.oldControl.awaitCancelledMaterializationReturn()
+        assertFalse(scenario.oldControl.successfulMaterializationReturned.isCompleted)
         scenario.newControl.awaitSuccessfulMaterializationReturn()
         scenario.newControl.awaitHydrationStarted()
 

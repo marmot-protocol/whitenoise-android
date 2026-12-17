@@ -37,11 +37,14 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun viewerCacheInvalidationRestartsOnlyAdmittedMaterialization() {
         val viewer = source("MediaVideoViewer.kt").substringAfter("internal fun VideoViewerPage(").normalized()
+        val lifecycle =
+            source("EphemeralVideoLifecycle.kt").functionBody("videoViewerMaterializationEffect").normalized()
 
+        assertTrue("videoViewerMaterializationEffect(" in viewer)
         assertTrue(
-            "LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile)" in viewer,
+            "LaunchedEffect( contentKey, sourceEpoch, isCurrent, reloadToken, localFileState.value," in lifecycle,
         )
-        assertTrue("if (shouldLoadVideoViewerFile(isCurrent, localFile, playbackInvalidated))" in viewer)
+        assertTrue("shouldLoadVideoViewerFile(isCurrent, localFileState.value, playbackInvalidated)" in lifecycle)
         assertTrue(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = false))
         assertFalse(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = true))
         assertFalse(shouldLoadVideoViewerFile(isCurrent = false, localFile = null, playbackInvalidated = false))
@@ -102,7 +105,10 @@ class AttachmentDownloadProductionWiringTest {
     fun visualMediaPolicyUsesAMonotonicIntentAndHandlesQueuedCancellation() {
         val image = source("MediaImageBubbles.kt").normalized()
         val video = mediaVideoSources().normalized()
-        val voice = source("MediaVoice.kt").normalized()
+        val voice =
+            listOf("MediaVoice.kt", "EphemeralPlaybackLifecycle.kt")
+                .joinToString("\n") { source(it) }
+                .normalized()
         val policy = source("AttachmentDownloadPolicy.kt").normalized()
 
         assertTrue("rememberVideoTileLoadState(" in source("MediaVideo.kt").functionBody("MediaVideoBubble"))
@@ -267,10 +273,15 @@ class AttachmentDownloadProductionWiringTest {
 
     private fun source(fileName: String): String = projectSource("ui/conversation/media/$fileName")
 
-    /** The video surfaces span the bubble, grid tile, cache and viewer files. */
+    /** The video surfaces span the bubble, grid tile, cache, viewer, and ephemeral lifecycle files. */
     private fun mediaVideoSources(): String =
-        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
-            .joinToString("\n") { source(it) }
+        listOf(
+            "MediaVideo.kt",
+            "MediaVideoGridTile.kt",
+            "MediaVideoCache.kt",
+            "MediaVideoViewer.kt",
+            "EphemeralVideoLifecycle.kt",
+        ).joinToString("\n") { source(it) }
 
     private fun projectSource(relativePath: String): String =
         appModuleFile("src/main/java/dev/ipf/whitenoise/android/$relativePath")

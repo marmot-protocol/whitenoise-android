@@ -37,6 +37,14 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Pre-publish edit cancellation rolls back pending optimistic overlay without clobbering newer edits",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerPendingEdit.kt",
+        "anchor": "suspend fun ConversationController.editMessage(",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

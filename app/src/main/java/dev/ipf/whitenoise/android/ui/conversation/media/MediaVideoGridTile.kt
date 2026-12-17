@@ -101,7 +101,10 @@ internal fun MediaVideoGridTile(
             localFile != null && !retry ->
                 tapScope.launch {
                     val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
-                    if (playable != null) {
+                    if (
+                        playable != null ||
+                        hasLocalVideoForReopen(controller, messageIdHex, attachmentIndex, load.retainedPlaintextOnEntry)
+                    ) {
                         onTap()
                     } else {
                         localFile = null
@@ -166,42 +169,14 @@ internal fun MediaVideoGridTile(
             TileTransferControl(load.transfer, ::downloadOrOpen, Modifier.align(Alignment.Center))
         }
         if (!load.transferShown) {
-            Surface(
-                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                shape = CircleShape,
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(VIDEO_PLAY_DISC_SIZE),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val readyPlay =
-                        load.sendingFromStagedFile || (!state.failed && load.cacheProbeReady && localFile != null)
-                    when {
-                        readyPlay ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_play_arrow),
-                                contentDescription = stringResource(R.string.reply_media_video),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        state.failed ->
-                            Icon(
-                                painterResource(R.drawable.ic_refresh),
-                                contentDescription = stringResource(R.string.video_failed),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        !load.cacheProbeReady -> VideoDiscProgressRing(openingLabel)
-                        !load.startDownload ->
-                            Icon(
-                                Icons.Default.ArrowDownward,
-                                contentDescription = stringResource(R.string.media_tap_to_download),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        else -> VideoDiscProgressRing()
-                    }
-                }
-            }
+            VideoGridTilePlayDisc(
+                readyPlay = load.sendingFromStagedFile || (!state.failed && load.cacheProbeReady && localFile != null),
+                failed = state.failed,
+                cacheProbeReady = load.cacheProbeReady,
+                startDownload = load.startDownload,
+                openingLabel = openingLabel,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
         VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         // An unplayable clip is dimmed rather than left looking merely slow; the centred Retry control already carries
@@ -230,6 +205,50 @@ internal fun MediaVideoGridTile(
             }
         }
         if (uploading) MediaTileUploadingScrim(Modifier.matchParentSize())
+    }
+}
+
+/** Centered play/download/retry/progress disc for one album video tile. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun VideoGridTilePlayDisc(
+    readyPlay: Boolean,
+    failed: Boolean,
+    cacheProbeReady: Boolean,
+    startDownload: Boolean,
+    openingLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = CircleShape,
+        modifier = modifier.size(VIDEO_PLAY_DISC_SIZE),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when {
+                readyPlay ->
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play_arrow),
+                        contentDescription = stringResource(R.string.reply_media_video),
+                        modifier = Modifier.size(24.dp),
+                    )
+                failed ->
+                    Icon(
+                        painterResource(R.drawable.ic_refresh),
+                        contentDescription = stringResource(R.string.video_failed),
+                        modifier = Modifier.size(24.dp),
+                    )
+                !cacheProbeReady -> VideoDiscProgressRing(openingLabel)
+                !startDownload ->
+                    Icon(
+                        Icons.Default.ArrowDownward,
+                        contentDescription = stringResource(R.string.media_tap_to_download),
+                        modifier = Modifier.size(24.dp),
+                    )
+                else -> VideoDiscProgressRing()
+            }
+        }
     }
 }
 

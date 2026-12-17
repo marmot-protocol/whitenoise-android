@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.media.MediaLifecycleAttachmentProbe
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.RestartAttachmentRetentionProbe
 import dev.ipf.whitenoise.android.media.sendAndroidFixtureMedia
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -82,6 +83,7 @@ class TileTransferDeviceTest {
     fun realTilesShowBytesCancelRetryAndComplete() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
+            setEphemeralPlaybackAppBackgrounded(false)
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("allowControlledAttachmentProbe") == "true")
             check(context.packageName == "dev.ipf.whitenoise.android.medialatency")
