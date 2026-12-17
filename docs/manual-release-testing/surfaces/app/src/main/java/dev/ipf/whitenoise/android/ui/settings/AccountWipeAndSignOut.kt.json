@@ -39,7 +39,7 @@
           "SET-001",
           "ACC-009",
           "SET-072",
-          "SET-104"
+          "SET-122"
         ]
       },
       {
@@ -229,7 +229,7 @@
         "anchor": "R.string.sign_out_sheet_changes_body",
         "test_ids": [
           "SET-001",
-          "SET-104"
+          "SET-122"
         ]
       },
       {
@@ -246,7 +246,7 @@
         "anchor": "R.string.sign_out_sheet_stays_body",
         "test_ids": [
           "SET-001",
-          "SET-104"
+          "SET-122"
         ]
       },
       {
