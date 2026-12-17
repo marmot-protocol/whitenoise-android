@@ -31,6 +31,16 @@
         ]
       },
       {
+        "surface": "ShareConnectScannerHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ShareConnectScreen.kt",
+        "anchor": "fun ShareConnectScannerHost(",
+        "test_ids": [
+          "SET-001",
+          "NAV-004",
+          "ACC-019"
+        ]
+      },
+      {
         "surface": "ShareConnectScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ShareConnectScreen.kt",
         "anchor": "fun ShareConnectScreen(",
@@ -57,7 +67,8 @@
         "anchor": "fun ShareProfileContent(",
         "test_ids": [
           "SET-001",
-          "NAV-004"
+          "NAV-004",
+          "FIND-007"
         ]
       },
       {

@@ -12,20 +12,27 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.qr.warningToastRes
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** New-group-only picker; Add Members retains its separate selection and auto-resolution contract. */
@@ -77,6 +84,7 @@ private fun NewGroupRecipientAccountScreen(
     var retry by remember { mutableIntStateOf(0) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
+    var scanRequestToken by remember { mutableLongStateOf(0L) }
     val resolution = rememberRecipientResolution(query, appState, retry)
     val addressFallback =
         ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05 &&
@@ -95,7 +103,7 @@ private fun NewGroupRecipientAccountScreen(
         if (identifier && resolution.resolvedHex != null) {
             resolvedHex
                 ?.let { hex ->
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npub(hex)))
+                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npubForDisplay(hex)))
                 }.orEmpty()
         } else {
             recipientDirectoryMatches(
@@ -158,51 +166,80 @@ private fun NewGroupRecipientAccountScreen(
             NewGroupRecipientActions(
                 back = { leave(onBack) },
                 confirm = { leave(onConfirm) },
-                scan = { if (owner.isCurrent()) scannerSession = ++nextScannerSession },
+                scan = {
+                    if (owner.isCurrent()) {
+                        scanRequestToken++
+                        scannerSession = ++nextScannerSession
+                    }
+                },
                 pasteRejected = {
                     if (owner.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
                 },
                 retry = { if (owner.isCurrent()) retry++ },
                 toggle = ::toggle,
                 profile = { candidate, origin ->
-                    if (owner.isCurrent()) {
-                        if (candidate.searchProfile != null) {
-                            appState.presentDiscoveredProfile(
-                                candidate.npub,
-                                candidate.searchProfile,
-                                origin = origin,
-                            )
-                        } else {
-                            appState.presentProfile(candidate.npub, origin = origin)
-                        }
-                    }
+                    if (owner.isCurrent()) presentCandidateProfile(appState, candidate, origin)
                 },
             ),
-        isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null },
+        isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
         addressLookupFailed = recipientAddressLookupFailed(query, resolution.state),
     )
+    val scanScope = rememberCoroutineScope()
     scannerSession?.takeIf { owner.isCurrent() }?.let { token ->
-        scannerContent(
-            { if (scannerSession == token) scannerSession = null },
-            { raw ->
-                if (owner.isCurrent() && scannerSession == token) {
-                    scannerSession = null
-                    applyRecipientQrScan(raw, appState, queryState)
+        scannerContent({ if (scannerSession == token) scannerSession = null }) { raw ->
+            if (owner.isCurrent() && scannerSession == token) {
+                scannerSession = null
+                val requestToken = ++scanRequestToken
+                applyRecipientQrScan(raw, appState, queryState, scanScope) {
+                    owner.isCurrent() && scanRequestToken == requestToken
                 }
-            },
-        )
+            }
+        }
     }
 }
 
-private fun applyRecipientQrScan(
+/** Opens [candidate]'s profile sheet without crossing the FFI synchronously on Main. */
+private fun presentCandidateProfile(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    origin: androidx.compose.ui.geometry.Rect?,
+) {
+    if (candidate.searchProfile != null) {
+        if (candidate.npub.isNotBlank()) {
+            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
+        } else {
+            appState.openAccountProfileWith(candidate.accountIdHex) { npub ->
+                appState.presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
+            }
+        }
+    } else if (candidate.npub.isNotBlank()) {
+        appState.presentProfile(candidate.npub, origin = origin)
+    } else {
+        appState.presentAccountProfileAsync(candidate.accountIdHex, origin = origin)
+    }
+}
+
+/**
+ * Resolves a scanned group-recipient QR off-main and applies it only while [isCurrent] holds and
+ * the user has not edited [queryState] since the scan was accepted.
+ */
+internal fun applyRecipientQrScan(
     raw: String,
     appState: WhiteNoiseAppState,
     queryState: TextFieldState,
+    scope: kotlinx.coroutines.CoroutineScope,
+    isCurrent: () -> Boolean = { true },
 ) {
-    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, appState::accountIdHexForMention)) {
-        is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
-        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
-        else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
+    val initialQuery = queryState.text.toString()
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val outcome =
+            QrScanResult.resolveSuspend(raw, QrScanUseCase.PickRecipient, appState::resolveNostrEntityAccountIdHex)
+        if (!isCurrent() || queryState.text.toString() != initialQuery) return@launch
+        when (outcome) {
+            is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
+            is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+            else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
+        }
     }
 }
 

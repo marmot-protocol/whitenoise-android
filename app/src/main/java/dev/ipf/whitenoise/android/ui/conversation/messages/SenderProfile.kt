@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
 
@@ -15,5 +16,6 @@ internal fun WhiteNoiseAppState.openSenderProfile(
     controller: ConversationController,
     senderHex: String,
 ) {
-    presentProfileInGroup(npub(senderHex), controller.profileGroupContextFor(senderHex))
+    val groupContext = controller.profileGroupContextFor(senderHex)
+    openAccountProfileWith(senderHex) { npub -> presentProfileInGroup(npub, groupContext) }
 }

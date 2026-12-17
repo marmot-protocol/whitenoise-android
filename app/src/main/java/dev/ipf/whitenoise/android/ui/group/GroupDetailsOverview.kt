@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.common.ErrorCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedContentHubRow
@@ -80,8 +81,10 @@ internal fun GroupDetailsOverview(
                     Modifier
                         .fillMaxSize()
                         .then(inputs.viewportModifier)
-                        .fadingVerticalScroll(inputs.detailsScrollState)
-                        .testTag("chat_info.list")
+                        .fadingVerticalScroll(
+                            inputs.detailsScrollState,
+                            backdrop = rememberSurfaceContainerLowBackdrop(),
+                        ).testTag("chat_info.list")
                         .padding(bottom = 24.dp),
                 ) {
                     GroupDetailsHeroSection(inputs)

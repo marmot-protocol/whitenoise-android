@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.PREVIOUS_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_ID
@@ -10,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ConversationActionFixtures.native
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -66,6 +68,7 @@ class ProfileGroupContextWiringTest {
             val state = appState(native { _, _ -> null })
             val controller = controller(state)
 
+            state.profiles.npubs.put(TARGET_ID, "npub-$TARGET_ID")
             state.openSenderProfile(controller, TARGET_ID)
 
             assertEquals(state.npub(TARGET_ID), state.pendingProfileNpub)
@@ -86,9 +89,19 @@ class ProfileGroupContextWiringTest {
                 initialIsDm = true,
             )
 
+        state.profiles.npubs.put(TARGET_ID, "npub-$TARGET_ID")
         state.openSenderProfile(controller, TARGET_ID)
 
         assertEquals(state.npub(TARGET_ID), state.pendingProfileNpub)
         assertNull(state.pendingProfileGroupContext)
+    }
+
+    /** Sender taps must retain upstream's off-main, latest-wins identity presentation boundary. */
+    @Test
+    fun senderProfileUsesAsyncIdentityResolution() {
+        val source = mainSourceFile("ui/conversation/messages/SenderProfile.kt").readText()
+        assertTrue(source.contains("openAccountProfileWith(senderHex)"))
+        assertTrue(source.contains("presentProfileInGroup(npub, groupContext)"))
+        assertFalse(source.contains("npub(senderHex)"))
     }
 }

@@ -258,7 +258,7 @@ internal class NotificationCardContent(
         val self =
             Person
                 .Builder()
-                .setName(content.selfName)
+                .setName(content.selfName.ifBlank { context.getString(R.string.unknown) })
                 .setKey(content.selfKey)
                 .build()
         // Cap carried-forward history; otherwise every post serializes it unbounded across Binder.

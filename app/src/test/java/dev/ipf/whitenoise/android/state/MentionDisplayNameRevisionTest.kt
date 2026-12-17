@@ -59,7 +59,13 @@ class MentionDisplayNameRevisionTest {
         runTest(dispatcher) {
             val appState = appState()
             repeat(20) { assertNull(appState.mentionDisplayName(MENTION)) }
-            assertEquals("bech32 to hex must be memoized across recompositions", 1, resolverCalls.get())
+            assertEquals("bech32 to hex must not cross the resolver synchronously on Main", 0, resolverCalls.get())
+            assertEquals("a miss must not start a fetch while composing", 0, refreshRequests.get())
+            runCurrent()
+            assertEquals("bech32 to hex must coalesce across recompositions", 1, resolverCalls.get())
+            assertEquals("warming the entity id must not start a relay fetch inline", 0, refreshRequests.get())
+            repeat(20) { assertNull(appState.mentionDisplayName(MENTION)) }
+            assertEquals("warmed bech32 to hex must be memoized across recompositions", 1, resolverCalls.get())
             assertEquals("a miss must not start a fetch while composing", 0, refreshRequests.get())
             runCurrent()
         }
@@ -68,6 +74,7 @@ class MentionDisplayNameRevisionTest {
     fun mentionInvalidatesOnlyForItsOwnProfileAndNameArrivesWithIt() =
         runTest(dispatcher) {
             val appState = appState()
+            appState.warmNostrEntityAccountIdsBlocking(listOf(MENTION))
             val invalidations = AtomicInteger(0)
             val observer = SnapshotStateObserver { it() }
             observer.start()
@@ -136,6 +143,7 @@ class MentionDisplayNameRevisionTest {
     fun mentionPrefersPrivateNicknameWithoutKind0ProfileAndUpdatesOnRenameAndClear() =
         runTest(dispatcher) {
             val appState = appState(profileReader = { null })
+            appState.warmNostrEntityAccountIdsBlocking(listOf(MENTION))
             val invalidations = AtomicInteger(0)
             val observer = SnapshotStateObserver { it() }
             observer.start()
@@ -182,6 +190,7 @@ class MentionDisplayNameRevisionTest {
     fun mentionKeepsPrivateNicknameOverLatePublicMetadataUntilCleared() =
         runTest(dispatcher) {
             val appState = appState()
+            appState.warmNostrEntityAccountIdsBlocking(listOf(MENTION))
             try {
                 appState.setContactNickname(PEER_ID, "Build agent")
                 assertEquals("Build agent", appState.mentionDisplayName(MENTION))
@@ -208,6 +217,7 @@ class MentionDisplayNameRevisionTest {
     fun mentionPrivateNicknameIsScopedToViewingAccount() =
         runTest(dispatcher) {
             val appState = appState(accounts = listOf(activeAccount(), secondAccount()))
+            appState.warmNostrEntityAccountIdsBlocking(listOf(MENTION))
             try {
                 appState.setContactNickname(PEER_ID, "Build agent")
                 assertEquals("Build agent", appState.mentionDisplayNameFor(ACCOUNT_REF, MENTION))
@@ -238,6 +248,7 @@ class MentionDisplayNameRevisionTest {
             profileReader = profileReader,
             profileDisplayNameReader = { null },
             profileRefreshRequest = { refreshRequests.incrementAndGet() },
+            marmotIoDispatcher = dispatcher,
         ).also { fixture = it }
     }
 

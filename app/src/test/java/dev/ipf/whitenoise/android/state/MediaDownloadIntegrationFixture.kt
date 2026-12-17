@@ -98,6 +98,16 @@ internal class MediaDownloadIntegrationFixture(
         nativePhases[key(request.accountRef, request.groupIdHex, target)] = phase
     }
 
+    /** Removes MDK's retained local asset for [index] so the attachment becomes genuinely remote again. */
+    fun evictNativeAsset(index: Int) {
+        val request = qualifiedRequest(index)
+        val target = AttachmentLocalTargetFfi(request.messageIdHex, checkNotNull(request.sourceMessageIdHex), 0u)
+        val entryKey = key(request.accountRef, request.groupIdHex, target)
+        jobs.remove(entryKey)
+        nativePhases.remove(entryKey)
+        jobAdmissions.update { it + 1L }
+    }
+
     val nativeAssetReads = AtomicInteger()
 
     /** Native progress feeds actually opened, distinct from one-shot metadata probes. */

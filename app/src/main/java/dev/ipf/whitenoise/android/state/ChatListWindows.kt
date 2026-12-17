@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -89,7 +90,7 @@ internal class ChatListWindowSet private constructor(
 ) {
     private val cursors = initial.mapValues { (_, snapshot) -> ChatListWindowCursor(snapshot) }
     private val installed = initial.toMutableMap()
-    private val lifetime = ChatListWindowLifetime(handles)
+    private val lifetime = ChatListWindowLifetime(handles, ioDispatcher)
     private val frameLock = lifetime.lock
     private var revision = 0L
     private val commands = Mutex()
@@ -336,13 +337,13 @@ internal class ChatListWindowSet private constructor(
 
     companion object {
         /**
-         * Opens every rendered view and consumes each initial replacement; closes all handles if any open
-         * fails. When MarmotKit refuses the windows and [openFallback] is given, the set is built from that
-         * single whole-list handle instead, so the account still gets a live chat list. The refusal is
+         * Opens every rendered view and consumes each initial replacement; closes all handles off-Main if any open
+         * fails or cancels. When MarmotKit refuses the windows and [openFallback] is given, the set is built from
+         * that single whole-list handle instead, so the account still gets a live chat list. The refusal is
          * logged as a release-safe marker because it is exactly the evidence a field report needs.
-         * [ioDispatcher] runs the native window calls; tests may pass one they drive.
+         * [ioDispatcher] runs the native window calls and cleanup; tests may pass one they drive.
          */
-        @Suppress("TooGenericExceptionCaught") // Any failure while opening must release the handles opened so far.
+        @Suppress("SuspendFunInFinallySection") // closeHandlesOffMain runs cleanup under NonCancellable + ioDispatcher.
         suspend fun open(
             account: String,
             openFallback: (suspend (account: String) -> ChatListWindowHandle)? = null,
@@ -350,39 +351,45 @@ internal class ChatListWindowSet private constructor(
             openWindow: suspend (account: String, view: ChatListViewFfi) -> ChatListWindowHandle,
         ): ChatListWindowSet {
             val handles = LinkedHashMap<ChatListWindowKey, ChatListWindowHandle>()
+            var opened: ChatListWindowSet? = null
+            var refusal: MarmotKitException? = null
             try {
                 for (view in CHAT_LIST_WINDOW_VIEWS) handles[ChatListWindowKey(view)] = openWindow(account, view)
-                return ChatListWindowSet(handles, initialReplacements(handles, ioDispatcher), ioDispatcher)
+                opened = ChatListWindowSet(handles, initialReplacements(handles, ioDispatcher), ioDispatcher)
             } catch (refused: MarmotKitException) {
-                handles.values.forEach { handle -> runCatching { handle.close() } }
-                val fallback = openFallback ?: throw refused
-                val marker = releaseFailureMarker("CHAT_LIST_WINDOW_OPEN", refused)
-                Log.e("DMChats", "$marker fallback=presented_list")
-                val whole = linkedMapOf(ChatListWindowKey(ChatListViewFfi.CHATS) to fallback(account))
-                return openOrClose(whole) {
-                    ChatListWindowSet(whole, initialReplacements(whole, ioDispatcher), ioDispatcher)
-                }
-            } catch (throwable: Throwable) {
-                handles.values.forEach { handle -> runCatching { handle.close() } }
-                throw throwable
+                refusal = refused
+            } finally {
+                if (opened == null) closeHandlesOffMain(handles.values, ioDispatcher)
+            }
+            if (opened != null) return opened
+            val refused = checkNotNull(refusal)
+            val fallback = openFallback ?: throw refused
+            val marker = releaseFailureMarker("CHAT_LIST_WINDOW_OPEN", refused)
+            Log.e("DMChats", "$marker fallback=presented_list")
+            val whole = LinkedHashMap<ChatListWindowKey, ChatListWindowHandle>()
+            return openOrClose(whole, ioDispatcher) {
+                whole[ChatListWindowKey(ChatListViewFfi.CHATS)] = fallback(account)
+                ChatListWindowSet(whole, initialReplacements(whole, ioDispatcher), ioDispatcher)
             }
         }
 
         /**
          * Opens the selected folder's own windows, one per view it covers, with their first replacements. The set
          * lives beside the plain one, so opening, failing or closing it never touches the plain windows. Any failure
-         * closes the handles opened so far and propagates, the caller decides whether to retry.
+         * or cancellation closes the handles opened so far off-Main and propagates, the caller decides whether to
+         * retry.
          */
         suspend fun openFolder(
             account: String,
             folder: ChatFolderWindows,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): ChatListWindowSet {
             val handles = LinkedHashMap<ChatListWindowKey, ChatListWindowHandle>()
-            return openOrClose(handles) {
+            return openOrClose(handles, ioDispatcher) {
                 for (view in folder.query.views) {
                     handles[ChatListWindowKey(view, folder = true)] = folder.open(account, folder.query.forView(view))
                 }
-                ChatListWindowSet(handles, initialReplacements(handles))
+                ChatListWindowSet(handles, initialReplacements(handles, ioDispatcher), ioDispatcher)
             }
         }
 
@@ -390,23 +397,40 @@ internal class ChatListWindowSet private constructor(
         suspend fun openComplete(
             account: String,
             open: suspend (String) -> ChatListWindowHandle,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): ChatListWindowSet {
-            val handles = linkedMapOf(ChatListWindowKey(ChatListViewFfi.CHATS) to open(account))
-            return openOrClose(handles) { ChatListWindowSet(handles, initialReplacements(handles)) }
+            val handles = LinkedHashMap<ChatListWindowKey, ChatListWindowHandle>()
+            return openOrClose(handles, ioDispatcher) {
+                handles[ChatListWindowKey(ChatListViewFfi.CHATS)] = open(account)
+                ChatListWindowSet(handles, initialReplacements(handles, ioDispatcher), ioDispatcher)
+            }
         }
 
-        /** Runs [build] and closes every handle in [handles] if it fails, so a half-open set cannot leak. */
-        @Suppress("TooGenericExceptionCaught") // Any failure must release the handles opened so far.
-        private inline fun openOrClose(
+        /** Runs [build] and closes every handle in [handles] off-Main if it fails or cancels. */
+        @Suppress("SuspendFunInFinallySection") // closeHandlesOffMain runs cleanup under NonCancellable + ioDispatcher.
+        private suspend inline fun openOrClose(
             handles: OpenedWindows,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             build: () -> ChatListWindowSet,
-        ): ChatListWindowSet =
+        ): ChatListWindowSet {
+            var opened: ChatListWindowSet? = null
             try {
-                build()
-            } catch (failure: Throwable) {
-                handles.values.forEach { handle -> runCatching { handle.close() } }
-                throw failure
+                return build().also { opened = it }
+            } finally {
+                if (opened == null) closeHandlesOffMain(handles.values, ioDispatcher)
             }
+        }
+
+        /** Releases [handles] under [NonCancellable] on [ioDispatcher] so cancellation never closes handles on Main. */
+        private suspend fun closeHandlesOffMain(
+            handles: Collection<ChatListWindowHandle>,
+            ioDispatcher: CoroutineDispatcher,
+        ) {
+            if (handles.isEmpty()) return
+            withContext(NonCancellable + ioDispatcher) {
+                handles.forEach { handle -> runCatching { handle.close() } }
+            }
+        }
 
         private suspend fun initialReplacements(
             handles: OpenedWindows,

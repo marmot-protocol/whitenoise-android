@@ -158,7 +158,7 @@
       {
         "surface": "Automatic height estimate is read only when sizing uses it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "if (sizingEstimateNeeded) automaticLayoutEstimate",
+        "anchor": "automaticLayoutEstimate?.takeIf { sizingEstimateNeeded",
         "test_ids": [
           "CON-024",
           "CON-017"

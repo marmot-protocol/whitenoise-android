@@ -54,10 +54,10 @@ private fun stickerLibraryFor(
         packs = { installedOnly, search ->
             appState.marmotIo { stickerPacks(account(), installedOnly, search, STICKER_PACK_LIST_LIMIT) }
         },
-        syncPacks = { appState.marmotIo { syncStickerPacks(account()) } },
-        fetchPack = { input -> appState.marmotIo { fetchStickerPack(account(), input) } },
-        installPack = { input -> appState.marmotIo { installStickerPack(account(), input) } },
-        uninstallPack = { input -> appState.marmotIo { uninstallStickerPack(account(), input) } },
+        syncPacks = { appState.marmotTransfer { syncStickerPacks(account()) } },
+        fetchPack = { input -> appState.marmotTransfer { fetchStickerPack(account(), input) } },
+        installPack = { input -> appState.marmotTransfer { installStickerPack(account(), input) } },
+        uninstallPack = { input -> appState.marmotTransfer { uninstallStickerPack(account(), input) } },
         packShareLink = { coordinate -> appState.marmotIo { stickerPackShareLink(account(), coordinate) } },
     )
 }
@@ -80,7 +80,7 @@ private fun stickerAssetCacheFor(
             val account = accountRef ?: return@StickerAssetCache null
             val asset =
                 runCatchingCancellable {
-                    appState.marmotIo { fetchStickerAsset(account, key.ref) }
+                    appState.marmotTransfer { fetchStickerAsset(account, key.ref) }
                 }.onFailure { failure ->
                     Log.w("StickerAssetCache", "sticker_fetch_failed type=${failure.javaClass.simpleName}")
                 }.getOrThrow()

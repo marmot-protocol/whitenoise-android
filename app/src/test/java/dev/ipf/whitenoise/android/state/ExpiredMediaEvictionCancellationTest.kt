@@ -89,7 +89,10 @@ class ExpiredMediaEvictionCancellationTest {
                     groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
                     startOnConstruction = true,
                 )
-            val voiceDir = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, MediaCacheDirs.VOICE)
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            (appContext.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                ?.awaitStartupPlaybackSweepForTests()
+            val voiceDir = File(appContext.cacheDir, MediaCacheDirs.VOICE)
             val copy =
                 File(voiceDir, playbackPlaintextFileName(EXPIRED, 0, 1uL, "m4a")).apply {
                     parentFile?.mkdirs()
@@ -503,17 +506,25 @@ class ExpiredMediaEvictionCancellationTest {
         failureKind = null,
     )
 
+    /** Creates one legacy playback fixture after any process-startup sweep on [cacheDir] has settled. */
     private fun playbackCopy(
         cacheDir: File,
         directory: String,
         messageId: String,
         extension: String,
         hash: String,
-    ): File =
-        File(File(cacheDir, directory), playbackPlaintextFileName(messageId, 0, 1uL, extension, hash)).apply {
+    ): File {
+        if (cacheDir == context.cacheDir) {
+            runBlocking {
+                (context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                    ?.awaitStartupPlaybackSweepForTests()
+            }
+        }
+        return File(File(cacheDir, directory), playbackPlaintextFileName(messageId, 0, 1uL, extension, hash)).apply {
             parentFile?.mkdirs()
             writeBytes(byteArrayOf(1))
         }
+    }
 
     private fun reference(ciphertextSha256: String = HASH) =
         MediaAttachmentReferenceFfi(

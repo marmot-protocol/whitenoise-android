@@ -184,6 +184,7 @@ internal class NotificationBootstrapTestFixture(
     notificationFirstPostTimingObserver: ((NotificationFirstPostTimingEvent) -> Unit)? = null,
     notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    marmotTransferDispatcher: CoroutineDispatcher = marmotIoDispatcher,
     pushWakeStorageDispatcher: CoroutineDispatcher = Dispatchers.IO,
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
@@ -520,6 +521,7 @@ internal class NotificationBootstrapTestFixture(
             notificationSubscriber = { subscribe() },
             notificationDispatcher = notificationDispatchGate ?: notificationDispatcher,
             marmotIoDispatcher = marmotIoDispatcher,
+            marmotTransferDispatcher = marmotTransferDispatcher,
             notificationReceiverTimeoutMillis = receiverTimeoutMillisState::get,
             pushWakeNowMs = pushWakeNowMs,
             pushWakeStorageDispatcher = pushWakeStorageDispatcher,
@@ -813,8 +815,9 @@ internal class NotificationBootstrapTestFixture(
         check(updates.trySend(update).isSuccess) { "Notification fixture channel is closed" }
     }
 
-    fun warmNpubCache() {
-        appState.shortNpub(update.sender.accountIdHex)
+    /** Pre-warms the sender's npub cache off-main before resetting the test call counter. */
+    suspend fun warmNpubCache() {
+        appState.resolveNpubForDisplay(update.sender.accountIdHex)
         npubCalls.set(0)
     }
 

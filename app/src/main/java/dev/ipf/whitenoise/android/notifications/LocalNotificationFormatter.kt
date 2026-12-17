@@ -283,7 +283,7 @@ object LocalNotificationFormatter {
     ): LocalNotificationContent? {
         val kind = contentKind(update) ?: return null
         val isGroupConversation = !update.isDm && !useDirectLayout
-        val senderName = emojiLabel(senderName(update.sender, senderNameOverride, shortNpub))
+        val senderName = emojiLabel(senderName(update.sender, senderNameOverride, shortNpub, context))
         val payloadGroup = clean(update.groupName)?.let(emojiLabel)
         val conversationTitle =
             if (isGroupConversation) {
@@ -329,7 +329,7 @@ object LocalNotificationFormatter {
             body = body,
             senderName = senderName,
             senderKey = update.sender.accountIdHex,
-            selfName = emojiLabel(displayName(update.receiver, shortNpub)),
+            selfName = emojiLabel(displayName(update.receiver, shortNpub, context)),
             selfKey = update.receiver.accountIdHex,
             isGroupConversation = isGroupConversation,
             conversationTitle = conversationTitle,
@@ -534,17 +534,21 @@ object LocalNotificationFormatter {
         user: NotificationUserFfi,
         override: String?,
         shortNpub: (String) -> String,
-    ): String = clean(override) ?: displayName(user, shortNpub)
+        context: Context? = null,
+    ): String = clean(override) ?: displayName(user, shortNpub, context)
 
-    // MDK fills `displayName` from whatever identity it holds, which can be the raw account key when the
-    // sender has published no profile. A key is not a name: it is rejected here so the abbreviated identity
-    // below is what a reader sees (device report on #2616).
+    /**
+     * Resolves a non-empty display name for [user], rejecting raw key fallbacks from MDK (#2616)
+     * and falling back to Unknown if [shortNpub] is cold.
+     */
     private fun displayName(
         user: NotificationUserFfi,
         shortNpub: (String) -> String,
+        context: Context? = null,
     ): String =
         clean(user.displayName)?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
-            ?: shortNpub(user.accountIdHex)
+            ?: shortNpub(user.accountIdHex).takeIf(String::isNotBlank)
+            ?: text(context, R.string.unknown, "Unknown")
 
     /** Strips unsafe display characters and collapses whitespace, or null when nothing remains. */
     private fun clean(value: String?): String? =

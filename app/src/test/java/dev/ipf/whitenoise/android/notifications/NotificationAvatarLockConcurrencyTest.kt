@@ -174,24 +174,24 @@ class NotificationAvatarLockConcurrencyTest {
                                 TINY_PNG
                             },
                         ),
-                    marmotIoDispatcher = marmotDispatcher,
+                    marmotTransferDispatcher = marmotDispatcher,
                 )
 
-            // Step 1: resolve loader while unlocked (`groupDetails` runs immediately on marmotDispatcher).
+            // Step 1: resolve loader while unlocked (`groupDetails` runs immediately on marmotIo).
             val loader = requireNotNull(state.encryptedGroupIdentityLoader(groupUpdate()))
 
-            // Step 2: hold the Marmot dispatcher so the marmotIo download task queues without executing yet.
+            // Step 2: hold the transfer dispatcher so the marmotTransfer download task queues without executing yet.
             val downloadQueued = marmotDispatcher.hold()
             try {
-                // Step 3: invoke loader while unlocked; wait until permit is acquired and marmotIo dispatches.
+                // Step 3: invoke loader while unlocked; wait until permit is acquired and marmotTransfer dispatches.
                 val pendingLoad = async(Dispatchers.Default) { loader() }
                 downloadQueued.await()
                 assertEquals("native download has not run while dispatcher is held", 0, blossomDownloads.get())
 
-                // Step 4: engage lock before releasing the queued marmotIo runnable -> zero Blossom downloads.
+                // Step 4: engage lock before releasing the queued marmotTransfer runnable -> zero Blossom downloads.
                 setDeviceLocked(true)
                 marmotDispatcher.release()
-                assertNull("queued marmotIo Blossom download must return null when locked", pendingLoad.await())
+                assertNull("queued marmotTransfer Blossom download must return null when locked", pendingLoad.await())
                 assertEquals("zero native downloadGroupBlossomImage calls after lock", 0, blossomDownloads.get())
 
                 // Step 5: unlock and retry immediately -> succeeds with no failure cooldown.
@@ -439,6 +439,7 @@ class NotificationAvatarLockConcurrencyTest {
         profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
         runtime: AppMarmotRuntime? = null,
         marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+        marmotTransferDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotTransfer,
     ): WhiteNoiseAppState {
         val prefs = context.getSharedPreferences("wn-5394-conc-${UUID.randomUUID()}", Context.MODE_PRIVATE)
         return WhiteNoiseAppState(
@@ -451,6 +452,7 @@ class NotificationAvatarLockConcurrencyTest {
             profileRefreshRequest = {},
             initialMarmotRuntime = runtime,
             marmotIoDispatcher = marmotIoDispatcher,
+            marmotTransferDispatcher = marmotTransferDispatcher,
             preferences = prefs,
         ).apply {
             runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)

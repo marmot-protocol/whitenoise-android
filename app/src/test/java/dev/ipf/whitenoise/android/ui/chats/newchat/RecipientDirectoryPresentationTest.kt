@@ -40,6 +40,16 @@ class RecipientDirectoryPresentationTest {
         }
     }
 
+    /** Discovery remains visible during a root lookup and after a missing underscore record. */
+    @Test fun unresolvedBareDomainKeepsLocalMatches() {
+        assertFalse(isPlainNameQuery("example.com") { null })
+        assertTrue(usesRecipientDirectorySearch("example.com"))
+        assertEquals(listOf(discovered), matches("example.com"))
+        val local = RecipientSearch.Candidate(bob, "example.com", "npub1bob")
+        assertEquals(listOf(local), recipientDirectoryMatches("example.com", null, listOf(local), emptyList(), alice))
+        assertTrue(recipientAddressLookupFailed("example.com", RecipientPreviewState.Invalid))
+    }
+
     /** Finishing the domain must not turn a directory match into an empty result. */
     @Test fun completingAddressKeepsDirectoryDiscovery() {
         for (query in listOf("bob@example", "bob@example.co", "bob@example.com", " bob@example.com ")) {

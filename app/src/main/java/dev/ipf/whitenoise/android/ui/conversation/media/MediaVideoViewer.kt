@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,8 +33,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.playbackErrorInvalidatesAttachmentCache
-import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
@@ -99,22 +99,19 @@ internal fun VideoViewerPage(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val playbackRecoveryJob = remember(contentKey) { mutableStateOf<Job?>(null) }
-    DisposableEffect(playbackRecoveryJob) {
-        onDispose { playbackRecoveryJob.value?.cancel() }
-    }
-    var localFile by
+    cancelJobOnStopOrDisposeEffect(playbackRecoveryJob)
+    val fallbackResumePositions = remember(contentKey) { VideoResumePositions(capacity = 1) }
+    val pendingSeekAfterRetireMs = remember(contentKey) { mutableStateOf<Long?>(null) }
+    val localFileState =
         rememberCachedVideoAttachmentFileState(
             context = context,
             messageIdHex = messageIdHex,
             attachmentIndex = attachmentIndex,
             reference = reference,
         ).file
-    var playbackInvalidated by remember(contentKey) {
-        mutableStateOf(false)
-    }
-    var cacheInvalidating by remember(contentKey) {
-        mutableStateOf(false)
-    }
+    var localFile by localFileState
+    var playbackInvalidated by remember(contentKey) { mutableStateOf(false) }
+    var cacheInvalidating by remember(contentKey) { mutableStateOf(false) }
     var loadFailed by remember(contentKey) { mutableStateOf(false) }
     var reloadToken by remember(contentKey) { mutableIntStateOf(0) }
     val transfer =
@@ -128,22 +125,22 @@ internal fun VideoViewerPage(
             observeNative = isCurrent && localFile == null && (!playbackInvalidated || cacheInvalidating),
             failedLocally = loadFailed,
         )
-    LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile) {
-        if (shouldLoadVideoViewerFile(isCurrent, localFile, playbackInvalidated)) {
-            loadFailed = false
-            val resolved =
-                resolveVideoViewerFileSafely(
-                    videoFileResolver = videoFileResolver,
-                    context = context,
-                    controller = controller,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                )
-            if (resolved != null) localFile = resolved else loadFailed = true
-        }
-    }
+    videoViewerMaterializationEffect(
+        contentKey = contentKey,
+        sourceEpoch = reference.sourceEpoch,
+        isCurrent = isCurrent,
+        reloadToken = reloadToken,
+        playbackInvalidated = playbackInvalidated,
+        localFileState = localFileState,
+        videoFileResolver = videoFileResolver,
+        context = context,
+        controller = controller,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        reference = reference,
+        mine = mine,
+        onLoadFailedChanged = { loadFailed = it },
+    )
     val file = localFile
     if (file == null) {
         // Without a player there are no controls to reveal hidden chrome, so a page that loads or loses its
@@ -186,42 +183,39 @@ internal fun VideoViewerPage(
         return
     }
     val playerKey = videoViewerPlayerKey(file, messageIdHex, attachmentIndex, reference)
+    var retiredOnEnd by remember(playerKey) { mutableStateOf(false) }
     val exo =
         remember(playerKey) {
-            requireNotNull(localVideoPlayer(context, android.net.Uri.fromFile(file)))
-                .apply {
-                    setAudioAttributes(videoPlaybackAudioAttributes, true)
-                    setHandleAudioBecomingNoisy(true)
-                    addListener(
-                        object : androidx.media3.common.Player.Listener {
-                            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                if (!playbackErrorInvalidatesAttachmentCache(error)) return
-                                if (playbackInvalidated || cacheInvalidating) return
-                                playbackInvalidated = true
-                                cacheInvalidating = true
-                                playbackRecoveryJob.value =
-                                    scope.launch {
-                                        try {
-                                            clearVideoAttachmentCacheAfterPlaybackFailure(
-                                                context = context,
-                                                controller = controller,
-                                                messageIdHex = messageIdHex,
-                                                attachmentIndex = attachmentIndex,
-                                                reference = latestReference,
-                                                mine = mine,
-                                            )
-                                            localFile = null
-                                        } catch (t: Throwable) {
-                                            if (t is CancellationException) throw t
-                                            localFile = null
-                                        } finally {
-                                            cacheInvalidating = false
-                                        }
-                                    }
-                            }
-                        },
-                    )
-                }
+            createVideoViewerPlayer(context, file) { player, error ->
+                handleVideoViewerPlayerError(
+                    error = error,
+                    file = file,
+                    retiredOnEnd = retiredOnEnd,
+                    playbackInvalidated = playbackInvalidated,
+                    cacheInvalidating = cacheInvalidating,
+                    scope = scope,
+                    playbackRecoveryJob = playbackRecoveryJob,
+                    clearCache = {
+                        clearVideoAttachmentCacheAfterPlaybackFailure(
+                            context,
+                            controller,
+                            messageIdHex,
+                            attachmentIndex,
+                            latestReference,
+                            mine,
+                        )
+                    },
+                    onRetiredReload = {
+                        pendingSeekAfterRetireMs.value = player.currentPosition.takeIf { it > 0L }
+                        localFile = null
+                    },
+                    onStateChange = { invalidated, invalidating, clearFile ->
+                        playbackInvalidated = invalidated
+                        cacheInvalidating = invalidating
+                        if (clearFile) localFile = null
+                    },
+                )
+            }
         }
     DisposableEffect(exo) {
         latestOnPlayerChanged(exo)
@@ -231,18 +225,185 @@ internal fun VideoViewerPage(
         }
     }
     // Where the conversation left this video; disposed before the release above, so it records the position first.
-    val resume = rememberVideoResumeHandle(exo, playerKey)
-    // Pause the mounted player on Home or screen lock. START intentionally does not resume it:
-    // only the user's play action may resume after a stop or a disconnected audio route.
+    val resume = rememberVideoResumeHandle(exo, playerKey, fallbackResumePositions)
+    VideoViewerPlayerLifecycleEffects(exo, lifecycle, autoplayAllowed) { retiredOnEnd = true }
+    // Hold the ephemeral playback file only while this page is current, started, and not retired at natural completion.
+    HoldCacheFileWhileComposed(file, active = isCurrent && !retiredOnEnd) { localFile = null }
+    VideoViewerPageActiveEffect(
+        isCurrent,
+        exo,
+        file,
+        lifecycle,
+        autoplayAllowed,
+        resume,
+        pendingSeekAfterRetireMs,
+    ) { localFile = null }
+    VideoViewerSurface(
+        player = exo,
+        controlsVisible = controlsVisible,
+        onControlsVisibleChange = latestOnControlsVisibleChange,
+        onReplayEnded =
+            ephemeralReplayAction(file) {
+                autoplayAllowed.value = true
+                pendingSeekAfterRetireMs.value = null
+                localFile = null
+            },
+        onSeekAfterRetire =
+            ephemeralSeekAfterRetireAction(file, retiredOnEnd) { targetMs ->
+                autoplayAllowed.value = false
+                pendingSeekAfterRetireMs.value = targetMs
+                localFile = null
+            },
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+    )
+}
+
+/** Routes a viewer playback error: rematerializes retired ended files or invalidates corrupt caches. */
+@VisibleForTesting
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
+internal fun handleVideoViewerPlayerError(
+    error: androidx.media3.common.PlaybackException,
+    file: java.io.File,
+    retiredOnEnd: Boolean,
+    playbackInvalidated: Boolean,
+    cacheInvalidating: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    playbackRecoveryJob: androidx.compose.runtime.MutableState<Job?>,
+    clearCache: suspend () -> Unit,
+    onRetiredReload: () -> Unit,
+    onStateChange: (invalidated: Boolean, invalidating: Boolean, clearFile: Boolean) -> Unit,
+) {
+    val ephemeral = isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    val sweptBeforePlay =
+        error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+            !EphemeralPlaybackStore.isTrackedFile(file)
+    when {
+        !playbackErrorInvalidatesAttachmentCache(error) -> Unit
+        ephemeral && (retiredOnEnd || sweptBeforePlay) -> onRetiredReload()
+        playbackInvalidated || cacheInvalidating -> Unit
+        else -> {
+            onStateChange(true, true, false)
+            playbackRecoveryJob.value =
+                scope.launch {
+                    try {
+                        clearCache()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (
+                        @Suppress("SwallowedException") _: Throwable,
+                    ) {
+                        // Recovery already marks playbackInvalidated and clears localFile in finally.
+                    } finally {
+                        onStateChange(true, false, true)
+                    }
+                }
+        }
+    }
+}
+
+/**
+ * Returns [onReplay] when [file] is an ephemeral playback file that must rematerialize after natural completion.
+ */
+private fun ephemeralReplayAction(
+    file: java.io.File,
+    onReplay: () -> Unit,
+): (() -> Unit)? {
+    val ephemeral = isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    return onReplay.takeIf { ephemeral }
+}
+
+/** Returns [onSeek] when an ephemeral playback [file] was retired on completion and needs rematerialization to seek. */
+private fun ephemeralSeekAfterRetireAction(
+    file: java.io.File,
+    retiredOnEnd: Boolean,
+    onSeek: (Long) -> Unit,
+): ((Long) -> Unit)? {
+    val ephemeral = isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    return onSeek.takeIf { retiredOnEnd && ephemeral }
+}
+
+/** Owns the current pager page's decoder/audio focus; switching off-page saves resume position and retires the file. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun VideoViewerPageActiveEffect(
+    isCurrent: Boolean,
+    exo: androidx.media3.common.Player,
+    file: java.io.File,
+    lifecycle: Lifecycle,
+    autoplayAllowed: androidx.compose.runtime.MutableState<Boolean>,
+    resume: VideoResumeHandle?,
+    pendingSeekAfterRetireMs: androidx.compose.runtime.MutableState<Long?>,
+    onClearEphemeralFile: () -> Unit,
+) {
+    LaunchedEffect(isCurrent, exo) {
+        if (isCurrent) {
+            VoicePlaybackController.pause()
+            exo.playWhenReady = autoplayAllowed.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            exo.prepare()
+            val pendingSeek = pendingSeekAfterRetireMs.value
+            if (pendingSeek != null) {
+                pendingSeekAfterRetireMs.value = null
+                resume?.takeRestorePosition()
+                resume?.onSeek()
+                exo.seekTo(pendingSeek)
+            } else {
+                resume?.restoreInto(exo)
+            }
+        } else {
+            resume?.saveFrom(exo)
+            exo.playWhenReady = false
+            exo.stop()
+            if (isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)) {
+                onClearEphemeralFile()
+            }
+        }
+    }
+}
+
+/** Creates the viewer's local video player configured with audio focus, noisy-route handling, and error reporting. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun createVideoViewerPlayer(
+    context: android.content.Context,
+    file: java.io.File,
+    onError: (androidx.media3.common.Player, androidx.media3.common.PlaybackException) -> Unit,
+): androidx.media3.common.Player {
+    val player = requireNotNull(localVideoPlayer(context, android.net.Uri.fromFile(file)))
+    player.setAudioAttributes(videoPlaybackAudioAttributes, true)
+    player.setHandleAudioBecomingNoisy(true)
+    player.addListener(
+        object : androidx.media3.common.Player.Listener {
+            /** Forwards player errors with the owning player instance for retired-file recovery. */
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onError(player, error)
+            }
+        },
+    )
+    return player
+}
+
+/** Tracks lifecycle pause, autoplay intent, and terminal completion so ended playback releases its ephemeral file. */
+@Suppress("FunctionNaming")
+@Composable
+private fun VideoViewerPlayerLifecycleEffects(
+    exo: androidx.media3.common.Player,
+    lifecycle: Lifecycle,
+    autoplayAllowed: androidx.compose.runtime.MutableState<Boolean>,
+    onPlaybackEnded: () -> Unit,
+) {
+    val latestOnPlaybackEnded by rememberUpdatedState(onPlaybackEnded)
     DisposableEffect(exo, lifecycle, autoplayAllowed) {
         val pauseListener =
             object : androidx.media3.common.Player.Listener {
-                /** Carries a pause or subsequent explicit Play across replacement of the same attachment's file. */
                 override fun onPlayWhenReadyChanged(
                     playWhenReady: Boolean,
                     reason: Int,
                 ) {
                     autoplayAllowed.value = playWhenReady
+                }
+
+                /** Latches completion so ended ephemeral playback retires its file immediately. */
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == androidx.media3.common.Player.STATE_ENDED) latestOnPlaybackEnded()
                 }
             }
         val observer =
@@ -257,31 +418,6 @@ internal fun VideoViewerPage(
             lifecycle.removeObserver(observer)
         }
     }
-    // The player reopens its file to seek or replay, so the cache holds it for as long as this page plays it.
-    HoldCacheFileWhileComposed(file)
-    // Only the current page owns a decoder or audio focus. HorizontalPager
-    // pre-composes neighbours, so preparing in remember would hold multiple
-    // MediaCodec instances and could invalidate healthy cache entries when a
-    // neighbour fails decoder acquisition.
-    LaunchedEffect(isCurrent, exo) {
-        if (isCurrent) {
-            VoicePlaybackController.pause()
-            // Materialization may finish after STOP, before this player has observed any lifecycle event.
-            // Publish current autoplay intent before preparation so explicit video avoids an optional poster probe.
-            exo.playWhenReady = autoplayAllowed.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            exo.prepare()
-            resume?.restoreInto(exo)
-        } else {
-            exo.playWhenReady = false
-            exo.stop()
-        }
-    }
-    VideoViewerSurface(
-        player = exo,
-        controlsVisible = controlsVisible,
-        onControlsVisibleChange = latestOnControlsVisibleChange,
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-    )
 }
 
 /** Placeholder when a video cannot play: invalidated cache, invalidated playback or load failure. */
@@ -339,35 +475,6 @@ internal fun shouldLoadVideoViewerFile(
     localFile: java.io.File?,
     playbackInvalidated: Boolean,
 ): Boolean = isCurrent && localFile == null && !playbackInvalidated
-
-@Suppress("TooGenericExceptionCaught", "LongParameterList")
-private suspend fun resolveVideoViewerFileSafely(
-    videoFileResolver: VideoViewerFileResolver,
-    context: android.content.Context,
-    controller: ConversationController,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: MediaAttachmentReferenceFfi,
-    mine: Boolean,
-): java.io.File? =
-    try {
-        videoFileResolver(
-            context,
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            mine,
-            AttachmentDownloadPriority.Interactive,
-        )
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (
-        @Suppress("SwallowedException") t: Throwable,
-    ) {
-        Log.w("VideoViewerPage", "video_materialize_failed")
-        null
-    }
 
 @VisibleForTesting
 @Suppress("TooGenericExceptionCaught", "SwallowedException", "LongParameterList")

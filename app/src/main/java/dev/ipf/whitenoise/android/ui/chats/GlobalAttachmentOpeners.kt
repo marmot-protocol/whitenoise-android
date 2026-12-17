@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.core.GlobalAttachmentPresentation
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.globalAttachmentPresentation
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -253,8 +254,16 @@ internal class GlobalAttachmentOpener(
                 appState.presentFailure(R.string.shared_media_voice_failed, "GLOBAL_LIBRARY_VOICE_LOAD", error)
                 return
             }
-        if (closed) return
-        val source = controller.voicePlaybackSource(appState, item.messageIdHex, titleCopy) ?: return
+        if (closed) {
+            EphemeralPlaybackStore.retireIfTracked(file)
+            return
+        }
+        val source =
+            controller.voicePlaybackSource(appState, item.messageIdHex, titleCopy)
+                ?: run {
+                    EphemeralPlaybackStore.retireIfTracked(file)
+                    return
+                }
         val key = voicePlaybackKey(item.messageIdHex, item.attachmentIndex, reference.sourceEpoch)
         VoicePlaybackController.play(key, file, source = source)
     }

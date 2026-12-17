@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.warmNostrEntityAccountIdsBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -87,6 +88,16 @@ internal fun rememberDecodedPreviewMentions(
 ): List<ChatDraftMention>? {
     val mentions = remember(appState, text, cacheKey) { mutableStateOf<List<ChatDraftMention>?>(null) }
     LaunchedEffect(mentions) {
+        val candidates =
+            withContext(Dispatchers.Default) {
+                buildList {
+                    extract(text) { npub ->
+                        add(npub)
+                        null
+                    }
+                }
+            }
+        if (candidates.isNotEmpty()) appState.warmNostrEntityAccountIdsBlocking(candidates)
         mentions.value = withContext(Dispatchers.Default) { extract(text, appState::accountIdHexForMention) }
     }
     val parsed = mentions.value

@@ -30,8 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -257,6 +258,7 @@ private class GroupSystemPresentationActions(
     val open: ((String, IntRect?) -> Unit)?,
 )
 
+/** Renders the system summary, hold actions, and optional Wave Hi button without scroll-frame state writes. */
 @Composable
 @Suppress("FunctionNaming")
 private fun GroupSystemSummaryAndWave(
@@ -267,7 +269,7 @@ private fun GroupSystemSummaryAndWave(
     actions: GroupSystemPresentationActions,
 ) {
     var actionMenuOpen by remember(record.messageIdHex) { mutableStateOf(false) }
-    var summaryBounds by remember(record.messageIdHex) { mutableStateOf<IntRect?>(null) }
+    val summaryCoordinates = remember(record.messageIdHex) { arrayOfNulls<LayoutCoordinates>(1) }
     val actionLabel = stringResource(R.string.message_actions)
     FlowRow(
         horizontalArrangement = Arrangement.Center,
@@ -282,7 +284,7 @@ private fun GroupSystemSummaryAndWave(
                 modifier =
                     Modifier
                         .widthIn(max = 440.dp)
-                        .onGloballyPositioned { summaryBounds = it.boundsInWindow().roundToIntRect() }
+                        .onPlaced { summaryCoordinates[0] = it }
                         .then(
                             groupSystemActionsModifier(
                                 record.messageIdHex,
@@ -290,6 +292,11 @@ private fun GroupSystemSummaryAndWave(
                                 actionLabel,
                             ) {
                                 if (actions.open != null) {
+                                    val summaryBounds =
+                                        summaryCoordinates[0]
+                                            ?.takeIf { it.isAttached }
+                                            ?.boundsInWindow()
+                                            ?.roundToIntRect()
                                     actions.open(content.summary.text, summaryBounds)
                                 } else {
                                     actionMenuOpen = true

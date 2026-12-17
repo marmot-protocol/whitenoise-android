@@ -106,6 +106,7 @@ internal fun TestScope.localGroupDeleteFixture(
             initialMarmotRuntime = AppMarmotRuntime("local-delete-test", native),
             // Share the virtual readiness deadline's clock instead of racing real IO dispatch.
             marmotIoDispatcher = StandardTestDispatcher(testScheduler),
+            marmotTransferDispatcher = StandardTestDispatcher(testScheduler),
         )
     configureState(state, present)
     val controller = ChatsController(state, LOCAL_DELETE_ACCOUNT) { _, _ -> emptyList() }

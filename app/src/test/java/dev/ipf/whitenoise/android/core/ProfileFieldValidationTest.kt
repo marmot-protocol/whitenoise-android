@@ -24,6 +24,9 @@ class ProfileFieldValidationTest {
         assertTrue(ProfileFieldValidation.isAcceptableNip05(""))
         assertTrue(ProfileFieldValidation.isAcceptableNip05("alice@example.com"))
         assertTrue(ProfileFieldValidation.isAcceptableNip05("_@example.com"))
+        assertTrue(ProfileFieldValidation.isAcceptableNip05(" Example.COM. "))
+        assertFalse(ProfileFieldValidation.isAcceptableNip05("https://example.com"))
+        assertFalse(ProfileFieldValidation.isAcceptableLud16("example.com"))
         assertTrue(ProfileFieldValidation.isAcceptableNip05("a.b+tag@sub.example.co.uk"))
     }
 

@@ -328,13 +328,7 @@ internal fun MessageBubble(
         !mine &&
             !deleted &&
             !persistedFailure &&
-            remember(record.contentTokens, selfAccountIdHex) {
-                documentMentionsAccount(
-                    document = record.contentTokens,
-                    accountIdHex = selfAccountIdHex,
-                    resolveAccountIdHex = { bech32 -> appState.accountIdHexForMention(bech32) },
-                )
-            }
+            documentMentionsAccount(record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
     val mentionedYouLabel = stringResource(R.string.mentioned_you)
     val context = LocalContext.current
     // Per-key state lives in three holders so the bubble stays within ART's compile limit (MessageBubbleState.kt).

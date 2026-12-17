@@ -363,7 +363,7 @@ internal fun MainShell(
 
     /** Releases the process-owned priority window, only for [requestId] when one is given. */
     fun releaseNotificationFirstFrameGate(requestId: Long? = null) =
-        shellStateHolder.notificationFirstFrame.release(requestId)
+        shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
 
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
@@ -1477,9 +1477,9 @@ internal fun MainShell(
             fun finishAbandonedNotificationOpen(requestId: Long?) {
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
-                requestId?.let {
-                    releaseNotificationFirstFrameGate(it)
-                    NotificationRouteTrace.finishRequest(it)
+                if (requestId != null) {
+                    shellStateHolder.notificationFirstFrame.release(requestId)
+                    NotificationRouteTrace.finishRequest(requestId)
                 }
             }
 

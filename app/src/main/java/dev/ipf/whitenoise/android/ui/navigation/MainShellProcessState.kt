@@ -45,6 +45,7 @@ internal class MainShellProcessState(
         NotificationFirstFramePriority(
             runtimeGeneration = { appState.runtimeGeneration },
             onReleased = appState.notificationOpenPriority::releaseRoute,
+            activeRequestId = { selectedChatOpenContext.value.notificationRouteTraceRequestId },
         )
 
     private var chatsEntry by mutableStateOf<RetainedChatsController?>(null)

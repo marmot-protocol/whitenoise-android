@@ -44,7 +44,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargetMembersRevision
 import dev.ipf.whitenoise.android.state.forwardTargets
-import dev.ipf.whitenoise.android.state.npub
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.userProfile
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -85,7 +85,7 @@ internal fun ConversationInvitePreview(
         trustContext = context,
         onOpenInviterProfile =
             inviterHex?.let { hex ->
-                { appState.presentProfile(appState.npub(hex), origin = null) }
+                { appState.presentAccountProfileAsync(hex, origin = null) }
             },
     )
 }

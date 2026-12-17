@@ -128,9 +128,9 @@ import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContactSaver
 import dev.ipf.whitenoise.android.ui.conversation.share.formatLocationShareText
-import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsSharing
 import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
+import dev.ipf.whitenoise.android.ui.conversation.share.sendSharedUsers
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
@@ -1227,18 +1227,6 @@ internal fun ConversationScreen(
             if (allowed) locationPickerOpen = true
             if (!allowed) appState.present(R.string.location_permission_denied)
         }
-
-    /** Sends the canonical bare reference so receiving clients cannot infer a title from prose. */
-    fun sendSharedUser(candidate: RecipientSearch.Candidate) {
-        val presentationNpub = appState.npubForDisplay(candidate.accountIdHex)
-        if (presentationNpub.isBlank()) return
-        val body = formatUserShareText(presentationNpub)
-        appState.launchMutation {
-            controller.send(body) {
-                revealSentMessage()
-            }
-        }
-    }
 
     val voiceCapture = rememberConversationVoiceCapture(appState, controller, mediaSender, scope)
     val voiceRecordingController = voiceCapture.recorder
@@ -2699,7 +2687,7 @@ internal fun ConversationScreen(
                     val picked = shareUserSelection.toList()
                     shareUserPickerOpen = false
                     shareUserSelection.clear()
-                    picked.forEach { sendSharedUser(it) }
+                    sendSharedUsers(appState, controller, picked) { revealSentMessage() }
                 },
                 confirmIcon = ImageVector.vectorResource(R.drawable.ic_arrow_upward),
                 confirmLabel = stringResource(R.string.send),

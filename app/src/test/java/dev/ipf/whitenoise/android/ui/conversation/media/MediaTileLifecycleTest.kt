@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -34,7 +33,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -64,13 +62,14 @@ class MediaTileLifecycleTest {
     private lateinit var scenario: ActivityScenario<ComponentActivity>
     private var videoTaps = 0
 
+    /** Seeds disk-cached image and video fixtures and launches the host activity before each test. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
         controller = fixture.groupController()
         repeat(IMAGE_COUNT) { fixture.disk.put(request(it).cacheKey(), imageBytes()) }
+        fixture.disk.put(request(VIDEO_INDEX).cacheKey(), byteArrayOf(1, 2, 3, 4))
         fixture.reopenDisk()
-        retainVideoFile()
         videoTaps = 0
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
     }
@@ -275,19 +274,6 @@ class MediaTileLifecycleTest {
     }
 
     private fun videoReference() = reference(VIDEO_INDEX).copy(fileName = "video.mp4", mediaType = "video/mp4")
-
-    /** Writes the video's validated local copy where the tile looks for it on entry. */
-    private fun retainVideoFile() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val reference = videoReference()
-        val file = videoAttachmentCacheFileForTests(context, request(VIDEO_INDEX).messageIdHex, 0, reference)
-        file.parentFile!!.mkdirs()
-        file.writeBytes(byteArrayOf(1, 2, 3, 4))
-        assertNotNull(
-            "the retained video file is not where the tile looks for it",
-            cachedVideoAttachmentFile(context, request(VIDEO_INDEX).messageIdHex, 0, reference),
-        )
-    }
 
     private fun videoTag() = videoAttachmentOpenTestTag(request(VIDEO_INDEX).messageIdHex, 0)
 

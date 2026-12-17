@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -59,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.VOICE_SEEK_TRACK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.VOICE_SPEED_PILL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentMaterializationRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentPresentationRuntime
+import dev.ipf.whitenoise.android.ui.conversation.media.cachedVoiceAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
@@ -113,7 +115,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
         val fixture = conversationFixture(voiceIndices = setOf(HISTORY_VOICE_INDEX), idOffset = 0)
         var reconstructedFixture: VoiceConversationFixture? = null
         val voiceId = fixture.voiceMessageIds.single()
-        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 1)
+        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 2)
         val runtime = ControlledVoicePresentationRuntime(mapOf(voiceId to control))
         val evidence = RecordingConversationScrollEvidenceSink()
         try {
@@ -151,6 +153,11 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
             val beforeReconstruction = evidence.awaitAnchor(voiceId)
             val restoredSnapshot = host.leave()
             runtime.stopPlayback()
+            assertEquals(
+                "leaving the chat must retire the ephemeral voice playback file",
+                null,
+                cachedVoiceAttachmentFile(context, voiceId, 0, fixture.references.getValue(voiceId)),
+            )
             reconstructedFixture =
                 conversationFixture(
                     voiceIndices = setOf(HISTORY_VOICE_INDEX),
@@ -158,14 +165,30 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
                 )
             val freshFixture = requireNotNull(reconstructedFixture)
             awaitConversationCondition { freshFixture.controller.timeline.size == freshFixture.records.size }
+            // Re-entry finds the encrypted attachment cached locally and rematerializes a fresh ephemeral copy.
+            freshFixture.controller.appState.cacheMediaPlaintext(
+                mediaCacheKey(
+                    requireNotNull(freshFixture.controller.boundAccountRef),
+                    freshFixture.chat.group.groupIdHex,
+                    voiceId,
+                    0,
+                ),
+                MINIMAL_VOICE_AUDIO_BYTES.copyOf(),
+            )
             host.replaceWith(freshFixture, runtime, evidence, restoredSnapshot)
             val reentered = evidence.awaitAnchor(voiceId)
             val cacheHitStart = evidence.checkpoint()
+            control.awaitMaterializationAttempt(1)
+            control.succeedMaterialization(1)
             awaitVoiceAction(voiceId, R.string.voice_message_play)
             assertVoiceActionTarget(voiceId, R.string.voice_message_play)
             assertLogicalAnchor("cache-backed fresh state reconstruction", beforeReconstruction, reentered)
             assertViewportStayedFixed("cache-hit presentation", reentered, evidence, cacheHitStart)
-            assertEquals("cache hit must bypass a second source load", 1, control.materializationAttempts)
+            assertEquals(
+                "re-entry after ephemeral exit rematerializes from local cache",
+                2,
+                control.materializationAttempts,
+            )
             assertTimelineOrder(freshFixture, freshFixture.records)
         } finally {
             reconstructedFixture?.let { closeFixture(it, runtime) }
@@ -227,7 +250,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
     fun sameProcessActivityRecreationRetainsShellControllerAndHistorySnapshot() {
         val fixture = conversationFixture(voiceIndices = setOf(HISTORY_VOICE_INDEX), idOffset = 50)
         val voiceId = fixture.voiceMessageIds.single()
-        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 1)
+        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 2)
         val runtime = ControlledVoicePresentationRuntime(mapOf(voiceId to control))
         val evidence = RecordingConversationScrollEvidenceSink()
         val appState = fixture.controller.appState
@@ -319,7 +342,7 @@ internal class ConversationVoiceDownloadAnchorScreenshotTest : ConversationVoice
     @Test fun tailFollowerHandlesIncomingAppendWithoutVoiceHydrationChase() {
         val fixture = conversationFixture(voiceIndices = setOf(MESSAGE_COUNT - 1), idOffset = 100)
         val voiceId = fixture.voiceMessageIds.single()
-        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 1)
+        val control = VoiceControl(messageId = voiceId, materializationAttemptCount = 2)
         val runtime = ControlledVoicePresentationRuntime(mapOf(voiceId to control))
         val evidence = RecordingConversationScrollEvidenceSink()
         try {
@@ -1198,6 +1221,7 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
         val durationReleased = CompletableDeferred<Unit>()
         val durationCompleted = CompletableDeferred<Unit>()
         val successfulMaterializationReturned = CompletableDeferred<Unit>()
+        val cancelledMaterializationReturned = CompletableDeferred<Unit>()
         private val nextAttempt = AtomicInteger(0)
 
         val materializationAttempts: Int
@@ -1226,6 +1250,13 @@ internal abstract class ConversationVoiceDownloadAnchorTestBase {
         fun awaitSuccessfulMaterializationReturn() {
             composeRule.waitUntil(timeoutMillis = PHASE_TIMEOUT_MILLIS) {
                 successfulMaterializationReturned.isCompleted
+            }
+        }
+
+        /** Waits until a replaced owner's cancelled materialization exits without adopting the file. */
+        fun awaitCancelledMaterializationReturn() {
+            composeRule.waitUntil(timeoutMillis = PHASE_TIMEOUT_MILLIS) {
+                cancelledMaterializationReturned.isCompleted
             }
         }
 
@@ -1414,23 +1445,29 @@ internal class ControlledVoicePresentationRuntime(
 
     override suspend fun materialize(request: VoiceAttachmentMaterializationRequest): File {
         val control = controllerControls[request.controller] ?: controls.getValue(request.messageIdHex)
-        return materializeVoiceAttachmentSource(
-            context = request.context,
-            messageIdHex = request.messageIdHex,
-            attachmentIndex = request.attachmentIndex,
-            reference = request.reference,
-            materializationOwner = request.presentationOwner,
-            resolveSource = {
-                when (val result = control.awaitMaterializationOutcome()) {
-                    ConversationVoiceDownloadAnchorTestBase.MaterializationResult.Success ->
-                        AttachmentPlaintext.Bytes(MINIMAL_VOICE_AUDIO_BYTES.copyOf())
-                    is ConversationVoiceDownloadAnchorTestBase.MaterializationResult.Failure -> throw result.failure
-                }
-            },
-        ).also { file ->
-            fileOwners[file.absolutePath] = control
-            publishedFiles += file
-            control.successfulMaterializationReturned.complete(Unit)
+        return try {
+            materializeVoiceAttachmentSource(
+                context = request.context,
+                messageIdHex = request.messageIdHex,
+                attachmentIndex = request.attachmentIndex,
+                reference = request.reference,
+                materializationOwner = request.presentationOwner,
+                resolveSource = {
+                    when (val result = control.awaitMaterializationOutcome()) {
+                        ConversationVoiceDownloadAnchorTestBase.MaterializationResult.Success ->
+                            AttachmentPlaintext.Bytes(MINIMAL_VOICE_AUDIO_BYTES.copyOf())
+                        is ConversationVoiceDownloadAnchorTestBase.MaterializationResult.Failure ->
+                            throw result.failure
+                    }
+                },
+            ).also { file ->
+                fileOwners[file.absolutePath] = control
+                publishedFiles += file
+                control.successfulMaterializationReturned.complete(Unit)
+            }
+        } catch (cancelled: CancellationException) {
+            control.cancelledMaterializationReturned.complete(Unit)
+            throw cancelled
         }
     }
 

@@ -1,14 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -28,8 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FileUploadProgress
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -49,7 +43,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -89,7 +82,7 @@ internal fun MediaVideoBubble(
     val epoch = reference.sourceEpoch
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(messageIdHex, attachmentIndex, reference.dim)
     val playbackRecoveryJob = remember(pillKey, epoch, reference.mediaType) { mutableStateOf<Job?>(null) }
-    DisposableEffect(playbackRecoveryJob) { onDispose { playbackRecoveryJob.value?.cancel() } }
+    cancelJobOnStopOrDisposeEffect(playbackRecoveryJob)
     val cacheAvailability =
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
     var localFile by cacheAvailability.file
@@ -114,38 +107,19 @@ internal fun MediaVideoBubble(
     val markFailed: (Throwable?) -> Unit = state::markFailed
 
     /** Re-materializes a clip whose playback failed once the engine accepts a fresh Retry. */
-    fun retryFailedPlayback() {
-        controller.retryAttachmentTransfer(
-            messageIdHex,
-            attachmentIndex,
-            onAccepted = {
-                state.loading = true
-                playbackRecoveryJob.value =
-                    scope.launch {
-                        try {
-                            localFile =
-                                rematerializeVideoAttachmentAfterPlaybackFailure(
-                                    context,
-                                    controller,
-                                    messageIdHex,
-                                    attachmentIndex,
-                                    reference,
-                                    mine,
-                                )
-                            state.failed = false
-                        } catch (t: Throwable) {
-                            currentCoroutineContext().ensureActive()
-                            if (t is CancellationException) throw t
-                            markFailed(t)
-                            localFile = null
-                        } finally {
-                            state.loading = false
-                        }
-                    }
-            },
-            onFailure = { markFailed(it) },
+    fun retryFailedPlayback() =
+        retryFailedVideoBubblePlayback(
+            controller = controller,
+            scope = scope,
+            playbackRecoveryJob = playbackRecoveryJob,
+            context = context,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            state = state,
+            onFile = { localFile = it },
         )
-    }
 
     /** Downloads a clip that is not on the device yet, in place; a later tap opens it. */
     fun requestDownload(retry: Boolean = state.failed || (localFile == null && load.transfer.needsDeliberateRetry)) {
@@ -172,19 +146,27 @@ internal fun MediaVideoBubble(
         onOpenConversationMedia(singleAttachmentViewerOpenRequest(record, attachmentIndex, reference, mine))
     }
 
-    /** Revalidates a cached bubble off-main; an evicted clip downloads again in place instead of opening. */
+    /** Revalidates a cached bubble off-main; locally retained videos reopen in one tap, remote ones download. */
     suspend fun dispatchReadyVideo() {
-        val playableFile = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
-        if (playableFile == null) {
-            localFile = null
-            state.clearPoster()
-            state.reloadToken++
-            requestDownload()
-            return
-        }
-        localFile = playableFile
-        state.failed = false
-        dispatchViewerOpen()
+        val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
+        reopenOrDownloadVideo(
+            playable,
+            controller,
+            messageIdHex,
+            attachmentIndex,
+            load.retainedPlaintextOnEntry,
+            onOpen = { valid ->
+                if (valid != null) localFile = valid
+                state.failed = false
+                dispatchViewerOpen()
+            },
+            onRemoteMissing = {
+                localFile = null
+                state.clearPoster()
+                state.reloadToken++
+                requestDownload()
+            },
+        )
     }
 
     persistedAttachmentDownloadEffect(
@@ -200,7 +182,7 @@ internal fun MediaVideoBubble(
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = ConversationMediaTileShape,
-        modifier = modifier.then(imageBubbleSizing(bubbleAspectRatio, sourceShortSideFromDim(reference.dim))),
+        modifier = modifier.videoBubbleSizing(load, bubbleAspectRatio, reference.dim),
     ) {
         Box(contentAlignment = Alignment.Center) {
             VideoPosterBackdrop(state.posterBitmap, load.thumbhashImage, messageIdHex, attachmentIndex, epoch)
@@ -249,6 +231,53 @@ internal fun MediaVideoBubble(
             VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
+}
+
+/** Re-materializes a video bubble after a playback failure once the engine accepts a fresh Retry. */
+@Suppress("LongParameterList")
+private fun retryFailedVideoBubblePlayback(
+    controller: ConversationController,
+    scope: kotlinx.coroutines.CoroutineScope,
+    playbackRecoveryJob: MutableState<Job?>,
+    context: android.content.Context,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    state: VideoTileState,
+    onFile: (File?) -> Unit,
+) {
+    controller.retryAttachmentTransfer(
+        messageIdHex,
+        attachmentIndex,
+        onAccepted = {
+            state.loading = true
+            playbackRecoveryJob.value =
+                scope.launch {
+                    try {
+                        onFile(
+                            rematerializeVideoAttachmentAfterPlaybackFailure(
+                                context,
+                                controller,
+                                messageIdHex,
+                                attachmentIndex,
+                                reference,
+                                mine,
+                            ),
+                        )
+                        state.failed = false
+                    } catch (t: Throwable) {
+                        currentCoroutineContext().ensureActive()
+                        if (t is CancellationException) throw t
+                        state.markFailed(t)
+                        onFile(null)
+                    } finally {
+                        state.loading = false
+                    }
+                }
+        },
+        onFailure = { state.markFailed(it) },
+    )
 }
 
 /** Center glyph for [VideoPlayDisc], keeping retry, upload, download, and play states distinct. */
@@ -323,12 +352,15 @@ private data class VideoTileAvailability(
 /** Epoch-scoped mutable Compose state owned by [rememberVideoTileLoadState]. */
 internal class VideoTileState(
     initialPoster: ImageBitmap?,
+    initialPosterMaxEdgePx: Int = 0,
 ) {
     val materializationLock = Mutex()
+    var loadingRun = 0
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var storageFailed by mutableStateOf(false)
     var posterBitmap by mutableStateOf(initialPoster)
+    var posterMaxEdgePx by mutableIntStateOf(initialPosterMaxEdgePx)
     var durationMs by mutableLongStateOf(0L)
     var reloadToken by mutableIntStateOf(0)
 
@@ -338,8 +370,10 @@ internal class VideoTileState(
         failed = true
     }
 
+    /** Clears the displayed poster and cached duration so a subsequent reload probes cleanly. */
     fun clearPoster() {
         posterBitmap = null
+        posterMaxEdgePx = 0
         durationMs = 0L
     }
 }
@@ -348,6 +382,7 @@ internal class VideoTileState(
 @Suppress("LongParameterList")
 internal class VideoTileLoadState(
     val state: VideoTileState,
+    val decodeRequest: ThumbnailDecodeRequest,
     private val intentState: MutableState<AttachmentMaterializationIntent>,
     val retainedPlaintextOnEntry: Boolean,
     val sendingFromStagedFile: Boolean,
@@ -399,10 +434,7 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val retainedPendingVideoBytes = pending?.takeIf { it.isPendingVideo }?.inMemoryBytes
     val retainedPlaintextOnEntry = pending?.inMemoryBytes != null
     val sendingFromStagedFile = pending?.isFileBacked == true
-    val state =
-        remember(pillKey, epoch) {
-            VideoTileState(controller.thumbnailFor(messageIdHex, attachmentIndex)?.asImageBitmap())
-        }
+    val (decodeRequest, state) = rememberVideoPosterState(binding)
     val probesReady =
         (binding.cacheAvailability.resolved.value && localAvailability.resolved.value) ||
             localFile != null ||
@@ -422,9 +454,10 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     // Offer Download only once both host/MDK probes answered and the intent absorbed the policy they produced.
     val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
     videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry)
-    videoPosterEffects(binding, state, localFile, retainedPendingVideoBytes)
+    videoPosterEffects(binding, state, decodeRequest, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
         state = state,
+        decodeRequest = decodeRequest,
         intentState = intentState,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
         sendingFromStagedFile = sendingFromStagedFile,
@@ -500,97 +533,6 @@ private fun rememberVideoIntentAndTransfer(
         transfer = transfer,
         policySettled = appliedPolicy == policyAllowsMaterialization,
     )
-}
-
-/** Runs serialized video materialization and records cancellation or failure against the tile state. */
-@Composable
-private fun videoMaterializationEffect(
-    binding: VideoTileBinding,
-    state: VideoTileState,
-    intentState: MutableState<AttachmentMaterializationIntent>,
-    cachedPlaintextOnEntry: Boolean,
-) {
-    val context = LocalContext.current
-    val materializationIntent = intentState.value
-    LaunchedEffect(binding.pillKey, binding.epoch, materializationIntent, cachedPlaintextOnEntry, state.reloadToken) {
-        if (binding.cacheAvailability.file.value != null || !materializationIntent.shouldMaterialize) {
-            return@LaunchedEffect
-        }
-        state.loading = true
-        runCatching {
-            // Drain the old shared publication before Retry can join a fresh file load.
-            state.materializationLock.withLock {
-                binding.videoFileResolver(
-                    context,
-                    binding.controller,
-                    binding.messageIdHex,
-                    binding.attachmentIndex,
-                    binding.reference,
-                    binding.mine,
-                    materializationIntent.priority,
-                )
-            }
-        }.onSuccess { f ->
-            currentCoroutineContext().ensureActive()
-            binding.cacheAvailability.file.value = f
-            state.failed = false
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            intentState.value =
-                intentState.value.afterMaterializationFailure(it) { cause ->
-                    val tag = if (binding.gridTile) "MediaVideoGridTile" else "MediaVideoBubble"
-                    val message =
-                        if (binding.gridTile) "video_tile_auto_materialize_failed" else "video_auto_materialize_failed"
-                    Log.w(tag, message)
-                    state.markFailed(cause)
-                }
-        }
-        state.loading = false
-    }
-}
-
-/** Projects pending in-memory bytes and materialized files into cached poster bitmaps and durations. */
-@Composable
-private fun videoPosterEffects(
-    binding: VideoTileBinding,
-    state: VideoTileState,
-    localFile: File?,
-    retainedPendingVideoBytes: ByteArray?,
-) {
-    LaunchedEffect(binding.pillKey, retainedPendingVideoBytes) {
-        val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
-        if (state.posterBitmap != null && state.durationMs > 0L) return@LaunchedEffect
-        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, state.posterBitmap == null) }
-        if (frame.durationMs > 0L) state.durationMs = frame.durationMs
-        val bitmap = frame.bitmap
-        if (bitmap != null && state.posterBitmap == null) {
-            binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bitmap)
-            state.posterBitmap = bitmap.asImageBitmap()
-        }
-    }
-    LaunchedEffect(localFile) {
-        val f = localFile ?: return@LaunchedEffect
-        // Poster may already be seeded from cache after a sourceEpoch upgrade; still read duration without decoding.
-        val posterBitmap = state.posterBitmap
-        if (posterBitmap != null && state.durationMs > 0L) return@LaunchedEffect
-        val needsPoster = posterBitmap == null
-        val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
-        val (bm, dur) =
-            withContext(Dispatchers.IO) {
-                holdCacheFileInUse(f)
-                try {
-                    val probed = probeVideoPoster(f, needsPoster, domain)
-                    probed?.poster to (probed?.durationMs ?: 0L)
-                } finally {
-                    releaseCacheFileInUse(f)
-                }
-            }
-        if (dur > 0L) state.durationMs = dur
-        if (bm != null && state.posterBitmap == null) {
-            binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bm)
-            state.posterBitmap = bm.asImageBitmap()
-        }
-    }
 }
 
 // The prototype's video affordances: a 44dp inverse-surface disc with a 24dp glyph, and a duration chip.

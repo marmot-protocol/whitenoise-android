@@ -7,20 +7,10 @@ import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.io.IOException
 import kotlin.math.ceil
-
-internal data class RawAvPlaybackIntent(
-    val alive: Boolean,
-    val playing: Boolean,
-    val activation: Long,
-    val seek: Long,
-    val positionUs: Long,
-    val speed: Float,
-    val gain: Float,
-    val attributes: AudioAttributes,
-)
 
 internal interface RawAvRenderOwner {
     /**
@@ -95,6 +85,9 @@ internal class RawAvRenderSession(
     private val wantAudio: Boolean,
     private val owner: RawAvRenderOwner,
     private val frameBitmaps: RawVideoBitmaps = RawVideoBitmaps.Fresh,
+    private val streamOpener: () -> RawAvStream = {
+        IsolatedRawAvStream(IsolatedAvStream.openUri(context, uri, wantVideo, wantAudio))
+    },
     private val pcmFactory: (Int, Int, AudioAttributes) -> RawPcmSink = ::RawPcmOutput,
 ) {
     /** Set once by the engine before its worker starts; null leaves ordinary playback diagnostics disabled. */
@@ -112,10 +105,10 @@ internal class RawAvRenderSession(
     private var operationSeek: Long? = null
     private var eofWallClock = false
 
-    @Volatile private var stream: IsolatedAvStream? = null
+    @Volatile private var stream: RawAvStream? = null
 
     // The paused worker of this exact source; only run() parks it and only run()/close() take it.
-    private var parked: IsolatedAvStream? = null
+    private var parked: RawAvStream? = null
     private var closed = false
     private var startedRun = -1L
     private var refusedThrough = -1L
@@ -195,7 +188,7 @@ internal class RawAvRenderSession(
     }
 
     /** Takes the parked worker only if it still serves this owner's current account generation. */
-    private fun takeParked(activation: Long): IsolatedAvStream? {
+    private fun takeParked(activation: Long): RawAvStream? {
         val candidate =
             synchronized(clockLock) {
                 startedRun = maxOf(startedRun, activation)
@@ -208,7 +201,7 @@ internal class RawAvRenderSession(
 
     /** Parks one healthy stream, replacing none: run() is serial and takes the parked worker first. */
     private fun park(
-        selected: IsolatedAvStream,
+        selected: RawAvStream,
         activation: Long,
     ) {
         val accepted =
@@ -277,15 +270,14 @@ internal class RawAvRenderSession(
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun run(activation: Long) {
-        var selected: IsolatedAvStream? = null
+        var selected: RawAvStream? = null
         var reusable = false
         try {
             operationSeek = null
-            owner.awaitPrepared()
-            if (!valid(activation)) return
+            if (!awaitPreparedIfCurrent(owner, activation, ::valid)) return
             // A resumed activation seeks the parked worker; the first applied seek below always runs.
-            selected = takeParked(activation) ?: IsolatedAvStream.openUri(context, uri, wantVideo, wantAudio)
-            observation?.let { selected?.observeReady(it, activation) }
+            selected = takeParked(activation) ?: streamOpener()
+            observation?.let { selected.observeReady(it, activation) }
             stream = selected
             activeRun = activation
             val info = selected.info
@@ -293,6 +285,8 @@ internal class RawAvRenderSession(
             owner.opened(info, activation)
             consumeFrames(info, activation, { track -> selected.read(track, frameBitmaps) }, selected::seek)
             reusable = true
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (failure: Exception) {
             if (valid(activation, operationSeek)) {
                 owner.failed(activation, operationSeek, rawPlaybackFailure(failure))
