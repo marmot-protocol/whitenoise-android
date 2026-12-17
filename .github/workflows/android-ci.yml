@@ -1249,10 +1249,14 @@ jobs:
           path: ${{ runner.temp }}/marmotkit-cache
           key: marmotkit-${{ runner.os }}-${{ steps.marmotkit.outputs.sha }}
 
-      # Test-source lint takes most of a cold analysis (about 24 of 25 minutes) and rarely
-      # finds anything that ships. PRs, the queue and push lint main sources only; push keeps
-      # the same inputs as PRs so their lint cache entries match. The nightly schedule and
-      # manual runs lint test sources too.
+      # Test-source lint takes most of a cold analysis and rarely finds anything that ships. PRs,
+      # the queue and push lint main sources only; push keeps the same inputs as PRs so their lint
+      # cache entries match. The nightly schedule and manual runs lint test sources too.
+      # K2 UAST lint analysis of app/src/test peaks above 6 GiB live heap (exceeding ParallelGC's
+      # 4 GiB ParOldGen cap in gradle.properties) and AGP runs AndroidTest and UnitTest lint
+      # concurrently in-process by default, causing Stop-The-World Full GC thrashing. Serialize
+      # lint tasks, switch to G1GC with a 10 GiB heap and 512 MiB CodeCache, and keep cold-cache
+      # Kotlin compilation in-process so no 4 GiB Kotlin daemon coexists on the 16 GiB runner.
       - name: Android lint
         env:
           LINT_TEST_SOURCES: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -1262,7 +1266,10 @@ jobs:
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
-            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
+            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" \
+              --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+              -Pkotlin.compiler.execution.strategy=in-process \
+              -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192"
 
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports

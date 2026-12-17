@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -87,7 +88,7 @@ class RecipientPasteConsumerWiringTest {
                 ContactPickerScreen(
                     appState = app,
                     title = "Choose people",
-                    selected = mutableStateListOf(),
+                    selected = remember { mutableStateListOf() },
                     onBack = {},
                     onConfirm = {},
                 )
