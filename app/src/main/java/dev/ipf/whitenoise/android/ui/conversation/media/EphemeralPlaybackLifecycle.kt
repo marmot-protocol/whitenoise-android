@@ -406,9 +406,8 @@ internal suspend fun <T> withTranscriptionAudioLease(
             }
         }
         val rematerialized = if (held == null && rematerialize != null) rematerialize() else null
-        if (rematerialized != null) {
-            val target = rematerialized.file
-            val candidate = acquireLivePlaybackHold(target) ?: target.also(::holdCacheFileInUse)
+        val candidate = rematerialized?.let { acquireLivePlaybackHold(it.file) }
+        if (rematerialized != null && candidate != null) {
             ownedByTranscription = rematerialized.newlyPublished
             held = candidate
             if (!validateHeldPlaybackFile(candidate)) {

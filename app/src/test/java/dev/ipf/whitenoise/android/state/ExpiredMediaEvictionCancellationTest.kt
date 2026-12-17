@@ -89,7 +89,10 @@ class ExpiredMediaEvictionCancellationTest {
                     groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
                     startOnConstruction = true,
                 )
-            val voiceDir = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, MediaCacheDirs.VOICE)
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            (appContext.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                ?.awaitStartupPlaybackSweepForTests()
+            val voiceDir = File(appContext.cacheDir, MediaCacheDirs.VOICE)
             val copy =
                 File(voiceDir, playbackPlaintextFileName(EXPIRED, 0, 1uL, "m4a")).apply {
                     parentFile?.mkdirs()

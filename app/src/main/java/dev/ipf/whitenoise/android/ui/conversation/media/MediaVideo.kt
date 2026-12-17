@@ -358,6 +358,7 @@ internal class VideoTileState(
     initialPoster: ImageBitmap?,
 ) {
     val materializationLock = Mutex()
+    var loadingRun = 0
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var storageFailed by mutableStateOf(false)

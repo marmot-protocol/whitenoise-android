@@ -131,6 +131,7 @@ private suspend fun runVideoTileMaterialization(
     materializationIntent: AttachmentMaterializationIntent,
     backgroundRetry: BackgroundFenceRetry,
 ) {
+    val run = ++state.loadingRun
     state.loading = true
     try {
         val f =
@@ -169,7 +170,7 @@ private suspend fun runVideoTileMaterialization(
                 state.markFailed(cause)
             }
     } finally {
-        state.loading = false
+        if (state.loadingRun == run) state.loading = false
     }
 }
 
