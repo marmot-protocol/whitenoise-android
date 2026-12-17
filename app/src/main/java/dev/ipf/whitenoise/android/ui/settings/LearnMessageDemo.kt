@@ -14,7 +14,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +43,6 @@ import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
-import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.SCROLL_EDGE_FADE_HEIGHT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
@@ -108,7 +106,7 @@ private fun rememberPracticeMessage(
         remember(original) { PracticeMessage(original, time, mine, edit, removed) }
     }
 
-/** All message state belongs to this page. No conversation or account is opened. */
+/** All message state belongs to the practice sheet. No conversation or account is opened. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun LearnMessageDemo() {
@@ -128,8 +126,6 @@ internal fun LearnMessageDemo() {
     var reply by rememberSaveable { mutableStateOf<Int?>(null) }
     var replyRequest by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppDivider()
-        Text(stringResource(R.string.learn_demo_label), style = MaterialTheme.typography.labelLarge)
         messages.forEachIndexed { index, message ->
             if (!message.deleted) {
                 key(message.time) {

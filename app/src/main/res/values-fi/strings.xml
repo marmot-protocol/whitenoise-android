@@ -3045,12 +3045,7 @@
     <string name="first_run_instant_setup">Voit alkaa jutella. Kyllä, näin nopeasti.</string>
     <string name="first_run_quick_tour">Tutustu sovellukseen</string>
     <string name="first_run_learn_title">Yksityisviestit helposti</string>
-    <string name="first_run_learn_intro">Juttele ystävien kanssa tai luo ryhmä. Viestisi salataan päästä päähän. Et tarvitse puhelinnumeroa tai sähköpostiosoitetta.</string>
     <string name="learn_example_coffee">Varaan meille pöydän.</string>
-    <string name="first_run_learn_share">Näytä kaverille QR-koodisi tai lähetä linkki profiiliisi. Näin hän voi lähettää sinulle viestejä ilman puhelinnumeroasi.</string>
-    <string name="first_run_learn_find">Napauta aloitusnäytössä ”Etsi ihmisiä”. Voit skannata QR-koodin, liittää linkin tai hakea nimellä.</string>
-    <string name="first_run_learn_groups">Suunnitteletko yllätysjuhlia? Napauta Uusi ryhmä ja valitse, kenet haluat kutsua. Vain ryhmän jäsenet voivat lukea viestit.</string>
-    <string name="first_run_learn_actions">%1$s vastataksesi. Reagoi painamalla viestiä pitkään.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>
     <string name="first_run_share_contact">Jaa yhteystietosi</string>

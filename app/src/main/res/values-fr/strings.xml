@@ -2961,12 +2961,7 @@
     <string name="first_run_instant_setup">Tout est prêt pour discuter. Oui, déjà.</string>
     <string name="first_run_quick_tour">Faire un tour rapide</string>
     <string name="first_run_learn_title">La messagerie privée en toute simplicité</string>
-    <string name="first_run_learn_intro">Discutez avec vos amis ou créez un groupe. Vos messages sont chiffrés de bout en bout. Pas besoin de numéro de téléphone ni d’adresse e-mail.</string>
     <string name="learn_example_coffee">Je nous garde une table.</string>
-    <string name="first_run_learn_share">Montrez votre code QR à un ami ou envoyez-lui le lien de votre profil. Il pourra vous écrire sans connaître votre numéro de téléphone.</string>
-    <string name="first_run_learn_find">Sur l’écran d’accueil, appuyez sur « Trouver des personnes » pour scanner un code QR, coller un lien ou chercher par nom.</string>
-    <string name="first_run_learn_groups">Vous préparez une fête surprise ? Appuyez sur « Nouveau groupe » et choisissez qui inviter. Seuls les membres du groupe peuvent lire les messages.</string>
-    <string name="first_run_learn_actions">%1$s pour répondre. Appuyez longuement pour réagir.</string>
     <string name="first_run_change_name">Changer de nom</string>
     <string name="first_run_find_people">Trouver des personnes</string>
     <string name="first_run_share_contact">Partager votre contact</string>

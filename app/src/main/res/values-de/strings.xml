@@ -2975,12 +2975,7 @@
     <string name="first_run_instant_setup">Du kannst loschatten. Ja, jetzt schon.</string>
     <string name="first_run_quick_tour">Kurze Tour starten</string>
     <string name="first_run_learn_title">Einfach privat chatten</string>
-    <string name="first_run_learn_intro">Chatte mit Freunden oder starte eine Gruppe. Deine Nachrichten sind Ende-zu-Ende-verschlüsselt. Du brauchst weder eine Telefonnummer noch eine E-Mail-Adresse.</string>
     <string name="learn_example_coffee">Ich halte uns einen Tisch frei.</string>
-    <string name="first_run_learn_share">Zeig jemandem deinen QR-Code oder schick einen Link zu deinem Profil. So kann dir die Person schreiben, ohne deine Telefonnummer zu kennen.</string>
-    <string name="first_run_learn_find">Tippe auf dem Startbildschirm auf „Leute finden“, um einen QR-Code zu scannen, einen Link einzufügen oder nach einem Namen zu suchen.</string>
-    <string name="first_run_learn_groups">Du planst eine Überraschungsparty? Tippe auf „Neue Gruppe“ und wähle aus, wen du einladen willst. Nur die Mitglieder der Gruppe können mitlesen.</string>
-    <string name="first_run_learn_actions">%1$s zum Antworten. Zum Reagieren gedrückt halten.</string>
     <string name="first_run_change_name">Namen ändern</string>
     <string name="first_run_find_people">Leute finden</string>
     <string name="first_run_share_contact">Kontakt teilen</string>

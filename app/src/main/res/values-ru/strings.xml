@@ -3079,12 +3079,7 @@
     <string name="first_run_instant_setup">Уже можно общаться. Да, так быстро.</string>
     <string name="first_run_quick_tour">Краткий обзор</string>
     <string name="first_run_learn_title">Личные сообщения без лишних хлопот</string>
-    <string name="first_run_learn_intro">Общайтесь с друзьями или создайте группу. Сообщения защищены сквозным шифрованием. Номер телефона и электронная почта не нужны.</string>
     <string name="learn_example_coffee">Займу нам столик.</string>
-    <string name="first_run_learn_share">Покажите другу свой QR-код или отправьте ссылку на профиль. Он сможет написать вам, даже если не знает ваш номер телефона.</string>
-    <string name="first_run_learn_find">Нажмите «Найти людей» на первом экране, чтобы отсканировать QR-код, вставить ссылку или найти человека по имени.</string>
-    <string name="first_run_learn_groups">Готовите вечеринку-сюрприз? Нажмите «Новая группа» и выберите, кого пригласить. Читать сообщения могут только участники группы.</string>
-    <string name="first_run_learn_actions">%1$s для ответа. Нажмите и удерживайте сообщение, чтобы поставить реакцию.</string>
     <string name="first_run_change_name">Изменить имя</string>
     <string name="first_run_find_people">Найти людей</string>
     <string name="first_run_share_contact">Поделиться контактом</string>

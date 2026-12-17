@@ -2898,12 +2898,7 @@
     <string name="first_run_instant_setup">可以聊天了。没错，就是这么快。</string>
     <string name="first_run_quick_tour">快速了解</string>
     <string name="first_run_learn_title">轻松私聊</string>
-    <string name="first_run_learn_intro">和朋友聊天或创建群聊。消息采用端到端加密，无需手机号或邮箱。</string>
     <string name="learn_example_coffee">我先去占个座。</string>
-    <string name="first_run_learn_share">向朋友出示你的二维码，或发送你的个人资料链接。即使不知道你的手机号，朋友也能给你发消息。</string>
-    <string name="first_run_learn_find">在欢迎页点按“查找联系人”，即可扫描二维码、粘贴链接或按姓名搜索。</string>
-    <string name="first_run_learn_groups">想办一场惊喜派对？点按“新建群组”，选择要邀请的人。只有群成员能看到群里的消息。</string>
-    <string name="first_run_learn_actions">%1$s即可回复，长按即可添加表情回应。</string>
     <string name="first_run_change_name">修改名字</string>
     <string name="first_run_find_people">查找联系人</string>
     <string name="first_run_share_contact">分享你的联系方式</string>

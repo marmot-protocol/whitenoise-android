@@ -2898,12 +2898,7 @@
     <string name="first_run_instant_setup">可以聊天了。沒錯，就是這麼快。</string>
     <string name="first_run_quick_tour">快速導覽</string>
     <string name="first_run_learn_title">輕鬆私聊</string>
-    <string name="first_run_learn_intro">和朋友聊天或建立群組。訊息採用端對端加密，不需要電話號碼或電子郵件地址。</string>
     <string name="learn_example_coffee">我先去佔位子。</string>
-    <string name="first_run_learn_share">向朋友出示你的 QR 碼，或傳送你的個人檔案連結。朋友不用知道你的手機號碼，也能傳訊息給你。</string>
-    <string name="first_run_learn_find">在歡迎畫面點選「尋找聯絡人」，即可掃描 QR 碼、貼上連結或依姓名搜尋。</string>
-    <string name="first_run_learn_groups">想辦一場驚喜派對嗎？點選「新增群組」，選擇想邀請的人。只有群組成員能看到群組裡的訊息。</string>
-    <string name="first_run_learn_actions">%1$s即可回覆，長按即可加上表情回應。</string>
     <string name="first_run_change_name">修改名稱</string>
     <string name="first_run_find_people">尋找聯絡人</string>
     <string name="first_run_share_contact">分享你的聯絡方式</string>
