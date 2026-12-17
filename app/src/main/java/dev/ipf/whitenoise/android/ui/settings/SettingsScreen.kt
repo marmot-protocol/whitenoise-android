@@ -376,11 +376,7 @@ private fun SettingsDetailRoute(
         SettingsDetail.Dictation -> DictationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Gestures -> GestureSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatFolders -> ChatFoldersScreen(appState, onBack = onBack)
-        SettingsDetail.LearnWhiteNoise ->
-            LearnWhiteNoiseScreen(
-                onBack,
-                onShareProfile = if (signedIn) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
-            )
+        SettingsDetail.LearnWhiteNoise -> LearnWhiteNoiseRoute(onBack, onDetailChange)
         SettingsDetail.Help ->
             HelpScreen(onBack, { onDetailChange(SettingsDetail.BugReport) }) { onDetailChange(SettingsDetail.About) }
         SettingsDetail.BugReport -> BugReportScreen(onBack = onBack)

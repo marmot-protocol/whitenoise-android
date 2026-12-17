@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.notifications.NotificationMarkReadOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationReactionSendOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCommitProbe
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
@@ -29,6 +30,16 @@ import dev.ipf.whitenoise.android.notifications.notificationReplyCommitProbe as 
 private const val NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS = 25L
 private const val REPLY_LOG_GROUP_LENGTH = 8
 
+/** Whether a notification reply names an account, a group and a well-formed message ID. */
+private fun isValidNotificationTarget(
+    accountRef: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): Boolean =
+    accountRef.isNotBlank() &&
+        groupIdHex.isNotBlank() &&
+        ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)
+
 /**
  * Sends one notification reply exactly once, reporting an earlier attempt that already committed instead of
  * resending it, and refusing a reply over the outgoing limit before anything is sent.
@@ -46,10 +57,9 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
 ): NotificationReplySendOutcome {
     val account = accountRef.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
     val group = groupIdHex.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
-    if (!ConversationController.HEX_MESSAGE_ID.matches(afterMessageIdHex)) {
-        return NotificationReplySendOutcome.NonRetryableFailure
-    }
-    val body = text.trim().takeIf { it.isNotEmpty() } ?: return NotificationReplySendOutcome.NonRetryableFailure
+    val body =
+        text.trim().takeIf { it.isNotEmpty() && ConversationController.HEX_MESSAGE_ID.matches(afterMessageIdHex) }
+            ?: return NotificationReplySendOutcome.NonRetryableFailure
     return runCatchingCancellable {
         withGroupCommitLock(account, group) {
             val recoveryLookup =
@@ -178,11 +188,7 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReaction(
     reaction: String,
 ): NotificationReactionSendOutcome {
     val emoji = normalizeNotificationReaction(reaction)
-    val validTarget =
-        accountRef.isNotBlank() &&
-            groupIdHex.isNotBlank() &&
-            ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)
-    if (!validTarget || emoji == null) {
+    if (!isValidNotificationTarget(accountRef, groupIdHex, messageIdHex) || emoji == null) {
         return NotificationReactionSendOutcome.NonRetryableFailure
     }
     return runCatchingCancellable {
@@ -209,15 +215,10 @@ private suspend fun WhiteNoiseAppState.notificationReplyCommitState(
     nextAttemptBoundary: NotificationReplyRecoveryBoundary?,
     text: String,
 ): NotificationReplyCommitProbe {
-    if (!ConversationController.HEX_MESSAGE_ID.matches(recoveryState.boundary.messageIdHex)) {
-        return NotificationReplyCommitProbe.Indeterminate
-    }
-    if (
-        nextAttemptBoundary != null &&
-        !ConversationController.HEX_MESSAGE_ID.matches(nextAttemptBoundary.messageIdHex)
-    ) {
-        return NotificationReplyCommitProbe.Indeterminate
-    }
+    val validBoundaries =
+        listOfNotNull(recoveryState.boundary, nextAttemptBoundary)
+            .all { ConversationController.HEX_MESSAGE_ID.matches(it.messageIdHex) }
+    if (!validBoundaries) return NotificationReplyCommitProbe.Indeterminate
     return runCatchingCancellable {
         probeNotificationReplyCommit(
             recoveryState = recoveryState,
@@ -267,16 +268,22 @@ suspend fun WhiteNoiseAppState.markNotificationMessageRead(
     accountRef: String,
     groupIdHex: String,
     messageIdHex: String,
-): Boolean = markNotificationMessageReadIfAllowed(accountRef, groupIdHex, messageIdHex) == true
+): Boolean =
+    markNotificationMessageReadIfAllowed(accountRef, groupIdHex, messageIdHex) ==
+        NotificationMarkReadOutcome.Marked
 
-/** Null means the runtime-side lock check denied admission and the worker may defer. */
+/**
+ * Advances the native read cursor when [accountRef], [groupIdHex], and [messageIdHex] are valid
+ * and App Lock allows notification mutations, distinguishing [NotificationMarkReadOutcome.Invalid]
+ * targets from [NotificationMarkReadOutcome.RetryableOrLocked] lock denials and transient failures.
+ */
 internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
     accountRef: String,
     groupIdHex: String,
     messageIdHex: String,
-): Boolean? {
-    if (accountRef.isBlank() || groupIdHex.isBlank() || !ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)) {
-        return false
+): NotificationMarkReadOutcome {
+    if (!isValidNotificationTarget(accountRef, groupIdHex, messageIdHex)) {
+        return NotificationMarkReadOutcome.Invalid
     }
     return runCatchingCancellable {
         // The native cursor advances monotonically; an old tap cannot move it backwards.
@@ -294,12 +301,24 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
             if (!attachedChatList.applyChatListRowFromMarkRead(accountRef, row)) {
                 reconcileAccountUnreadAfterNotificationMarkRead(accountRef, cursorAdvanced = row != null)
             }
-            true
-        }
+            NotificationMarkReadOutcome.Marked
+        } ?: NotificationMarkReadOutcome.RetryableOrLocked.Locked
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMAppState", "notification mark read failed", it)
-    }.getOrDefault(false)
+    }.getOrDefault(NotificationMarkReadOutcome.RetryableOrLocked.RetryableFailure)
 }
+
+/**
+ * Whether post-send mark-read retry queueing is suppressed for [accountRef] because that specific
+ * account is tearing down, already departed or signed out in a loaded account list, or a full
+ * erase-all-app-data run is active.
+ */
+internal fun WhiteNoiseAppState.isNotificationMarkReadRetrySuppressed(accountRef: String): Boolean =
+    when {
+        eraseAllAppData.running || accountSession.teardownSuppression.isSuppressed(accountRef) -> true
+        !accountListLoaded -> false
+        else -> accounts.firstOrNull { it.label == accountRef }?.signedOut != false
+    }
 
 /**
  * Reconcile a background [accountRef]'s per-account unread aggregate after

@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -23,7 +23,7 @@ internal suspend fun sendDictationUntilHandoff(
     request: ConversationDictationSendRequest,
     send: suspend (ConversationDictationSendRequest) -> Boolean,
 ): Boolean? =
-    try {
+    runCatchingCancellable {
         coroutineScope {
             val pending = CompletableDeferred<Unit>()
             val result =
@@ -49,8 +49,4 @@ internal suspend fun sendDictationUntilHandoff(
                 result.await()
             }
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Throwable) {
-        false
-    }
+    }.getOrDefault(false)

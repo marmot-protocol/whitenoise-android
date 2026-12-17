@@ -2820,15 +2820,45 @@
         {
           "case": "groups-transfer-admin-cancel",
           "selector": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "scope": "native owner/member group opens administration handover sheet and cancels without changing administrators.",
           "entry_assertion": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "opened_by": {
             "id": "chat_info.transfer_admin"
           }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+      "symbol": "WhiteNoiseAppState.showTransferAdminPicker",
+      "bindings": [
+        {
+          "case": "groups-transfer-admin-cancel",
+          "selector": {
+            "text": "Maestro Bob"
+          },
+          "scope": "Group management shows an eligible member in the shared picker before cancellation.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "opened_by": {
+            "id": "chat_info.transfer_admin"
+          }
+        },
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Maestro Carol"
+          },
+          "scope": "The departure picker shows a second eligible successor before the first selection.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "visible_on_entry": true
         }
       ]
     },
@@ -5897,6 +5927,19 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+      "symbol": "ChatDeparturePicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Fixture successor group"
+          },
+          "scope": "The picker identifies the group before a successor is selected."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
       "symbol": "ChatDepartureSuccessor",
       "bindings": [
         {
@@ -7917,14 +7960,54 @@
         {
           "case": "settings-help-support",
           "selector": {
-            "text": "Share your profile"
+            "text": "Private messaging, made simple"
           },
-          "scope": "Help hub navigation to the first visible control.",
+          "scope": "Help hub opens the tour at its welcome screen, then Next walks to Reply, react and more and Built on Marmot.",
           "opened_by": {
             "text": "Learn White Noise"
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnPracticeSheet.kt",
+      "symbol": "LearnPracticeSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "scope": "The touch-and-hold row on Reply, react and more opens the practice chat in a sheet, and Back returns to the tour.",
+          "entry_assertion": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "opened_by": {
+            "id": "learn.practice.react"
+          }
+        }
+      ],
+      "remaining": "The swipe row, Close, recreation, large text and RTL are covered by LearnTourScreenshotTest, LearnMessageDemoTest and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+      "symbol": "LearnTopicsSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "id": "learn.topic.Reply"
+          },
+          "scope": "All topics opens the screen list at the current screen, and choosing Send more than text jumps there.",
+          "entry_assertion": {
+            "id": "learn.topicsList"
+          },
+          "opened_by": {
+            "id": "learn.topics"
+          }
+        }
+      ],
+      "remaining": "Seen marks after reading several screens are visual (SET-123). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",

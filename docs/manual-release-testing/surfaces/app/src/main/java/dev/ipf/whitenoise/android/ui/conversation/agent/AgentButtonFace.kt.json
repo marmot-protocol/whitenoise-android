@@ -20,15 +20,6 @@
           "CON-072",
           "CON-100"
         ]
-      },
-      {
-        "surface": "RingedMark",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentButtonFace.kt",
-        "anchor": "fun RingedMark(",
-        "test_ids": [
-          "CON-072",
-          "CON-100"
-        ]
       }
     ]
   },

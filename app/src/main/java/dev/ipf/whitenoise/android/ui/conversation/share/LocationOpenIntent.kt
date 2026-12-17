@@ -32,10 +32,12 @@ internal fun buildLocationWebFallbackUri(location: SharedLocation): Uri? {
     return Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=$FALLBACK_MAP_ZOOM/$lat/$lng")
 }
 
-/** Builds the browser fallback `ACTION_VIEW` intent when no map app handles `geo:`. */
+/** Builds the browsable HTTPS fallback `ACTION_VIEW` intent when no map app handles `geo:`. */
 internal fun buildLocationWebFallbackIntent(location: SharedLocation): Intent? =
     buildLocationWebFallbackUri(location)?.let { uri ->
-        Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Intent(Intent.ACTION_VIEW, uri)
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
 /**

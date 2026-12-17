@@ -91,6 +91,7 @@ internal fun appStateWithUnresolvedChat(groupId: String): WhiteNoiseAppState {
     return appState
 }
 
+/** Builds a picker state with injectable profile and public key readers and no live subscriptions. */
 internal fun emptyAppState(
     profiles: MutableMap<String, UserProfileMetadataFfi> = mutableMapOf(),
     profileRefresh: suspend (String) -> Unit = {},
@@ -100,12 +101,14 @@ internal fun emptyAppState(
     chatListSubscriptions: ChatListLiveSubscriptions? = null,
     accountIdHex: suspend (String) -> String? = { null },
     stageShareTextToDraftStore: Boolean = false,
+    npubPresentationReader: suspend (String) -> String? = { null },
 ): WhiteNoiseAppState {
     val draftStore = DraftStore(UiOtherFixtures.NoDrafts)
     return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
         draftStore = draftStore,
         accountIdHexResolver = accountIdHex,
+        npubPresentationReader = npubPresentationReader,
         accounts = accounts,
         activeAccountRef = activeAccountRef,
         profileReader = { profiles[it] },

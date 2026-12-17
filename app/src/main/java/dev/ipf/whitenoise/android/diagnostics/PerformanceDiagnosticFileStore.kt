@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -76,6 +77,16 @@ internal class PerformanceDiagnosticFileStore(
                 written = 0
                 failure = null
                 true
+            }.get()
+
+    /** Deletes the performance diagnostics directory on the writer thread so no append races removal (#5398). */
+    fun wipeDirectory(): Boolean =
+        writer
+            .submit<Boolean> {
+                val removed = deleteDirectorySafely(directory)
+                written = 0
+                failure = null
+                removed
             }.get()
 
     /** Rejects a replaced directory or file rather than following a link outside private storage. */

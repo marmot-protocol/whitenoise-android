@@ -1,0 +1,475 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.first_run_learn_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.first_run_learn_title",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_account_device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_account_device",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_account_history",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_account_history",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_account_key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_account_key",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_account_profiles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_account_profiles",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_account_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_account_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_agents_connect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_agents_connect",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_agents_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_agents_follow",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_agents_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_agents_message",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_agents_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_agents_title",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_groups_add",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_groups_add",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_groups_mention",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_groups_mention",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_groups_poll",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_groups_poll",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_groups_start",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_groups_start",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_groups_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_groups_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_language_translate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_language_translate",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_language_write",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_language_write",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_listen_dictate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_listen_dictate",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_listen_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_listen_read",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_listen_transcribe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_listen_transcribe",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_marmot_apps",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_marmot_apps",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_marmot_build",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_marmot_build",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_marmot_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_marmot_help",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_marmot_protocol",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_marmot_protocol",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_marmot_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_marmot_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_organized_folders",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_organized_folders",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_organized_home",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_organized_home",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_organized_pin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_organized_pin",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_organized_search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_organized_search",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_organized_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_organized_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_people_find",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_people_find",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_people_invite",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_people_invite",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_people_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_people_profile",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_people_share",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_people_share",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_people_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_people_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_block",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_block",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_disappearing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_disappearing",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_lock",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_notifications",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_notifications",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_screenshots",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_screenshots",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_privacy_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_privacy_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_reply_more",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_reply_more",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_reply_react",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_reply_react",
+        "test_ids": [
+          "SET-071",
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_reply_swipe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_reply_swipe",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_reply_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_reply_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_send_attach",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_send_attach",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_send_edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_send_edit",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_send_shared",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_send_shared",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_send_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_send_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_send_voice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_send_voice",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_voice_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_voice_title",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_welcome_lead",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_welcome_lead",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_chats",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_language",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_look",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_look",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_notifications",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_notifications",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_search",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_yours_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnCatalog.kt",
+        "anchor": "R.string.learn_screen_yours_title",
+        "test_ids": [
+          "SET-071"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

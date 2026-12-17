@@ -26,19 +26,18 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn:
     id: first_run.learn
 - assertVisible: "Private messaging, made simple"
-- tapOn: Next
-- assertVisible: Share your profile
-- assertNotVisible: Open Share & connect
-- tapOn: Next
-- assertVisible: Find someone
-- tapOn: Next
-- assertVisible: Make a private group
-- tapOn: Next
-- assertVisible: Reply or react
-- scrollUntilVisible:
-    element:
-      text: "See you tomorrow!"
-    direction: DOWN
+- tapOn:
+    id: learn.next
+- assertVisible: Find your people
+- tapOn:
+    id: learn.next
+- assertVisible: Talk in groups
+- tapOn:
+    id: learn.next
+- assertVisible: "Reply, react and more"
+- tapOn:
+    id: learn.practice.react
+- assertVisible: "Practice chat · nothing is sent"
 - longPressOn: "See you tomorrow!"
 - assertVisible: Reply
 - assertVisible: Copy
@@ -46,7 +45,7 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn: Forward
 - assertVisible: Forward to
 - assertVisible: No other chats to forward to.
-- tapOn: Close
+- back
 - longPressOn: "See you tomorrow!"
 - tapOn: More actions
 - tapOn: Select
@@ -56,5 +55,7 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn: Edit
 - assertVisible: Edit message
 - tapOn: Cancel
+- back
+- assertVisible: "Reply, react and more"
 - back
 - assertVisible: Hello, Apricot Heron

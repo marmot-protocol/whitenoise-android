@@ -156,72 +156,17 @@ internal object IsoBrands {
 
     // Major brands written by cameras, phones and video tools. Anything else is not trusted as video by content.
     private val VIDEO =
-        setOf(
-            "isom",
-            "iso2",
-            "iso3",
-            "iso4",
-            "iso5",
-            "iso6",
-            "iso7",
-            "iso8",
-            "iso9",
-            "mp41",
-            "mp42",
-            "mp71",
-            "avc1",
-            "M4V ",
-            "M4VH",
-            "M4VP",
-            "qt  ",
-            "MSNV",
-            "dash",
-            "f4v ",
-            "mmp4",
-            "dby1",
-            "NDAS",
-            "NDSC",
-            "NDSH",
-            "NDSM",
-            "NDSP",
-            "NDSS",
-            "NDXC",
-            "NDXH",
-            "NDXM",
-            "NDXP",
-            "NDXS",
-            "XAVC",
-        )
+        setOf("isom", "iso2", "iso3", "iso4", "iso5", "iso6", "iso7", "iso8", "iso9", "mp41", "mp42", "mp71") +
+            setOf("avc1", "M4V ", "M4VH", "M4VP", "qt  ", "MSNV", "dash", "f4v ", "mmp4", "dby1", "XAVC") +
+            setOf("NDAS", "NDSC", "NDSH", "NDSM", "NDSP", "NDSS", "NDXC", "NDXH", "NDXM", "NDXP", "NDXS")
 
     // 3GPP and 3GPP2 brand families end in a version character.
     private val VIDEO_PREFIXES = listOf("3gp", "3g2", "3gs")
 
     // Still-image and image-sequence brands. Any of them, major or compatible, rules a file out.
     private val STILL_IMAGE =
-        setOf(
-            "crx ",
-            "heic",
-            "heix",
-            "heim",
-            "heis",
-            "hevc",
-            "hevx",
-            "hevm",
-            "hevs",
-            "mif1",
-            "mif2",
-            "msf1",
-            "miaf",
-            "avif",
-            "avis",
-            "avio",
-            "jpeg",
-            "jpgs",
-            "avci",
-            "avcs",
-            "vvic",
-            "vvis",
-        )
+        setOf("crx ", "heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs", "mif1", "mif2", "msf1") +
+            setOf("miaf", "avif", "avis", "avio", "jpeg", "jpgs", "avci", "avcs", "vvic", "vvis")
 
     /**
      * Classifies the brands: no `ftyp` at all is [IsoBrand.Video] (QuickTime written before `ftyp` existed), any major

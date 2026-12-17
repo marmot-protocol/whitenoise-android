@@ -953,7 +953,8 @@
     <string name="sole_admin_transfer_hint">Eres el único admin. Transfiere el admin para salir o renunciar.</string>
     <string name="sole_admin_leave_blocked_title">Transfiere el admin primero</string>
     <string name="sole_admin_leave_blocked_message">Eres el único admin de este grupo. Transfiere el admin a otro miembro antes de salir.</string>
-    <string name="transfer_admin_picker_subtitle">Elige un miembro para hacerlo admin. Renunciarás de inmediato.</string>
+    <string name="transfer_admin_picker_title">Elegir admin</string>
+    <string name="transfer_admin_picker_subtitle">Al confirmar, dejarás de ser admin.</string>
     <string name="transfer_admin_no_candidates">No hay otros miembros a quienes transferir el admin.</string>
     <string name="toast_couldnt_load_mls_state">No se pudo cargar el estado MLS</string>
     <string name="toast_couldnt_load_push_debug_info">No se pudo cargar la información de entrega push</string>
@@ -2960,12 +2961,7 @@
     <string name="first_run_instant_setup">Ya puedes chatear. Sí, así de rápido.</string>
     <string name="first_run_quick_tour">Hacer un recorrido rápido</string>
     <string name="first_run_learn_title">Mensajes privados sin complicaciones</string>
-    <string name="first_run_learn_intro">Chatea con amigos o crea un grupo. Tus mensajes se cifran de extremo a extremo. No necesitas número de teléfono ni correo electrónico.</string>
     <string name="learn_example_coffee">Nos guardo una mesa.</string>
-    <string name="first_run_learn_share">Muestra tu código QR o envía el enlace a tu perfil. Así tus amigos pueden escribirte sin saber tu número de teléfono.</string>
-    <string name="first_run_learn_find">Toca «Buscar personas» en la pantalla de bienvenida para escanear un código QR, pegar un enlace o buscar por nombre.</string>
-    <string name="first_run_learn_groups">¿Preparas una fiesta sorpresa? Toca «Nuevo grupo» y elige a quién invitar. Solo los miembros del grupo pueden leer los mensajes.</string>
-    <string name="first_run_learn_actions">%1$s para responder. Mantén pulsado el mensaje para reaccionar.</string>
     <string name="first_run_change_name">Cambiar nombre</string>
     <string name="first_run_find_people">Buscar personas</string>
     <string name="first_run_share_contact">Compartir tu contacto</string>

@@ -145,11 +145,7 @@ internal fun FirstRunChatsScreen(
                     retry = { appState.startFirstRunSetup() },
                 )
             }
-        FirstRunPage.Learn ->
-            LearnWhiteNoiseScreen(
-                onBack = { page = FirstRunPage.Chats },
-                onShareProfile = null,
-            )
+        FirstRunPage.Learn -> LearnWhiteNoiseScreen(onBack = { page = FirstRunPage.Chats })
         FirstRunPage.Settings -> FirstRunSettings(appState, onBack = { page = FirstRunPage.Chats })
         FirstRunPage.Find ->
             FirstRunFindPage(

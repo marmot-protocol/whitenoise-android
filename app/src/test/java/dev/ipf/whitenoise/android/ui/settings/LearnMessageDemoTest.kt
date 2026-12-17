@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -101,15 +102,17 @@ class LearnMessageDemoTest {
         val restoration = StateRestorationTester(rule)
         restoration.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                LearnWhiteNoiseScreen(onBack = {})
             }
         }
 
         fun advanceToPractice() {
-            repeat(4) {
-                rule.onNodeWithText("Next").performClick()
+            repeat(3) {
+                rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
                 rule.mainClock.advanceTimeBy(900)
             }
+            rule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performClick()
+            rule.mainClock.advanceTimeBy(900)
         }
 
         advanceToPractice()
@@ -122,7 +125,10 @@ class LearnMessageDemoTest {
         rule.onNodeWithText("Coffee at noon?").performTouchInput { swipeRight() }
         rule.mainClock.advanceTimeBy(900)
         rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(2)
-        repeat(4) {
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.mainClock.advanceTimeBy(900)
+        rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(0)
+        repeat(3) {
             rule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
             rule.mainClock.advanceTimeBy(900)
         }
@@ -136,7 +142,7 @@ class LearnMessageDemoTest {
     fun repeatingReplyBringsTheSamePreviewBackIntoView() {
         render(height = 140.dp)
         repeat(2) { attempt ->
-            rule.onNodeWithText("Practice chat", substring = true).performScrollTo()
+            rule.onAllNodesWithText("Coffee at ten?").onFirst().performScrollTo()
             if (attempt > 0) rule.onNodeWithText("You").assertIsNotDisplayed()
             rule.onAllNodesWithText("Coffee at ten?").onFirst().performTouchInput { swipeRight() }
             rule.mainClock.advanceTimeBy(900)

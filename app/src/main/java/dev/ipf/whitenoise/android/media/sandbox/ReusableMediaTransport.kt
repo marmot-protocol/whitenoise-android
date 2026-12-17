@@ -12,10 +12,7 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
-import android.os.Process
 import android.os.SharedMemory
-import android.system.OsConstants
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -57,39 +54,17 @@ internal class ReusableMediaTransport(
     @Volatile private var pending: Reply? = null
 
     private fun responseCapability(current: Reply): Messenger =
-        Messenger(
-            object : android.os.Binder() {
-                @Suppress("ReturnCount") // Reject unrelated, oversized or retired callback capabilities before parsing.
-                override fun onTransact(
-                    code: Int,
-                    data: android.os.Parcel,
-                    reply: android.os.Parcel?,
-                    flags: Int,
-                ): Boolean {
-                    if (code != IBinder.FIRST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags)
-                    if (closed ||
-                        pending !== current ||
-                        data.dataAvail() > MediaDecodePolicy.MAX_REPLY_BYTES
-                    ) {
-                        return false
-                    }
-                    val result =
-                        try {
-                            data.enforceInterface(MEDIA_REPLY_DESCRIPTOR)
-                            if (data.readInt() != current.id) return false
-                            readMediaDecodeReply(data).apply { putInt("uid", android.os.Binder.getCallingUid()) }
-                        } catch (_: RuntimeException) {
-                            null
-                        }
-                    if (!closed && pending === current && current.completed.compareAndSet(false, true)) {
-                        current.result = result
-                        result?.let(IsolatedMediaDecoder::recordStillImageIsolation)
-                        current.ready.countDown()
-                    }
-                    return true
-                }
-            },
-        )
+        MediaDecodeReply.oneShotReplyMessenger(
+            expectedId = current.id,
+            isAdmitted = { !closed && pending === current },
+        ) { result ->
+            if (!closed && pending === current && current.completed.compareAndSet(false, true)) {
+                current.result = result
+                result?.let(IsolatedMediaDecoder::recordStillImageIsolation)
+                current.ready.countDown()
+            }
+            true
+        }
 
     @Volatile private var connection: ServiceConnection? = null
 
@@ -263,14 +238,8 @@ internal class ReusableMediaTransport(
     private fun request(bytes: ByteArray, spec: MediaDecodeRequest, output: SharedMemory): Bundle? {
         val limit = MediaDecodePolicy.MAX_INPUT_BYTES.toLong()
         if (bytes.size.toLong() !in 1..limit || poisoned) return null
-        val digest =
-            java.security.MessageDigest
-                .getInstance("SHA-256")
-                .digest(bytes)
         val regionKey = spec.svgRegion?.let { "${it.left}:${it.top}:${it.right}:${it.bottom}:" }.orEmpty()
-        val key =
-            "${spec.operation}:${spec.edge}:${spec.option}:" + regionKey +
-                digest.joinToString("") { "%02x".format(it) }
+        val key = "${spec.operation}:${spec.edge}:${spec.option}:" + regionKey + MediaDecodeReply.sha256Hex(bytes)
         val now = android.os.SystemClock.elapsedRealtime()
         if ((refusals[key] ?: 0L) > now) return null
         val result =
@@ -297,7 +266,7 @@ internal class ReusableMediaTransport(
                     what = MediaDecodePolicy.DECODE
                     arg1 = reply.id
                     replyTo = responseCapability(reply)
-                    data = requestPayload(input, output, request)
+                    data = MediaDecodeReply.decodeRequestBundle(context, input, output, request)
                 },
             )
             requestDispatched = true
@@ -306,14 +275,7 @@ internal class ReusableMediaTransport(
                 retireCurrentWorker()
                 return null
             }
-            return reply.result?.takeIf {
-                !closed &&
-                    it.getBoolean("success") &&
-                    it.getInt("uid") != Process.myUid() &&
-                    it.getBoolean("isolated") &&
-                    !it.getBoolean("internetGranted") &&
-                    !it.getBoolean("runtimeInitialized")
-            }
+            return reply.result?.takeIf { !closed && MediaDecodeReply.validIsolation(it, requireSuccess = true) }
         } catch (interrupted: InterruptedException) {
             if (requestDispatched && !reply.completed.get()) {
                 retireCurrentWorker()
@@ -340,39 +302,6 @@ internal class ReusableMediaTransport(
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
         return requestDispatched && pending != null
     }
-
-    private fun requestPayload(
-        input: ParcelFileDescriptor,
-        output: SharedMemory,
-        request: MediaDecodeRequest,
-    ): Bundle =
-        Bundle().apply {
-            if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
-                val canary = File(context.filesDir, "media-containment-canary")
-                if (canary.isFile) putString("canaryPath", canary.absolutePath)
-            }
-            putInt("version", MediaDecodePolicy.VERSION)
-            putInt("operation", request.operation)
-            putInt("edge", request.edge)
-            putBoolean("oriented", request.option)
-            putLong("offset", request.offset)
-            putLong("length", request.length ?: input.statSize)
-            request.svgRegion?.let {
-                check(request.operation == MediaDecodePolicy.VIEWER_SVG_REGION && request.region == null)
-                putDouble("svgLeft", it.left)
-                putDouble("svgTop", it.top)
-                putDouble("svgRight", it.right)
-                putDouble("svgBottom", it.bottom)
-            }
-            request.region?.let {
-                putInt("left", it.left)
-                putInt("top", it.top)
-                putInt("right", it.right)
-                putInt("bottom", it.bottom)
-            }
-            putParcelable("input", input)
-            putParcelable("output", output)
-        }
 
     private fun recordRefusal(
         key: String,
@@ -416,33 +345,12 @@ internal class ReusableMediaTransport(
         return connected
     }
 
-    // Failed copies recycle their allocation before propagation.
-    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    /** Copies the decoded pixels; this transport has no operation ticket to recheck. */
     private fun copyPixels(
         result: Bundle,
         output: SharedMemory,
         edge: Int,
-    ): Bitmap? {
-        val width = result.getInt("width")
-        val height = result.getInt("height")
-        val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return null
-        if (!output.setProtect(OsConstants.PROT_READ)) return null
-        val pixels = output.mapReadOnly()
-        return try {
-            pixels.limit(count)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                check(bitmap.byteCount == count)
-                bitmap.copyPixelsFromBuffer(pixels)
-                bitmap
-            } catch (failure: Exception) {
-                bitmap.recycle()
-                throw failure
-            }
-        } finally {
-            SharedMemory.unmap(pixels)
-        }
-    }
+    ): Bitmap? = MediaDecodeReply.copyPixelsFromSharedMemory(result, output, edge)
 
     override fun close() {
         closed = true

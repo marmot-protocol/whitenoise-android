@@ -14,7 +14,9 @@ private const val GIF_SIGNATURE_BYTES = 6
 
 /** GIF logical-screen width and height follow the signature as little-endian u16 values. */
 private const val GIF_LOGICAL_WIDTH_OFFSET = 6
+
 private const val GIF_LOGICAL_HEIGHT_OFFSET = 8
+
 private const val GIF_LOGICAL_SCREEN_END = 10
 
 /**

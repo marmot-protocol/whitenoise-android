@@ -953,7 +953,8 @@
     <string name="sole_admin_transfer_hint">Vous êtes le seul admin. Transférez l’admin pour partir ou vous retirer.</string>
     <string name="sole_admin_leave_blocked_title">Transférez d’abord l’admin</string>
     <string name="sole_admin_leave_blocked_message">Vous êtes le seul admin de ce groupe. Transférez l’admin à un autre membre avant de partir.</string>
-    <string name="transfer_admin_picker_subtitle">Choisissez un membre à nommer admin. Vous vous retirerez aussitôt.</string>
+    <string name="transfer_admin_picker_title">Choisir un admin</string>
+    <string name="transfer_admin_picker_subtitle">Vous quitterez votre rôle d’admin en confirmant.</string>
     <string name="transfer_admin_no_candidates">Aucun autre membre à qui transférer l’admin.</string>
     <string name="toast_couldnt_load_mls_state">Impossible de charger l’état MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Impossible de charger les informations de livraison push</string>
@@ -2960,12 +2961,7 @@
     <string name="first_run_instant_setup">Tout est prêt pour discuter. Oui, déjà.</string>
     <string name="first_run_quick_tour">Faire un tour rapide</string>
     <string name="first_run_learn_title">La messagerie privée en toute simplicité</string>
-    <string name="first_run_learn_intro">Discutez avec vos amis ou créez un groupe. Vos messages sont chiffrés de bout en bout. Pas besoin de numéro de téléphone ni d’adresse e-mail.</string>
     <string name="learn_example_coffee">Je nous garde une table.</string>
-    <string name="first_run_learn_share">Montrez votre code QR à un ami ou envoyez-lui le lien de votre profil. Il pourra vous écrire sans connaître votre numéro de téléphone.</string>
-    <string name="first_run_learn_find">Sur l’écran d’accueil, appuyez sur « Trouver des personnes » pour scanner un code QR, coller un lien ou chercher par nom.</string>
-    <string name="first_run_learn_groups">Vous préparez une fête surprise ? Appuyez sur « Nouveau groupe » et choisissez qui inviter. Seuls les membres du groupe peuvent lire les messages.</string>
-    <string name="first_run_learn_actions">%1$s pour répondre. Appuyez longuement pour réagir.</string>
     <string name="first_run_change_name">Changer de nom</string>
     <string name="first_run_find_people">Trouver des personnes</string>
     <string name="first_run_share_contact">Partager votre contact</string>

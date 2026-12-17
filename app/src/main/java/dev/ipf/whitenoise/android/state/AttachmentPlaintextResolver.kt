@@ -108,30 +108,14 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     return diagnostics.recordAttachmentFetchOutcome {
         resolveAttachmentPlaintext(
             loadMemory = {
-                val startedAtMs = diagnostics?.startSpan()
-                measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
-                    withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }.also { cached ->
-                        diagnostics?.phase(
-                            phase = PerformancePhase.ATTACHMENT_MEMORY_LOOKUP,
-                            result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
-                            layer = PerformanceLayer.STORAGE,
-                            durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
-                        )
-                    }
+                measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_MEMORY_LOOKUP) {
+                    withContext(Dispatchers.Main.immediate) { cachedMediaPlaintext(cacheKey) }
                 }
             },
             loadDisk = { cancellationCheck, onAcquired ->
-                val startedAtMs = diagnostics?.startSpan()
-                measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
+                measureCacheRead(diagnostics, PerformancePhase.ATTACHMENT_DISK_LOOKUP) {
                     outgoingAttachmentCachePublications.await(cacheKey)
-                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired).also { cached ->
-                        diagnostics?.phase(
-                            phase = PerformancePhase.ATTACHMENT_DISK_LOOKUP,
-                            result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
-                            layer = PerformanceLayer.STORAGE,
-                            durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
-                        )
-                    }
+                    loadAttachmentDiskPlaintext(cacheKey, cancellationCheck, onAcquired)
                 }
             },
             cacheMemory = { bytes -> withContext(Dispatchers.Main.immediate) { cacheMediaPlaintext(cacheKey, bytes) } },
@@ -229,6 +213,25 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     }
 }
 
+/** Measures a cache-tier probe and records hit/miss diagnostics on the same boundary. */
+private suspend inline fun <T> WhiteNoiseAppState.measureCacheRead(
+    diagnostics: AttachmentFetchDiagnostics?,
+    phase: PerformancePhase,
+    crossinline block: suspend () -> T?,
+): T? {
+    val startedAtMs = diagnostics?.startSpan()
+    return measureHostPerformance(HostPerformanceOperationFfi.MEDIA_CACHE_READ) {
+        block().also { cached ->
+            diagnostics?.phase(
+                phase = phase,
+                result = if (cached == null) PerformanceResult.PENDING else PerformanceResult.SUCCESS,
+                layer = PerformanceLayer.STORAGE,
+                durationMs = startedAtMs?.let { diagnostics.startSpan() - it } ?: 0L,
+            )
+        }
+    }
+}
+
 /** Records only closed success, cancellation, or failure shape around one fetch. */
 @Suppress("TooGenericExceptionCaught") // This boundary intentionally classifies every non-cancellation failure.
 private suspend fun AttachmentFetchDiagnostics?.recordAttachmentFetchOutcome(
@@ -236,17 +239,10 @@ private suspend fun AttachmentFetchDiagnostics?.recordAttachmentFetchOutcome(
 ): AttachmentPlaintext =
     try {
         block()
-    } catch (cancellation: CancellationException) {
-        this?.phase(
-            phase = PerformancePhase.ATTACHMENT_FETCH_FAILED,
-            result = PerformanceResult.DROPPED,
-        )
-        throw cancellation
     } catch (throwable: Throwable) {
-        this?.phase(
-            phase = PerformancePhase.ATTACHMENT_FETCH_FAILED,
-            result = PerformanceResult.FAILURE,
-        )
+        val result =
+            if (throwable is CancellationException) PerformanceResult.DROPPED else PerformanceResult.FAILURE
+        this?.phase(phase = PerformancePhase.ATTACHMENT_FETCH_FAILED, result = result)
         throw throwable
     }
 
@@ -448,9 +444,6 @@ internal suspend fun resolveAttachmentPlaintext(
             clearInteractiveIntent()
             return resolved
         }
-    } catch (cancellation: CancellationException) {
-        (source ?: pendingSource)?.close()
-        throw cancellation
     } catch (error: Throwable) {
         (source ?: pendingSource)?.close()
         throw error

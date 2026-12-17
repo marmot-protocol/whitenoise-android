@@ -18,7 +18,7 @@ dev/ipf/whitenoise/android/FuzzTriageCoverageTest	0.5
 dev/ipf/whitenoise/android/InboundIntentExtrasTest	4.7
 dev/ipf/whitenoise/android/InvariantGateRegistryTest	0.5
 dev/ipf/whitenoise/android/LaunchIntentReplayTest	4.5
-dev/ipf/whitenoise/android/LearnActionsLessonLocalizationTest	0.6
+dev/ipf/whitenoise/android/LearnScreenStringsLocalizationTest	0.6
 dev/ipf/whitenoise/android/LocalizationResourceTest	2.5
 dev/ipf/whitenoise/android/MainActivityAppUnlockLifecycleCoverageTest	0.1
 dev/ipf/whitenoise/android/MainActivityRecentsSecureFlagCoverageTest	0.1

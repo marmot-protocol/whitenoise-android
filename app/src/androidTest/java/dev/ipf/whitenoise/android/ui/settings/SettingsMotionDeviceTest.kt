@@ -81,29 +81,37 @@ class SettingsMotionDeviceTest {
         scene.hold(By.res(SHORT_KEY_TAG))
     }
 
-    /** Exercise a reversed swipe, completed swipes and toolbar navigation, including the practice swipe guard. */
+    /** Reverse a swipe, page through the tour and check that a swipe in the practice sheet stays there. */
     @Test
     fun helpPagerReversesAndLeavesPracticeByToolbar() {
-        val scene = SettingsRecording(scenario) { LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {}) }
+        val scene = SettingsRecording(scenario) { LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } }) }
         val device = scene.device
         val y = device.displayHeight / 2
         val start = Point(scene.xFromStart(0.8f), y)
         val end = Point(scene.xFromStart(0.2f), y)
-        scene.hold(scene.text(R.string.learn_share_title))
+        val welcome = scene.text(LearnScreen.Welcome.title)
+        scene.hold(welcome)
         assertTrue(device.swipe(arrayOf(start, end, start), SWIPE_STEPS))
-        scene.hold(scene.text(R.string.learn_share_title))
+        scene.hold(welcome)
         assertTrue(device.swipe(start.x, y, end.x, y, SWIPE_STEPS))
-        scene.hold(scene.text(R.string.learn_find_title))
+        scene.hold(scene.text(LearnScreen.People.title))
         assertTrue(device.swipe(end.x, y, start.x, y, SWIPE_STEPS))
-        scene.hold(scene.text(R.string.learn_share_title))
-        listOf(R.string.learn_find_title, R.string.learn_group_title, R.string.learn_actions_title).forEach {
-            scene.tap(scene.text(R.string.next))
-            scene.hold(scene.text(it))
+        scene.hold(welcome)
+        listOf(LearnScreen.People, LearnScreen.Groups, LearnScreen.Reply).forEach {
+            scene.tap(By.res(LEARN_NEXT_BUTTON_TAG))
+            scene.hold(scene.text(it.title))
         }
-        assertTrue(device.swipe(start.x, y, end.x, y, SWIPE_STEPS))
-        scene.hold(scene.text(R.string.learn_actions_title))
+        scene.tap(By.res(LEARN_PRACTICE_REACT_TAG))
+        val practice = scene.text(R.string.learn_demo_label)
+        scene.hold(practice)
+        val sheetY = scene.find(practice).visibleBounds.centerY()
+        assertTrue(device.swipe(start.x, sheetY, end.x, sheetY, SWIPE_STEPS))
+        scene.hold(practice)
+        device.pressBack()
+        scene.absent(practice)
+        scene.hold(scene.text(LearnScreen.Reply.title))
         scene.tap(By.res(WHITE_NOISE_TOP_BAR_BACK_TAG))
-        scene.hold(scene.text(R.string.learn_group_title))
+        scene.hold(scene.text(LearnScreen.Groups.title))
     }
 
     /** Refresh from the pulsing placeholder, tap the physical bar twice in succession, then toggle legend rows. */

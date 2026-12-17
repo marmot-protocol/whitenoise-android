@@ -1283,7 +1283,8 @@
     <string name="sole_admin_transfer_hint">You\'re the only admin. Transfer admin to leave or step down.</string>
     <string name="sole_admin_leave_blocked_title">Transfer admin first</string>
     <string name="sole_admin_leave_blocked_message">You\'re the only admin of this group. Transfer admin to another member before you leave.</string>
-    <string name="transfer_admin_picker_subtitle">Pick a member to make admin. You\'ll step down right away.</string>
+    <string name="transfer_admin_picker_title">Choose an admin</string>
+    <string name="transfer_admin_picker_subtitle">You’ll step down when you confirm.</string>
     <string name="transfer_admin_no_candidates">No other members to transfer admin to.</string>
     <string name="toast_couldnt_load_mls_state">Couldn\'t load MLS state</string>
     <string name="toast_couldnt_load_push_debug_info">Couldn\'t load push delivery info</string>
@@ -3164,13 +3165,7 @@
     <string name="first_run_instant_setup">You’re ready to chat. Yes, already.</string>
     <string name="first_run_quick_tour">Take a quick tour</string>
     <string name="first_run_learn_title">Private messaging, made simple</string>
-    <string name="first_run_learn_intro">Chat with friends or start a group. Your messages are end-to-end encrypted. No phone number or email required.</string>
     <string name="learn_example_coffee">I’ll save us a table.</string>
-    <string name="first_run_learn_share">Show a friend your QR code or send them your profile link. They can message you without knowing your phone number.</string>
-    <string name="first_run_learn_find">Tap Find people on the welcome screen to scan a QR code, paste a link or search by name.</string>
-    <string name="first_run_learn_groups">Planning a surprise party? Tap New group and choose who to invite. Only group members can read the messages.</string>
-    <!-- %1$s is the localized Swipe right or Swipe left instruction. -->
-    <string name="first_run_learn_actions">%1$s to reply. Touch and hold to react.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_find_people">Find people</string>
     <string name="first_run_share_contact">Share your contact</string>

@@ -24,6 +24,7 @@
           "CHL-027",
           "CHL-028",
           "GRP-034",
+          "GRP-008",
           "PRO-014"
         ]
       },
@@ -56,6 +57,15 @@
           "CHL-027",
           "CHL-028",
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "ChatDeparturePicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+        "anchor": "fun ChatDeparturePicker(",
+        "test_ids": [
+          "CHL-027",
+          "GRP-008"
         ]
       }
     ],
@@ -162,16 +172,6 @@
         "surface": "R.string.toast_left_chat_delete_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
         "anchor": "R.string.toast_left_chat_delete_failed",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.transfer_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
-        "anchor": "R.string.transfer_admin",
         "test_ids": [
           "CHL-026",
           "CHL-027",

@@ -472,35 +472,10 @@ internal class ConversationDictationCallerAudioStream(
     ) {
         val sink = writeEnd.fileDescriptor
         var totalWritten = 0
-        var stalledAt: Long? = null
         val parts = listOfNotNull(context?.leading) + owned.pcmParts.map { it.pcm } + listOfNotNull(context?.trailing)
         for (pcm in parts) {
-            var offset = 0
-            while (feedOpen() && offset < pcm.size) {
-                val written =
-                    try {
-                        pipeWriter.write(sink, pcm, offset, pcm.size - offset)
-                    } catch (failure: ErrnoException) {
-                        if (failure.errno != OsConstants.EAGAIN) throw failure
-                        0
-                    }
-                if (written > 0) {
-                    offset += written
-                    totalWritten += written
-                    stalledAt = null
-                } else {
-                    val now = capture.elapsedRealtimeMillis()
-                    val since = stalledAt ?: now.also { stalledAt = it }
-                    if (now - since >= PIPE_STALL_TIMEOUT_MILLIS) {
-                        conversationDictationDiagnostic(
-                            "event=caller_audio_write_stalled chunk=${owned.chunk.chunkId} bytes=$totalWritten",
-                        )
-                        reportFeedFailure("PipeStalled")
-                        return
-                    }
-                    Thread.sleep(PIPE_RETRY_MILLIS)
-                }
-            }
+            val written = writeBytesToPipe(sink, pcm, owned.chunk.chunkId, totalWritten) ?: return
+            totalWritten += written
         }
         conversationDictationDiagnostic(
             "event=caller_audio_chunk_fed chunk=${owned.chunk.chunkId} first_sample=${owned.chunk.firstSample} " +

@@ -951,7 +951,8 @@
     <string name="sole_admin_transfer_hint">Tek yönetici sizsiniz. Ayrılmak veya çekilmek için yöneticiliği devredin.</string>
     <string name="sole_admin_leave_blocked_title">Önce yöneticiliği devredin</string>
     <string name="sole_admin_leave_blocked_message">Bu grubun tek yöneticisi sizsiniz. Ayrılmadan önce yöneticiliği başka bir üyeye devredin.</string>
-    <string name="transfer_admin_picker_subtitle">Yönetici yapmak için bir üye seçin. Hemen çekilirsiniz.</string>
+    <string name="transfer_admin_picker_title">Yönetici seç</string>
+    <string name="transfer_admin_picker_subtitle">Onayladığınızda yöneticilikten ayrılacaksınız.</string>
     <string name="transfer_admin_no_candidates">Yöneticiliği devredecek başka üye yok.</string>
     <string name="toast_couldnt_load_mls_state">MLS durumu yüklenemedi</string>
     <string name="toast_couldnt_load_push_debug_info">Push teslimat bilgileri yüklenemedi</string>
@@ -2952,12 +2953,7 @@
     <string name="first_run_instant_setup">Sohbete hazırsın. Evet, bu kadar hızlı.</string>
     <string name="first_run_quick_tour">Kısa bir tura çık</string>
     <string name="first_run_learn_title">Özel mesajlaşmak çok kolay</string>
-    <string name="first_run_learn_intro">Arkadaşlarınla sohbet et veya bir grup kur. Mesajların uçtan uca şifrelenir. Telefon numarası veya e-posta adresi gerekmez.</string>
     <string name="learn_example_coffee">Bize bir masa ayırırım.</string>
-    <string name="first_run_learn_share">Arkadaşına QR kodunu göster veya profil bağlantını gönder. Böylece telefon numaranı bilmeden sana mesaj yazabilir.</string>
-    <string name="first_run_learn_find">QR kodu taramak, bağlantı yapıştırmak veya ada göre arama yapmak için karşılama ekranında “Kişileri bul”a dokun.</string>
-    <string name="first_run_learn_groups">Sürpriz bir parti mi planlıyorsun? “Yeni grup” seçeneğine dokun ve kimi davet edeceğini seç. Mesajları yalnızca grup üyeleri okuyabilir.</string>
-    <string name="first_run_learn_actions">%1$s ve yanıtla. Tepki vermek için basılı tut.</string>
     <string name="first_run_change_name">Adı değiştir</string>
     <string name="first_run_find_people">Kişileri bul</string>
     <string name="first_run_share_contact">Kişini paylaş</string>

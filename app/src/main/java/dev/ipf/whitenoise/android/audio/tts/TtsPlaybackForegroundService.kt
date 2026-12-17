@@ -417,17 +417,14 @@ class TtsPlaybackForegroundService : Service() {
         sessionToken: String?,
     ): Notification {
         val builder = baseNotificationBuilder(model, sessionToken)
-        if (model.isPreparing) {
-            return builder
-                .addAction(
-                    action(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        R.string.tts_playback_action_stop,
-                        ACTION_STOP,
-                        sessionToken = sessionToken,
-                    ),
-                ).build()
-        }
+        val stopAction =
+            action(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                R.string.tts_playback_action_stop,
+                ACTION_STOP,
+                sessionToken = sessionToken,
+            )
+        if (model.isPreparing) return builder.addAction(stopAction).build()
         return builder
             .addAction(
                 action(
@@ -462,14 +459,8 @@ class TtsPlaybackForegroundService : Service() {
                     authenticationRequired = true,
                     sessionToken = sessionToken,
                 ),
-            ).addAction(
-                action(
-                    android.R.drawable.ic_menu_close_clear_cancel,
-                    R.string.tts_playback_action_stop,
-                    ACTION_STOP,
-                    sessionToken = sessionToken,
-                ),
-            ).build()
+            ).addAction(stopAction)
+            .build()
     }
 
     private fun baseNotificationBuilder(

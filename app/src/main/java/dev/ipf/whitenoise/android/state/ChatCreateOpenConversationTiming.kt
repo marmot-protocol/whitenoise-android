@@ -17,17 +17,9 @@ internal fun reduceChatCreateOpenConversationTiming(
 ): ChatCreateOpenConversationTimingState =
     when (event) {
         ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted ->
-            if (state.frameReadyMarked) {
-                state
-            } else {
-                state.copy(frameReadyMarked = true)
-            }
+            if (state.frameReadyMarked) state else state.copy(frameReadyMarked = true)
         ChatCreateOpenConversationTimingEvent.ComposerReady ->
-            if (!state.frameReadyMarked || state.composerReadyMarked) {
-                state
-            } else {
-                state.copy(composerReadyMarked = true)
-            }
+            if (!state.frameReadyMarked || state.composerReadyMarked) state else state.copy(composerReadyMarked = true)
     }
 
 internal fun chatCreateOpenConversationTimingStage(
@@ -38,7 +30,5 @@ internal fun chatCreateOpenConversationTimingStage(
         ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted ->
             ChatCreateOpenTiming.STAGE_CONVERSATION_FRAME_READY.takeIf { !state.frameReadyMarked }
         ChatCreateOpenConversationTimingEvent.ComposerReady ->
-            ChatCreateOpenTiming.STAGE_COMPOSER_READY.takeIf {
-                state.frameReadyMarked && !state.composerReadyMarked
-            }
+            ChatCreateOpenTiming.STAGE_COMPOSER_READY.takeIf { state.frameReadyMarked && !state.composerReadyMarked }
     }

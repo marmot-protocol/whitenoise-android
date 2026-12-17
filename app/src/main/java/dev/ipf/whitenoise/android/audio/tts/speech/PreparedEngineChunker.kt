@@ -139,6 +139,7 @@ internal fun graphemeBoundaries(text: String): List<Int> {
 }
 
 private const val ZERO_WIDTH_JOINER = 0x200D
+
 private val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
 
 // These are Unicode's fixed variation-selector and emoji-modifier ranges.
