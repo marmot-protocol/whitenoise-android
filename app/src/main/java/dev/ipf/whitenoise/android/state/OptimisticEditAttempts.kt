@@ -54,8 +54,14 @@ internal object OptimisticEditAttempts {
             previous?.attemptId?.takeIf { it != 0L }?.let { previousId ->
                 synchronized(inFlightByController) { inFlightByController[controller]?.get(previousId) }
             }
+        // Keep the original fallback even if every intervening waiter rolls back oldest first.
+        // MDK can still own a queued edit after its local admission has finished.
         val settledPredecessor =
-            if (predecessor == null) previous?.takeIf { it.status != MessageStatus.Pending } else null
+            if (predecessor != null) {
+                predecessor.settledPredecessorOverlay
+            } else {
+                previous?.takeIf { it.status != MessageStatus.Pending || it.durableIntent != null }
+            }
         val overlay = OptimisticEdit(text, preEditText, MessageStatus.Pending, durableIntent, attemptId = id)
         val attempt = OptimisticEditAttempt(id, overlay, predecessor, settledPredecessor)
         synchronized(inFlightByController) {
@@ -126,15 +132,11 @@ internal object OptimisticEditAttempts {
     /** Finds the nearest non-rolled-back predecessor overlay and whether it is a finished durable admission. */
     private fun resolveFallback(attempt: OptimisticEditAttempt): Pair<OptimisticEdit?, Boolean> {
         val predecessor = generateSequence(attempt.predecessor) { it.predecessor }.firstOrNull { !it.rolledBack }
-        return when {
-            predecessor == null -> attempt.settledPredecessorOverlay to false
-            !predecessor.finished -> predecessor.overlay to false
-            else -> {
-                val settled = predecessor.settledOverlay
-                val finishedDurable = settled?.durableIntent != null && settled.status == MessageStatus.Pending
-                settled to finishedDurable
-            }
-        }
+        if (predecessor != null && !predecessor.finished) return predecessor.overlay to false
+        // A finished predecessor can intentionally clear the overlay for an invalid edit target.
+        val settled = if (predecessor == null) attempt.settledPredecessorOverlay else predecessor.settledOverlay
+        val finishedDurable = settled?.durableIntent != null && settled.status == MessageStatus.Pending
+        return settled to finishedDurable
     }
 
     /** Removes [attemptId] from the controller's in-flight table, pruning empty maps. */
