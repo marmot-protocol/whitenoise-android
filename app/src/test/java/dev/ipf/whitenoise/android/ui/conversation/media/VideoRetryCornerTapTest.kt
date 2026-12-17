@@ -102,6 +102,36 @@ class VideoRetryCornerTapTest {
         assertEquals(1, cancelled)
     }
 
+    /** A download the reader cancelled, outside the viewer's own load, offers Download again instead of a spinner. */
+    @Test
+    fun userCancelledDownloadOffersRetryInsteadOfSpinner() {
+        var retries = 0
+        val cancelled =
+            TileTransfer(
+                state = AttachmentTransferState.Cancelled,
+                progress = null,
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                onCancel = {},
+            )
+        composeRule.setThemed {
+            VideoViewerUnavailable(
+                cacheInvalidating = false,
+                playbackInvalidated = false,
+                loadFailed = false,
+                onPlaybackRetry = {},
+                onLoadRetry = { retries++ },
+                transfer = cancelled,
+            )
+        }
+        composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(0)
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule
+            .onNodeWithContentDescription(app.getString(R.string.media_download_cancelled), substring = true)
+            .performClick()
+        assertEquals(1, retries)
+    }
+
     /** Cancelling a playback-failure redownload clears cacheInvalidating so Retry reappears without leaving. */
     @Test
     fun cancellingPlaybackRecoveryReturnsViewerToRetryState() {
