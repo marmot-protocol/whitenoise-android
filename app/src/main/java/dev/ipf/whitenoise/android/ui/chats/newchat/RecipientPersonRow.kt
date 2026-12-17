@@ -2,7 +2,11 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
 
 /** The picker supplies its actions and status. Only the recipient's account identifies an official profile. */
 @Composable
@@ -54,4 +58,24 @@ internal fun RecipientPersonRow(
         secondaryContent = secondaryContent,
         trailing = trailing,
     )
+}
+
+/** Keep the row origin and discovery context while a missing display key resolves off the main thread. */
+internal fun WhiteNoiseAppState.presentCandidateProfile(
+    candidate: RecipientSearch.Candidate,
+    origin: Rect?,
+) {
+    fun present(npub: String) {
+        if (candidate.searchProfile != null) {
+            presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
+        } else {
+            presentProfile(npub, origin = origin)
+        }
+    }
+
+    if (candidate.npub.isBlank()) {
+        openAccountProfileWith(candidate.accountIdHex, ::present)
+    } else {
+        present(candidate.npub)
+    }
 }

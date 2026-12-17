@@ -492,11 +492,7 @@ private fun NewMessageAccountScreen(
         origin: Rect?,
     ) {
         if (!canInteract()) return
-        if (candidate.searchProfile != null) {
-            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
-        } else {
-            appState.presentProfile(candidate.npub, origin = origin)
-        }
+        appState.presentCandidateProfile(candidate, origin)
     }
     val actions =
         NewMessageActions(

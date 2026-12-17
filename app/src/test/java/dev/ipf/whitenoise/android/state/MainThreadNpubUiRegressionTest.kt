@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.geometry.Rect
 import androidx.core.app.Person
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
@@ -13,11 +14,13 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationCardContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.isPlainNameQuery
+import dev.ipf.whitenoise.android.ui.chats.newchat.presentCandidateProfile
 import dev.ipf.whitenoise.android.ui.chats.newchat.usesRecipientDirectorySearch
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentMessageTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.TargetAgent
@@ -59,6 +62,25 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36])
 class MainThreadNpubUiRegressionTest {
     private val createdAppStates = mutableListOf<WhiteNoiseAppState>()
+
+    /** New Message may build a row before the public key cache has warmed. */
+    @Test
+    fun recipientProfileResolvesColdKeyAndRetainsDiscoveryContext() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val metadata = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", "", searchProfile = metadata)
+            val origin = Rect(2f, 4f, 20f, 30f)
+            app.presentCandidateProfile(candidate, origin)
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_NPUB, app.pendingProfileNpub)
+            assertEquals(metadata, app.pendingProfileMetadata)
+            assertEquals(origin, app.pendingProfileOrigin)
+
+            app.presentCandidateProfile(candidate.copy(npub = SECOND_NPUB, accountIdHex = SECOND_HEX, searchProfile = null), null)
+            assertEquals(SECOND_NPUB, app.pendingProfileNpub)
+            assertFalse(app.pendingProfileFromDiscovery)
+        }
 
     /** Verifies a newer profile tap supersedes an earlier delayed cold async profile tap (M6). */
     @Test

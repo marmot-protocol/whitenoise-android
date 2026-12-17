@@ -37,8 +37,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
-import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -541,17 +539,5 @@ private fun rememberCandidateProfileClick(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
 ) = rememberMeasuredControlClick { origin ->
-    if (candidate.searchProfile != null) {
-        if (candidate.npub.isNotBlank()) {
-            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
-        } else {
-            appState.openAccountProfileWith(candidate.accountIdHex) { npub ->
-                appState.presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
-            }
-        }
-    } else if (candidate.npub.isNotBlank()) {
-        appState.presentProfile(candidate.npub, origin = origin)
-    } else {
-        appState.presentAccountProfileAsync(candidate.accountIdHex, origin = origin)
-    }
+    appState.presentCandidateProfile(candidate, origin)
 }
