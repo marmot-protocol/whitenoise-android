@@ -245,6 +245,9 @@ internal class WhiteNoiseJourneys {
     fun openMembers(groupName: String) {
         openGroup(groupName)
         waitForTag(PerformanceTags.OPEN_GROUP_DETAILS).click()
+        if (findTag(PerformanceTags.MEMBER_LIST, NAVIGATION_SETTLE_TIMEOUT_MS) == null) {
+            waitForTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
+        }
         waitForTag(PerformanceTags.MEMBER_LIST, NETWORK_STATE_TIMEOUT_MS)
     }
 
@@ -1176,6 +1179,7 @@ internal class WhiteNoiseJourneys {
         const val CHAT_LIST_SCROLL_STEPS = 20
         const val ANDROID_SETTINGS_PACKAGE = "com.android.settings"
         const val CHATS_SWITCH_PROFILE_TAG = "chats.switchProfile"
+        const val CHAT_INFO_ALL_MEMBERS_TAG = "chat_info.all_members"
         const val SETTINGS_LIST_TAG = "settings.list"
         const val NOTIFICATIONS_ROW_TEXT = "Notifications"
         const val SETTINGS_SHEET_ROW_TEXT = "Settings"
