@@ -38,6 +38,23 @@ class FunctionScannerTest(unittest.TestCase):
         self.assertEqual(kotlin_functions('/* Not KDoc. */\nfun a() = Unit\n'), [('a', 2, 2, False)])
         self.assertEqual(kotlin_functions('/**\n * Yes.\n */\nfun a() = Unit\n'), [('a', 4, 4, True)])
 
+    def test_kotlin_line_comment_mentioning_kdoc_is_not_kdoc(self):
+        """A `/**` inside a `//` comment does not document the function below it."""
+        self.assertEqual(kotlin_functions('// see /** fake */\nfun a() {}\n'), [('a', 2, 2, False)])
+
+    def test_kotlin_label_reference_is_not_an_annotation(self):
+        """`this@Outer.call()` ending the previous member does not start the next function's span."""
+        source = (
+            'class Outer {\n'
+            '    fun first() = this@Outer.run(block)\n'
+            '\n'
+            '    suspend fun second() = super@Outer.toString()\n'
+            '    fun third() = 3\n'
+            '}\n'
+        )
+        self.assertEqual(kotlin_functions(source),
+                         [('first', 2, 2, False), ('second', 4, 4, False), ('third', 5, 5, False)])
+
     def test_kotlin_extension_generic_and_backticked_names(self):
         """Receivers, type parameters and backticked test names are recognised."""
         source = 'fun <T> List<T>.second(): T = this[1]\nfun `reads a name`() {}\n'
@@ -303,6 +320,24 @@ class GitDiffTest(unittest.TestCase):
         self.write('app/A.kt', 'fun untouched() {\n    one()\n}\n\nfun edited() {\n}\n')
         self.commit()
         self.assertEqual(self.run_main(), 1)
+
+    def test_deleting_the_last_lines_of_a_python_function_counts_it(self):
+        """Lines removed from the end of a Python body touch that function, not a removed sibling."""
+        self.write('app/p.py', 'def kept():\n    one()\n    two()\n\n\ndef other():\n    """Doc."""\n    three()\n')
+        self.base = self.commit()
+        self.write('app/p.py', 'def kept():\n    one()\n\n\ndef other():\n    """Doc."""\n    three()\n')
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
+    def test_deleting_a_python_function_after_another_counts_neither(self):
+        """Removing a whole top-level function does not touch the function above it."""
+        self.write('app/p.py', 'def kept():\n    one()\ndef gone():\n    two()\n')
+        self.base = self.commit()
+        self.write('app/p.py', 'def kept():\n    one()\n')
+        self.commit()
+        with mock.patch('sys.stdout') as out:
+            self.assertEqual(main(['--base', self.base]), 0)
+        self.assertIn('No touched functions', ''.join(call.args[0] for call in out.write.call_args_list))
 
     def test_an_added_line_that_looks_like_a_file_header_keeps_the_file(self):
         """An added `++ b/...` line shows as `+++ b/...` in the diff and must not move later hunks to that path."""
