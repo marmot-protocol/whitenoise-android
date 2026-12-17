@@ -102,6 +102,35 @@ class ComposerEditLandingTest {
         }
     }
 
+    /** Same line breaks can hide an alignment change from the popup to the full-width editor. */
+    @Test
+    fun arabicLineMovesToItsMeasuredPositionBeforeTheEditorTakesOver() {
+        val text = "موعدنا غدًا"
+        val source = mountEmptyComposer(text, direction = TextDirection.Ltr)
+        val bubble = source.frameBoundsOnScreen
+        val pill = Rect(8f, 500f, 352f, 580f)
+        val editor = pill.deflate(12f)
+        val destination =
+            measurer.measure(
+                text,
+                style =
+                    source.layout.layoutInput.style
+                        .copy(textDirection = TextDirection.ContentOrLtr),
+                constraints = Constraints.fixedWidth(editor.width.toInt()),
+            )
+        assertTrue(sameLineWrapping(source.layout, destination))
+        assertTrue(destination.getLineLeft(0) > editor.width / 2f)
+        val first = source.textBoundsOnScreen.left + source.layout.getLineLeft(0)
+        val last = editor.left + destination.getLineLeft(0)
+        for (frame in 0..100) {
+            val p = frame / 100f
+            val bounds = editFlightBounds(bubble, pill, p, p)
+            val origin = source.editTextOrigin(pill, editor, bounds, p, p, destination)
+            val ink = origin.x + source.layout.getLineLeft(0)
+            assertEquals("Frame $frame", first + (last - first) * p, ink, 0.01f)
+        }
+    }
+
     /** A cached compact inset would move the text sideways as soon as the real editor starts drawing. */
     @Test
     fun lastOverlayTextAndClipMatchFirstLiveFrameAfterEmptyComposerExpands() {

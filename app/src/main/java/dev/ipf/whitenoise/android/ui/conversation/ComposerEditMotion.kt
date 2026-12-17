@@ -127,6 +127,7 @@ internal data class ComposerEditFlightGeometry(
     val textClip: Rect,
     val ime: EditImeMetrics,
     val liftPx: Float,
+    val textAnchorX: Float,
 )
 
 /**
@@ -435,6 +436,8 @@ private fun DrawScope.drawEditFlightFrame(
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, reflow == null, reflow ?: 1f)
     val rewrapped = useEditorWrapping(reflow == null, progress, reflow ?: 1f)
+    val textOrigin =
+        source.editTextOrigin(targetSurface, targetEditor, bounds, progress, height, destLayout.takeIf { reflow == null })
     val geometry =
         ComposerEditFlightGeometry(
             progress,
@@ -446,8 +449,8 @@ private fun DrawScope.drawEditFlightFrame(
             textClip,
             metrics,
             liftPx,
+            textOrigin.x,
         )
-    val textOrigin = source.editTextOrigin(targetSurface, targetEditor, bounds, progress, height)
     translate(-canvasOrigin.x, -canvasOrigin.y) {
         if (shellAlpha > 0f) {
             drawPath(path, fill, alpha = shellAlpha)

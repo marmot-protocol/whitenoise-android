@@ -13,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.ViewCompat
@@ -67,6 +69,7 @@ class ComposerEditMotionDeviceTest {
 
     /** Cross-check a recording against the actual draw clock without logging text or IDs. */
     private val samples = ArrayList<Pair<Long, ComposerEditFlightGeometry>>()
+    private val connections = ArrayList<Pair<Long, Boolean>>()
 
     /** Return twice, including immediately after the menu appears, and check the actual keyboard edge. */
     @Test
@@ -130,6 +133,8 @@ class ComposerEditMotionDeviceTest {
                     "$time:${frame.fill.toArgb()}:${frame.shellAlpha}:${frame.textClip.left}:${frame.textClip.right}"
                 }
             result.putString("motion_edit_paint", paint)
+            result.putString("motion_edit_anchor", samples.joinToString(",") { (time, frame) -> "$time:${frame.textAnchorX}" })
+            result.putString("motion_edit_input", connections.joinToString(",") { (time, prefilled) -> "$time:$prefilled" })
         }
         InstrumentationRegistry.getInstrumentation().addResults(result)
     }
@@ -190,6 +195,11 @@ class ComposerEditMotionDeviceTest {
     fun editRtlMessageWithAccent() {
         val scene = EditScene(AppThemeMode.Light, "موعدنا غدًا", accent = 0xFF3355CC, fontScale = 1.25f)
         exerciseEdit(false, scene)
+        scenario.scenario.onActivity {
+            val approach = samples.map { it.second }.filter { it.progress >= 0.8f }
+            assertTrue("No landing samples", approach.isNotEmpty())
+            assertTrue("Arabic line crossed the editor on handoff", approach.all { it.textAnchorX > it.bounds.center.x })
+        }
     }
 
     /** Record the reduced-motion path with a high-contrast outgoing message. */
@@ -255,7 +265,8 @@ class ComposerEditMotionDeviceTest {
                 assertTrue("Back should dismiss keyboard after cancel", waitForIme(visible = false))
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-                editWithKeyboardInitiallyOpen(device, editLabel, mark)
+                val warmMessage = if (scene.message == WRAPPED_MESSAGE) SHORT_MESSAGE else scene.message
+                editWithKeyboardInitiallyOpen(device, editLabel, mark, warmMessage)
             }
         } finally {
             reportDraws()
@@ -297,7 +308,7 @@ class ComposerEditMotionDeviceTest {
         device: UiDevice,
         editLabel: String,
         mark: (String) -> Unit,
-        message: String = "The bookshop opens at ten.",
+        message: String,
     ) {
         val editor = device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG))
         mark("show_ime")
@@ -449,16 +460,30 @@ class ComposerEditMotionDeviceTest {
                         LocalSystemAnimationsEnabled provides if (reducedMotion) false else null,
                         LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
                     ) {
-                        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                            RecordedChatRoute(startOnList, appState, chat) { back ->
-                                ConversationScreen(
-                                    appState = appState,
-                                    chat = chat,
-                                    controller = controller,
-                                    onBack = back,
-                                    surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
-                                    restoredScrollSnapshot = anchor,
-                                )
+                        InterceptPlatformTextInput(
+                            interceptor = { request, next ->
+                                val traced =
+                                    PlatformTextInputMethodRequest { info ->
+                                        val connection = request.createInputConnection(info)
+                                        val caret = info.initialSelStart
+                                        val prefilled = caret == scene.message.length || caret == SHORT_MESSAGE.length
+                                        connections.add(System.nanoTime() to prefilled)
+                                        connection
+                                    }
+                                next.startInputMethod(traced)
+                            },
+                        ) {
+                            Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                                RecordedChatRoute(startOnList, appState, chat) { back ->
+                                    ConversationScreen(
+                                        appState = appState,
+                                        chat = chat,
+                                        controller = controller,
+                                        onBack = back,
+                                        surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
+                                        restoredScrollSnapshot = anchor,
+                                    )
+                                }
                             }
                         }
                     }
@@ -508,17 +533,20 @@ class ComposerEditMotionDeviceTest {
             timelineRecord(
                 "3".repeat(64),
                 300uL,
-                "The bookshop opens at ten.",
+                SHORT_MESSAGE,
             ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
         )
 
     private companion object {
+        const val SHORT_MESSAGE = "The bookshop opens at ten."
         const val WRAPPED_MESSAGE =
             "Meet me at the bookshop across from the station at ten. " +
                 "We can pick up something for lunch on the walk to the park."
         const val TIMEOUT_MS = 5_000L
         const val MENU_HOLD_MS = 550L
-        const val FLIGHT_OBSERVATION_MS = 650L
+
+        // Keep accessibility tree queries out of the first keyboard connection and its resize.
+        const val FLIGHT_OBSERVATION_MS = 1250L
         const val INSPECTION_PAUSE_MS = 900L
     }
 }

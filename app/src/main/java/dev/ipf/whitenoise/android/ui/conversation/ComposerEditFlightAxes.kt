@@ -82,6 +82,7 @@ internal fun ComposerEditSource.editTextOrigin(
     bounds: Rect,
     progress: Float,
     heightProgress: Float,
+    sameWrapEditor: TextLayoutResult?,
 ): Offset {
     val origin = frameBoundsOnScreen
     val anchorX =
@@ -95,7 +96,20 @@ internal fun ComposerEditSource.editTextOrigin(
             progress,
         )
     val inset = lerp(textBoundsOnScreen.top - origin.top, targetEditor.top - targetSurface.top, heightProgress)
-    return Offset(anchorX, bounds.top + inset)
+    // A compact preview can resolve the paragraph against the UI direction, while the
+    // wider editor follows the content. Equal line breaks alone do not imply equal alignment.
+    val shift = if (sameWrapEditor == null) 0f else lineAnchorShift(sameWrapEditor)
+    return Offset(anchorX + shift * progress, bounds.top + inset)
+}
+
+/** Match the measured line inside the editor without moving the first preview frame. */
+private fun ComposerEditSource.lineAnchorShift(editor: TextLayoutResult): Float {
+    if (layout.lineCount != 1 || editor.lineCount != 1) return 0f
+    return if (paragraphDirection == ResolvedTextDirection.Rtl) {
+        (editor.getLineRight(0) - editor.size.width) - (layout.getLineRight(0) - layout.size.width)
+    } else {
+        editor.getLineLeft(0) - layout.getLineLeft(0)
+    }
 }
 
 /** Keep the old lines above a fast keyboard. Only shrink the shell and its text inset after rewrapping. */
