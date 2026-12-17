@@ -67,6 +67,18 @@ class PickerSearchTest {
         }
     }
 
+    /** A sheet without app state has only the displayed title and the row's own keys. */
+    @Test fun npubPrefixAloneDoesNotTurnPeopleNamesIntoKeys() {
+        val named = alice.copy(title = "npub1 club")
+        val compact = other.copy(title = "npub1cafe")
+        val rows = listOf(named, compact)
+        assertEquals(listOf(named), entityPickerRows(rows, PickerQuery("club")))
+        assertEquals(listOf(compact), entityPickerRows(rows, PickerQuery("cafe")))
+        assertEquals(rows, entityPickerRows(rows, PickerQuery("npub1")))
+        assertTrue(entityPickerRows(listOf(alice.copy(title = npub)), PickerQuery("npub1")).isEmpty())
+        assertTrue(entityPickerRows(listOf(alice.copy(title = hex)), PickerQuery("aaa")).isEmpty())
+    }
+
     /** Abbreviated identities are visible labels, but short fragments must not match them as names. */
     @Test fun abbreviatedKeyLabelsRespectTheSameThresholdAsHiddenKeys() {
         val saved = peopleConditionRows(emptyList(), listOf(hex))

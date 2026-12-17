@@ -5,11 +5,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GROUP_ID_SEARCH_MIN_LENGTH
-import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.canonicalNpubHex
+import dev.ipf.whitenoise.android.core.isNpubBodyChar
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.core.looksLikeGroupIdNeedle
+import dev.ipf.whitenoise.android.core.matchesFullNpubShape
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
@@ -24,7 +26,7 @@ internal class PickerQuery(
     private val trimmed = query.trim()
     private val needle = localeInvariantFold(trimmed)
     val empty = needle.isEmpty()
-    private val npub = needle.length >= GROUP_ID_SEARCH_MIN_LENGTH && needle.startsWith("npub1")
+    private val npub = needle.length >= GROUP_ID_SEARCH_MIN_LENGTH && needle.startsWith(NPUB_PREFIX)
     private val hex = if (npub) canonicalNpubHex(needle) else null
     private val identity = npub || looksLikeGroupIdNeedle(needle)
 
@@ -38,9 +40,11 @@ internal class PickerQuery(
         title: String,
         account: String?,
     ): Boolean {
-        if (!matchesName(title)) return false
-        val shortHex = title.endsWith("…") && account?.startsWith(title.dropLast(1), ignoreCase = true) == true
-        return empty || identity || !(shortHex || IdentityFormatter.isNostrIdentityFallback(title))
+        val matches = matchesName(title)
+        if (!matches || empty || identity) return matches
+        val label = title.substringBefore(" · ")
+        val shortHex = label.endsWith("…") && account?.startsWith(label.dropLast(1), ignoreCase = true) == true
+        return !shortHex && !label.equals(account, ignoreCase = true) && !isPickerNpubLabel(label)
     }
 
     /** Group names remain ordinary text even when they resemble a key. */
@@ -54,6 +58,18 @@ internal class PickerQuery(
 
     /** Decode a pasted npub once so a contact with no cached key label still matches. */
     fun matchesAccount(value: String): Boolean = matchesKey(value) || hex.equals(value, ignoreCase = true)
+}
+
+/** A person can choose a name starting with npub1. Only full keys and shortened key labels are fallbacks. */
+private fun isPickerNpubLabel(label: String): Boolean {
+    if (!label.startsWith(NPUB_PREFIX, ignoreCase = true)) return false
+    val prefix = label.substringBefore("...")
+    val suffix = label.substringAfter("...", "")
+    val abbreviated =
+        prefix.length > NPUB_PREFIX.length &&
+            suffix.isNotEmpty() &&
+            (prefix.drop(NPUB_PREFIX.length) + suffix).all { isNpubBodyChar(it.lowercaseChar()) }
+    return abbreviated || matchesFullNpubShape(label)
 }
 
 /** Only cached presentation data is read here. Private names belong to the destination account. */
