@@ -147,8 +147,7 @@ class ComposerEditMotionDeviceTest {
                 repeat(2) {
                     val row = device.awaitNode(By.res("motion-row"))
                     SystemClock.sleep(INSPECTION_PAUSE_MS)
-                    mark("open$it")
-                    row.click()
+                    row.tapAtRelease("open$it", mark)
                     device.awaitNode(By.textContains("Meet me at the bookshop"))
                     SystemClock.sleep(INSPECTION_PAUSE_MS)
                     mark("return$it")

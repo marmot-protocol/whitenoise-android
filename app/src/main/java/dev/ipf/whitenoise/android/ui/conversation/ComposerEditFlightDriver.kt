@@ -6,6 +6,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,10 +61,15 @@ internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 
 // Keep a committed bubble moving below the reveal threshold for cold keyboards that report late.
 internal const val EDIT_COLD_DOCK_LIMIT_MILLIS = 672L
+private const val EDIT_FIRST_STEP = 0.025f
 private const val EDIT_LEAD_END = 0.40f
 private const val EDIT_COLD_LEAD_END = 0.52f
 private val EditColdLead = CubicBezierEasing(0.09f, 0.44f, 0.42f, 0.82f)
 private val EditLead = CubicBezierEasing(0.12f, 0.42f, 0.53f, 0.83f)
+
+// The shell is already moving when the keyboard announces its height. Avoid a second slow
+// start followed by a steep catch-up over the few frames available during the resize.
+private val EditContinuingGlide = CubicBezierEasing(0.33f, 0.36f, 0.67f, 0.87f)
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
@@ -162,6 +168,26 @@ internal data class EditImeMetrics(
     }
 }
 
+/** Continue from the visible position if the keyboard announces a taller dock during the lead. */
+private fun EditImeMetrics.heldLandingAt(
+    held: Float?,
+    progress: AnimationState<Float, AnimationVector1D>?,
+): (() -> Float)? {
+    if (heldImeBottomPx == null || held == null || progress == null) return null
+    val start = progress.value
+    val target = imeTargetBottomPx.toFloat()
+    // The shell already multiplies lift by progress. Divide out that factor so the
+    // remaining correction follows this flight, instead of racing a second tween.
+    return if (target > held && start > 0f && start < 1f) {
+        {
+            val p = progress.value.coerceIn(start, 1f)
+            held + (target - held) * (p - start) / ((1f - start) * p)
+        }
+    } else {
+        null
+    }
+}
+
 /**
  * Snapshot-backed projection state for one edit flight. Projects the landing target to the settled
  * docked height while the soft keyboard rises so the bubble, text, and composer controls glide
@@ -185,6 +211,7 @@ internal class EditFlightImeState(
 
     private var initialDockPx by mutableStateOf<Float?>(null)
     private val toMeasuredDock = Animatable(0f)
+    private var heldLanding: (() -> Float)? = null
 
     /** Start at the held or measured dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
@@ -198,16 +225,21 @@ internal class EditFlightImeState(
     }
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
-    suspend fun measureDock(metrics: EditImeMetrics) {
+    suspend fun measureDock(
+        metrics: EditImeMetrics,
+        progress: AnimationState<Float, AnimationVector1D>? = null,
+    ) {
         // A retarget starts from the landing drawn now, even mid-adjustment, so it never jumps or doubles back.
         // A target change can arrive together with a lower live inset. Keep the prior frame's floor.
         val shown = dockTargetPx?.let { drawnDockPx ?: (projectedLiftPx(metrics) + appliedInset(metrics)) }
+        heldLanding = if (shown == null) metrics.heldLandingAt(initialDockPx, progress) else null
         if (shown != null) {
             initialDockPx = shown
             toMeasuredDock.snapTo(0f)
         }
         pinDockTarget(metrics)
-        if (initialDockPx != dockTargetPx?.toFloat() && (shown != null || metrics.remainingLiftPx > 0f)) {
+        val adjusting = initialDockPx != dockTargetPx?.toFloat() && (shown != null || metrics.remainingLiftPx > 0f)
+        if (heldLanding == null && adjusting) {
             toMeasuredDock.animateTo(1f, tween(EDIT_DOCK_ADJUST_MILLIS, easing = EditGlide))
         }
         initialDockPx = null
@@ -245,12 +277,12 @@ internal class EditFlightImeState(
 
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
     private fun projectedLiftPx(ime: EditImeMetrics): Float {
-        val target = dockTargetPx ?: ime.imeTargetBottomPx
+        val target = heldLanding?.invoke() ?: (dockTargetPx ?: ime.imeTargetBottomPx).toFloat()
         val applied = appliedInset(ime)
         // The menu still reserves the last measured keyboard. A transient shorter target
         // (e.g. before the suggestion strip attaches) must never push the editor below it.
         // MenuImeBackdrop already returns a genuinely shorter keyboard to its live edge.
-        val measured = ime.liftTo(target.toFloat(), applied).coerceAtLeast(0f)
+        val measured = ime.liftTo(target, applied).coerceAtLeast(0f)
         val initial = initialDockPx ?: return measured
         val fraction = toMeasuredDock.value
         return ime.liftTo(initial, applied).coerceAtLeast(0f) * (1f - fraction) + measured * fraction
@@ -333,7 +365,12 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
             val leadMillis = (budget / scale).toInt().coerceAtLeast(1)
             progress.animateTo(
                 if (cold) EDIT_COLD_LEAD_END else EDIT_LEAD_END,
-                tween(leadMillis, easing = if (cold) EditColdLead else EditLead),
+                keyframes {
+                    durationMillis = leadMillis
+                    // The committed replacement already showed frame zero. Move a small step on
+                    // the very next tick, even when a slow resize separates the first two ticks.
+                    EDIT_FIRST_STEP at 0 using (if (cold) EditColdLead else EditLead)
+                },
             )
         }
     keyboard.join()
@@ -351,6 +388,14 @@ internal suspend fun runUnifiedEditFlight(
     val scaledBaseMillis = scaledEditFlightDuration(scale) ?: return false
     val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
     if (imeState.imeCoupled) imeState.prepare(readMetrics())
+    val heldLead = progress.value > 0f && imeState.landingStartProgress == 0f
+    val duration =
+        if (heldLead) {
+            (COMPOSER_EDIT_MOTION_MILLIS * (1f - progress.value)).toInt()
+        } else {
+            COMPOSER_EDIT_MOTION_MILLIS
+        }
+    val easing = if (progress.value > 0f) EditContinuingGlide else EditGlide
     coroutineScope {
         val keyboard =
             launch {
@@ -362,7 +407,7 @@ internal suspend fun runUnifiedEditFlight(
                             emit(metrics)
                             metrics.heldImeBottomPx == null
                         }.distinctUntilChangedBy { it.imeTargetBottomPx }
-                        .collectLatest(imeState::measureDock)
+                        .collectLatest { imeState.measureDock(it, progress) }
                 }
             }
         try {
@@ -371,7 +416,7 @@ internal suspend fun runUnifiedEditFlight(
                 // the last horizontal frame just as the keyboard starts moving.
                 progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide),
+                    animationSpec = tween(duration, easing = easing),
                     sequentialAnimation = true,
                 )
             }

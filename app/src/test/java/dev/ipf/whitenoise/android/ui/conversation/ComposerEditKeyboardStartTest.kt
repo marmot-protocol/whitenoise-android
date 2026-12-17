@@ -54,6 +54,24 @@ class ComposerEditKeyboardStartTest {
         assertTrue(started)
     }
 
+    /** The replacement has already shown the starting geometry when the popup lets go. */
+    @Test
+    fun firstTickAfterCommitMovesWithoutSkippingAhead() {
+        metrics.value = metrics.value.copy(heldImeBottomPx = 901)
+        start()
+        rule.mainClock.advanceTimeBy(96)
+        assertEquals(0f, progress.value, 0f)
+        picture.release()
+        rule.mainClock.advanceTimeByFrame()
+        val first = progress.value
+        assertTrue("First movement after commit: $first", first > 0f && first <= 0.05f)
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(progress.value > first)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(started)
+    }
+
     /** A slow software keyboard must not start a flight toward the empty bottom edge. */
     @Test
     fun measuredDockAfterAnEarlyCommitStillStartsOneFlight() {
@@ -115,6 +133,71 @@ class ComposerEditKeyboardStartTest {
         flight.prepare(metrics.value)
         assertEquals(0f, flight.effectiveLiftPx(metrics.value, editor.top), 0f)
         assertEquals(p, flight.verticalProgress(bubble, editor, editor, p, metrics.value), 0f)
+    }
+
+    /** A delayed suggestion strip must not send the bubble past its destination and back. */
+    @Test
+    fun delayedTallerKeyboardKeepsTheBottomMovingTowardItsFinalPosition() {
+        metrics.value = metrics.value.copy(heldImeBottomPx = 796)
+        flight = EditFlightImeState(imeCoupled = true)
+        rule.mainClock.autoAdvance = false
+        picture.release()
+        rule.setContent {
+            LaunchedEffect(Unit) {
+                picture.awaitEditStart(flight, progress) { metrics.value }
+                runUnifiedEditFlight(progress, flight) { metrics.value }
+            }
+        }
+        val bubble = Rect(36f, 974f, 340f, 1268f)
+        val editor = Rect(8f, 1136f, 352f, 1483f)
+
+        /** Sample the projected shell edge, including the keyboard's changing height. */
+        fun bottom(): Float {
+            val lift = flight.effectiveLiftPx(metrics.value, editor.top)
+            val target = editor.translate(0f, -lift)
+            val p = progress.value
+            val vertical = flight.verticalProgress(bubble, target, editor, p, metrics.value)
+            return editFlightBounds(bubble, target, p, vertical).bottom
+        }
+        rule.mainClock.advanceTimeBy(112)
+        var previous = bottom()
+        assertTrue(previous > bubble.bottom && previous < 1378f)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
+        repeat(8) {
+            rule.mainClock.advanceTimeByFrame()
+            val next = bottom()
+            assertTrue("The bottom reversed or overshot: $previous to $next", next in previous - 0.01f..1378.01f)
+            previous = next
+        }
+        assertEquals("Only the remaining distance needs animating", 1378f, previous, 0.01f)
+        rule.mainClock.advanceTimeBy(EDIT_IME_SETTLE_TAIL_MILLIS + 160)
+    }
+
+    /** At the Pixel's observed 48 ms draw intervals no one step should consume half the trip. */
+    @Test
+    fun coldLandingSpreadsTravelAcrossLateResizeFrames() {
+        val lead = 0.3f
+        val moving = AnimationState(lead)
+        val state = EditFlightImeState(imeCoupled = true).apply { landingStartProgress = lead }
+        val dock = EditImeMetrics(0, 901, 63, null)
+        val source = Rect(148f, 1603f, 1038f, 1897f)
+        val target = Rect(42f, 1136f, 1038f, 1483f)
+        val live = target.translate(0f, 838f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            LaunchedEffect(Unit) { runUnifiedEditFlight(moving, state) { dock } }
+        }
+        val travel =
+            List(13) {
+                rule.mainClock.advanceTimeByFrame()
+                state.verticalProgress(source, target, live, moving.value, dock)
+            }
+        assertEquals(1f, travel.last(), 0f)
+        for (window in travel.windowed(4)) {
+            val step = window.last() - window.first()
+            assertTrue("Excessive travel in 48 ms: $window", step in 0f..0.42f)
+        }
+        rule.mainClock.advanceTimeBy(EDIT_IME_SETTLE_TAIL_MILLIS + 32)
     }
 
     /** A suggestion strip can reappear after Android reports the plain keyboard height. */
