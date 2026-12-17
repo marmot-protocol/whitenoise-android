@@ -86,6 +86,7 @@ private fun findAttachmentProvider(context: Context): SpeechProviderInstallation
     return checkNotNull(choice.offlineInstallation)
 }
 
+/** Transcribes [file] through [provider] over a pipe and returns the recognized text. */
 @Suppress("ThrowsCount") // Every preparation or Binder failure terminates the complete descriptor lifetime.
 private suspend fun recognizeAttachment(
     context: Context,
@@ -117,16 +118,9 @@ private suspend fun recognizeAttachment(
             try {
                 val pcmFormat = format.await()
                 withContext(Dispatchers.IO) { requireCurrentAttachmentProvider(context, provider) }
-                val created =
-                    try {
-                        SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
-                    } catch (_: SecurityException) {
-                        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
-                    } catch (_: RuntimeException) {
-                        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
-                    }
-                recognizer = created
                 try {
+                    val created = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
+                    recognizer = created
                     created.setRecognitionListener(listener)
                     created.startListening(attachmentSpeechIntent(pipe[0], pcmFormat))
                 } catch (_: SecurityException) {
@@ -194,9 +188,7 @@ private suspend fun feedAttachment(
             }
             feed.write(chunk.bytes)
         }
-        if (firstFormat == null) {
-            throw IOException("Attachment contains no decoded PCM")
-        }
+        if (firstFormat == null) throw IOException("Attachment contains no decoded PCM")
         // Only successful decoder EOS may close a complete utterance; not an individual chunk.
         feed.finish()
     } catch (cancelled: CancellationException) {
@@ -253,12 +245,8 @@ private class AttachmentPcmFeed(
                     try {
                         Os.write(descriptor, bytes, offset, minOf(PIPE_WRITE_BYTES, bytes.size - offset))
                     } catch (failure: ErrnoException) {
-                        if (failure.errno == OsConstants.EINTR) {
-                            continue
-                        }
-                        if (failure.errno != OsConstants.EAGAIN) {
-                            throw failure
-                        }
+                        if (failure.errno == OsConstants.EINTR) continue
+                        if (failure.errno != OsConstants.EAGAIN) throw failure
                         0
                     }
                 if (written > 0) {
@@ -340,50 +328,42 @@ private class AttachmentResultListener(
     ) = Unit
 
     override fun onResults(results: Bundle?) {
-        if (retired) {
-            return
-        }
+        if (retired) return
         if (!feed.fullyFed()) {
             fail(AttachmentSpeechFailure.AUDIO_REJECTED)
             return
         }
         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull { it.isNotBlank() }
-        if (text == null) {
-            fail(AttachmentSpeechFailure.RECOGNITION_FAILED)
-        } else {
-            terminal.complete(text.trim())
-        }
+        if (text == null) fail(AttachmentSpeechFailure.RECOGNITION_FAILED) else terminal.complete(text.trim())
     }
 
     override fun onError(error: Int) {
-        if (retired) {
-            return
-        }
-        when (error) {
-            SpeechRecognizer.ERROR_NO_MATCH,
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-            -> {
-                if (feed.fullyFed()) {
-                    // OSTT documents no-match as unrecognized audio, not proof of silence.
-                    fail(AttachmentSpeechFailure.RECOGNITION_FAILED)
-                } else {
-                    fail(AttachmentSpeechFailure.AUDIO_REJECTED)
-                }
+        if (retired) return
+        val failure =
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH,
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                ->
+                    if (feed.fullyFed()) {
+                        // OSTT documents no-match as unrecognized audio, not proof of silence.
+                        AttachmentSpeechFailure.RECOGNITION_FAILED
+                    } else {
+                        AttachmentSpeechFailure.AUDIO_REJECTED
+                    }
+                SpeechRecognizer.ERROR_AUDIO,
+                SpeechRecognizer.ERROR_CLIENT,
+                -> AttachmentSpeechFailure.AUDIO_REJECTED
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> AttachmentSpeechFailure.PERMISSION_DENIED
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+                -> AttachmentSpeechFailure.PROVIDER_UNAVAILABLE
+                else -> AttachmentSpeechFailure.RECOGNITION_FAILED
             }
-            SpeechRecognizer.ERROR_AUDIO,
-            SpeechRecognizer.ERROR_CLIENT,
-            -> fail(AttachmentSpeechFailure.AUDIO_REJECTED)
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail(AttachmentSpeechFailure.PERMISSION_DENIED)
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-            SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
-            -> fail(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
-            else -> fail(AttachmentSpeechFailure.RECOGNITION_FAILED)
-        }
+        fail(failure)
     }
 
+    /** Fails the transcription with [failure] unless this reader has retired. */
     private fun fail(failure: AttachmentSpeechFailure) {
-        if (!retired) {
-            terminal.completeExceptionally(AttachmentSpeechException(failure))
-        }
+        if (!retired) terminal.completeExceptionally(AttachmentSpeechException(failure))
     }
 }

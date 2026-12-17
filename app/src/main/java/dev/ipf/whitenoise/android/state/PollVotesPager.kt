@@ -181,21 +181,14 @@ internal fun pollProjectionTouched(
     accountRef: String?,
     groupIdHex: String,
     pollEventId: String,
-): Boolean {
-    val runtime = (event as? MarmotEventFfi.ProjectionUpdated)?.update ?: return false
-    val update = runtime.update
-    val sameScope = accountRef != null && runtime.accountLabel == accountRef && update.groupIdHex == groupIdHex
-    return sameScope &&
-        (
-            update.messages.any { it.messageIdHex == pollEventId } ||
-                update.changes.any { change ->
-                    when (change) {
-                        is TimelineMessageChangeFfi.Upsert -> change.message.messageIdHex == pollEventId
-                        is TimelineMessageChangeFfi.Remove -> change.messageIdHex == pollEventId
-                    }
-                }
-        )
-}
+): Boolean =
+    pollProjectionMatches(
+        event = event,
+        accountRef = accountRef,
+        groupIdHex = groupIdHex,
+        matchesMessage = { it.messageIdHex == pollEventId },
+        matchesRemoval = { it.messageIdHex == pollEventId },
+    )
 
 /**
  * Whether [event] says the poll [pollEventId] of [groupIdHex] is gone for the account [accountRef]: it was
@@ -211,21 +204,34 @@ internal fun pollProjectionEnded(
     accountRef: String?,
     groupIdHex: String,
     pollEventId: String,
+): Boolean =
+    pollProjectionMatches(
+        event = event,
+        accountRef = accountRef,
+        groupIdHex = groupIdHex,
+        matchesMessage = { it.messageIdHex == pollEventId && (it.deleted || it.poll == null) },
+        matchesRemoval = { it.messageIdHex == pollEventId && it.reason != TimelineRemoveReasonFfi.INVALIDATED },
+    )
+
+/** Whether a projection update in this account and group touches the poll, by message or removal. */
+private inline fun pollProjectionMatches(
+    event: MarmotEventFfi,
+    accountRef: String?,
+    groupIdHex: String,
+    matchesMessage: (TimelineMessageRecordFfi) -> Boolean,
+    matchesRemoval: (TimelineMessageChangeFfi.Remove) -> Boolean,
 ): Boolean {
     val runtime = (event as? MarmotEventFfi.ProjectionUpdated)?.update ?: return false
     val update = runtime.update
     val sameScope = accountRef != null && runtime.accountLabel == accountRef && update.groupIdHex == groupIdHex
-    val gone = { message: TimelineMessageRecordFfi ->
-        message.messageIdHex == pollEventId && (message.deleted || message.poll == null)
-    }
-    val removedOrDeleted =
-        update.messages.any(gone) ||
-            update.changes.any { change ->
-                when (change) {
-                    is TimelineMessageChangeFfi.Upsert -> gone(change.message)
-                    is TimelineMessageChangeFfi.Remove ->
-                        change.messageIdHex == pollEventId && change.reason != TimelineRemoveReasonFfi.INVALIDATED
+    return sameScope &&
+        (
+            update.messages.any(matchesMessage) ||
+                update.changes.any { change ->
+                    when (change) {
+                        is TimelineMessageChangeFfi.Upsert -> matchesMessage(change.message)
+                        is TimelineMessageChangeFfi.Remove -> matchesRemoval(change)
+                    }
                 }
-            }
-    return sameScope && removedOrDeleted
+        )
 }

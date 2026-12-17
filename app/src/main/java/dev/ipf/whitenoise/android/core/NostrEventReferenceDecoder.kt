@@ -53,12 +53,13 @@ private fun decodeEventPayload(reference: String): Pair<String, List<Int>>? =
 @Suppress("MaxLineLength")
 private fun decodeEventPointer(payload: List<Int>): NostrEventReference.Event? = NostrTlvCodec.parse(payload)?.let(::decodeEventFields)
 
+/** Decodes nevent TLV fields, or null when the event ID is missing or an author or kind field is malformed. */
 private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventReference.Event? {
     val id = NostrTlvCodec.unique(fields, TLV_SPECIAL, HASH_BYTES)?.toHexString()
     val authorValid = NostrTlvCodec.optionalFieldIsValid(fields, TLV_AUTHOR, HASH_BYTES)
     val kindValid = NostrTlvCodec.optionalFieldIsValid(fields, TLV_KIND, KIND_BYTES)
-    val author = NostrTlvCodec.optionalUnique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
-    val kindBytes = NostrTlvCodec.optionalUnique(fields, TLV_KIND, KIND_BYTES)
+    val author = NostrTlvCodec.unique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
+    val kindBytes = NostrTlvCodec.unique(fields, TLV_KIND, KIND_BYTES)
     val kind = kindBytes?.toUIntBigEndian()?.takeIf { it <= Int.MAX_VALUE.toUInt() }
     val validKind = kindBytes == null || kind != null
     val relayHints = fields.relayHints()
@@ -74,9 +75,14 @@ private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventRefe
         }
 }
 
+/** Decodes an naddr payload into an address reference, or null when it is malformed. */
 private fun decodeAddressPointer(payload: List<Int>): NostrEventReference.Address? =
     NostrTlvCodec.parse(payload)?.let { fields ->
-        val identifier = NostrTlvCodec.unique(fields, TLV_SPECIAL)?.decodeUtf8Identifier()
+        val identifier =
+            NostrTlvCodec
+                .unique(fields, TLV_SPECIAL)
+                ?.decodeUtf8Text()
+                ?.takeUnless { id -> id.any { it == '\u0000' || it.isISOControl() } }
         val author = NostrTlvCodec.unique(fields, TLV_AUTHOR, HASH_BYTES)?.toHexString()
         val kind =
             NostrTlvCodec
@@ -105,11 +111,6 @@ private fun NostrTlvFields.relayHints(): List<String> =
         .distinct()
         .take(MAX_RELAY_HINTS)
         .toList()
-
-private fun List<Int>.decodeUtf8Identifier(): String? =
-    decodeUtf8Text()?.takeUnless { identifier ->
-        identifier.any { it == '\u0000' || it.isISOControl() }
-    }
 
 private fun List<Int>.decodeUtf8Text(): String? =
     runCatching {
@@ -160,3 +161,57 @@ internal sealed interface NostrEventReference {
 }
 
 private const val MAX_RELAY_HINTS = 4
+
+internal typealias NostrTlvFields = Map<Int, List<List<Int>>>
+
+/** Strict bounded-field extraction for NIP-19 TLV payloads. */
+internal object NostrTlvCodec {
+    /** The single value of [type] in [payload], optionally of exactly [size] bytes, or null. */
+    fun unique(
+        payload: List<Int>,
+        type: Int,
+        size: Int? = null,
+    ): List<Int>? = parse(payload)?.let { fields -> unique(fields, type, size) }
+
+    /** Parses [payload] into TLV values grouped by type, or null when a record runs past the end. */
+    fun parse(payload: List<Int>): NostrTlvFields? {
+        var offset = 0
+        var valid = true
+        val fields = LinkedHashMap<Int, MutableList<List<Int>>>()
+        while (offset < payload.size && valid) {
+            if (offset + TLV_HEADER_BYTES > payload.size) {
+                valid = false
+            } else {
+                val type = payload[offset]
+                val length = payload[offset + 1]
+                offset += TLV_HEADER_BYTES
+                if (offset + length > payload.size) {
+                    valid = false
+                } else {
+                    val value = payload.subList(offset, offset + length)
+                    if (type != TLV_RELAY || value.isNotEmpty()) {
+                        fields.getOrPut(type) { mutableListOf() }.add(value)
+                    }
+                    offset += length
+                }
+            }
+        }
+        return fields.takeIf { valid }
+    }
+
+    /** The single value of [type], optionally of exactly [size] bytes, or null when absent, repeated or mis-sized. */
+    fun unique(
+        fields: NostrTlvFields,
+        type: Int,
+        size: Int? = null,
+    ): List<Int>? = fields[type]?.singleOrNull()?.takeIf { size == null || it.size == size }
+
+    /** Whether an optional [type] field is absent or appears once with exactly [size] bytes. */
+    fun optionalFieldIsValid(
+        fields: NostrTlvFields,
+        type: Int,
+        size: Int,
+    ): Boolean = fields[type]?.let { values -> values.size == 1 && values.single().size == size } ?: true
+
+    private const val TLV_HEADER_BYTES = 2
+}

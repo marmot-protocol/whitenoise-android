@@ -29,6 +29,16 @@ import dev.ipf.whitenoise.android.notifications.notificationReplyCommitProbe as 
 private const val NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS = 25L
 private const val REPLY_LOG_GROUP_LENGTH = 8
 
+/** Whether a notification reply names an account, a group and a well-formed message ID. */
+private fun isValidNotificationTarget(
+    accountRef: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): Boolean =
+    accountRef.isNotBlank() &&
+        groupIdHex.isNotBlank() &&
+        ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)
+
 /**
  * Sends one notification reply exactly once, reporting an earlier attempt that already committed instead of
  * resending it, and refusing a reply over the outgoing limit before anything is sent.
@@ -46,10 +56,9 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
 ): NotificationReplySendOutcome {
     val account = accountRef.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
     val group = groupIdHex.takeIf { it.isNotBlank() } ?: return NotificationReplySendOutcome.NonRetryableFailure
-    if (!ConversationController.HEX_MESSAGE_ID.matches(afterMessageIdHex)) {
-        return NotificationReplySendOutcome.NonRetryableFailure
-    }
-    val body = text.trim().takeIf { it.isNotEmpty() } ?: return NotificationReplySendOutcome.NonRetryableFailure
+    val body =
+        text.trim().takeIf { it.isNotEmpty() && ConversationController.HEX_MESSAGE_ID.matches(afterMessageIdHex) }
+            ?: return NotificationReplySendOutcome.NonRetryableFailure
     return runCatchingCancellable {
         withGroupCommitLock(account, group) {
             val recoveryLookup =
@@ -178,11 +187,7 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReaction(
     reaction: String,
 ): NotificationReactionSendOutcome {
     val emoji = normalizeNotificationReaction(reaction)
-    val validTarget =
-        accountRef.isNotBlank() &&
-            groupIdHex.isNotBlank() &&
-            ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)
-    if (!validTarget || emoji == null) {
+    if (!isValidNotificationTarget(accountRef, groupIdHex, messageIdHex) || emoji == null) {
         return NotificationReactionSendOutcome.NonRetryableFailure
     }
     return runCatchingCancellable {
@@ -209,15 +214,10 @@ private suspend fun WhiteNoiseAppState.notificationReplyCommitState(
     nextAttemptBoundary: NotificationReplyRecoveryBoundary?,
     text: String,
 ): NotificationReplyCommitProbe {
-    if (!ConversationController.HEX_MESSAGE_ID.matches(recoveryState.boundary.messageIdHex)) {
-        return NotificationReplyCommitProbe.Indeterminate
-    }
-    if (
-        nextAttemptBoundary != null &&
-        !ConversationController.HEX_MESSAGE_ID.matches(nextAttemptBoundary.messageIdHex)
-    ) {
-        return NotificationReplyCommitProbe.Indeterminate
-    }
+    val validBoundaries =
+        listOfNotNull(recoveryState.boundary, nextAttemptBoundary)
+            .all { ConversationController.HEX_MESSAGE_ID.matches(it.messageIdHex) }
+    if (!validBoundaries) return NotificationReplyCommitProbe.Indeterminate
     return runCatchingCancellable {
         probeNotificationReplyCommit(
             recoveryState = recoveryState,
@@ -275,9 +275,7 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
     groupIdHex: String,
     messageIdHex: String,
 ): Boolean? {
-    if (accountRef.isBlank() || groupIdHex.isBlank() || !ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)) {
-        return false
-    }
+    if (!isValidNotificationTarget(accountRef, groupIdHex, messageIdHex)) return false
     return runCatchingCancellable {
         // The native cursor advances monotonically; an old tap cannot move it backwards.
         val result =

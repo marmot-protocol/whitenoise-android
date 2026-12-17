@@ -33,11 +33,9 @@ data class TtsEngineChoice(
     val engines: List<TtsEngineInfo>,
 ) {
     val showEngineChooser: Boolean
-        get() {
-            if (engines.isEmpty()) return false
-            val defaultInfo = engines.firstOrNull { it.packageName == defaultPackage }
-            return defaultInfo?.trust != EngineTrust.Local
-        }
+        get() =
+            engines.isNotEmpty() &&
+                engines.firstOrNull { it.packageName == defaultPackage }?.trust != EngineTrust.Local
 }
 
 data class TtsEngineHandle(
@@ -60,17 +58,16 @@ data class TtsEngineHandle(
         }
 
     /** True when discovery saw an offline voice, same-language options, or any non-empty catalogue. */
-    internal fun requiresOfflineVoice(): Boolean {
-        val resolved = voiceResolution.effectiveKey != null || voiceResolution.options.isNotEmpty()
-        return resolved || reportedVoiceCatalogue
-    }
+    internal fun requiresOfflineVoice(): Boolean =
+        voiceResolution.effectiveKey != null ||
+            voiceResolution.options.isNotEmpty() ||
+            reportedVoiceCatalogue
 
     /**
      * A second connection to this engine for per-sentence voice checks, opened on first use. Null when the playback
      * connection's engine is not known, so the checks read the playback connection itself.
      */
-    val voiceCatalogue: TtsVoiceCatalogue?
-        get() = catalogue.value
+    val voiceCatalogue: TtsVoiceCatalogue? get() = catalogue.value
 
     /**
      * Shuts down the framework engine, and any catalogue connection it opened, when this handle is replaced. It returns
@@ -108,8 +105,7 @@ data class TtsVoiceOption(
     val localeTag: String,
     val unavailableReason: TtsVoiceUnavailableReason?,
 ) {
-    val selectable: Boolean
-        get() = unavailableReason == null
+    val selectable: Boolean get() = unavailableReason == null
 }
 
 /** Current catalog, saved choice, and actual effective offline voice. */
@@ -120,8 +116,7 @@ data class TtsVoiceResolution(
     val effectiveKey: TtsVoiceKey?,
     internal val preferredVoice: Voice? = null,
 ) {
-    val isUsingRequestedVoice: Boolean
-        get() = requestedKey != null && requestedKey == effectiveKey
+    val isUsingRequestedVoice: Boolean get() = requestedKey != null && requestedKey == effectiveKey
 
     internal companion object {
         val Empty = TtsVoiceResolution("", emptyList(), null, null)
@@ -143,18 +138,13 @@ data class TtsResolutionResult(
     /** The device language [handle]'s voice catalogue was checked for, or null when no engine was checked. */
     val checkedLanguage: Locale? = null,
 ) {
-    val hasUsableEngine: Boolean
-        get() = status == TextToSpeech.SUCCESS && engines.isNotEmpty()
+    val hasUsableEngine: Boolean get() = status == TextToSpeech.SUCCESS && engines.isNotEmpty()
 
     /** True when [handle] is attached and its engine has no voice for [locale]'s language. */
     fun lacksVoiceFor(locale: Locale): Boolean = handle != null && languageWithoutVoice?.matchesLanguage(locale) == true
 
     /** Projects the resolved catalog into the settings screen's engine choice. */
-    fun engineChoice(): TtsEngineChoice =
-        TtsEngineChoice(
-            defaultPackage = defaultEnginePackage,
-            engines = engines,
-        )
+    fun engineChoice(): TtsEngineChoice = TtsEngineChoice(defaultEnginePackage, engines)
 }
 
 fun interface TtsFactory {
@@ -290,14 +280,10 @@ class TtsEngineResolver(
         engines: List<TtsEngineInfo>,
         defaultPackage: String?,
         selectedOverride: String?,
-    ): String? {
-        if (engines.isEmpty()) return null
-        if (selectedOverride != null) {
-            selectedOverride.takeIf { selected -> engines.any { it.packageName == selected } }?.let { return it }
-        }
-        return defaultPackage?.takeIf { candidate -> engines.any { it.packageName == candidate } }
-            ?: engines.singleOrNull()?.packageName
-    }
+    ): String? =
+        listOfNotNull(selectedOverride, defaultPackage).firstOrNull { candidate ->
+            engines.any { it.packageName == candidate }
+        } ?: engines.singleOrNull()?.packageName
 
     /** Represents a failed initialization without exposing a partially initialized handle. */
     private fun unusableResolution(status: Int): TtsResolutionResult =
@@ -386,14 +372,8 @@ class TtsEngineResolver(
 
     /** Normalizes framework engine metadata into a stable, label-sorted catalog. */
     private fun List<TextToSpeech.EngineInfo>.toTtsEngineInfos(): List<TtsEngineInfo> =
-        map { info ->
-            val label = info.label.ifBlank { info.name }
-            TtsEngineInfo(
-                packageName = info.name,
-                label = label,
-                trust = EngineTrust.Unknown,
-            )
-        }.sortedBy { it.label.lowercase() }
+        map { TtsEngineInfo(it.name, it.label.ifBlank { it.name }, EngineTrust.Unknown) }
+            .sortedBy { it.label.lowercase() }
 
     private object DefaultTtsFactory : TtsFactory {
         override fun create(
@@ -530,19 +510,12 @@ internal fun Voice.isInstalledOffline(): Boolean =
         !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
 
 /** Returns the sole matching voice for [key] when its identity is unique in this catalogue and installed offline. */
-internal fun Collection<Voice>.uniqueInstalledOfflineWithKey(key: TtsVoiceKey?): Voice? {
-    if (key == null) return null
-    val matching = filter { it.name == key.voiceName && it.locale.toLanguageTag() == key.localeTag }
-    return matching.singleOrNull()?.takeIf(Voice::isInstalledOffline)
-}
+internal fun Collection<Voice>.uniqueInstalledOfflineWithKey(key: TtsVoiceKey?): Voice? =
+    key?.let { filter { it.matchesVoiceKey(key) }.singleOrNull()?.takeIf(Voice::isInstalledOffline) }
 
 /** True when this catalogue has exactly one voice matching [applied]'s identity and it is installed offline. */
-internal fun Collection<Voice>.confirmsUniqueOffline(applied: Voice?): Boolean {
-    if (applied == null) return false
-    val targetTag = applied.locale.toLanguageTag()
-    val matching = filter { it.name == applied.name && it.locale.toLanguageTag() == targetTag }
-    return matching.size == 1 && matching.single().isInstalledOffline()
-}
+internal fun Collection<Voice>.confirmsUniqueOffline(applied: Voice?): Boolean =
+    applied?.let { filter { it.matchesVoiceIdentity(applied) }.singleOrNull()?.isInstalledOffline() } == true
 
 /** True when [other] shares this voice's name and BCP-47 locale tag. */
 internal fun Voice.matchesVoiceIdentity(other: Voice): Boolean =

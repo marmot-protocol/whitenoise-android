@@ -48,10 +48,8 @@ internal suspend fun ConversationController.loadOlderPage(
 ): Boolean = loadOlderPageInternal(anchorMessageIdHex, origin) == ConversationPageLoad.ADVANCED
 
 /** Pages the window newer for [origin]; true only when new rows arrived. */
-internal suspend fun ConversationController.loadNewerPage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean {
-    val load = loadNewerPageInternal(origin)
-    return load == ConversationPageLoad.ADVANCED
-}
+internal suspend fun ConversationController.loadNewerPage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean =
+    loadNewerPageInternal(origin) == ConversationPageLoad.ADVANCED
 
 /**
  * Replaces the timeline only when no newer page or live update superseded the read.
@@ -65,33 +63,31 @@ internal suspend fun ConversationController.refreshCurrentTimeline(
     account: String,
     pageLoader: (suspend () -> TimelinePageFfi)? = null,
 ) {
-    val installedPage = if (pageLoader == null) timelineSubscription?.latestInstalledWindow()?.page else null
-    if (installedPage != null) {
-        hasLoadedOlderPages = false
-        protectedTimelineMessageIds.clear()
-        applyTimelinePage(warmLaterPageEventCards(installedPage), replaceWindow = true, updatePagination = true)
-        return
-    }
-    val refreshGeneration = timelineWindowGeneration.advance()
     val page =
-        pageLoader?.invoke()
-            ?: appState.marmotIo(MarmotTraceSection.TIMELINE_READ) {
-                timelineMessages(
-                    account,
-                    TimelineMessageQueryFfi.page(
-                        groupIdHex = group.groupIdHex,
-                        search = null,
-                        before = null,
-                        beforeMessageId = null,
-                        after = null,
-                        afterMessageId = null,
-                        limit = ConversationTimelinePageLimit,
-                    ),
-                )
-            }
-    if (!timelineWindowGeneration.isCurrent(refreshGeneration)) {
-        return
-    }
+        if (pageLoader == null) {
+            timelineSubscription?.latestInstalledWindow()?.page
+        } else {
+            null
+        } ?: run {
+            val refreshGeneration = timelineWindowGeneration.advance()
+            val loaded =
+                pageLoader?.invoke()
+                    ?: appState.marmotIo(MarmotTraceSection.TIMELINE_READ) {
+                        timelineMessages(
+                            account,
+                            TimelineMessageQueryFfi.page(
+                                groupIdHex = group.groupIdHex,
+                                search = null,
+                                before = null,
+                                beforeMessageId = null,
+                                after = null,
+                                afterMessageId = null,
+                                limit = ConversationTimelinePageLimit,
+                            ),
+                        )
+                    }
+            loaded.takeIf { timelineWindowGeneration.isCurrent(refreshGeneration) }
+        } ?: return
     hasLoadedOlderPages = false
     protectedTimelineMessageIds.clear()
     applyTimelinePage(warmLaterPageEventCards(page), replaceWindow = true, updatePagination = true)
@@ -365,15 +361,11 @@ internal class TimelineRecordIndex {
     ) {
         mutableRecords[messageIdHex] = record
         if (record.invalidationStatus != null) {
-            mutableInvalidatedIds.add(messageIdHex)
+            mutableInvalidatedIds += messageIdHex
         } else {
-            mutableInvalidatedIds.remove(messageIdHex)
+            mutableInvalidatedIds -= messageIdHex
         }
-        if (record.edit != null) {
-            mutableEditedIds.add(messageIdHex)
-        } else {
-            mutableEditedIds.remove(messageIdHex)
-        }
+        if (record.edit != null) mutableEditedIds += messageIdHex else mutableEditedIds -= messageIdHex
     }
 
     /** Removes [messageIdHex] from the record map and both derived index sets. */
@@ -409,9 +401,7 @@ internal fun ConversationController.removeTimelineRecord(messageIdHex: String) {
 }
 
 /** Clears [ConversationController.timelineRecords] and its derived indexes together. */
-internal fun ConversationController.clearTimelineRecords() {
-    timelineRecordIndex.clear()
-}
+internal fun ConversationController.clearTimelineRecords() = timelineRecordIndex.clear()
 
 /** Returns whether a legacy media projection should wait for an exact optimistic bridge before reconciling. */
 internal fun ConversationController.shouldDeferLegacyMediaProjection(

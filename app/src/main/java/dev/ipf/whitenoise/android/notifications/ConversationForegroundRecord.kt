@@ -39,18 +39,15 @@ internal class ConversationForegroundRecord(
 
     /** Records an unmet startForegroundService command so re-entrant releases satisfy the deadline first. */
     fun noteForegroundStartPending(startId: Int) {
-        if (!foregroundPromoted) {
-            pendingStartDeadlineId = startId
-        }
-        if (stoppedStartId == startId) {
-            stoppedStartId = null
-        }
+        if (!foregroundPromoted) pendingStartDeadlineId = startId
+        if (stoppedStartId == startId) stoppedStartId = null
     }
 
-    fun foregroundNotification(): Notification {
-        val capture = voice.notification ?: dictation.notificationOrNull()
-        return capture ?: connectionNotification
-    }
+    /** The foreground service notification: voice first, then dictation, then the connection card. */
+    fun foregroundNotification(): Notification =
+        voice.notification
+            ?: dictation.notificationOrNull()
+            ?: connectionNotification
 
     private val connectionNotification: Notification
         get() = BackgroundConnectionNotification.build(service)
@@ -189,11 +186,7 @@ internal class ConversationForegroundRecord(
         satisfyStartDeadline: Boolean = false,
     ) {
         if (!isCurrent() || voice.notification != null || dictation.hasForegroundLease) return
-        if (connectionServiceType != 0) {
-            restoreConnectionIfNeeded()
-        } else {
-            removeForegroundAndStop(startId, satisfyStartDeadline)
-        }
+        finishCaptureRelease(startId, satisfyStartDeadline)
     }
 
     fun promoteDictation(
@@ -231,6 +224,14 @@ internal class ConversationForegroundRecord(
                 "durable=${dictation.hasForegroundLease} pending=${connectionServiceType != 0}",
         )
         if (hasCaptureLease || !current) return
+        finishCaptureRelease(startId, satisfyStartDeadline)
+    }
+
+    /** Restores the connection card when one is held, otherwise stops the foreground service. */
+    private fun finishCaptureRelease(
+        startId: Int,
+        satisfyStartDeadline: Boolean,
+    ) {
         if (connectionServiceType != 0) {
             restoreConnectionIfNeeded()
         } else {
@@ -324,11 +325,9 @@ internal class ConversationForegroundRecord(
             publishedNotificationId = NotificationStreamForegroundService.foregroundNotificationId(placeholder)
             foregroundPromoted = true
             showingDeadlinePlaceholder = true
-        } catch (_: SecurityException) {
-            // Android rejected even specialUse; clear dead controls if already foreground, else stop immediately.
-            if (clearControlsOnRejection && foregroundPromoted) notifyPresentation(placeholder)
         } catch (error: RuntimeException) {
-            if (!error.isForegroundServiceStartRejection()) throw error
+            if (error !is SecurityException && !error.isForegroundServiceStartRejection()) throw error
+            // Android rejected even specialUse; clear dead controls if already foreground, else stop immediately.
             if (clearControlsOnRejection && foregroundPromoted) notifyPresentation(placeholder)
         }
     }

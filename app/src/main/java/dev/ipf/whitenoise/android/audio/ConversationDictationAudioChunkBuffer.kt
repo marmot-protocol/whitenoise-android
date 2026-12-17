@@ -199,12 +199,8 @@ internal class ConversationDictationAudioChunkBuffer(
         if (sealed != null) {
             sealedLiveRequest = null
             // Retain sealedLiveChunkId and sealedLiveFeedToken until the stream adopts ownership or settles.
-            val remaining =
-                if (fromOffset < sealed.chunk.pcm.size) {
-                    sealed.chunk.pcm.copyOfRange(fromOffset, sealed.chunk.pcm.size)
-                } else {
-                    ByteArray(0)
-                }
+            val pcm = sealed.chunk.pcm
+            val remaining = if (fromOffset < pcm.size) pcm.copyOfRange(fromOffset, pcm.size) else ByteArray(0)
             return ConversationDictationLiveFeedSlice.Sealed(sealed, remaining)
         }
         if (discarded || !liveFeedActive || activeLiveFeedToken != feedToken || pendingLiveChunkId != chunkId) {
@@ -227,11 +223,7 @@ internal class ConversationDictationAudioChunkBuffer(
         chunkId: Long,
         feedToken: Long,
     ) {
-        if (sealedLiveChunkId == chunkId && sealedLiveFeedToken == feedToken) {
-            sealedLiveChunkId = null
-            sealedLiveFeedToken = null
-            sealedLiveRequest = null
-        }
+        if (sealedLiveFeedToken == feedToken) clearSealedLiveOwnership(chunkId)
     }
 
     /** Clears live-feed ownership tracking once [chunkId] settles via retry or acknowledgement. */
@@ -276,9 +268,7 @@ internal class ConversationDictationAudioChunkBuffer(
 
     /** Wakes any feeder waiting for provider readiness, audio arrival, or cancellation. */
     @Synchronized
-    fun wakeFeeders() {
-        notifyBuffer()
-    }
+    fun wakeFeeders() = notifyBuffer()
 
     /**
      * Holds the newest boundary until a useful successor exists or capture finishes. A caller that
@@ -293,11 +283,8 @@ internal class ConversationDictationAudioChunkBuffer(
                 queued.isNotEmpty() &&
                 currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
         val held = boundaryHeld || contextHeld
-        return if (inFlight.isNotEmpty() || liveFeedActive || held) {
-            null
-        } else {
-            queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
-        }
+        if (inFlight.isNotEmpty() || liveFeedActive || held) return null
+        return queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
     }
 
     /**
@@ -328,10 +315,11 @@ internal class ConversationDictationAudioChunkBuffer(
     /** A final chunk is proven only after capture seals and no later PCM can extend its input. */
     @Synchronized
     fun isFinalChunk(chunkId: Long): Boolean =
-        when {
-            !finished || currentSize != 0 || queued.isNotEmpty() -> false
-            else -> inFlight.size == 1 && inFlight.containsKey(chunkId)
-        }
+        finished &&
+            currentSize == 0 &&
+            queued.isEmpty() &&
+            inFlight.size == 1 &&
+            inFlight.containsKey(chunkId)
 
     /** Returns a failed in-flight chunk to the front without changing byte accounting or identity. */
     @Synchronized
@@ -405,10 +393,12 @@ internal class ConversationDictationAudioChunkBuffer(
     private fun retryPrefixBytes(
         capacity: Int,
         available: Int,
-    ): Int {
-        if (available <= capacity) return available
-        return minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
-    }
+    ): Int =
+        if (available <= capacity) {
+            available
+        } else {
+            minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
+        }
 
     /** Clears volatile audio after cancellation or an unrecoverable provider failure. */
     @Synchronized
