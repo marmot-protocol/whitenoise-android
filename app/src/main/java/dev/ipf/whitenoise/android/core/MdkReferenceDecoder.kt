@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ReferenceContextFfi
 import dev.ipf.marmotkit.ReferenceDecodeErrorFfi
 import dev.ipf.marmotkit.ReferenceTargetFfi
 import dev.ipf.marmotkit.decodeReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -246,6 +247,7 @@ internal object MdkReferenceDecoder {
     }
 
     /** Claims and runs at most one bounded off-main warm for [key], bumping Compose revisions on completion. */
+    @Suppress("TooGenericExceptionCaught") // Background warm must contain unexpected backend failures safely.
     private fun scheduleWarmKey(key: ReferenceCacheKey) {
         val expectedGen = generation.get()
         if (!claimWarmSlot(key)) return
@@ -263,6 +265,10 @@ internal object MdkReferenceDecoder {
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Background warm failures must never crash the process or starve sibling warms.
             } finally {
                 finishWarmSlot(key, expectedGen, stored)
             }

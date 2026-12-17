@@ -25,15 +25,6 @@ internal object NostrEventReferenceDecoder {
         MdkReferenceDecoder
             .decodeCached(reference.trim(), ReferenceContextFfi.PROSE)
             ?.toNostrEventReference()
-
-    /**
-     * Cache-only read for Compose and Main-thread paths. Schedules one bounded off-main warm on
-     * a cold miss and observes the narrow revision bucket so callers recompose when settled.
-     */
-    fun cachedEventReferenceOrScheduleWarm(reference: String): NostrEventReference? =
-        MdkReferenceDecoder
-            .decodeCachedOrScheduleWarm(reference.trim(), ReferenceContextFfi.PROSE)
-            ?.toNostrEventReference()
 }
 
 internal sealed interface NostrEventReference {

@@ -5,14 +5,18 @@ import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.ReferenceContextFfi
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.eventCardTimelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.nostr.toCardModel
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +27,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,7 +74,8 @@ class MdkReferenceDecoderEdgeCasesTest {
     /** Verifies a 257th cold warm dropped by the in-flight cap invalidates its bucket once capacity frees. */
     @Test
     fun overflowedWarmBeyondInFlightLimitInvalidatesBucketAndWarmsOnRetry() {
-        val entered = CountDownLatch(WARM_FANOUT)
+        val activeWorkers = minOf(WARM_FANOUT, maxOf(2, Runtime.getRuntime().availableProcessors()))
+        val entered = CountDownLatch(activeWorkers)
         val release = CountDownLatch(1)
         val finished = CountDownLatch(MAX_IN_FLIGHT)
         val overflowToken = noteForIndex(MAX_IN_FLIGHT)
@@ -89,7 +95,10 @@ class MdkReferenceDecoderEdgeCasesTest {
                 repeat(MAX_IN_FLIGHT) { idx ->
                     MdkReferenceDecoder.decodeCachedOrScheduleWarm(noteForIndex(idx), ReferenceContextFfi.PROSE)
                 }
-                assertTrue("4 workers must hold the warm semaphore", entered.await(WAIT_SECONDS, TimeUnit.SECONDS))
+                assertTrue(
+                    "$activeWorkers workers must hold the warm semaphore",
+                    entered.await(WAIT_SECONDS, TimeUnit.SECONDS),
+                )
 
                 val bucketInvalidations = AtomicInteger()
                 val proseInvalidations = AtomicInteger()
@@ -208,6 +217,93 @@ class MdkReferenceDecoderEdgeCasesTest {
             assertEquals("superseded naddr1 must never open", emptyList<String>(), opened)
         }
 
+    /** Verifies repeat checks with >512 ordinary Markdown links schedule zero decodes and avoid cache thrash. */
+    @Test
+    fun repeatChecksWithOverFiveHundredOrdinaryLinksQueueZeroDecodesAndWarmColdAliasOnce() {
+        val note = noteForIndex(500)
+        val nevent = neventForIndex(500)
+        val document = documentWithOrdinaryLinks(note, nevent)
+        val decodeCalls = AtomicInteger()
+        MdkReferenceDecoder.withBackendForTest(
+            { reference, context ->
+                decodeCalls.incrementAndGet()
+                testBackend.decode(reference, context)
+            },
+        ) {
+            val stableId = requireNotNull(NostrEventReferenceDecoder.eventReference(note)?.stableId)
+            val represented = setOf(stableId)
+            val baselineCalls = decodeCalls.get()
+
+            // Pure repeat checks over 600 ordinary links and a cold alias must queue zero decodes.
+            document.blocks.forEach { block ->
+                val inlines = (block as MarkdownBlockFfi.Paragraph).inlines
+                inlines.onlyRepeatsRepresentedEventsCached(represented)
+                inlines.withoutRepeatsOfCached(represented)
+            }
+            ShadowLooper.idleMainLooper()
+            assertEquals("repeat checks must never queue decodes", baselineCalls, decodeCalls.get())
+
+            // Bounded public-event scan warms only the cold alias, never any of the 600 ordinary links.
+            nostrEventReferencesCachedOrScheduleWarm(document)
+            awaitCondition {
+                ShadowLooper.idleMainLooper()
+                MdkReferenceDecoder.decodeCached(nevent, ReferenceContextFfi.PROSE) != null
+            }
+            assertEquals("only the single cold nevent alias should decode", baselineCalls + 1, decodeCalls.get())
+            val aliasParagraph = (document.blocks[1] as MarkdownBlockFfi.Paragraph).inlines
+            assertTrue(
+                "warmed nevent alias paragraph must collapse as a repeat",
+                aliasParagraph.onlyRepeatsRepresentedEventsCached(represented),
+            )
+            assertEquals(emptyList<MarkdownInlineFfi>(), aliasParagraph.withoutRepeatsOfCached(represented))
+
+            val refTokens =
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/core/NostrEventReferenceTokens.kt")
+            val repeatLookupBody = refTokens.functionBody("cachedNostrEventStableId")
+            assertFalse("repeat lookup must never schedule warms", "ScheduleWarm" in repeatLookupBody)
+            assertTrue("repeat lookup must read cache only", "cachedEventReference(" in repeatLookupBody)
+        }
+    }
+
+    /** Verifies an unexpected non-cancellation backend exception in a background warm is contained cleanly. */
+    @Test
+    fun backgroundWarmContainsUnexpectedBackendFailureAndReleasesSlot() {
+        val failingToken = noteForIndex(701)
+        val healthyToken = noteForIndex(702)
+        val attempts = AtomicInteger()
+        val failedOnce = CountDownLatch(1)
+        MdkReferenceDecoder.withBackendForTest(
+            { reference, context ->
+                if (reference == failingToken && attempts.getAndIncrement() == 0) {
+                    failedOnce.countDown()
+                    throw IllegalStateException("simulated transient backend failure")
+                }
+                testBackend.decode(reference, context)
+            },
+        ) {
+            assertNull(MdkReferenceDecoder.decodeCachedOrScheduleWarm(failingToken, ReferenceContextFfi.PROSE))
+            assertTrue("failing warm must execute", failedOnce.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+            // A sibling warm must succeed and not be cancelled by the earlier failure.
+            MdkReferenceDecoder.decodeCachedOrScheduleWarm(healthyToken, ReferenceContextFfi.PROSE)
+            awaitCondition {
+                ShadowLooper.idleMainLooper()
+                MdkReferenceDecoder.decodeCached(healthyToken, ReferenceContextFfi.PROSE) != null
+            }
+
+            // The failed token's in-flight slot must have been released so a retry succeeds.
+            awaitCondition {
+                MdkReferenceDecoder.decodeCachedOrScheduleWarm(failingToken, ReferenceContextFfi.PROSE)
+                ShadowLooper.idleMainLooper()
+                MdkReferenceDecoder.decodeCached(failingToken, ReferenceContextFfi.PROSE) != null
+            }
+            assertTrue(
+                MdkReferenceDecoder.decodeCached(failingToken, ReferenceContextFfi.PROSE) is
+                    MdkReferenceDecodeResult.Decoded,
+            )
+        }
+    }
+
     /** Runs one concurrent off-main decode vs Main cache-or-warm race and returns the Main call's result. */
     private fun runConcurrentDecodeRace(
         token: String,
@@ -245,6 +341,39 @@ class MdkReferenceDecoderEdgeCasesTest {
         assertTrue("timed out waiting for async decoder condition", predicate())
     }
 
+    /** Builds a document with a cached [note], a cold [nevent] alias, and [ORDINARY_LINK_COUNT] web links. */
+    private fun documentWithOrdinaryLinks(
+        note: String,
+        nevent: String,
+    ): MarkdownDocumentFfi {
+        val linkParagraphs =
+            (0 until ORDINARY_LINK_COUNT).map { idx ->
+                MarkdownBlockFfi.Paragraph(
+                    listOf(
+                        linkFixture(
+                            dest = "https://example.com/article/$idx",
+                            title = null,
+                            children = listOf(MarkdownInlineFfi.Text("Article $idx")),
+                            classification = MarkdownLinkDestinationKindFfi.WEB,
+                        ),
+                    ),
+                )
+            }
+        return MarkdownDocumentFfi(
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, note))),
+                    ),
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NEVENT, nevent))),
+                    ),
+                ) + linkParagraphs,
+            truncated = false,
+            blankLinesBefore = ByteArray(linkParagraphs.size + 2) { 1 },
+        )
+    }
+
     /** Encodes a deterministic valid `note1` token unique to [index]. */
     private fun noteForIndex(index: Int): String {
         val bytes = MutableList(32) { 0x10 }
@@ -253,10 +382,19 @@ class MdkReferenceDecoderEdgeCasesTest {
         return nip19("note", bytes)
     }
 
+    /** Encodes a deterministic valid `nevent1` alias for the same event id as [noteForIndex]. */
+    private fun neventForIndex(index: Int): String {
+        val bytes = MutableList(32) { 0x10 }
+        bytes[30] = (index ushr 8) and 0xff
+        bytes[31] = index and 0xff
+        return nip19("nevent", nip19Tlv(0, bytes))
+    }
+
     private companion object {
         const val RACE_ITERATIONS = 64
         const val MAX_IN_FLIGHT = 256
         const val WARM_FANOUT = 4
+        const val ORDINARY_LINK_COUNT = 600
         const val WAIT_SECONDS = 10L
         const val POLL_MILLIS = 10L
         val SAMPLE_EVENT =
