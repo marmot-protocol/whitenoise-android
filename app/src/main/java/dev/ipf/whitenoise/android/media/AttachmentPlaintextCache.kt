@@ -115,10 +115,14 @@ internal object AttachmentPlaintextCache {
             if (activePublicationPathCounts.containsKey(path)) {
                 purgeOnReleasePaths += path
                 // A release that landed between the check and the mark finds nothing owed; settle it here.
-                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) file.delete()
+                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
+                    file.delete()
+                    EphemeralPlaybackStore.onFileDeleted(file)
+                }
             } else {
                 purgeOnReleasePaths -= path
                 file.delete()
+                EphemeralPlaybackStore.onFileDeleted(file)
             }
         }
     }
@@ -139,18 +143,27 @@ internal object AttachmentPlaintextCache {
                 ?.filter { it.isFile && (!preserveDrafts || !isCollectionDraftSource(it.name)) }
                 ?.forEach { file ->
                     val path = file.absolutePath
+                    if (retireHeld) {
+                        // Retire from reusable lookup before inspecting holds so a concurrent live-hold acquisition
+                        // cannot race in after the check while purge identity remains retained until final deletion.
+                        EphemeralPlaybackStore.retireHeldFile(file)
+                    }
                     if (activePublicationPathCounts.containsKey(path)) {
                         if (retireHeld) {
                             purgeOnReleasePaths += path
-                            EphemeralPlaybackStore.forgetFile(file)
                             if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
                                 file.delete()
+                                EphemeralPlaybackStore.onFileDeleted(file)
                             }
                         }
                     } else {
+                        if (!retireHeld) {
+                            EphemeralPlaybackStore.retireHeldFile(file)
+                            if (activePublicationPathCounts.containsKey(path)) return@forEach
+                        }
                         purgeOnReleasePaths -= path
-                        EphemeralPlaybackStore.forgetFile(file)
                         file.delete()
+                        EphemeralPlaybackStore.onFileDeleted(file)
                     }
                 }
             // This succeeds only when no held files remain; never recursively delete through a hold.
@@ -346,7 +359,7 @@ private fun evictInOrder(
         if (evictable(entry)) {
             AttachmentPlaintextCache.beforeEvictionForTests?.invoke(entry.file)
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
-                EphemeralPlaybackStore.forgetFile(entry.file)
+                EphemeralPlaybackStore.onFileDeleted(entry.file)
                 totalBytes = (totalBytes - entry.length).coerceAtLeast(0L)
             }
         }

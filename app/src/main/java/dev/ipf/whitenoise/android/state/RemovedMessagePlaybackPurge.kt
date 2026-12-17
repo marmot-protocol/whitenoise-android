@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
 import dev.ipf.whitenoise.android.media.rebindSharedMediaMessageId
@@ -141,6 +142,8 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
 
 /** Flushes drafts, reaps aged `shared_media/` copies, and sweeps ephemeral playback files on app background. */
 internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
+    // Fence in-flight playback publications synchronously before the async IO sweep runs so late commits fail closed.
+    fenceEphemeralPlaybackBackgroundPublications(appContext.cacheDir)
     mutationsScope.launch {
         draftWriter.flush()
         withContext(Dispatchers.IO) {

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
@@ -158,6 +159,7 @@ open class WhiteNoiseApplication :
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onChanged = { activity, foreground ->
                 if (!foreground && !activity.isChangingConfigurations) {
+                    fenceEphemeralPlaybackBackgroundPublications(cacheDir)
                     dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
                         .trim(hidden = true)
                     if (initializedAppState() == null) {

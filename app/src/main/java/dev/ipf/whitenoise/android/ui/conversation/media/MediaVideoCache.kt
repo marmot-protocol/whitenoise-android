@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -39,7 +40,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-private val videoMaterializations = SingleFlight<String, java.io.File>()
+private val videoMaterializations = SingleFlight<String, EphemeralMaterializationResult>()
 
 /**
  * Cryptographic identity shared by viewer state that must survive metadata-only
@@ -156,17 +157,31 @@ internal suspend fun <T> withMaterializedVideoFile(
                     controller.hasHostCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
             )
     if (localUpload) {
-        return withHeldMaterializedFile(
-            materialize = {
-                materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine)
+        val resolvedReference =
+            authoritativeVisualMediaReference(reference, mine) {
+                controller.authoritativeAttachmentReference(messageIdHex, attachmentIndex, reference)
+            }
+        val cached =
+            withContext(Dispatchers.IO) {
+                cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, resolvedReference)
+            }
+        return withLocalUploadVideoExport(
+            context = context,
+            cachedPlaybackFile = cached,
+            reference = resolvedReference,
+            lookup = { controller.retainedAttachmentVerification(messageIdHex, attachmentIndex) },
+            acquireSource = {
+                val retained =
+                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
+                retained?.let(AttachmentPlaintext::Bytes)
+                    ?: controller.downloadAttachmentSource(
+                        messageIdHex,
+                        attachmentIndex,
+                        resolvedReference,
+                        AttachmentDownloadPriority.Interactive,
+                    )
             },
-            use = { file ->
-                val export =
-                    file.videoExport(reference, mine) {
-                        controller.retainedAttachmentVerification(messageIdHex, attachmentIndex)
-                    }
-                use(export)
-            },
+            use = use,
         )
     }
     val cached =
@@ -215,56 +230,94 @@ internal suspend fun <T> withHeldMaterializedFile(
 }
 
 /**
- * Holds [file] in the attachment cache while the calling composition is started, and retires any tracked ephemeral
- * playback copy on disposal or `ON_STOP` so plaintext video files never survive viewer exit or app backgrounding.
- * Invokes [onRetiredOnResume] on the next `ON_START` if an ephemeral copy was retired on `ON_STOP`.
+ * Holds [file] in the attachment cache while the calling composition is started and [active], and retires any
+ * ephemeral playback copy on disposal, `ON_STOP`, or when [active] becomes false (such as playback completion or
+ * switching away from a pager page). Invokes [onRetiredOnResume] on the next `ON_START` if an ephemeral copy was
+ * retired on `ON_STOP` — even when another owner (such as the originating timeline row) already removed the entry from
+ * [EphemeralPlaybackStore]'s live index.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun HoldCacheFileWhileComposed(
     file: java.io.File,
+    active: Boolean = true,
     onRetiredOnResume: (() -> Unit)? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestOnRetired by rememberUpdatedState(onRetiredOnResume)
-    DisposableEffect(file, lifecycle) {
-        var holding = false
-        var retiredOnStop = false
-
-        fun acquire() {
-            if (!holding) {
-                holdCacheFileInUse(file)
-                holding = true
-            }
+    val latestActive by rememberUpdatedState(active)
+    val holder = remember(file, lifecycle) { EphemeralViewerFileHolder(file) }
+    DisposableEffect(holder, active) {
+        if (active && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            holder.acquire()
+        } else if (!active) {
+            holder.releaseAndRetire()
         }
-
-        fun releaseAndRetire(): Boolean {
-            if (holding) {
-                releaseCacheFileInUse(file)
-                holding = false
-            }
-            return EphemeralPlaybackStore.retireIfTracked(file)
-        }
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) acquire()
+        onDispose {}
+    }
+    DisposableEffect(holder, lifecycle) {
+        if (latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) holder.acquire()
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> if (releaseAndRetire()) retiredOnStop = true
-                    Lifecycle.Event.ON_START ->
-                        if (retiredOnStop) {
-                            retiredOnStop = false
+                    Lifecycle.Event.ON_STOP -> holder.onStop(wasActive = latestActive)
+                    Lifecycle.Event.ON_START -> {
+                        if (holder.consumeRetiredOnStop()) {
                             latestOnRetired?.invoke()
-                        } else {
-                            acquire()
+                        } else if (latestActive) {
+                            holder.acquire()
                         }
+                    }
                     else -> Unit
                 }
             }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            releaseAndRetire()
+            holder.releaseAndRetire()
         }
+    }
+}
+
+/** Tracks one viewer file's cache hold and ephemeral retirement state across lifecycle and playback transitions. */
+private class EphemeralViewerFileHolder(
+    private val file: java.io.File,
+) {
+    private val ephemeral: Boolean =
+        isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    private var holding = false
+    private var retired = false
+    private var retiredOnStop = false
+
+    fun acquire() {
+        if (!holding && !retired) {
+            holdCacheFileInUse(file)
+            holding = true
+        }
+    }
+
+    fun releaseAndRetire(): Boolean {
+        val tracked = EphemeralPlaybackStore.retireIfTracked(file)
+        if (holding) {
+            AttachmentPlaintextCache.unprotectPublicationFile(file, deleteOnLastRelease = ephemeral || tracked)
+            holding = false
+        } else if (ephemeral) {
+            dev.ipf.whitenoise.android.media
+                .scheduleDeleteCacheFileNowOrOnRelease(file)
+        }
+        if (ephemeral || tracked) retired = true
+        return ephemeral || tracked
+    }
+
+    fun onStop(wasActive: Boolean) {
+        val didRetire = releaseAndRetire()
+        if (wasActive && didRetire) retiredOnStop = true
+    }
+
+    fun consumeRetiredOnStop(): Boolean {
+        if (!retiredOnStop) return false
+        retiredOnStop = false
+        return true
     }
 }
 
@@ -319,16 +372,26 @@ internal suspend fun materializeVideoAttachmentSource(
 ): java.io.File {
     val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    return videoMaterializations.run(slot.coordinationKey) {
-        withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
-            ?: publishEphemeralPlaybackSource(
-                slot = slot,
-                attachmentKey = attachmentKey,
-                ciphertextSha256 = reference.ciphertextSha256,
-                previewMediaType = "video/*",
-                loadSource = resolveSource,
-            )
-    }
+    return videoMaterializations
+        .run(
+            key = slot.coordinationKey,
+            onAbandoned = ::retireAbandonedEphemeralMaterialization,
+        ) {
+            val existing = withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
+            if (existing != null) {
+                EphemeralMaterializationResult(existing, newlyPublished = false)
+            } else {
+                val published =
+                    publishEphemeralPlaybackSource(
+                        slot = slot,
+                        attachmentKey = attachmentKey,
+                        ciphertextSha256 = reference.ciphertextSha256,
+                        previewMediaType = "video/*",
+                        loadSource = resolveSource,
+                    )
+                EphemeralMaterializationResult(published, newlyPublished = true)
+            }
+        }.file
 }
 
 @VisibleForTesting
@@ -440,7 +503,7 @@ internal fun rememberCachedVideoAttachmentFileState(
         publishVideoAttachmentCacheProbe(cachedFile, expectedFile, file ?: retained)
         resolved.value = true
     }
-    RetireEphemeralPlaybackFileOnDispose(cachedFile.value)
+    RetireEphemeralPlaybackFileOnDispose(cachedFile)
     return remember(cachedFile, resolved) { VideoCacheAvailability(cachedFile, resolved) }
 }
 

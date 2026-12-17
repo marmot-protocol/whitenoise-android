@@ -51,7 +51,11 @@ internal class EphemeralPlaybackEntry internal constructor(
     val key: EphemeralPlaybackKey,
     val metadata: PlaybackPlaintextName,
     val file: File,
-)
+    internal val backgroundGeneration: Long = 0L,
+) {
+    /** Count of successful lookups after commit, guarded by [EphemeralPlaybackStore.lock]. */
+    internal var lookupCount: Int = 0
+}
 
 /**
  * In-memory, process-scoped index of ephemeral voice and video playback files.
@@ -60,7 +64,12 @@ internal class EphemeralPlaybackEntry internal constructor(
  * attachment index, MLS epoch, ciphertext hash, or container extension. Mapping an attachment identity to its active
  * ephemeral file lives only in process memory so nothing survives restart or exposes metadata on disk; every file is
  * retired on playback stop, screen exit, app backgrounding, message removal, and startup sweep (#5397).
+ *
+ * Retired files leave reusable lookup immediately, while their purge identity stays indexed in
+ * [retiredPurgeIdentities] until the final in-use hold releases and deletes the file, so hash-only disappearing-message
+ * expiry sweeps can still identify and stop an active or paused player.
  */
+@Suppress("TooManyFunctions")
 internal object EphemeralPlaybackStore {
     internal const val EPHEMERAL_FILE_PREFIX = "ephemeral-"
     internal const val EPHEMERAL_FILE_SUFFIX = ".bin"
@@ -69,7 +78,9 @@ internal object EphemeralPlaybackStore {
     private val lock = Any()
     private val committedByKey = HashMap<EphemeralPlaybackKey, EphemeralPlaybackEntry>()
     private val pendingEntries = HashSet<EphemeralPlaybackEntry>()
-    private val entriesByPath = HashMap<String, EphemeralPlaybackEntry>()
+    private val liveByPath = HashMap<String, EphemeralPlaybackEntry>()
+    private val retiredPurgeIdentities = HashMap<String, EphemeralPlaybackEntry>()
+    private var backgroundGeneration = 0L
 
     /** Allocates a fresh metadata-free CSPRNG playback file path inside `cacheRoot/directoryName`. */
     fun allocateFile(
@@ -91,59 +102,66 @@ internal object EphemeralPlaybackStore {
     fun lookup(slot: EphemeralPlaybackSlot): File? {
         val entry = synchronized(lock) { committedByKey[slot.key] } ?: return null
         val valid = entry.file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
-        if (valid == null) {
-            synchronized(lock) {
-                if (committedByKey[slot.key] === entry) {
-                    committedByKey.remove(slot.key)
-                    entriesByPath.remove(entry.file.absolutePath)
-                }
+        return synchronized(lock) {
+            if (committedByKey[slot.key] !== entry) {
+                null
+            } else if (valid != null) {
+                entry.lookupCount++
+                valid
+            } else {
+                committedByKey.remove(slot.key)
+                liveByPath.remove(entry.file.absolutePath)
+                retiredPurgeIdentities.remove(entry.file.absolutePath)
+                null
             }
         }
-        return valid
     }
 
     /** Tracks an in-flight ephemeral publication before commit so a concurrent purge or sweep can fence and reap it. */
     fun beginPublication(
         slot: EphemeralPlaybackSlot,
         file: File = allocateFile(slot.cacheRoot, slot.directoryName),
-    ): EphemeralPlaybackEntry {
-        val entry =
-            EphemeralPlaybackEntry(
-                key = slot.key,
-                metadata =
-                    PlaybackPlaintextName(
-                        slot.messageIdHex,
-                        slot.attachmentIndex,
-                        slot.sourceEpoch,
-                        slot.normalizedHash,
-                    ),
-                file = file,
-            )
+    ): EphemeralPlaybackEntry =
         synchronized(lock) {
+            val entry =
+                EphemeralPlaybackEntry(
+                    key = slot.key,
+                    metadata =
+                        PlaybackPlaintextName(
+                            slot.messageIdHex,
+                            slot.attachmentIndex,
+                            slot.sourceEpoch,
+                            slot.normalizedHash,
+                        ),
+                    file = file,
+                    backgroundGeneration = backgroundGeneration,
+                )
             pendingEntries += entry
-            entriesByPath[file.absolutePath] = entry
+            liveByPath[file.absolutePath] = entry
+            entry
         }
-        return entry
-    }
 
     /**
-     * Promotes [entry] to committed state if no concurrent purge or sweep evicted it while publishing. Returns false
-     * and deletes [entry]'s file when a purge or sweep superseded it.
+     * Promotes [entry] to committed state if no concurrent purge or background sweep fenced it while publishing.
+     * Returns false and deletes [entry]'s file when a purge or sweep superseded it.
      */
     fun commitPublication(entry: EphemeralPlaybackEntry): Boolean {
         val displaced: EphemeralPlaybackEntry?
         val accepted: Boolean
         synchronized(lock) {
-            if (!pendingEntries.remove(entry)) {
+            val stillPending = pendingEntries.remove(entry)
+            if (!stillPending || entry.backgroundGeneration != backgroundGeneration) {
+                if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
                 accepted = false
                 displaced = null
             } else {
                 accepted = true
                 displaced = committedByKey.put(entry.key, entry)
                 if (displaced != null && displaced.file.absolutePath != entry.file.absolutePath) {
-                    entriesByPath.remove(displaced.file.absolutePath)
+                    liveByPath.remove(displaced.file.absolutePath)
+                    retiredPurgeIdentities[displaced.file.absolutePath] = displaced
                 }
-                entriesByPath[entry.file.absolutePath] = entry
+                liveByPath[entry.file.absolutePath] = entry
             }
         }
         if (!accepted) {
@@ -161,9 +179,29 @@ internal object EphemeralPlaybackStore {
         synchronized(lock) {
             pendingEntries.remove(entry)
             if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
-            if (entriesByPath[entry.file.absolutePath] === entry) entriesByPath.remove(entry.file.absolutePath)
+            if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
+            retiredPurgeIdentities[entry.file.absolutePath] = entry
         }
         scheduleDeleteCacheFileNowOrOnRelease(entry.file)
+    }
+
+    /**
+     * Advances the background sweep generation and drops pending ephemeral publications under [cacheRoot] (or all
+     * cache roots when [cacheRoot] is null) so late commits after backgrounding are rejected and deleted.
+     */
+    fun fencePendingPublications(cacheRoot: File? = null) {
+        val dirs =
+            cacheRoot?.let { root ->
+                PlaybackPlaintextDirectories.mapTo(HashSet()) { File(root, it).absolutePath }
+            }
+        synchronized(lock) {
+            backgroundGeneration++
+            val fenced = pendingEntries.filter { entry -> dirs == null || entry.key.directoryPath in dirs }
+            fenced.forEach { entry ->
+                pendingEntries.remove(entry)
+                if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
+            }
+        }
     }
 
     /**
@@ -173,50 +211,133 @@ internal object EphemeralPlaybackStore {
     fun detachForInvalidation(slot: EphemeralPlaybackSlot): File? =
         synchronized(lock) {
             committedByKey.remove(slot.key)?.also { entry ->
-                if (entriesByPath[entry.file.absolutePath] === entry) {
-                    entriesByPath.remove(entry.file.absolutePath)
-                }
+                val path = entry.file.absolutePath
+                if (liveByPath[path] === entry) liveByPath.remove(path)
+                retiredPurgeIdentities.remove(path)
             }
         }?.file
 
     /** True while [file] is tracked as a live or pending ephemeral playback file in this process. */
-    fun isTrackedFile(file: File): Boolean = synchronized(lock) { entriesByPath.containsKey(file.absolutePath) }
+    fun isTrackedFile(file: File): Boolean = synchronized(lock) { liveByPath.containsKey(file.absolutePath) }
+
+    /** True when [file] is either live or retired-but-still-awaiting-deletion in this process. */
+    fun isKnownFile(file: File): Boolean =
+        synchronized(lock) {
+            val path = file.absolutePath
+            liveByPath.containsKey(path) || retiredPurgeIdentities.containsKey(path)
+        }
 
     /**
-     * Forgets [file] from the in-memory index and schedules off-main deletion now or when its last hold releases.
-     * Returns true when [file] was a tracked ephemeral playback copy.
+     * Atomically verifies [file] is still live (unretired) and acquires an in-use hold on it under the store lock so a
+     * concurrent retirement or sweep cannot slip between check and hold. Caller must release the hold when true.
+     */
+    fun tryAcquireLiveHold(file: File): Boolean =
+        synchronized(lock) {
+            if (!liveByPath.containsKey(file.absolutePath)) return@synchronized false
+            holdCacheFileInUse(file)
+            true
+        }
+
+    /**
+     * Atomically acquires an in-use hold on [file] if it is still known to this store (live or retired while another
+     * hold kept it alive), so an active player never starts without a cache hold. Caller must release when true.
+     */
+    fun tryAcquireAnyTrackedHold(file: File): Boolean =
+        synchronized(lock) {
+            val path = file.absolutePath
+            if (!liveByPath.containsKey(path) && !retiredPurgeIdentities.containsKey(path)) return@synchronized false
+            holdCacheFileInUse(file)
+            true
+        }
+
+    /**
+     * Retires [file] from reusable lookup while retaining its purge identity until final deletion, and schedules
+     * off-main deletion now or when its last hold releases. Returns true when [file] was a live tracked copy.
      */
     fun retireIfTracked(file: File): Boolean {
-        if (!forgetFile(file)) return false
+        if (!retireHeldFile(file)) return false
         scheduleDeleteCacheFileNowOrOnRelease(file)
         return true
     }
 
-    /** Removes [file] from the in-memory index without performing disk I/O; returns true if it was tracked. */
-    fun forgetFile(file: File): Boolean =
+    /**
+     * Retires a newly published [file] whose originating single-flight lost all callers before adoption, unless
+     * another consumer already looked it up after commit.
+     */
+    fun retireIfUnadopted(file: File): Boolean {
+        val shouldDelete =
+            synchronized(lock) {
+                val path = file.absolutePath
+                val entry = liveByPath[path] ?: return@synchronized false
+                if (entry.lookupCount > 0) return@synchronized false
+                liveByPath.remove(path)
+                pendingEntries.remove(entry)
+                if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+                retiredPurgeIdentities[path] = entry
+                true
+            }
+        if (shouldDelete) scheduleDeleteCacheFileNowOrOnRelease(file)
+        return shouldDelete
+    }
+
+    /**
+     * Removes [file] from reusable live lookup while preserving its purge identity in [retiredPurgeIdentities] until
+     * [onFileDeleted] runs after its final hold releases. Returns true if [file] was in the live index.
+     */
+    fun retireHeldFile(file: File): Boolean =
         synchronized(lock) {
-            val entry = entriesByPath.remove(file.absolutePath) ?: return@synchronized false
+            val path = file.absolutePath
+            val entry = liveByPath.remove(path) ?: return@synchronized false
             pendingEntries.remove(entry)
             if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+            retiredPurgeIdentities[path] = entry
             true
+        }
+
+    /** Removes [file] completely from both live and retired purge indexes once the disk file is gone. */
+    fun onFileDeleted(file: File) {
+        synchronized(lock) {
+            val path = file.absolutePath
+            val live = liveByPath.remove(path)
+            if (live != null) {
+                pendingEntries.remove(live)
+                if (committedByKey[live.key] === live) committedByKey.remove(live.key)
+            }
+            retiredPurgeIdentities.remove(path)
+        }
+    }
+
+    /** Removes [file] completely from the in-memory index without performing disk I/O; returns true if tracked. */
+    fun forgetFile(file: File): Boolean =
+        synchronized(lock) {
+            val path = file.absolutePath
+            val live = liveByPath.remove(path)
+            if (live != null) {
+                pendingEntries.remove(live)
+                if (committedByKey[live.key] === live) committedByKey.remove(live.key)
+            }
+            val retired = retiredPurgeIdentities.remove(path)
+            live != null || retired != null
         }
 
     /** Removes every tracked entry whose playback directory sits under [cacheRoot] (used on full session wipes). */
     fun forgetUnder(cacheRoot: File) {
         val dirs = PlaybackPlaintextDirectories.mapTo(HashSet()) { File(cacheRoot, it).absolutePath }
         synchronized(lock) {
-            val toDrop = entriesByPath.values.filter { it.key.directoryPath in dirs }
-            toDrop.forEach { entry ->
-                entriesByPath.remove(entry.file.absolutePath)
+            liveByPath.values.filter { it.key.directoryPath in dirs }.forEach { entry ->
+                liveByPath.remove(entry.file.absolutePath)
                 pendingEntries.remove(entry)
                 if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+            }
+            retiredPurgeIdentities.values.filter { it.key.directoryPath in dirs }.forEach { entry ->
+                retiredPurgeIdentities.remove(entry.file.absolutePath)
             }
         }
     }
 
     /**
-     * Removes and schedules deletion of every tracked ephemeral copy under [cacheRoot] whose message id is in
-     * [wantedIdsLower] or whose ciphertext digest is in [wantedHashesLower]. Call off the main thread.
+     * Removes and schedules deletion of every tracked ephemeral copy (live or retired-but-held) under [cacheRoot]
+     * whose message id is in [wantedIdsLower] or whose ciphertext digest is in [wantedHashesLower]. Call off Main.
      */
     internal fun purgeMessages(
         cacheRoot: File,
@@ -224,22 +345,25 @@ internal object EphemeralPlaybackStore {
         wantedHashesLower: Set<String>,
     ): Set<PlaybackPlaintextName> {
         val dirs = PlaybackPlaintextDirectories.mapTo(HashSet()) { File(cacheRoot, it).absolutePath }
+        val matches: (EphemeralPlaybackEntry) -> Boolean = { entry ->
+            entry.key.directoryPath in dirs &&
+                (
+                    entry.key.messageIdHexLower in wantedIdsLower ||
+                        entry.key.ciphertextSha256Lower in wantedHashesLower
+                )
+        }
         val matched =
             synchronized(lock) {
-                entriesByPath.values
-                    .filter { entry ->
-                        entry.key.directoryPath in dirs &&
-                            (
-                                entry.key.messageIdHexLower in wantedIdsLower ||
-                                    entry.key.ciphertextSha256Lower in wantedHashesLower
-                            )
-                    }.also { found ->
-                        found.forEach { entry ->
-                            entriesByPath.remove(entry.file.absolutePath)
-                            pendingEntries.remove(entry)
-                            if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
-                        }
-                    }
+                val foundLive = liveByPath.values.filter(matches)
+                foundLive.forEach { entry ->
+                    val path = entry.file.absolutePath
+                    liveByPath.remove(path)
+                    pendingEntries.remove(entry)
+                    if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+                    retiredPurgeIdentities[path] = entry
+                }
+                val foundRetired = retiredPurgeIdentities.values.filter(matches)
+                (foundLive + foundRetired).distinctBy { it.file.absolutePath }
             }
         matched.forEach { entry -> runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry.file) } }
         return matched.mapTo(HashSet()) { it.metadata }

@@ -52,8 +52,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
@@ -174,6 +172,8 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    locallyAvailable: Boolean = false,
+    rematerializeForTranscription: (suspend () -> File?)? = null,
 ) {
     val context = LocalContext.current
     val provided = LocalVoiceTranscription.current
@@ -191,21 +191,22 @@ internal fun ReceivedAudioTranscription(
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
-    val ready = scope.active && (file != null || complete != null)
+    val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
+    val ready = scope.active && (hasAudioSource || complete != null)
     LaunchedEffect(toggle, ready, working, failedAutomatically) {
         toggle.register(slotKey, ready, working, failedAutomatically)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
-    val needsRecognition = shown && complete == null
-    LaunchedEffect(scope, attachmentKey, needsRecognition, explicit, file, started, attempt) {
+    val canRecognize = shown && complete == null && hasAudioSource && started
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
         listingFailed = false
-        if (!needsRecognition || file == null || !started) {
+        if (!canRecognize) {
             pending = null
             return@LaunchedEffect
         }
         pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope)
+        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
         coroutineContext.ensureActive()
         if (result?.phase == AudioTranscriptPhase.COMPLETE) {
             scope.storeResult(attachmentKey, result)
@@ -226,17 +227,29 @@ internal fun ReceivedAudioTranscription(
     )
 }
 
-/** The cache lease covers decoding and recognition, including cancellation cleanup. */
+/**
+ * Acquires a transcription-specific audio lease (revalidating [file] or rematerializing locally available audio when
+ * normal playback completion retired it), covers decoding and recognition, and retires any transcription-created copy
+ * on completion, failure, or cancellation.
+ */
 private suspend fun loadAudioTranscript(
     context: Context,
-    file: File,
+    file: File?,
     scope: VoiceTranscriptionScope,
-): AudioTranscriptUi? {
-    holdCacheFileInUse(file)
-    return try {
-        scope.transcripts.gate.withLock {
-            if (!scope.active) return@withLock null
-            AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, file))
+    rematerializeForTranscription: (suspend () -> File?)?,
+): AudioTranscriptUi? =
+    try {
+        withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
+            if (leased == null) {
+                return@withTranscriptionAudioLease AudioTranscriptUi(
+                    AudioTranscriptPhase.FAILED,
+                    failure = AttachmentSpeechFailure.AUDIO_REJECTED,
+                )
+            }
+            scope.transcripts.gate.withLock {
+                if (!scope.active) return@withLock null
+                AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, leased))
+            }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -246,10 +259,7 @@ private suspend fun loadAudioTranscript(
     } catch (_: Exception) {
         coroutineContext.ensureActive()
         AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.AUDIO_REJECTED)
-    } finally {
-        releaseCacheFileInUse(file)
     }
-}
 
 /** The message's side transcribe disc; it emits nothing until a received recording registers with [toggle]. */
 @Composable

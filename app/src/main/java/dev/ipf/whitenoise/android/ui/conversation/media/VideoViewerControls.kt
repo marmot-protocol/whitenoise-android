@@ -117,6 +117,7 @@ internal fun VideoViewerSurface(
     controlsVisible: Boolean,
     onControlsVisibleChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val latestOnControlsVisibleChange by rememberUpdatedState(onControlsVisibleChange)
@@ -159,6 +160,7 @@ internal fun VideoViewerSurface(
             player = player,
             visible = controlsVisible && !playback.failed,
             onScrubbingChange = { scrubbing = it },
+            onReplayEnded = onReplayEnded,
             modifier = Modifier.matchParentSize(),
         )
         if (playback.failed) VideoViewerPlaybackFailure(player::play, Modifier.align(Alignment.Center))
@@ -234,6 +236,7 @@ private fun VideoViewerPlaybackControls(
     visible: Boolean,
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -242,7 +245,7 @@ private fun VideoViewerPlaybackControls(
         exit = fadeOut(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
     ) {
         Box(Modifier.fillMaxSize().testTag(VIDEO_VIEWER_CONTROLS_TAG)) {
-            VideoViewerPlayPauseButton(player, Modifier.align(Alignment.Center))
+            VideoViewerPlayPauseButton(player, Modifier.align(Alignment.Center), onReplayEnded = onReplayEnded)
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -275,8 +278,10 @@ private fun VideoViewerPlaybackControls(
 private fun VideoViewerPlayPauseButton(
     player: Player,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
 ) {
     var showPlay by remember(player) { mutableStateOf(Util.shouldShowPlayButton(player)) }
+    val latestOnReplayEnded by rememberUpdatedState(onReplayEnded)
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
@@ -291,7 +296,14 @@ private fun VideoViewerPlayPauseButton(
         onDispose { player.removeListener(listener) }
     }
     IconButton(
-        onClick = { Util.handlePlayPauseButtonAction(player) },
+        onClick = {
+            val replay = latestOnReplayEnded
+            if (replay != null && player.playbackState == Player.STATE_ENDED) {
+                replay()
+            } else {
+                Util.handlePlayPauseButtonAction(player)
+            }
+        },
         modifier =
             modifier
                 .size(PLAY_PAUSE_TARGET)

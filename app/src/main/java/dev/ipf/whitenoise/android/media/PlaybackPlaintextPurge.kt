@@ -84,16 +84,26 @@ internal fun purgeMessagePlaybackPlaintext(
 }
 
 /**
+ * Fences in-flight ephemeral playback publications across [AttachmentCachePublication] and [EphemeralPlaybackStore] so
+ * no publication waiting on source bytes or temp-file rename can commit after app backgrounding. Safe to call on Main.
+ */
+internal fun fenceEphemeralPlaybackBackgroundPublications(cacheRoot: File? = null) {
+    AttachmentCachePublication.fencePlaybackBackgroundPublications()
+    EphemeralPlaybackStore.fencePendingPublications(cacheRoot)
+}
+
+/**
  * Sweeps every regular file inside `voice_attachments/` and `video_attachments/` under [cacheRoot] regardless of age —
  * removing ephemeral playback copies, abandoned publication temps, voice-draft playback temps, and any legacy
  * metadata-named copies from older builds — while respecting active holds and collection draft sources. When
- * [retireHeld] is true (as on app backgrounding), held files are also marked to delete as soon as their last hold
- * releases and forgotten from [EphemeralPlaybackStore]. Call off the main thread.
+ * [retireHeld] is true (as on app backgrounding), pending publications are fenced before sweeping and held files are
+ * retired from reusable lookup while retaining their purge identity until their last hold releases. Call off Main.
  */
 internal fun sweepEphemeralPlaybackPlaintext(
     cacheRoot: File,
     retireHeld: Boolean = false,
 ) {
+    if (retireHeld) fenceEphemeralPlaybackBackgroundPublications(cacheRoot)
     PlaybackPlaintextDirectories.forEach { name ->
         runCatching {
             AttachmentPlaintextCache.clearUnheldFiles(

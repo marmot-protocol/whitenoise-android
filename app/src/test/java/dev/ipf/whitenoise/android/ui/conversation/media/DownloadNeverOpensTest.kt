@@ -412,8 +412,17 @@ class DownloadNeverOpensTest {
         awaitDescribed(appString(R.string.reply_media_video))
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val cached = requireNotNull(cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip))
-        composeRule.runOnIdle { assertTrue("the cached clip could not be evicted", cached.delete()) }
+        composeRule.runOnIdle {
+            // Simulate genuine eviction from both ephemeral playback and native retention (remote again).
+            fixture.evictNativeAsset(0)
+            assertTrue("the cached clip could not be evicted", cached.delete())
+        }
         composeRule.onNodeWithTag(TILE_TAG).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.calls.size == 2
+        }
+        composeRule.runOnIdle { fixture.calls.last().succeed(byteArrayOf(1, 2, 3, 4)) }
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip) != null
@@ -422,6 +431,28 @@ class DownloadNeverOpensTest {
         composeRule.runOnIdle { assertEquals("a tap on an evicted clip opened the viewer", 0, opens) }
         composeRule.onNodeWithTag(TILE_TAG).performClick()
         awaitOpens(1, "a tap on the downloaded clip must open it")
+    }
+
+    /** A locally retained video whose ephemeral playback copy was retired reopens on the very next single tap. */
+    @Test
+    fun aLocallyRetainedVideoWhoseEphemeralCopyWasRetiredReopensOnSingleTap() {
+        fixture.verifyVideo()
+        val clip = reference(0).copy(mediaType = "video/mp4", fileName = "clip.mp4")
+        composeRule.setContent { WhiteNoiseTheme { VideoBubble() } }
+        awaitDescribed(appString(R.string.media_tap_to_download))
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0)).performClick()
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(byteArrayOf(1, 2, 3, 4)) }
+        awaitDescribed(appString(R.string.reply_media_video))
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cached = requireNotNull(cachedVideoAttachmentFile(context, request(0).messageIdHex, 0, clip))
+        composeRule.runOnIdle {
+            dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+                .retireIfTracked(cached)
+        }
+        composeRule.waitUntil(WAIT_MILLIS) { !cached.exists() }
+        composeRule.onNodeWithTag(videoAttachmentOpenTestTag(request(0).messageIdHex, 0)).performClick()
+        awaitOpens(1, "a single tap on a locally retained video after ephemeral retirement must open immediately")
     }
 
     @Test

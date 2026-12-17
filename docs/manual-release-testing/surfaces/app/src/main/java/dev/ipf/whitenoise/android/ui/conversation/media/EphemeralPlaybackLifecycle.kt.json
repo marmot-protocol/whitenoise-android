@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-030"
         ]
+      },
+      {
+        "surface": "ReceivedVoiceBubbleTranscription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/EphemeralPlaybackLifecycle.kt",
+        "anchor": "fun ReceivedVoiceBubbleTranscription(",
+        "test_ids": [
+          "MED-030"
+        ]
       }
     ],
     "source_coverage": [

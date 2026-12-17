@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -180,7 +181,14 @@ private suspend fun libraryClipAtTap(
     loaded: java.io.File?,
     probedOnDevice: Boolean,
 ): Pair<java.io.File?, Boolean> {
-    val current = loaded?.let { withContext(Dispatchers.IO) { validatedAttachmentCacheFile(it) } }
+    val current =
+        loaded?.let { file ->
+            if (isEphemeralPlaybackFileName(file.name) && !EphemeralPlaybackStore.isTrackedFile(file)) {
+                null
+            } else {
+                withContext(Dispatchers.IO) { validatedAttachmentCacheFile(file) }
+            }
+        }
     val onDevice =
         when {
             current != null -> true
@@ -203,8 +211,9 @@ internal fun VoiceLibraryRow(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pillKey = voicePlaybackKey(row.messageIdHex, row.attachmentIndex, row.reference.sourceEpoch)
-    var localFile by remember(pillKey) { mutableStateOf<java.io.File?>(null) }
-    RetireEphemeralPlaybackFileOnDispose(localFile)
+    val localFileState = remember(pillKey) { mutableStateOf<java.io.File?>(null) }
+    var localFile by localFileState
+    RetireEphemeralPlaybackFileOnDispose(localFileState)
     var loading by remember(pillKey) { mutableStateOf(false) }
     // The control stays hidden and inert until the cache probe answers, so a cached clip never flashes Download; it
     // then offers Download until the clip is local, and Play after.

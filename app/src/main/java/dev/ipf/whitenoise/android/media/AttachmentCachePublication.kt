@@ -27,6 +27,7 @@ internal object AttachmentCachePublication {
     private val stripes = Array(STRIPE_COUNT) { Stripe() }
 
     private val wipeLifetime = StalenessGuard()
+    private val playbackBackgroundLifetime = StalenessGuard()
     private val messageFence = MessagePublicationFence()
     private val messageFenceListeners = CopyOnWriteArraySet<() -> Unit>()
 
@@ -51,6 +52,10 @@ internal object AttachmentCachePublication {
         val messageGeneration: Long,
         /** The attachment's ciphertext hash, so a purge that knows only the hash can fence this publication. */
         val ciphertextSha256: String? = null,
+        /** Playback-background sweep generation captured for ephemeral playback publications. */
+        val playbackBackgroundGeneration: Long = 0L,
+        /** True when this permit must be rejected after a background playback sweep fences pending publications. */
+        val fencedByPlaybackBackground: Boolean = false,
     )
 
     private class Stripe {
@@ -77,6 +82,11 @@ internal object AttachmentCachePublication {
         sourceEpoch: ULong,
     ): String = "$messageIdHex#$attachmentIndex#$sourceEpoch"
 
+    /** Advances the background playback sweep fence so in-flight ephemeral publications cannot land late. */
+    fun fencePlaybackBackgroundPublications() {
+        playbackBackgroundLifetime.advance()
+    }
+
     /**
      * Capture a publication permit before any retained/controller plaintext load.
      * Returns null when the stripe is mid-invalidation.
@@ -84,6 +94,7 @@ internal object AttachmentCachePublication {
     fun capturePermit(
         attachmentKey: String,
         ciphertextSha256: String? = null,
+        fenceOnPlaybackBackground: Boolean = false,
     ): Permit? {
         if (wipesInProgress > 0) return null
         val stripe = stripeFor(attachmentKey)
@@ -94,10 +105,12 @@ internal object AttachmentCachePublication {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
                 return Permit(
-                    wipeLifetime.capture(),
-                    stripe.lifetime.capture(),
-                    messageFence.capture(),
-                    ciphertextSha256,
+                    wipeGeneration = wipeLifetime.capture(),
+                    stripeGeneration = stripe.lifetime.capture(),
+                    messageGeneration = messageFence.capture(),
+                    ciphertextSha256 = ciphertextSha256,
+                    playbackBackgroundGeneration = playbackBackgroundLifetime.capture(),
+                    fencedByPlaybackBackground = fenceOnPlaybackBackground,
                 )
             }
         }
@@ -336,6 +349,10 @@ internal object AttachmentCachePublication {
         permit: Permit,
     ): Boolean =
         wipeLifetime.isCurrent(permit.wipeGeneration) &&
+            (
+                !permit.fencedByPlaybackBackground ||
+                    playbackBackgroundLifetime.isCurrent(permit.playbackBackgroundGeneration)
+            ) &&
             stripe.lifetime.isCurrent(permit.stripeGeneration) &&
             stripe.invalidatingCount == 0 &&
             messageFence.isCurrent(attachmentKey.substringBefore('#'), permit.messageGeneration) &&

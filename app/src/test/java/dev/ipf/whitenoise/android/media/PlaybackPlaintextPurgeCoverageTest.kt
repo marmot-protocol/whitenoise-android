@@ -45,6 +45,7 @@ class PlaybackPlaintextPurgeCoverageTest {
                 "ui/conversation/composer/VoiceReviewComposer.kt",
                 "ui/conversation/media/MediaVideoCache.kt",
                 "ui/conversation/media/MediaVoice.kt",
+                "ui/conversation/media/VideoExport.kt",
             ),
             users,
         )
@@ -72,6 +73,10 @@ class PlaybackPlaintextPurgeCoverageTest {
         val deletion = purge.functionBody("deletePlaybackPlaintext")
         assertTrue("purge defers held copies to their release", "deleteNowOrOnRelease(" in deletion)
         val sweep = purge.functionBody("sweepEphemeralPlaybackPlaintext")
+        assertTrue(
+            "sweep fences pending publications before sweeping",
+            "fenceEphemeralPlaybackBackgroundPublications(" in sweep,
+        )
         assertTrue("sweep clears unheld playback files at any age", "clearUnheldFiles(" in sweep)
     }
 
@@ -87,19 +92,20 @@ class PlaybackPlaintextPurgeCoverageTest {
             "VoicePlaybackController retires ephemeral playback files on teardown",
             "ephemeralHold.releaseActive()" in voiceController.functionBody("releasePlayerInternal"),
         )
-        val videoHold =
-            appModuleSource("$root/ui/conversation/media/MediaVideoCache.kt")
-                .functionBody("HoldCacheFileWhileComposed")
+        val videoCache = appModuleSource("$root/ui/conversation/media/MediaVideoCache.kt")
+        val videoHold = videoCache.functionBody("HoldCacheFileWhileComposed")
         assertTrue("video viewer retires ephemeral copies on ON_STOP and dispose", "ON_STOP" in videoHold)
-        assertTrue("video viewer retires tracked files", "EphemeralPlaybackStore.retireIfTracked(file)" in videoHold)
+        assertTrue(
+            "video viewer retires tracked files and ephemeral paths",
+            "EphemeralPlaybackStore.retireIfTracked(file)" in videoCache,
+        )
         assertTrue(
             "voice rows retire ephemeral copies on disposal",
             "RetireEphemeralPlaybackFileOnDispose(" in appModuleSource("$root/ui/conversation/media/MediaVoice.kt"),
         )
         assertTrue(
             "video surfaces retire ephemeral copies on disposal",
-            "RetireEphemeralPlaybackFileOnDispose(" in
-                appModuleSource("$root/ui/conversation/media/MediaVideoCache.kt"),
+            "RetireEphemeralPlaybackFileOnDispose(" in videoCache,
         )
         assertTrue(
             "media library voice rows retire ephemeral copies on disposal",
@@ -126,6 +132,29 @@ class PlaybackPlaintextPurgeCoverageTest {
             "task removal runs the background sweep after stopping voice playback",
             "scheduleBackgroundDraftFlushAndSharedMediaSweep()" in
                 appModuleSource("$root/state/AppState.kt").functionBody("onTaskRemoved"),
+        )
+    }
+
+    /** Background fencing, single-flight abandonment retirement, and transcription lease retirement stay wired. */
+    @Test
+    fun ephemeralPlaybackHardeningGuardsStayWired() {
+        val videoCache = appModuleSource("$root/ui/conversation/media/MediaVideoCache.kt")
+        assertTrue(
+            "backgrounding synchronously fences pending playback publications",
+            "fenceEphemeralPlaybackBackgroundPublications(" in
+                appModuleSource("$root/state/RemovedMessagePlaybackPurge.kt")
+                    .functionBody("scheduleBackgroundDraftFlushAndSharedMediaSweep"),
+        )
+        assertTrue(
+            "single-flight materialization retires abandoned ephemeral outputs",
+            "retireAbandonedEphemeralMaterialization" in videoCache &&
+                "retireAbandonedEphemeralMaterialization" in
+                appModuleSource("$root/ui/conversation/media/MediaVoice.kt"),
+        )
+        assertTrue(
+            "transcription uses a dedicated lease that retires rematerialized copies",
+            "withTranscriptionAudioLease(" in
+                appModuleSource("$root/ui/conversation/media/AudioTranscription.kt"),
         )
     }
 
