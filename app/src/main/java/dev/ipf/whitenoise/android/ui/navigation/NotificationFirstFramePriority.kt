@@ -35,6 +35,7 @@ internal const val NOTIFICATION_FIRST_FRAME_MAX_HOLD_MS = 6_000L
  */
 internal class NotificationFirstFramePriority(
     private val onReleased: (Long?) -> Unit = {},
+    private val activeRequestId: () -> Long? = { null },
     private val runtimeGeneration: () -> Int,
 ) {
     private var held by mutableStateOf<HeldGate?>(null)
@@ -76,10 +77,13 @@ internal class NotificationFirstFramePriority(
         if (previous != null && previous.gate !== gate) previous.gate.release()
     }
 
-    /** Records that the notification destination for [requestId] committed its first readable frame. */
+    /**
+     * Records that the notification destination for [requestId] committed its first readable frame, ignoring stale
+     * requests that no longer match the held gate or the shell's active notification request.
+     */
     fun markFirstFrameCommitted(requestId: Long? = null) {
-        val current = held
-        if (requestId != null && (current == null || current.gate.requestId == requestId)) {
+        val active = held?.gate?.requestId ?: activeRequestId()
+        if (requestId != null && requestId == active) {
             committedFrameRequestId = requestId
         }
         release(requestId)

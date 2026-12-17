@@ -34,7 +34,7 @@ internal fun Modifier.fadingVerticalScroll(
     reverseScrolling: Boolean = false,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     fadeEnabled: Boolean = true,
-    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
+    backdrop: (() -> Color)? = null,
 ): Modifier =
     scrollEdgeFade(state, reverseScrolling, fadeEnabled, backdrop = backdrop)
         .verticalScroll(state, overscrollEffect, enabled, flingBehavior, reverseScrolling)
@@ -52,7 +52,7 @@ internal fun WhiteNoiseLazyColumn(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
-    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
+    backdrop: (() -> Color)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(
@@ -83,7 +83,7 @@ internal fun WhiteNoiseLazyVerticalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
-    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
+    backdrop: (() -> Color)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(

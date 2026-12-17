@@ -328,12 +328,14 @@ internal fun DiagnosticsContent(
                     WhiteNoiseLazyColumn(
                         modifier = Modifier.fillMaxSize().testTag("diagnostics.events"),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        backdrop = null,
                     ) {
                         // Each of the bounded 500 entries remains individually virtualized and keyed.
                         itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
                             Column(Modifier.fillMaxWidth().testTag("diagnostics.event.$index")) {
-                                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.spacedBy(4.dp)) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     val time = rememberedRelativeTime(entry.timestamp)
                                     if (time.isNotEmpty()) {
                                         Text(

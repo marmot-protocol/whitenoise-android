@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
 
@@ -124,20 +122,8 @@ internal fun AnimatedDropdownMenu(
                     excludeFromSystemGesture = !keyboardPreserving,
                 ),
         ) {
-            AnimatedDropdownMenuContent(surface, body)
+            Box(surface.modifier()) { body(surface) }
         }
-    }
-}
-
-/** Hosts dropdown content in its own backdrop scope so it never inherits an outer scaffold fade color. */
-@Composable
-@Suppress("FunctionNaming")
-private fun AnimatedDropdownMenuContent(
-    surface: PopupSurfaceMotion,
-    body: @Composable (PopupSurfaceMotion) -> Unit,
-) {
-    Box(surface.modifier()) {
-        CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) { body(surface) }
     }
 }
 

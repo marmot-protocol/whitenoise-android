@@ -164,7 +164,7 @@ internal fun ComposerToolbarEditor(
                             val next = it.boundsInRoot()
                             if (viewport != Rect.Zero && viewport != next) state.cancelDrag()
                             viewport = next
-                        }.fadingVerticalScroll(scroll, backdrop = null)
+                        }.fadingVerticalScroll(scroll)
                         .then(bodyModifier)
                         .padding(horizontal = EditorContentInset),
                 ) {

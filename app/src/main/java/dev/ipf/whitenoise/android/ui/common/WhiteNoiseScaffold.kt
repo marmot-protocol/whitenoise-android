@@ -72,7 +72,6 @@ fun WhiteNoiseScaffold(
 ) {
     val nativeBody = LocalNativePageBody.current
     val bodyBlocked = LocalScaffoldBodyInputBlocked.current
-    val scaffoldBackdrop = rememberOpaqueBackdrop(containerColor)
     CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides scrollBehavior) {
         Scaffold(
             modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -90,16 +89,12 @@ fun WhiteNoiseScaffold(
             contentColor = contentColor,
             contentWindowInsets = contentWindowInsets,
             content = { padding ->
-                CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides scaffoldBackdrop) {
-                    if (nativeBody == null && bodyBlocked == null) {
-                        content(padding)
-                    } else {
-                        val blocked = bodyBlocked?.value == true
-                        val body = Modifier.fillMaxSize().nativePageBody(padding).settingsTransitionInputGate(blocked)
-                        Box(body.focusProperties { if (blocked) onEnter = { cancelFocusChange() } }) {
-                            content(padding)
-                        }
-                    }
+                if (nativeBody == null && bodyBlocked == null) {
+                    content(padding)
+                } else {
+                    val blocked = bodyBlocked?.value == true
+                    val body = Modifier.fillMaxSize().nativePageBody(padding).settingsTransitionInputGate(blocked)
+                    Box(body.focusProperties { if (blocked) onEnter = { cancelFocusChange() } }) { content(padding) }
                 }
             },
         )

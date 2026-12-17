@@ -390,8 +390,10 @@ private fun rememberPendingVisualPreview(
                     )
                 }
             }
-        decoded?.let { decodeRequest.onDecodedSize(it.width, it.height) }
-        bitmap = decoded
+        if (decoded != null) {
+            decodeRequest.onDecodedSize(decoded.width, decoded.height)
+            bitmap = decoded
+        }
     }
     // Recycle the multi-MB ARGB buffer on key change and dispose instead of
     // leaving it to the GC. Capture the instance so a key change recycles the

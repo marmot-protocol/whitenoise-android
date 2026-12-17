@@ -271,10 +271,7 @@ private fun ScannerRecoveryCard(
             border = amoledOutlineBorder(),
         ) {
             Column(
-                modifier =
-                    Modifier
-                        .fadingVerticalScroll(rememberScrollState(), backdrop = null)
-                        .padding(WhiteNoiseSpacing.Section),
+                modifier = Modifier.fadingVerticalScroll(rememberScrollState()).padding(WhiteNoiseSpacing.Section),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
             ) {

@@ -367,10 +367,7 @@ internal fun WhiteNoiseAlertDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     val outline = amoledOutlineBorder()
-    CompositionLocalProvider(
-        LocalWhiteNoiseTextFieldContainerColor provides scheme.surfaceContainerLowest,
-        LocalScrollEdgeFadeBackdrop provides null,
-    ) {
+    CompositionLocalProvider(LocalWhiteNoiseTextFieldContainerColor provides scheme.surfaceContainerLowest) {
         AnimatedAlertDialog(
             onDismissRequest = onDismissRequest,
             dismissEnabled = dismissEnabled,
@@ -407,9 +404,7 @@ internal fun WhiteNoiseDialogSurface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = AlertDialogDefaults.TonalElevation,
         border = amoledOutlineBorder(),
-        content = {
-            CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) { content() }
-        },
+        content = content,
     )
 }
 

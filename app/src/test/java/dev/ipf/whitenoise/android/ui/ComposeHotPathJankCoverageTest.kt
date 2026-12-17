@@ -9,16 +9,19 @@ import android.view.View
 import androidx.activity.FullyDrawnReporter
 import androidx.activity.FullyDrawnReporterOwner
 import androidx.activity.compose.LocalFullyDrawnReporterOwner
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +39,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -63,18 +67,13 @@ import dev.ipf.whitenoise.android.state.NotificationAskMoment
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
-import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogSurface
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineViewport
 import dev.ipf.whitenoise.android.ui.conversation.GroupSystemRow
-import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
@@ -83,9 +82,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextS
 import dev.ipf.whitenoise.android.ui.conversation.media.ThumbnailDecodeRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.aspectRatioFromDim
 import dev.ipf.whitenoise.android.ui.conversation.membershipVisibleDraw
-import dev.ipf.whitenoise.android.ui.design.AnimatedDropdownMenu
-import dev.ipf.whitenoise.android.ui.design.BottomAnchoredPopupPositionProvider
-import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaGridContentType
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTile
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedMediaGridContentType
@@ -96,7 +92,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +99,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.graphics.Color as AndroidColor
 
 /**
  * End-to-end behavioral and structural coverage for Compose hot-path jank fixes (#5401):
@@ -444,68 +440,68 @@ class ComposeHotPathJankCoverageTest {
         assertEquals("Subsequent draws must not re-fire visible draw", 1, visibleDraws)
     }
 
-    /** WhiteNoiseScaffold supplies its opaque backdrop to scroll containers and clears it in overlays/cards. */
+    /**
+     * Shared scroll containers default to masked fades (no ambient scaffold backdrop leakage over nested dark
+     * surfaces), while verified full-screen hosts explicitly pass their matching opaque surface backdrop.
+     */
     @Test
-    fun sharedScrollContainersUseOpaqueScaffoldBackdropWithoutLeakingIntoDialogs() {
-        val scaffoldColor = Color(0xFF171717)
-        var insideScaffoldBackdrop: (() -> Color)? = null
-        var insideDialogBackdrop: (() -> Color)? = { Color.Red }
-        var insidePopupBackdrop: (() -> Color)? = { Color.Red }
-        var insideDropdownBackdrop: (() -> Color)? = { Color.Red }
-        var insidePlaybackBackdrop: (() -> Color)? = { Color.Red }
-        var outsideScaffoldBackdrop: (() -> Color)? = { Color.Red }
+    fun sharedScrollContainersDefaultToMaskedFadeAndExplicitHostsPassBackdrop() {
+        lateinit var rootView: View
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                outsideScaffoldBackdrop = LocalScrollEdgeFadeBackdrop.current
-                WhiteNoiseScaffold(containerColor = scaffoldColor) {
-                    insideScaffoldBackdrop = LocalScrollEdgeFadeBackdrop.current
-                    Column(Modifier.fillMaxSize().fadingVerticalScroll()) {
-                        WhiteNoiseLazyColumn(Modifier.size(100.dp)) { item { Text("Row") } }
-                        WhiteNoiseLazyVerticalGrid(GridCells.Fixed(2), Modifier.size(100.dp)) {
-                            item { Text("Tile") }
-                        }
-                        WhiteNoiseDialogSurface { insideDialogBackdrop = LocalScrollEdgeFadeBackdrop.current }
-                        KeyboardSafePopup(true, {}, BottomAnchoredPopupPositionProvider) {
-                            insidePopupBackdrop = LocalScrollEdgeFadeBackdrop.current
-                        }
-                        AnimatedDropdownMenu(expanded = true, onDismissRequest = {}) {
-                            insideDropdownBackdrop = LocalScrollEdgeFadeBackdrop.current
-                        }
-                        PlaybackDialog(onDismissRequest = {}) {
-                            insidePlaybackBackdrop = LocalScrollEdgeFadeBackdrop.current
+            rootView = LocalView.current
+            WhiteNoiseTheme(darkTheme = false) {
+                WhiteNoiseScaffold(containerColor = Color.White) {
+                    Column(Modifier.size(200.dp).background(Color.Black)) {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("masked.black.viewport")
+                                .fadingVerticalScroll(rememberScrollState()),
+                        ) {
+                            repeat(20) { Box(Modifier.fillMaxWidth().height(40.dp).background(Color.Green)) }
                         }
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-        assertNull("Standalone scroll containers outside a scaffold default to null backdrop", outsideScaffoldBackdrop)
-        assertEquals(scaffoldColor, insideScaffoldBackdrop?.invoke())
-        assertNull("Dialog surfaces must clear the parent scaffold backdrop", insideDialogBackdrop)
-        assertNull("KeyboardSafePopup must clear the parent scaffold backdrop", insidePopupBackdrop)
-        assertNull("AnimatedDropdownMenu must clear the parent scaffold backdrop", insideDropdownBackdrop)
-        assertNull("PlaybackDialog must clear the parent scaffold backdrop", insidePlaybackBackdrop)
-
+        val bounds = composeRule.onNodeWithTag("masked.black.viewport").fetchSemanticsNode().boundsInRoot
+        val edgePixel = sampleRootPixel(composeRule, rootView, bounds.center.x.toInt(), (bounds.bottom - 3f).toInt())
+        val (red, green, blue) =
+            Triple(
+                AndroidColor.red(edgePixel) / 255f,
+                AndroidColor.green(edgePixel) / 255f,
+                AndroidColor.blue(edgePixel) / 255f,
+            )
+        assertTrue(
+            "Bottom edge over Color.Black must fade toward black, not paint white (r=$red, g=$green, b=$blue)",
+            red < 0.1f && blue < 0.1f && green < 0.5f,
+        )
         val containers =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseScrollContainers.kt")
-        assertEquals(
-            3,
-            Regex("""backdrop:\s*\(\(\)\s*->\s*Color\)\?\s*=\s*LocalScrollEdgeFadeBackdrop\.current""")
-                .findAll(containers)
-                .count(),
+        assertEquals(3, Regex("""backdrop:\s*\(\(\)\s*->\s*Color\)\?\s*=\s*null""").findAll(containers).count())
+        assertFalse(
+            "ScrollEdgeFade must not expose an ambient CompositionLocal backdrop",
+            "LocalScrollEdgeFadeBackdrop" in
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/common/ScrollEdgeFade.kt"),
         )
         listOf(
-            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/KeptMessageCard.kt",
-            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
-            "src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
-            "src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarEditor.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsLayout.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaTileGrid.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         ).forEach { path ->
             assertTrue(
-                "$path must clear scaffold backdrop on its nested surface",
-                "backdrop = null" in appModuleSource(path),
+                "$path must explicitly pass rememberSurfaceContainerLowBackdrop()",
+                "rememberSurfaceContainerLowBackdrop()" in appModuleSource(path),
             )
         }
+        assertTrue(
+            "GlobalAttachmentBrowser must explicitly pass rememberThemeBackdrop()",
+            "backdrop = rememberThemeBackdrop()" in
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentBrowser.kt"),
+        )
     }
 
     /** Video/pending grid tiles decode at bucketed tile sizes and SharedMediaTileGrid emits distinct content types. */
@@ -525,28 +521,7 @@ class ComposeHotPathJankCoverageTest {
             largeBubbleRequest.maxEdgePx >= 1024,
         )
 
-        val photoTile =
-            SharedMediaTile(
-                messageIdHex = "m1",
-                attachmentIndex = 0,
-                reference =
-                    MediaAttachmentReferenceFfi(
-                        locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://cdn.example.test/p")),
-                        ciphertextSha256 = "a".repeat(64),
-                        plaintextSha256 = "b".repeat(64),
-                        nonceHex = "c".repeat(48),
-                        fileName = "photo.jpg",
-                        mediaType = "image/jpeg",
-                        version = EncryptedMediaVersionFfi.V1,
-                        sourceEpoch = 1uL,
-                        dim = "1920x1080",
-                        thumbhash = null,
-                    ),
-                mine = true,
-                recordedAt = 1uL,
-                sender = "a".repeat(64),
-                isVideo = false,
-            )
+        val photoTile = sharedMediaTileFixture(messageIdHex = "m1", isVideo = false)
         val videoTile = photoTile.copy(messageIdHex = "m2", isVideo = true)
         assertEquals(SharedMediaGridContentType.PhotoTile, sharedMediaGridContentType(photoTile))
         assertEquals(SharedMediaGridContentType.VideoTile, sharedMediaGridContentType(videoTile))
@@ -564,6 +539,10 @@ class ComposeHotPathJankCoverageTest {
         assertFalse(
             "MediaPending must not hardcode THUMBNAIL_MAX_EDGE_PX for still decodes",
             "decodeChatAttachmentStill(bytes, MediaPipeline.THUMBNAIL_MAX_EDGE_PX)" in mediaPending,
+        )
+        assertTrue(
+            "MediaPending must retain an existing preview bitmap when a larger re-decode returns null",
+            "if (decoded != null)" in mediaPending.functionBody("rememberPendingVisualPreview"),
         )
         assertTrue(
             "SharedMediaTileGrid must set contentType on headers and tiles",
@@ -713,74 +692,132 @@ class ComposeHotPathJankCoverageTest {
         )
     }
 
-    /** Builds a system message record and member-added event for [GroupSystemRow] tests. */
-    private fun groupSystemRowFixture() =
-        StateRecords.messageRecord(
-            messageIdHex = "cc".repeat(32),
-            direction = "system",
-            groupIdHex = "bb".repeat(32),
-            sender = "a".repeat(64),
-            plaintext = "",
-            kind = 1210uL,
-        ) to
-            ShotsFixtures.groupSystemEvent(
-                systemType = "member_added",
-                actorAccountIdHex = "a".repeat(64),
-                subjectAccountIdHex = "b".repeat(64),
-                actorDisplayName = "Alice",
-                subjectDisplayName = "Bob",
-            )
-
     /** Drives a real Android View draw traversal so draw modifiers execute after layout invalidation. */
-    private fun drawRootView(view: View) {
-        composeRule.runOnUiThread {
-            val bitmap =
-                Bitmap.createBitmap(
-                    view.width.coerceAtLeast(1),
-                    view.height.coerceAtLeast(1),
-                    Bitmap.Config.ARGB_8888,
-                )
-            try {
-                view.draw(Canvas(bitmap))
-            } finally {
-                bitmap.recycle()
-            }
+    private fun drawRootView(view: View) = drawViewOffscreen(composeRule, view)
+}
+
+/** Builds a system message record and member-added event for [GroupSystemRow] tests. */
+private fun groupSystemRowFixture() =
+    StateRecords.messageRecord(
+        messageIdHex = "cc".repeat(32),
+        direction = "system",
+        groupIdHex = "bb".repeat(32),
+        sender = "a".repeat(64),
+        plaintext = "",
+        kind = 1210uL,
+    ) to
+        ShotsFixtures.groupSystemEvent(
+            systemType = "member_added",
+            actorAccountIdHex = "a".repeat(64),
+            subjectAccountIdHex = "b".repeat(64),
+            actorDisplayName = "Alice",
+            subjectDisplayName = "Bob",
+        )
+
+/** Builds a [SharedMediaTile] fixture for grid content-type checks. */
+private fun sharedMediaTileFixture(
+    messageIdHex: String,
+    isVideo: Boolean,
+): SharedMediaTile =
+    SharedMediaTile(
+        messageIdHex = messageIdHex,
+        attachmentIndex = 0,
+        reference =
+            MediaAttachmentReferenceFfi(
+                locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://cdn.example.test/p")),
+                ciphertextSha256 = "a".repeat(64),
+                plaintextSha256 = "b".repeat(64),
+                nonceHex = "c".repeat(48),
+                fileName = "photo.jpg",
+                mediaType = "image/jpeg",
+                version = EncryptedMediaVersionFfi.V1,
+                sourceEpoch = 1uL,
+                dim = "1920x1080",
+                thumbhash = null,
+            ),
+        mine = true,
+        recordedAt = 1uL,
+        sender = "a".repeat(64),
+        isVideo = isVideo,
+    )
+
+/** Draws [view] into a temporary bitmap and returns the ARGB pixel at ([x], [y]). */
+private fun sampleRootPixel(
+    composeRule: androidx.compose.ui.test.junit4.ComposeContentTestRule,
+    view: View,
+    x: Int,
+    y: Int,
+): Int {
+    var pixel = 0
+    composeRule.runOnUiThread {
+        val bitmap =
+            Bitmap.createBitmap(
+                view.width.coerceAtLeast(1),
+                view.height.coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+        try {
+            view.draw(Canvas(bitmap))
+            pixel = bitmap.getPixel(x.coerceIn(0, bitmap.width - 1), y.coerceIn(0, bitmap.height - 1))
+        } finally {
+            bitmap.recycle()
         }
     }
+    return pixel
+}
 
-    /** Delegating [SharedPreferences] that counts [SharedPreferences.Editor.commit] and [apply] calls. */
-    private class CommitTrackingSharedPreferences(
-        private val delegate: SharedPreferences,
-    ) : SharedPreferences by delegate {
-        var commitCalls = 0
-            private set
-        var applyCalls = 0
-            private set
+/** Drives a real Android View draw traversal so draw modifiers execute after layout invalidation. */
+private fun drawViewOffscreen(
+    composeRule: androidx.compose.ui.test.junit4.ComposeContentTestRule,
+    view: View,
+) {
+    composeRule.runOnUiThread {
+        val bitmap =
+            Bitmap.createBitmap(
+                view.width.coerceAtLeast(1),
+                view.height.coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+        try {
+            view.draw(Canvas(bitmap))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+}
 
-        /** Wraps the delegate editor to record commit vs apply persistence calls. */
-        override fun edit(): SharedPreferences.Editor {
-            val editor = delegate.edit()
-            return object : SharedPreferences.Editor by editor {
-                /** Preserves the spy wrapper across chained boolean edits. */
-                override fun putBoolean(
-                    key: String?,
-                    value: Boolean,
-                ): SharedPreferences.Editor {
-                    editor.putBoolean(key, value)
-                    return this
-                }
+/** Delegating [SharedPreferences] that counts [SharedPreferences.Editor.commit] and [apply] calls. */
+private class CommitTrackingSharedPreferences(
+    private val delegate: SharedPreferences,
+) : SharedPreferences by delegate {
+    var commitCalls = 0
+        private set
+    var applyCalls = 0
+        private set
 
-                /** Counts a blocking commit call. */
-                override fun commit(): Boolean {
-                    commitCalls += 1
-                    return editor.commit()
-                }
+    /** Wraps the delegate editor to record commit vs apply persistence calls. */
+    override fun edit(): SharedPreferences.Editor {
+        val editor = delegate.edit()
+        return object : SharedPreferences.Editor by editor {
+            /** Preserves the spy wrapper across chained boolean edits. */
+            override fun putBoolean(
+                key: String?,
+                value: Boolean,
+            ): SharedPreferences.Editor {
+                editor.putBoolean(key, value)
+                return this
+            }
 
-                /** Counts an asynchronous apply call. */
-                override fun apply() {
-                    applyCalls += 1
-                    editor.apply()
-                }
+            /** Counts a blocking commit call. */
+            override fun commit(): Boolean {
+                commitCalls += 1
+                return editor.commit()
+            }
+
+            /** Counts an asynchronous apply call. */
+            override fun apply() {
+                applyCalls += 1
+                editor.apply()
             }
         }
     }

@@ -24,27 +24,12 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
 import dev.ipf.whitenoise.android.state.useVoiceTransport
-import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 
 private val LocalPlaybackSourceAllowed = staticCompositionLocalOf { true }
 private val LocalPlaybackDismissals = staticCompositionLocalOf<List<(() -> Unit) -> Unit>> { emptyList() }
-
-/** Provides the playback dialog body-click host while clearing any inherited scaffold edge-fade backdrop. */
-@Composable
-@Suppress("FunctionNaming")
-private fun PlaybackDialogBackdropScope(
-    bodyClickHost: PlaybackDialogBodyClickHost,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalPlaybackDialogBodyClickHost provides bodyClickHost,
-        LocalScrollEdgeFadeBackdrop provides null,
-        content = content,
-    )
-}
 
 /** Allows an open modal owning active TTS playback (such as the text attachment reader) to handle bar taps in place. */
 internal class PlaybackDialogBodyClickHost {
@@ -98,7 +83,7 @@ internal fun PlaybackDialog(
         }
     val bodyClickHost = remember { PlaybackDialogBodyClickHost() }
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        PlaybackDialogBackdropScope(bodyClickHost) {
+        CompositionLocalProvider(LocalPlaybackDialogBodyClickHost provides bodyClickHost) {
             Box(rootModifier()) {
                 if (host == null) {
                     content()

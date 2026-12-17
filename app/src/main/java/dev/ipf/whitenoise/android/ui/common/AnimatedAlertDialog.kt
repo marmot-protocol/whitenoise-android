@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -249,10 +248,8 @@ internal fun AnimatedBasicAlertDialog(
         onDismissRequest = surface.dismiss,
         modifier = Modifier.dialogWidthBounds(appWindowWidth).then(surface.modifier()).then(surface.inputModifier()),
     ) {
-        CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) {
-            DialogWindowMotion(surface.presence)
-            content(surface)
-        }
+        DialogWindowMotion(surface.presence)
+        content(surface)
     }
 }
 

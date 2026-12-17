@@ -162,6 +162,30 @@ class NotificationFirstFramePriorityTest {
         assertTrue("ending the window does not change who owns the request", priority.routeClaimIsCurrent(claim))
     }
 
+    /** A stale first-frame commit is ignored once the gate is released, while the active request still commits. */
+    @Test fun staleFirstFrameCommitIsIgnoredAfterGateReleaseWhileActiveRequestCommits() {
+        var activeRequestId: Long? = 10L
+        val scoped = NotificationFirstFramePriority(activeRequestId = { activeRequestId }) { generation }
+        val gate = NotificationRouteFirstFrameGate(requestId = 10L, accountRef = "account-b")
+        scoped.begin(gate)
+        scoped.release(10L)
+        assertFalse("Watchdog release must not mark the request committed", scoped.hasCommittedFirstFrame(10L))
+
+        scoped.markFirstFrameCommitted(9L)
+        assertFalse("Stale request must not commit when gate is already released", scoped.hasCommittedFirstFrame(9L))
+        assertFalse("Active request remains uncommitted after stale callback", scoped.hasCommittedFirstFrame(10L))
+
+        scoped.markFirstFrameCommitted(10L)
+        assertTrue("Active request must commit even after watchdog released gate", scoped.hasCommittedFirstFrame(10L))
+
+        activeRequestId = null
+        scoped.markFirstFrameCommitted(8L)
+        assertFalse(
+            "Stale request must not overwrite committed state with no active route",
+            scoped.hasCommittedFirstFrame(8L),
+        )
+    }
+
     /** A route snapshot with one deviation per case. */
     private fun route(
         conversationSelected: Boolean = true,

@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -45,12 +44,6 @@ internal fun scrollEdgeFadeState(
         ScrollEdgeFadeState(top = canScrollBackward, bottom = canScrollForward)
     }
 
-/**
- * Opaque backdrop painted directly behind the active scroll host (such as [WhiteNoiseScaffold]), or `null` when the
- * surface behind the viewport is unknown or non-uniform and the edge fade must use masked strips.
- */
-internal val LocalScrollEdgeFadeBackdrop = staticCompositionLocalOf<(() -> Color)?> { null }
-
 /** Masks the bounded viewport, before its scroll modifier, without changing scroll ownership. */
 @Composable
 internal fun Modifier.scrollEdgeFade(
@@ -72,14 +65,14 @@ internal fun Modifier.scrollEdgeFade(
 }
 
 /**
- * Remembers an opaque [color] as a draw-time edge-fade backdrop, or `null` when translucent.
- * Read while drawing so theme or container changes repaint the bands without rebuilding the modifier.
+ * The low-container surface as an edge-fade backdrop, for a viewport whose screen (such as Settings, Media Library, or
+ * Group Details) paints `surfaceContainerLow` directly behind it. Read while drawing, so a theme change repaints the
+ * bands without rebuilding the modifier.
  */
 @Composable
-internal fun rememberOpaqueBackdrop(color: Color): (() -> Color)? {
-    if (color.alpha < 1f) return null
-    val current = rememberUpdatedState(color)
-    return remember(current) { { current.value } }
+internal fun rememberSurfaceContainerLowBackdrop(): () -> Color {
+    val surface = rememberUpdatedState(MaterialTheme.colorScheme.surfaceContainerLow)
+    return remember(surface) { { surface.value } }
 }
 
 /**

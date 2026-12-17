@@ -111,7 +111,7 @@ internal fun ChatListReminderCard(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .fadingVerticalScroll(rememberScrollState(), backdrop = null)
+                    .fadingVerticalScroll(rememberScrollState())
                     .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
             ) {
                 Text(
