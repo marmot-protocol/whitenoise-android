@@ -94,7 +94,7 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
         mediaFileUploader?.invoke(account, group.groupIdHex, request, retained::attachTransferCancel)
             ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
                 retained.boundedTransfer { control ->
-                    appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+                    appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
                         uploadComposerMediaFilesWithToken(
                             account,
                             group.groupIdHex,
@@ -133,7 +133,7 @@ private suspend fun ConversationController.uploadDraftStoredRetained(
     ) {
         try {
             retained.boundedTransfer { control ->
-                appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+                appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
                     uploadComposerDraftFiles(
                         account,
                         group.groupIdHex,
@@ -168,7 +168,7 @@ internal suspend fun ConversationController.keepDraftFiles(
 ) {
     val directory = uploadSourcesDirectory(appState.appContext.cacheDir)
     retained.keepDraftCopies(appState::closeStagedUploadSourceOffMain) { copies ->
-        appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+        appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
             copyDraftFiles(account, group.groupIdHex, retained.attachments, directory, copies)
         }
     }
@@ -205,7 +205,7 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
             onOwned = { recordRecoveredStoredDraft(key, it) },
         ) {
             retained.boundedTransfer { control ->
-                appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+                appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
                     uploadOwnedDraftCopyFiles(account, group.groupIdHex, request, control)
                 }
             }

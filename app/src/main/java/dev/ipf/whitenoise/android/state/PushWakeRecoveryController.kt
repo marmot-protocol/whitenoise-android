@@ -46,7 +46,8 @@ internal interface PushWakeRecoveryHost {
 
     fun recordStartupRelayCatchUpReady()
 
-    suspend fun <T> marmotIo(
+    /** Runs long-running catch-up work on the isolated transfer lane. */
+    suspend fun <T> marmotTransfer(
         traceSection: String,
         block: suspend MarmotInterface.() -> T,
     ): T
@@ -225,7 +226,7 @@ internal class PushWakeRecoveryController(
         trigger: PerformanceTrigger,
         claim: PushWakeAttemptClaim?,
     ): Boolean {
-        val nativeSucceeded = instrumentedCatchUpAccounts(trigger)
+        val nativeSucceeded = instrumentedCatchUpAccounts(key, trigger)
         var settlementSucceeded = nativeSucceeded && isCatchUpKeyCurrent(key)
         if (claim != null) {
             settlementSucceeded =
@@ -271,7 +272,10 @@ internal class PushWakeRecoveryController(
     }
 
     /** Measures only native catch-up work admitted by the single-flight coordinator. */
-    private suspend fun instrumentedCatchUpAccounts(trigger: PerformanceTrigger): Boolean {
+    private suspend fun instrumentedCatchUpAccounts(
+        key: AccountCatchUpKey,
+        trigger: PerformanceTrigger,
+    ): Boolean {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = PerformanceDiagnostics.begin(PerformanceOperation.SYNC_CATCH_UP, trigger)
         PerformanceDiagnostics.record(
@@ -281,7 +285,7 @@ internal class PushWakeRecoveryController(
             result = PerformanceResult.PENDING,
             layer = PerformanceLayer.MDK,
         )
-        val succeeded = RecoveryTrace.catchUp(trigger) { catchUpAccountsBestEffort() }
+        val succeeded = RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp { isCatchUpKeyCurrent(key) } }
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         PerformanceDiagnostics.record(
             trace = trace,
@@ -298,12 +302,6 @@ internal class PushWakeRecoveryController(
         )
         return succeeded
     }
-
-    private suspend fun catchUpAccountsBestEffort(): Boolean =
-        runCatchingCancellable { host.marmotIo(MarmotTraceSection.CATCH_UP) { catchUpAccounts() } }
-            .onFailure {
-                appStateDebug(it) { "catchUpAccounts failed: ${it.readableMessage()}" }
-            }.isSuccess
 
     /**
      * Best-effort account catch-up when the app returns to the foreground.

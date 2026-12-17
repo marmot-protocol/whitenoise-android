@@ -101,7 +101,7 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             LocalGroupDeleteAttempt(
                 isCurrent = isCurrent,
                 // MDK reconciles finished workers and waits for their replacements to be ready.
-                recoverTransport = { marmotIo { catchUpAccounts() } },
+                recoverTransport = { marmotTransfer { catchUpAccounts() } },
                 readinessBudget = readinessBudget,
             )
         val pending =

@@ -633,7 +633,7 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                         runCatchingCancellable {
                             GroupAvatarImageLoader
                                 .load(key, ::notificationRemoteAvatarFetchAllowed) {
-                                    marmotIo {
+                                    marmotTransfer {
                                         takeIf { notificationRemoteAvatarFetchAllowed() }
                                             ?.downloadGroupBlossomImage(update.accountRef, groupId)
                                     }

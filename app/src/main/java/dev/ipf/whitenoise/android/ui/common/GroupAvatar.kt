@@ -247,7 +247,7 @@ private fun rememberLegacyGroupAvatarBytes(
                                         as? AvatarByteFetchResult.Success
                                 )?.bytes
                         } else {
-                            appState.marmotIo { downloadGroupBlossomImage(accountRef, group.groupIdHex) }
+                            appState.marmotTransfer { downloadGroupBlossomImage(accountRef, group.groupIdHex) }
                         }
                     },
                 )
@@ -387,7 +387,7 @@ internal fun rememberEncryptedGroupAvatar(
             enabled = cacheKey != null && accountRef != null,
         ) {
             GroupAvatarImageLoader.load(checkNotNull(cacheKey)) {
-                appState.marmotIo {
+                appState.marmotTransfer {
                     downloadGroupBlossomImage(checkNotNull(accountRef), group.groupIdHex)
                 }
             }

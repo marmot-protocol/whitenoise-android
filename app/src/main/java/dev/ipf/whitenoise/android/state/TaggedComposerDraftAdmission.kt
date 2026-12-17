@@ -195,6 +195,11 @@ internal suspend fun ConversationController.publishTaggedComposerText(
                 publishLock = publishLock,
                 replyTarget = replyTarget,
                 probeExistingAdmission = retrying,
+                uploadArtwork = { missing ->
+                    appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
+                        uploadEmojiArtwork(account, groupId, missing)
+                    }
+                },
             )
         }.also { appState.completeTaggedComposerDraft(token) }
 }

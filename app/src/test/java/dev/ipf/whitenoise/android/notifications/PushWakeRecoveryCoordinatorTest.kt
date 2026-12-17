@@ -348,6 +348,7 @@ class PushWakeRecoveryCoordinatorTest {
         ) = Unit
     }
 
+    /** Builds a minimal `PushWakeRecoveryHost` fixture forwarding push-drain and runtime-start callbacks. */
     private fun testPushWakeRecoveryHost(
         onPushDrain: suspend () -> Boolean,
         onEnsureRuntime: suspend () -> Boolean,
@@ -368,7 +369,8 @@ class PushWakeRecoveryCoordinatorTest {
 
             override fun recordStartupRelayCatchUpReady() = Unit
 
-            override suspend fun <T> marmotIo(
+            /** Unused transfer hook in coordinator lifecycle tests that never invoke native catch-up. */
+            override suspend fun <T> marmotTransfer(
                 traceSection: String,
                 block: suspend MarmotInterface.() -> T,
             ): T = error("unused")

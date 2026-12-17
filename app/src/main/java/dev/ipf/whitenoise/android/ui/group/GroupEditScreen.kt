@@ -376,11 +376,7 @@ internal fun GroupEditScreen(
                     clockMillis = android.os.SystemClock::elapsedRealtime,
                 ).run(
                     prepare = load,
-                    upload = { draft ->
-                        appState.marmotIo {
-                            uploadProfileImage(accountRef, draft.plaintext, draft.mediaType, null)
-                        }
-                    },
+                    upload = { draft -> appState.uploadGroupAvatarIfCurrent(accountRef, draft, attemptIsCurrent) },
                     publish = { safeUrl ->
                         val change = ScopedGroupImageMutation(safeUrl, attemptIsCurrent)
                         controller.updateGroupAvatarUrl(change, commitIfCurrent = attemptIsCurrent)

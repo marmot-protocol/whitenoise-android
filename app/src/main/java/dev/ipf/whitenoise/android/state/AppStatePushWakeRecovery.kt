@@ -40,3 +40,15 @@ internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt(): Boolean =
         // Cancellation can arrive after the worker has committed an incoming message.
         withContext(NonCancellable) { retentionWakes.afterBackgroundChange(this@runPushWakeRecoveryAttempt) }
     }
+
+/** Runs native catch-up on `marmotTransfer`, rechecking [stillCurrent] once a transfer slot is acquired. */
+internal suspend fun PushWakeRecoveryHost.runBestEffortCatchUp(stillCurrent: () -> Boolean): Boolean =
+    runCatchingCancellable {
+        marmotTransfer(MarmotTraceSection.CATCH_UP) {
+            if (!stillCurrent()) return@marmotTransfer false
+            catchUpAccounts()
+            true
+        }
+    }.onFailure {
+        appStateDebug(it) { "catchUpAccounts failed: ${it.readableMessage()}" }
+    }.getOrDefault(false)

@@ -250,6 +250,7 @@ class GroupAvatarCommitOwnershipTest {
             activeAccountRef = ACCOUNT,
             initialMarmotRuntime = AppMarmotRuntime("test", runtime),
             marmotIoDispatcher = ioDispatcher,
+            marmotTransferDispatcher = ioDispatcher,
         )
 
     private companion object {

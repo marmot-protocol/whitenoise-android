@@ -708,7 +708,7 @@ internal fun ProfileEditScreen(
                     val draft = prepare()
                     prepared = true
                     val uploaded =
-                        appState.marmotIo {
+                        appState.marmotTransfer {
                             uploadProfileImage(
                                 accountRef,
                                 draft.plaintext,

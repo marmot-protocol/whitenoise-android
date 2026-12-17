@@ -68,9 +68,19 @@ internal fun WhiteNoiseAppState.emojiSetsBackend(
     generation: Int,
     activeOwner: String?,
 ): EmojiSetsBackend {
-    /** Runs [block] off the main thread, cancelling it when the runtime, active owner or target account changed. */
+    /** Runs short local [block] on `marmotIo`, cancelling when runtime, active owner, or target account changed. */
     suspend fun <T> scoped(block: suspend dev.ipf.marmotkit.MarmotInterface.() -> T): T =
         marmotIo {
+            val targetExists = account == activeOwner || accounts.any { it.label == account }
+            if (runtimeGeneration != generation || activeAccountRef != activeOwner || !targetExists) {
+                throw CancellationException("emoji set owner changed")
+            }
+            block()
+        }
+
+    /** Runs remote transfer [block] on `marmotTransfer`, cancelling when owner or runtime changed. */
+    suspend fun <T> scopedTransfer(block: suspend dev.ipf.marmotkit.MarmotInterface.() -> T): T =
+        marmotTransfer {
             val targetExists = account == activeOwner || accounts.any { it.label == account }
             if (runtimeGeneration != generation || activeAccountRef != activeOwner || !targetExists) {
                 throw CancellationException("emoji set owner changed")
@@ -87,32 +97,39 @@ internal fun WhiteNoiseAppState.emojiSetsBackend(
                 (installed + discovered).distinctBy { it.coordinate }
             }
 
-        override suspend fun discover(search: String?): Boolean = scoped { syncEmojiSets(account, search).complete }
+        /** Refreshes discoverable emoji sets from relays on the transfer lane. */
+        @Suppress("MaxLineLength")
+        override suspend fun discover(search: String?): Boolean = scopedTransfer { syncEmojiSets(account, search).complete }
 
-        override suspend fun fetch(input: String): EmojiSetFfi = scoped { fetchEmojiSet(account, input) }
+        /** Fetches one emoji set definition from relays on the transfer lane. */
+        override suspend fun fetch(input: String): EmojiSetFfi = scopedTransfer { fetchEmojiSet(account, input) }
 
         override suspend fun current(coordinate: String): EmojiSetFfi? = scoped { emojiSet(account, coordinate) }
 
+        /** Downloads the remote cover image for [set] on the transfer lane. */
         override suspend fun cover(set: EmojiSetFfi): ByteArray =
-            scoped {
+            scopedTransfer {
                 fetchEmojiSetCover(account, set.coordinate, set.eventIdHex).bytes
             }
 
+        /** Downloads one remote emoji asset image for [set] on the transfer lane. */
         override suspend fun emojiImage(
             set: EmojiSetFfi,
             shortcode: String,
-        ): ByteArray = scoped { fetchEmojiSetAsset(account, set.coordinate, set.eventIdHex, shortcode).bytes }
+        ): ByteArray = scopedTransfer { fetchEmojiSetAsset(account, set.coordinate, set.eventIdHex, shortcode).bytes }
 
         override suspend fun installedEmojiImage(
             set: EmojiSetFfi,
             shortcode: String,
         ): ByteArray = scoped { readInstalledCustomEmoji(account, set.coordinate, shortcode).bytes }
 
+        /** Creates a cancellable install handle whose remote downloads execute on the transfer lane. */
         override fun newInstall(): EmojiSetInstall {
             val control = EmojiSetInstallControlFfi()
             return object : EmojiSetInstall {
+                /** Downloads and installs [set] on the transfer lane. */
                 override suspend fun run(set: EmojiSetFfi): EmojiSetInstallResultFfi =
-                    scoped { installEmojiSet(account, set.coordinate, set.eventIdHex, control) }
+                    scopedTransfer { installEmojiSet(account, set.coordinate, set.eventIdHex, control) }
 
                 override fun progress(): EmojiSetInstallProgressFfi = control.progress()
 

@@ -125,7 +125,7 @@ internal class AppProfileSignUp(
                 accept = ::accept,
                 upload = { account, image ->
                     runCatchingCancellable {
-                        appState.marmotIo { uploadProfileImage(account, image.plaintext, image.mediaType, null) }
+                        appState.marmotTransfer { uploadProfileImage(account, image.plaintext, image.mediaType, null) }
                     }.onFailure {
                         appState.presentFailure(R.string.toast_couldnt_upload_profile_image, "PROFILE_IMAGE_UPLOAD", it)
                     }.getOrThrow()

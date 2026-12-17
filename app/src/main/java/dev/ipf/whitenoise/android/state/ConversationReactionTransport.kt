@@ -61,6 +61,11 @@ internal suspend fun ConversationController.commitReactionAdd(
                     appState.emojiUploads,
                     ensureCurrent = { withContext(controllerContext) { ensureCurrent() } },
                     publishLock = publishLock,
+                    uploadArtwork = { missing ->
+                        appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
+                            uploadEmojiArtwork(account, group.groupIdHex, missing)
+                        }
+                    },
                 )
             }
         }

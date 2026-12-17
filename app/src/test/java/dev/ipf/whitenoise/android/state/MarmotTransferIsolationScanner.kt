@@ -1,0 +1,196 @@
+package dev.ipf.whitenoise.android.state
+
+/**
+ * Source scanner backing [MarmotTransferDispatcherIsolationCoverageTest].
+ *
+ * Scans direct `marmotIo` blocks as well as local/private helper wrappers whose body delegates to `marmotIo`,
+ * catches both unqualified and qualified/safe-chained transfer calls, and verifies the branch direction of
+ * conditional transfer dispatchers.
+ */
+internal object MarmotTransferIsolationScanner {
+    /** Transfer, Blossom, pack, and catch-up FFI methods that must never execute on `marmotIo`. */
+    val FORBIDDEN_ON_MARMOT_IO =
+        listOf(
+            "uploadComposerMediaFilesWithToken",
+            "uploadComposerDraftFiles",
+            "uploadOwnedDraftCopyFiles",
+            "uploadComposerMediaWithToken",
+            "uploadMediaWithClientToken",
+            "uploadMediaFilesWithClientToken",
+            "uploadMessageDraftAttachments",
+            "copyDraftFiles",
+            "uploadMediaFiles",
+            "uploadMedia",
+            "uploadEmojiArtwork",
+            "downloadMedia",
+            "downloadGroupBlossomImage",
+            "uploadProfileImage",
+            "updateGroupImage",
+            "catchUpAccounts",
+            "fetchStickerAsset",
+            "syncStickerPacks",
+            "fetchStickerPack",
+            "installStickerPack",
+            "uninstallStickerPack",
+            "fetchEmojiSetCover",
+            "fetchEmojiSetAsset",
+            "installEmojiSet",
+            "syncEmojiSets",
+            "fetchEmojiSet",
+        )
+
+    /** Returns every forbidden transfer call found inside direct `marmotIo` blocks or `marmotIo`-wrapping helpers. */
+    fun findForbiddenCalls(
+        fileName: String,
+        source: String,
+    ): List<String> {
+        val dispatchNames = setOf("marmotIo") + findMarmotIoWrapperNames(source)
+        return dispatchNames.flatMap { dispatchName ->
+            extractCallBlocks(source, dispatchName).flatMap { (line, body) ->
+                val cleaned = stripCommentsAndStrings(body)
+                FORBIDDEN_ON_MARMOT_IO
+                    .filter { method -> hasCallOutsideTransferBlocks(cleaned, method) }
+                    .map { method -> "$fileName:$line calls $method inside $dispatchName" }
+            }
+        }
+    }
+
+    /** Verifies `commitGroupImageBytes` routes non-null drafts to `marmotTransfer` and null clears to `marmotIo`. */
+    fun hasValidGroupImageBranchDirection(source: String): Boolean {
+        val cleaned = stripCommentsAndStrings(source)
+        val branch =
+            Regex(
+                """if\s*\(\s*draft\s*!=\s*null\s*\)\s*\{\s*\{\s*appState\.marmotTransfer\([^)]*\)\s*\}\s*\}\s*""" +
+                    """else\s*\{\s*\{\s*appState\.marmotIo\([^)]*\)\s*\}\s*\}""",
+            )
+        val callBranch =
+            Regex(
+                """if\s*\(\s*draft\s*!=\s*null\s*\)\s*\{\s*updateGroupImage\([^)]*\)\s*\}\s*""" +
+                    """else\s*\{\s*clearGroupImage\([^)]*\)\s*\}""",
+            )
+        return branch.containsMatchIn(cleaned) && callBranch.containsMatchIn(cleaned)
+    }
+
+    /** Finds local or private helper functions in [source] whose expression body delegates directly to `marmotIo`. */
+    private fun findMarmotIoWrapperNames(source: String): Set<String> {
+        val wrapperPattern =
+            Regex(
+                """(?m)\bfun\s+(?:<[^>]+>\s+)?(\w+)\s*\((?:[^()]|\([^()]*\))*\)""" +
+                    """(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo\b""",
+            )
+        return wrapperPattern
+            .findAll(source)
+            .map { it.groupValues[1] }
+            .filter { it !in setOf("marmotIo", "marmotTransfer", "dispatchMarmot") }
+            .toSet()
+    }
+
+    /** True when [cleanedBody] calls [method] (unqualified or qualified) outside nested `marmotTransfer` blocks. */
+    private fun hasCallOutsideTransferBlocks(
+        cleanedBody: String,
+        method: String,
+    ): Boolean {
+        val withoutTransfers = removeCallBlocks(cleanedBody, "marmotTransfer")
+        val callPattern = Regex("""(?:^|[^\w])(?:[\w?]+\.)*${Regex.escape(method)}\s*\(""")
+        return callPattern.containsMatchIn(withoutTransfers)
+    }
+
+    /** Removes every `[dispatchName](...) { ... }` block body from [source] so nested transfer hops stay allowed. */
+    private fun removeCallBlocks(
+        source: String,
+        dispatchName: String,
+    ): String {
+        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        val out = StringBuilder(source.length)
+        var cursor = 0
+        for (match in pattern.findAll(source)) {
+            if (match.range.first < cursor) continue
+            out.append(source, cursor, match.range.first)
+            val bodyEnd = findBlockCloseIndex(source, match.range.last + 1)
+            cursor = (bodyEnd + 1).coerceAtMost(source.length)
+        }
+        out.append(source, cursor, source.length)
+        return out.toString()
+    }
+
+    /** Extracts `(lineNumber, blockBody)` for every `[dispatchName] { ... }` or `[dispatchName](...) { ... }` call. */
+    private fun extractCallBlocks(
+        source: String,
+        dispatchName: String,
+    ): List<Pair<Int, String>> {
+        val pattern = Regex("""\b${Regex.escape(dispatchName)}(?:\s*\([^)]*\))?\s*\{""")
+        return pattern
+            .findAll(source)
+            .map { match ->
+                val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                val bodyStart = match.range.last + 1
+                val bodyEnd = findBlockCloseIndex(source, bodyStart)
+                line to source.substring(bodyStart, bodyEnd)
+            }.toList()
+    }
+
+    /** Finds the closing brace matching the opening brace before [startIndex], skipping comments and strings. */
+    private fun findBlockCloseIndex(
+        source: String,
+        startIndex: Int,
+    ): Int {
+        var depth = 1
+        var index = startIndex
+        while (index < source.length && depth > 0) {
+            val next = skipCommentOrString(source, index)
+            if (next != null) {
+                index = next
+            } else {
+                when (source[index]) {
+                    '{' -> depth++
+                    '}' -> depth--
+                }
+                index++
+            }
+        }
+        return (index - 1).coerceAtLeast(startIndex)
+    }
+
+    /** Replaces line/block comments and string literals with spaces so structural regexes ignore non-code text. */
+    private fun stripCommentsAndStrings(source: String): String {
+        val out = StringBuilder(source.length)
+        var index = 0
+        while (index < source.length) {
+            val next = skipCommentOrString(source, index)
+            if (next != null) {
+                out.append(' ')
+                index = next
+            } else {
+                out.append(source[index])
+                index++
+            }
+        }
+        return out.toString()
+    }
+
+    /** Advances past a line comment, block comment, or string literal starting at [index], or returns null. */
+    private fun skipCommentOrString(
+        source: String,
+        index: Int,
+    ): Int? =
+        when {
+            source.startsWith("//", index) -> source.indexOf('\n', index).let { if (it < 0) source.length else it + 1 }
+            source.startsWith("/*", index) ->
+                source.indexOf("*/", index + 2).let { if (it < 0) source.length else it + 2 }
+            source[index] == '"' -> skipDoubleQuotedString(source, index + 1)
+            else -> null
+        }
+
+    /** Scans to the index immediately past the closing quote of a double-quoted string literal. */
+    private fun skipDoubleQuotedString(
+        source: String,
+        start: Int,
+    ): Int {
+        var index = start
+        while (index < source.length && source[index] != '"') {
+            if (source[index] == '\\') index++
+            index++
+        }
+        return (index + 1).coerceAtMost(source.length)
+    }
+}
