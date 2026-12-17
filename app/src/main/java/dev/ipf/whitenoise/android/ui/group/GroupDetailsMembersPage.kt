@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
@@ -296,6 +297,7 @@ internal fun GroupMembersScreen(
                             .testTag("chat_info.members_list"),
                     state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp),
+                    backdrop = rememberSurfaceContainerLowBackdrop(),
                     content = content,
                 )
             }

@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.content.Context
 import android.view.View
 import android.view.ViewTreeObserver
+import androidx.activity.FullyDrawnReporter
+import androidx.activity.FullyDrawnReporterOwner
+import androidx.activity.compose.LocalFullyDrawnReporterOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
@@ -61,6 +65,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The whole app, not just its shell: the production root, the real shell holder, a real broad chat-list
@@ -253,6 +258,41 @@ class NotificationWholeAppRouteTest {
         assertEquals(NotificationScenario.TARGET_ACCOUNT_REF, harness.app.activeAccountRef)
     }
 
+    /**
+     * Target-first notification cold start reports fully drawn as soon as the conversation commits its first
+     * readable frame, even while the broad chat-list bind is still held and [notificationRouteOwnsShell] is true.
+     */
+    @Test fun reportFullyDrawnFiresOnceConversationCommitsWhileBroadBindIsStillHeld() {
+        val harness = Harness(holdTimeline = true)
+        harness.mount()
+        harness.awaitCondition("the conversation never opened behind the held timeline") {
+            harness.handled.get() && harness.shell.selectedChat.value != null
+        }
+        repeat(SETTLE_FRAMES) { harness.pumpFrame() }
+        assertEquals(
+            "ReportDrawnWhen must wait while the notification destination has not committed its first frame",
+            0,
+            harness.fullyDrawnReports.get(),
+        )
+        harness.releaseTimeline()
+        harness.awaitCondition("ReportDrawnWhen never fired while the broad chat-list bind was still held") {
+            harness.transcriptVisible() && harness.fullyDrawnReports.get() == 1
+        }
+        assertTrue(
+            "the broad bind must still be held when fully drawn fires",
+            harness.gate.releaseActivation.count == 1L,
+        )
+        assertTrue(
+            "notificationRouteOwnsShell must still be true while the list bind is deferred",
+            harness.shell.notificationRouteOwnsShell(
+                activeAccountRef = harness.app.activeAccountRef,
+                runtimeGeneration = harness.app.runtimeGeneration,
+                appLockScreenVisible = false,
+            ),
+        )
+        assertEquals("fully drawn must fire once", 1, harness.fullyDrawnReports.get())
+    }
+
     /** One mounted app: a two-account runtime, a gated engine and the production root around it. */
     private inner class Harness(
         preloadFinishesFirst: Boolean = true,
@@ -262,6 +302,15 @@ class NotificationWholeAppRouteTest {
         private val timelineGate = CountDownLatch(if (holdTimeline) 1 else 0)
         val handled = AtomicBoolean(false)
         val handledTargets = CopyOnWriteArrayList<String>()
+        val fullyDrawnReports = AtomicInteger(0)
+        private val fullyDrawnOwner =
+            object : FullyDrawnReporterOwner {
+                override val fullyDrawnReporter: FullyDrawnReporter =
+                    FullyDrawnReporter(
+                        executor = { it.run() },
+                        reportFullyDrawn = { fullyDrawnReports.incrementAndGet() },
+                    )
+            }
         val app: WhiteNoiseAppState =
             NotificationRouteHarness.appState(context, NotificationRouteHarness.fakeMarmot(gate, failBroadBind = false))
         val shell = MainShellStateHolder(app, SavedStateHandle())
@@ -315,20 +364,22 @@ class NotificationWholeAppRouteTest {
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
                 rootView = LocalView.current
-                WhiteNoiseTheme {
-                    WhiteNoiseApp(
-                        appState = app,
-                        mainShellStateHolder = shell,
-                        warmResumeTraceToken = 1,
-                        warmResumeEpoch = 1,
-                        inboundNotificationTarget = inbound.value,
-                        inboundNotificationRequestId = requestId.longValue,
-                        onNotificationTargetHandled = { target, handledRequestId ->
-                            handled.set(true)
-                            handledTargets += "${target.accountRef}:$handledRequestId"
-                            if (handledRequestId == requestId.longValue) inbound.value = null
-                        },
-                    )
+                CompositionLocalProvider(LocalFullyDrawnReporterOwner provides fullyDrawnOwner) {
+                    WhiteNoiseTheme {
+                        WhiteNoiseApp(
+                            appState = app,
+                            mainShellStateHolder = shell,
+                            warmResumeTraceToken = 1,
+                            warmResumeEpoch = 1,
+                            inboundNotificationTarget = inbound.value,
+                            inboundNotificationRequestId = requestId.longValue,
+                            onNotificationTargetHandled = { target, handledRequestId ->
+                                handled.set(true)
+                                handledTargets += "${target.accountRef}:$handledRequestId"
+                                if (handledRequestId == requestId.longValue) inbound.value = null
+                            },
+                        )
+                    }
                 }
             }
         }

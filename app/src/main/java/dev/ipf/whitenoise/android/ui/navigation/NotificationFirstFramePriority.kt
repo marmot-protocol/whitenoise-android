@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.notifications.NotificationRouteFirstFrameGate
+import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import kotlinx.coroutines.delay
 
 /**
@@ -34,9 +35,11 @@ internal const val NOTIFICATION_FIRST_FRAME_MAX_HOLD_MS = 6_000L
  */
 internal class NotificationFirstFramePriority(
     private val onReleased: (Long?) -> Unit = {},
+    private val activeRequestId: () -> Long? = { null },
     private val runtimeGeneration: () -> Int,
 ) {
     private var held by mutableStateOf<HeldGate?>(null)
+    private var committedFrameRequestId by mutableStateOf<Long?>(null)
     private var latestRouteClaim = 0L
 
     /**
@@ -69,9 +72,40 @@ internal class NotificationFirstFramePriority(
     /** Holds [gate] for the current runtime, releasing any predecessor that a newer request replaced. */
     fun begin(gate: NotificationRouteFirstFrameGate) {
         val previous = held
+        if (committedFrameRequestId == gate.requestId) committedFrameRequestId = null
         held = HeldGate(gate, runtimeGeneration())
         if (previous != null && previous.gate !== gate) previous.gate.release()
     }
+
+    /**
+     * Records that the notification destination for [requestId] committed its first readable frame, ignoring stale
+     * requests that no longer match the held gate or the shell's active notification request.
+     */
+    fun markFirstFrameCommitted(requestId: Long? = null) {
+        val active = held?.gate?.requestId ?: activeRequestId()
+        if (requestId != null && requestId == active) {
+            committedFrameRequestId = requestId
+        }
+        release(requestId)
+    }
+
+    /** Whether [requestId] has already committed its first readable conversation frame. */
+    fun hasCommittedFirstFrame(requestId: Long?): Boolean = requestId != null && committedFrameRequestId == requestId
+
+    /** Whether the shell has cleared any pending notification preload or first-frame wait for [openContext]. */
+    fun isReportDrawnReady(
+        inboundRoutePending: Boolean,
+        notificationRouteOwnsShell: Boolean,
+        openContext: ConversationOpenContext,
+        visibleShareRequest: Boolean,
+    ): Boolean =
+        mainShellReportDrawnReady(
+            inboundRoutePending = inboundRoutePending,
+            notificationRouteOwnsShell = notificationRouteOwnsShell,
+            notificationDestinationCommitted = hasCommittedFirstFrame(openContext.notificationRouteTraceRequestId),
+            notificationFirstFramePending = gate != null,
+            visibleShareRequest = visibleShareRequest,
+        )
 
     /**
      * Releases the held gate. With a [requestId] only that request's gate is released, so a stale
@@ -79,6 +113,7 @@ internal class NotificationFirstFramePriority(
      */
     fun release(requestId: Long? = null) {
         onReleased(requestId)
+        if (requestId == null) committedFrameRequestId = null
         val current = held ?: return
         if (requestId != null && current.gate.requestId != requestId) return
         current.gate.release()
