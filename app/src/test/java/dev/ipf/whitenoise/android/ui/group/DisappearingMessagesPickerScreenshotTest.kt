@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -202,8 +203,9 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
         // The notice follows the rows, so Custom stays on screen and the notice is a scroll away.
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertExists()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_light.png")
+        val notice = context.getString(R.string.disappearing_offline_notice)
+        composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
     }
 
     /** A tap on another preset applies it and closes the dialog, with no Save step. */
