@@ -62,6 +62,7 @@ def rules_from(source):
         'nouns': string_set('PROPER_NOUNS'),
         'allowed': string_set('ALLOWED_KEYS'),
         'max': int(length.group(1)),
+        'markup': pattern('MARKUP'),
         'detail': pattern('DETAIL_BREAK'),
         'segment': pattern('SEGMENT_BREAK'),
         'word': pattern('WORD'),
@@ -70,7 +71,8 @@ def rules_from(source):
 
 def title_case_words(text, rules):
     """Return capitalised words after each short label segment's first word, as the Kotlin test does."""
-    label = rules['detail'].split(text, maxsplit=1)[0]
+    # Inline markup such as <b> is not a word, so the first word is the first word of the visible text.
+    label = rules['detail'].split(rules['markup'].sub('', text), maxsplit=1)[0]
     found = []
     for segment in rules['segment'].split(label):
         # Kotlin String.length counts UTF-16 code units.
