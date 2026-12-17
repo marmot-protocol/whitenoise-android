@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.work.Configuration
 import androidx.work.Operation
+import androidx.work.await
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
@@ -41,18 +42,32 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
+/** Single-flight latch for deferred periodic work scheduling with reservation-owned resets. */
 internal class BackgroundWorkSchedulingGate {
-    private val started = AtomicBoolean(false)
+    private val activeToken = AtomicReference<Any?>(null)
 
-    fun start(block: () -> Unit): Boolean {
-        if (!started.compareAndSet(false, true)) return false
-        block()
+    /** Claims the gate once and invokes [block] if unclaimed; returns true when this caller claimed it. */
+    fun start(block: () -> Unit): Boolean = start { _ -> block() }
+
+    /** Claims the gate once and passes its unique reservation token to [block] when unclaimed. */
+    fun start(block: (Any) -> Unit): Boolean {
+        val token = Any()
+        if (!activeToken.compareAndSet(null, token)) return false
+        var started = false
+        try {
+            block(token)
+            started = true
+        } finally {
+            if (!started) resetAfterFailure(token)
+        }
         return true
     }
 
-    fun resetAfterFailure() {
-        started.set(false)
+    /** Releases only the matching [token] reservation after failure or cancellation so newer claims stay intact. */
+    fun resetAfterFailure(token: Any) {
+        activeToken.compareAndSet(token, null)
     }
 }
 
@@ -279,7 +294,6 @@ open class WhiteNoiseApplication :
     }
 
     /** Starts the work held back for the first frame: the push-wake check, and periodic work with retry on failure. */
-    @Suppress("TooGenericExceptionCaught")
     internal fun ensurePeriodicWorkScheduled(
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
@@ -291,21 +305,24 @@ open class WhiteNoiseApplication :
         // The main screen has drawn, so the interrupted-wake check no longer competes with its first frame.
         pushWakeRecoveryStart.recover()
         historyBackupSchedulingReleased.value = true
-        backgroundWorkSchedulingGate.start {
-            scope.launch {
-                try {
-                    schedule().forEach { operation -> operation.result.get() }
-                } catch (cancellation: kotlin.coroutines.cancellation.CancellationException) {
-                    backgroundWorkSchedulingGate.resetAfterFailure()
-                    throw cancellation
-                } catch (error: Exception) {
-                    backgroundWorkSchedulingGate.resetAfterFailure()
-                    if (BuildConfig.DEBUG) {
-                        Log.w("WhiteNoiseApplication", "periodic work scheduling failed", error)
-                    } else {
-                        Log.w("WhiteNoiseApplication", "periodic work scheduling failed")
+        backgroundWorkSchedulingGate.start { reservation ->
+            val scheduled = AtomicBoolean(false)
+            val job =
+                scope.launch {
+                    runCatchingCancellable {
+                        schedule().forEach { operation -> operation.await() }
+                    }.onSuccess {
+                        scheduled.set(true)
+                    }.onFailure { error ->
+                        if (BuildConfig.DEBUG) {
+                            Log.w("WhiteNoiseApplication", "periodic work scheduling failed", error)
+                        } else {
+                            Log.w("WhiteNoiseApplication", "periodic work scheduling failed")
+                        }
                     }
                 }
+            job.invokeOnCompletion {
+                if (!scheduled.get()) backgroundWorkSchedulingGate.resetAfterFailure(reservation)
             }
         }
     }
