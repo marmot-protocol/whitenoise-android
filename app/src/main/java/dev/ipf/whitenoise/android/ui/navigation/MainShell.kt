@@ -1352,7 +1352,7 @@ internal fun MainShell(
             conversationController?.terminalConversationUnavailable == true ||
             conversationController?.transcriptPresentationNeedsRetry == true
         ) {
-            releaseNotificationFirstFrameGate(requestId)
+            shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
             NotificationRouteTrace.finishRequest(requestId)
             return@LaunchedEffect
         }
@@ -1891,7 +1891,7 @@ internal fun MainShell(
                                     },
                                     onFirstFrameCommitted = {
                                         content.openContext.notificationRouteTraceRequestId?.let { requestId ->
-                                            releaseNotificationFirstFrameGate(requestId)
+                                            shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
                                             NotificationRouteTrace.endPhase(
                                                 requestId = requestId,
                                                 sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,

@@ -663,6 +663,7 @@ class ComposeHotPathJankCoverageTest {
             }
         val inboundRoutePending = mutableStateOf(true)
         val notificationRouteOwnsShell = mutableStateOf(true)
+        val notificationDestinationCommitted = mutableStateOf(false)
         val notificationFirstFramePending = mutableStateOf(true)
         composeRule.setContent {
             CompositionLocalProvider(LocalFullyDrawnReporterOwner provides owner) {
@@ -672,6 +673,7 @@ class ComposeHotPathJankCoverageTest {
                             mainShellReportDrawnReady(
                                 inboundRoutePending = inboundRoutePending.value,
                                 notificationRouteOwnsShell = notificationRouteOwnsShell.value,
+                                notificationDestinationCommitted = notificationDestinationCommitted.value,
                                 notificationFirstFramePending = notificationFirstFramePending.value,
                                 visibleShareRequest = false,
                             )
@@ -689,21 +691,25 @@ class ComposeHotPathJankCoverageTest {
         composeRule.waitForIdle()
         assertEquals("Blank notification preload placeholder must not report fully drawn", 0, fullyDrawnReports)
 
-        composeRule.runOnIdle {
-            inboundRoutePending.value = false
-            notificationRouteOwnsShell.value = false
-        }
+        composeRule.runOnIdle { inboundRoutePending.value = false }
         composeRule.waitForIdle()
         assertEquals("Pending conversation first-frame gate must keep holding fully drawn", 0, fullyDrawnReports)
 
-        composeRule.runOnIdle { notificationFirstFramePending.value = false }
+        composeRule.runOnIdle {
+            notificationDestinationCommitted.value = true
+            notificationFirstFramePending.value = false
+        }
         composeRule.waitForIdle()
-        assertEquals("Usable notification destination must report fully drawn once", 1, fullyDrawnReports)
+        assertEquals(
+            "Committed notification destination must report drawn even while notificationRouteOwnsShell stays true",
+            1,
+            fullyDrawnReports,
+        )
 
         val appSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
         assertTrue(
-            "WhiteNoiseApp must gate MainShell's WarmResumeUsefulSurface with mainShellReportDrawnReady",
-            "mainShellReportDrawnReady(" in appSource,
+            "WhiteNoiseApp must gate MainShell's WarmResumeUsefulSurface on notificationFirstFrame.isReportDrawnReady",
+            "notificationFirstFrame.isReportDrawnReady(" in appSource,
         )
     }
 

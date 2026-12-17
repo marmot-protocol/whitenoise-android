@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -89,7 +92,10 @@ internal fun WarmResumeUsefulSurface(
     reportDrawnReady: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ) {
-    ReportDrawnWhen(reportDrawnReady)
+    // Keep one stable predicate identity so recompositions never dispose ReportDrawnWhen's active reporter early.
+    val latestReportDrawnReady by rememberUpdatedState(reportDrawnReady)
+    val stableReportDrawnReady = remember { { latestReportDrawnReady() } }
+    ReportDrawnWhen(stableReportDrawnReady)
     Box(Modifier.fillMaxSize().testTag(WARM_RESUME_USEFUL_SURFACE_TEST_TAG)) {
         content()
     }
@@ -97,16 +103,22 @@ internal fun WarmResumeUsefulSurface(
 
 /**
  * Whether [MainShell] has moved past any blank notification/share preload placeholder onto a usable destination,
- * matching the frame gate before Android's [androidx.activity.FullyDrawnReporter] records cold-start completion.
+ * reporting ready as soon as a notification destination commits its first readable frame even while the deferred
+ * chat-list bind is still held.
  */
 internal fun mainShellReportDrawnReady(
     inboundRoutePending: Boolean,
     notificationRouteOwnsShell: Boolean,
+    notificationDestinationCommitted: Boolean,
     notificationFirstFramePending: Boolean,
     visibleShareRequest: Boolean,
 ): Boolean =
-    visibleShareRequest ||
-        (!inboundRoutePending && !notificationRouteOwnsShell && !notificationFirstFramePending)
+    when {
+        visibleShareRequest -> true
+        inboundRoutePending || notificationFirstFramePending -> false
+        notificationRouteOwnsShell -> notificationDestinationCommitted
+        else -> true
+    }
 
 /**
  * Keeps supplemental status or a dismissible partial outcome visible in the notice region, on the shared spacing and

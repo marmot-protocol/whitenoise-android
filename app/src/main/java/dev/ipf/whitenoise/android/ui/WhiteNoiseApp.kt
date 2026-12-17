@@ -72,7 +72,6 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import dev.ipf.whitenoise.android.ui.common.peopleRelationshipsFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
@@ -610,11 +609,10 @@ internal fun WhiteNoiseApp(
                                             }
                                         WarmResumeFrameSurface(warmResumeTraceToken, warmResumeEpoch, renderedSurface) {
                                             WarmResumeUsefulSurface({
-                                                val gateOpen = mainShellStateHolder.notificationFirstFrame.gate != null
-                                                mainShellReportDrawnReady(
+                                                mainShellStateHolder.notificationFirstFrame.isReportDrawnReady(
                                                     inboundRoutePending,
                                                     notificationRouteOwnsShell,
-                                                    gateOpen,
+                                                    mainShellStateHolder.selectedChatOpenContext.value,
                                                     visibleShareRequest != null,
                                                 )
                                             }) {
