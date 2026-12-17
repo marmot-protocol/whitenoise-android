@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
@@ -223,6 +224,8 @@ open class WhiteNoiseApplication :
     override fun onCreate() {
         super.onCreate()
         if (android.os.Process.isIsolated()) return
+        val startupGeneration = EphemeralPlaybackStore.beginStartupSweepGeneration()
+        val startupSweepCutoffMs = System.currentTimeMillis() - STARTUP_SWEEP_CLOCK_SKEW_MS
         registerActivityLifecycleCallbacks(foregroundActivities)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
@@ -256,7 +259,12 @@ open class WhiteNoiseApplication :
                 Log.w("WhiteNoiseApplication", "shared file expiry will retry on next startup")
             }
             runCatchingCancellable {
-                sweepEphemeralPlaybackPlaintext(cacheDir)
+                sweepEphemeralPlaybackPlaintext(
+                    cacheRoot = cacheDir,
+                    maxGeneration = startupGeneration,
+                    fencePending = false,
+                    skipUntrackedModifiedAtOrAfterMs = startupSweepCutoffMs,
+                )
             }.onFailure {
                 Log.w("WhiteNoiseApplication", "ephemeral playback sweep will retry on next startup")
             }
@@ -332,5 +340,9 @@ open class WhiteNoiseApplication :
                 }
             }
         }
+    }
+
+    private companion object {
+        const val STARTUP_SWEEP_CLOCK_SKEW_MS = 1_000L
     }
 }

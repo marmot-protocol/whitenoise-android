@@ -136,6 +136,7 @@ internal object AttachmentPlaintextCache {
         directory: File,
         retireHeld: Boolean = false,
         preserveDrafts: Boolean = false,
+        removeEmptyDirectory: Boolean = true,
         shouldSkip: (File) -> Boolean = { false },
     ) {
         synchronized(trimLock(directory)) {
@@ -169,7 +170,7 @@ internal object AttachmentPlaintextCache {
                     }
                 }
             // This succeeds only when no held files remain; never recursively delete through a hold.
-            directory.delete()
+            if (removeEmptyDirectory) directory.delete()
         }
     }
 

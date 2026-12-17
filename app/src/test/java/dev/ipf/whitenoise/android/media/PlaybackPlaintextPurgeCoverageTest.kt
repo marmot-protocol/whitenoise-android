@@ -101,28 +101,26 @@ class PlaybackPlaintextPurgeCoverageTest {
             "EphemeralPlaybackStore.tryAcquireLiveHold(file)" in videoLifecycle &&
                 "EphemeralPlaybackStore.retireIfTracked(file)" in videoLifecycle,
         )
-        assertTrue(
-            "voice rows retire ephemeral copies on disposal",
-            "RetireEphemeralPlaybackFileOnDispose(" in appModuleSource("$root/ui/conversation/media/MediaVoice.kt"),
-        )
-        assertTrue(
-            "video surfaces retire ephemeral copies on disposal",
-            "RetireEphemeralPlaybackFileOnDispose(" in videoCache,
-        )
-        assertTrue(
-            "media library voice rows retire ephemeral copies on disposal",
-            "RetireEphemeralPlaybackFileOnDispose(" in
-                appModuleSource("$root/ui/medialibrary/MediaLibraryVoiceTab.kt"),
-        )
+        listOf(
+            "voice rows" to "$root/ui/conversation/media/MediaVoice.kt",
+            "video surfaces" to "$root/ui/conversation/media/MediaVideoCache.kt",
+            "media library voice rows" to "$root/ui/medialibrary/MediaLibraryVoiceTab.kt",
+        ).forEach { (surface, path) ->
+            val src = appModuleSource(path)
+            assertTrue("$surface retire ephemeral copies on disposal", "RetireEphemeralPlaybackFileOnDispose(" in src)
+        }
         assertTrue(
             "startup sweep removes orphaned and legacy playback files regardless of age",
             "sweepEphemeralPlaybackPlaintext(context.cacheDir)" in
                 appModuleSource("$root/ui/conversation/media/MediaIo.kt").functionBody("sweepStaleSharedMedia"),
         )
         val app = appModuleSource("$root/WhiteNoiseApplication.kt")
+        val onCreateBody = app.functionBody("onCreate")
         assertTrue(
-            "application startup sweeps orphaned and legacy playback files",
-            "sweepEphemeralPlaybackPlaintext(cacheDir)" in app.functionBody("onCreate"),
+            "application startup resets foreground state and sweeps pre-existing playback files",
+            "beginStartupSweepGeneration()" in onCreateBody &&
+                "sweepEphemeralPlaybackPlaintext(" in onCreateBody &&
+                "maxGeneration = startupGeneration" in onCreateBody,
         )
         val bgSweepBody =
             appModuleSource("$root/state/RemovedMessagePlaybackPurge.kt")

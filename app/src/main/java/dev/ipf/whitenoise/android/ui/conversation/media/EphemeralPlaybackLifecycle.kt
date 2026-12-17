@@ -30,6 +30,31 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+private val voiceSlotWaiters = ConcurrentHashMap<String, AtomicInteger>()
+
+/**
+ * Tracks concurrent owners waiting on a voice [slot] so an abandoned owner skips retiring a freshly published copy
+ * when a replacement owner is already waiting on the same slot, while the last cancelled owner still retires it.
+ */
+internal suspend fun <T> withVoiceSlotWaiter(
+    slot: EphemeralPlaybackSlot,
+    block: suspend (hasOtherWaiters: () -> Boolean) -> T,
+): T {
+    val counter = voiceSlotWaiters.computeIfAbsent(slot.coordinationKey) { AtomicInteger(0) }
+    counter.incrementAndGet()
+    var adopted = false
+    return try {
+        block { counter.get() > 1 }.also { adopted = true }
+    } finally {
+        if (counter.decrementAndGet() <= 0) {
+            voiceSlotWaiters.remove(slot.coordinationKey, counter)
+            if (!adopted) EphemeralPlaybackStore.retireIfUnadopted(slot)
+        }
+    }
+}
 
 /** Retires a freshly published ephemeral playback file when all single-flight callers cancelled before adoption. */
 internal fun retireAbandonedEphemeralMaterialization(result: EphemeralMaterializationResult) {

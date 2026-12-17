@@ -118,6 +118,7 @@ internal fun sweepEphemeralPlaybackPlaintext(
     retireHeld: Boolean = false,
     maxGeneration: Long? = null,
     fencePending: Boolean = retireHeld,
+    skipUntrackedModifiedAtOrAfterMs: Long? = null,
 ) {
     if (fencePending) fenceEphemeralPlaybackBackgroundPublications(cacheRoot)
     PlaybackPlaintextDirectories.forEach { name ->
@@ -126,8 +127,15 @@ internal fun sweepEphemeralPlaybackPlaintext(
                 directory = File(cacheRoot, name),
                 retireHeld = retireHeld,
                 preserveDrafts = true,
+                removeEmptyDirectory = false,
                 shouldSkip = { file ->
-                    maxGeneration != null && EphemeralPlaybackStore.isFromNewerGeneration(file, maxGeneration)
+                    val newerTracked =
+                        maxGeneration != null && EphemeralPlaybackStore.isFromNewerGeneration(file, maxGeneration)
+                    val newerUntracked =
+                        skipUntrackedModifiedAtOrAfterMs != null &&
+                            !EphemeralPlaybackStore.isKnownFile(file) &&
+                            file.lastModified() >= skipUntrackedModifiedAtOrAfterMs
+                    newerTracked || newerUntracked
                 },
             )
         }

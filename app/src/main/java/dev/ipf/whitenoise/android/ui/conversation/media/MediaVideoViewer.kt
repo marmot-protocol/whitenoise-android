@@ -366,19 +366,20 @@ private fun createVideoViewerPlayer(
     context: android.content.Context,
     file: java.io.File,
     onError: (androidx.media3.common.Player, androidx.media3.common.PlaybackException) -> Unit,
-): androidx.media3.common.Player =
-    requireNotNull(localVideoPlayer(context, android.net.Uri.fromFile(file))).apply {
-        setAudioAttributes(videoPlaybackAudioAttributes, true)
-        setHandleAudioBecomingNoisy(true)
-        addListener(
-            object : androidx.media3.common.Player.Listener {
-                /** Forwards player errors with the owning player instance for retired-file recovery. */
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    onError(this@apply, error)
-                }
-            },
-        )
-    }
+): androidx.media3.common.Player {
+    val player = requireNotNull(localVideoPlayer(context, android.net.Uri.fromFile(file)))
+    player.setAudioAttributes(videoPlaybackAudioAttributes, true)
+    player.setHandleAudioBecomingNoisy(true)
+    player.addListener(
+        object : androidx.media3.common.Player.Listener {
+            /** Forwards player errors with the owning player instance for retired-file recovery. */
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onError(player, error)
+            }
+        },
+    )
+    return player
+}
 
 /** Tracks lifecycle pause, autoplay intent, and terminal completion so ended playback releases its ephemeral file. */
 @Suppress("FunctionNaming")
@@ -391,7 +392,7 @@ private fun VideoViewerPlayerLifecycleEffects(
 ) {
     val latestOnPlaybackEnded by rememberUpdatedState(onPlaybackEnded)
     DisposableEffect(exo, lifecycle, autoplayAllowed) {
-        val listener =
+        val pauseListener =
             object : androidx.media3.common.Player.Listener {
                 override fun onPlayWhenReadyChanged(
                     playWhenReady: Boolean,
@@ -409,11 +410,11 @@ private fun VideoViewerPlayerLifecycleEffects(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) exo.pause()
             }
-        exo.addListener(listener)
+        exo.addListener(pauseListener)
         lifecycle.addObserver(observer)
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) exo.pause()
         onDispose {
-            exo.removeListener(listener)
+            exo.removeListener(pauseListener)
             lifecycle.removeObserver(observer)
         }
     }

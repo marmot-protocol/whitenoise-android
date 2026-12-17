@@ -918,28 +918,33 @@ internal suspend fun materializeVoiceAttachmentSource(
     val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
     val flightKey = VoiceMaterializationFlightKey(slot.coordinationKey, materializationOwner)
-    return voiceMaterializations
-        .run(flightKey, ::retireAbandonedEphemeralMaterialization) {
-            voiceMaterializationPathLocks.withLock(slot.coordinationKey) {
-                val existing = withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
-                if (existing != null) {
-                    EphemeralMaterializationResult(existing, newlyPublished = false)
-                } else {
-                    val published =
-                        publishEphemeralPlaybackSource(
-                            slot,
-                            attachmentKey,
-                            reference.ciphertextSha256,
-                            "audio/*",
-                            expectedStoreBgGen,
-                            expectedPubBgGen,
-                            allowWhileBackgrounded,
-                            resolveSource,
-                        )
-                    EphemeralMaterializationResult(published, newlyPublished = true)
+    return withVoiceSlotWaiter(slot) { hasOtherWaiters ->
+        val onAbandoned: (EphemeralMaterializationResult) -> Unit = { result ->
+            if (!hasOtherWaiters()) retireAbandonedEphemeralMaterialization(result)
+        }
+        voiceMaterializations
+            .run(flightKey, onAbandoned) {
+                voiceMaterializationPathLocks.withLock(slot.coordinationKey) {
+                    val existing = withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
+                    if (existing != null) {
+                        EphemeralMaterializationResult(existing, newlyPublished = false)
+                    } else {
+                        val published =
+                            publishEphemeralPlaybackSource(
+                                slot,
+                                attachmentKey,
+                                reference.ciphertextSha256,
+                                "audio/*",
+                                expectedStoreBgGen,
+                                expectedPubBgGen,
+                                allowWhileBackgrounded,
+                                resolveSource,
+                            )
+                        EphemeralMaterializationResult(published, newlyPublished = true)
+                    }
                 }
-            }
-        }.file
+            }.file
+    }
 }
 
 internal fun cachedVoiceAttachmentFile(

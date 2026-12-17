@@ -130,6 +130,18 @@ internal object EphemeralPlaybackStore {
     /** Current background fence generation; callers capture before slow source/reference hops. */
     fun currentBackgroundGeneration(): Long = synchronized(lock) { backgroundGeneration }
 
+    /**
+     * Resets foreground state at process startup and advances the generation so an async startup sweep only removes
+     * pre-existing files and never disturbs ephemeral copies created after `Application.onCreate`.
+     */
+    fun beginStartupSweepGeneration(): Long =
+        synchronized(lock) {
+            appBackgrounded = false
+            val previous = backgroundGeneration
+            backgroundGeneration = previous + 1
+            previous
+        }
+
     /** True while the app is currently backgrounded and blocking new foreground-only publications. */
     fun isAppBackgrounded(): Boolean = synchronized(lock) { appBackgrounded }
 
@@ -354,6 +366,12 @@ internal object EphemeralPlaybackStore {
             }
         if (shouldDelete) scheduleDeleteCacheFileNowOrOnRelease(file)
         return shouldDelete
+    }
+
+    /** Retires the committed ephemeral copy for [slot] if no consumer has adopted or looked it up yet. */
+    fun retireIfUnadopted(slot: EphemeralPlaybackSlot): Boolean {
+        val file = synchronized(lock) { committedByKey[slot.key]?.takeIf { it.lookupCount == 0 }?.file } ?: return false
+        return retireIfUnadopted(file)
     }
 
     /**
