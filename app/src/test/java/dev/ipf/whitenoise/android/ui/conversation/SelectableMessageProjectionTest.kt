@@ -277,7 +277,7 @@ class SelectableMessageProjectionTest {
             val index =
                 ConversationTimelineSelectionIndex(
                     rendered,
-                    projectSelectableMessages(rendered, controller, eligibilityNowSeconds = 0uL),
+                    lazy { projectSelectableMessages(rendered, controller, eligibilityNowSeconds = 0uL) },
                 )
             assertEquals(setOf(UNEDITED), index.invalidVisibleMessageIds)
             val selected = mutableStateMapOf(VALID to before.getValue(VALID), UNEDITED to before.getValue(UNEDITED))
@@ -310,7 +310,7 @@ class SelectableMessageProjectionTest {
     fun anEmptySelectionLeavesTheTimelineLookupsUnbuilt() {
         withController(timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT)) { controller ->
             val timeline = CountingTimeline(controller.timeline)
-            val selectable = projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            val selectable = lazy { projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL) }
             val index = ConversationTimelineSelectionIndex(timeline, selectable)
             runTest {
                 val observer =
@@ -326,6 +326,12 @@ class SelectableMessageProjectionTest {
                     }
 
                 assertEquals(0, timeline.reads)
+                assertFalse(selectable.isInitialized())
+                val visible = controller.timeline.single()
+                assertTrue(visible.canJoinMessageBatch(controller))
+                assertFalse(selectable.isInitialized())
+                assertTrue(index.selectableMessages.containsKey(VALID))
+                assertTrue(selectable.isInitialized())
                 observer.cancel()
             }
         }

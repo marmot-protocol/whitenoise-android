@@ -15,7 +15,7 @@ packaging or release-bundle verification.
 
 | Build | Measured APK bytes | Growth allowance | Budget bytes | Budget |
 | --- | ---: | ---: | ---: | ---: |
-| Staging | 64,365,733 | 10% | 71,303,168 | 68 MiB |
+| Staging | 69,315,105 | 10% | 76,546,048 | 73 MiB |
 | Production | 109,961,996 | 10% | 121,634,816 | 116 MiB |
 
 Each limit is the baseline plus 10%, rounded **up** to a whole MiB (1,048,576
@@ -25,11 +25,11 @@ or service maximum. The checker validates the arithmetic in the configuration.
 
 The bases come from successful signed builds and their component reports:
 
-- **Staging:** [run 48078603001, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/48078603001),
-  December 8, 2026, source `a8b907620db15aa5cb151fea3ea4c572f67a7888`.
-  Report artifact `apk-size-staging-2033-a8b907620db15aa5cb151fea3ea4c572f67a7888`,
-  ID `16176871988`, `staging.json` field `apk_bytes`.
-  MarmotKit `0.22.0-rc.1`; its archive digest is recorded in the budget configuration.
+- **Staging:** [run 49816207604, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/49816207604/attempts/1),
+  December 16, 2026, source `68f6a9fc26cf701b45ea170f1fcf134efdd049f3`.
+  [Component report artifact](https://github.com/marmot-protocol/whitenoise-android/actions/runs/49816207604/artifacts/17016411557),
+  `staging.json` field `apk_bytes`. The budget configuration records the APK and
+  MarmotKit `0.24.0-rc.2` archive digests.
 - **Production:** [run 47810178956, attempt 1](https://github.com/marmot-protocol/whitenoise-android/actions/runs/47810178956),
   December 7, 2026, source `9540ef6c2db8d19c6fee1cded4c44b9bae7be830`.
   Report artifact `apk-size-production-9540ef6c2db8d19c6fee1cded4c44b9bae7be830-47810178956-1`,
@@ -50,9 +50,8 @@ Report bytes are the APK size, not the size of the Actions artifact ZIP.
 - Staging's `verify-staging-apk-transport.sh` runs the budget check before checking
   its package and compressed native-library layout. The staging workflow requires
   this verification before uploading the signed APK or creating a staging tag.
-  The measured 68 MiB budget replaces the old flat 100 MiB ceiling. The true
-  Marmot media transport limit remains unknown; a budget pass does not prove
-  successful media publication.
+  The measured 73 MiB budget governs this check. Marmot media publication has
+  a separate transport limit that remains unmeasured.
 - `prepare-production-release.sh` checks the unique signed arm64 APK before
   collecting the production bundle. The production workflow requires this script
   to succeed before uploading the bundle or handing it to distribution jobs.

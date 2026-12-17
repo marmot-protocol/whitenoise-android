@@ -11,9 +11,11 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
  */
 internal class ConversationTimelineSelectionIndex(
     private val renderedTimeline: List<TimelineMessage>,
-    /** Selection entries keyed by message id, as the projector produced them. */
-    val selectableMessages: Map<String, BatchMessageSelection>,
+    projection: Lazy<Map<String, BatchMessageSelection>>,
 ) {
+    /** Build the full action payloads only when a selection or drag needs them. */
+    val selectableMessages: Map<String, BatchMessageSelection> by projection
+
     /** Row presentation ids, oldest first. */
     val orderedTimelineIds: List<String> by lazy(LazyThreadSafetyMode.NONE) {
         renderedTimeline.map { it.presentationId }
