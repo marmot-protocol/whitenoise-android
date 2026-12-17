@@ -14,9 +14,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -40,6 +37,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -48,9 +47,9 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -58,7 +57,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
 
@@ -70,7 +68,6 @@ class ConversationVideoRotationAndroidTest {
 
     private val targetContext = ApplicationProvider.getApplicationContext<Context>()
     private val reference = videoReference()
-    private lateinit var cacheFile: File
     private lateinit var fixtureBytes: ByteArray
     private lateinit var appState: WhiteNoiseAppState
     private lateinit var controller: ConversationController
@@ -88,6 +85,7 @@ class ConversationVideoRotationAndroidTest {
     /** Pins portrait, creates the production controller, and installs a hash-verified local fixture. */
     @Before
     fun setUp() {
+        setEphemeralPlaybackAppBackgrounded(false)
         requestOrientationAndAwait(
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             expectedOrientation = Configuration.ORIENTATION_PORTRAIT,
@@ -98,14 +96,7 @@ class ConversationVideoRotationAndroidTest {
                 appState = appState,
                 initialGroup = group(),
             )
-        cacheFile =
-            videoAttachmentCacheFileForTests(
-                context = targetContext,
-                messageIdHex = MESSAGE_ID,
-                attachmentIndex = ATTACHMENT_INDEX,
-                reference = reference,
-            )
-        cacheFile.delete()
+        purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
         fixtureBytes = readVerifiedVideoFixture()
     }
 
@@ -118,7 +109,7 @@ class ConversationVideoRotationAndroidTest {
             try {
                 if (::controller.isInitialized) controller.onCleared()
             } finally {
-                if (::cacheFile.isInitialized) cacheFile.delete()
+                purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
             }
         }
     }
@@ -169,61 +160,6 @@ class ConversationVideoRotationAndroidTest {
         assertEndedStateSurvivesRotation(opened.player, paused.durationMs)
         assertPlaybackResumesAfterEndedRotation(opened.player)
         assertBackAndClosePreserveAnchor()
-    }
-
-    /** Re-entering a synthetic video bubble reuses its private file and opens with one tap. */
-    @Test
-    fun locallyMaterializedVideoReturnsWithoutSourceFetch() {
-        var sourceCalls = 0
-        var viewerOpens = 0
-        var showBubble by mutableStateOf(true)
-        runBlocking {
-            materializeVideoAttachment(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference) {
-                sourceCalls++
-                fixtureBytes
-            }
-        }
-        assertEquals(1, sourceCalls)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                if (showBubble) {
-                    MediaVideoBubble(
-                        item = videoTimelineMessage(),
-                        attachmentIndex = ATTACHMENT_INDEX,
-                        reference = reference,
-                        controller = controller,
-                        appState = appState,
-                        onOpenConversationMedia = { viewerOpens++ },
-                        mine = true,
-                        videoFileResolver = { context, _, messageId, index, resolvedReference, _, _ ->
-                            materializeVideoAttachment(context, messageId, index, resolvedReference) {
-                                sourceCalls++
-                                fixtureBytes
-                            }
-                        },
-                    )
-                } else {
-                    Text("other screen")
-                }
-            }
-        }
-        awaitLocalPlayAffordance()
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .performClick()
-        composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerOpens == 1 }
-        assertEquals(1, viewerOpens)
-        composeRule.runOnIdle { showBubble = false }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { showBubble = true }
-        awaitLocalPlayAffordance()
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .performClick()
-        composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerOpens == 2 }
-        assertEquals(2, viewerOpens)
-        assertEquals("local return invoked the source supplier", 1, sourceCalls)
-        assertTrue(cacheFile.isFile)
     }
 
     /** Waits for the production bubble's play affordance after local file probing. */
@@ -340,7 +276,10 @@ class ConversationVideoRotationAndroidTest {
         assertNull("a download tap opened the viewer", activeSessionId)
         materializationGate.complete(Unit)
         awaitLocalPlayAffordance()
-        assertTrue("the in-place download did not publish the clip", cacheFile.isFile)
+        assertNotNull(
+            "the in-place download did not publish the clip",
+            cachedVideoAttachmentFile(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference),
+        )
         assertNull("a completed download opened the viewer", activeSessionId)
         composeRule
             .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)

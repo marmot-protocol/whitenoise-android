@@ -1,14 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,8 +43,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Stable semantics identity for a visual-video affordance in production Compose tests. */
 internal fun videoAttachmentOpenTestTag(
@@ -85,7 +82,7 @@ internal fun MediaVideoBubble(
     val epoch = reference.sourceEpoch
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(messageIdHex, attachmentIndex, reference.dim)
     val playbackRecoveryJob = remember(pillKey, epoch, reference.mediaType) { mutableStateOf<Job?>(null) }
-    DisposableEffect(playbackRecoveryJob) { onDispose { playbackRecoveryJob.value?.cancel() } }
+    cancelJobOnStopOrDisposeEffect(playbackRecoveryJob)
     val cacheAvailability =
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
     var localFile by cacheAvailability.file
@@ -110,38 +107,19 @@ internal fun MediaVideoBubble(
     val markFailed: (Throwable?) -> Unit = state::markFailed
 
     /** Re-materializes a clip whose playback failed once the engine accepts a fresh Retry. */
-    fun retryFailedPlayback() {
-        controller.retryAttachmentTransfer(
-            messageIdHex,
-            attachmentIndex,
-            onAccepted = {
-                state.loading = true
-                playbackRecoveryJob.value =
-                    scope.launch {
-                        try {
-                            localFile =
-                                rematerializeVideoAttachmentAfterPlaybackFailure(
-                                    context,
-                                    controller,
-                                    messageIdHex,
-                                    attachmentIndex,
-                                    reference,
-                                    mine,
-                                )
-                            state.failed = false
-                        } catch (t: Throwable) {
-                            currentCoroutineContext().ensureActive()
-                            if (t is CancellationException) throw t
-                            markFailed(t)
-                            localFile = null
-                        } finally {
-                            state.loading = false
-                        }
-                    }
-            },
-            onFailure = { markFailed(it) },
+    fun retryFailedPlayback() =
+        retryFailedVideoBubblePlayback(
+            controller = controller,
+            scope = scope,
+            playbackRecoveryJob = playbackRecoveryJob,
+            context = context,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            state = state,
+            onFile = { localFile = it },
         )
-    }
 
     /** Downloads a clip that is not on the device yet, in place; a later tap opens it. */
     fun requestDownload(retry: Boolean = state.failed || (localFile == null && load.transfer.needsDeliberateRetry)) {
@@ -168,19 +146,27 @@ internal fun MediaVideoBubble(
         onOpenConversationMedia(singleAttachmentViewerOpenRequest(record, attachmentIndex, reference, mine))
     }
 
-    /** Revalidates a cached bubble off-main; an evicted clip downloads again in place instead of opening. */
+    /** Revalidates a cached bubble off-main; locally retained videos reopen in one tap, remote ones download. */
     suspend fun dispatchReadyVideo() {
-        val playableFile = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
-        if (playableFile == null) {
-            localFile = null
-            state.clearPoster()
-            state.reloadToken++
-            requestDownload()
-            return
-        }
-        localFile = playableFile
-        state.failed = false
-        dispatchViewerOpen()
+        val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
+        reopenOrDownloadVideo(
+            playable,
+            controller,
+            messageIdHex,
+            attachmentIndex,
+            load.retainedPlaintextOnEntry,
+            onOpen = { valid ->
+                if (valid != null) localFile = valid
+                state.failed = false
+                dispatchViewerOpen()
+            },
+            onRemoteMissing = {
+                localFile = null
+                state.clearPoster()
+                state.reloadToken++
+                requestDownload()
+            },
+        )
     }
 
     persistedAttachmentDownloadEffect(
@@ -245,6 +231,53 @@ internal fun MediaVideoBubble(
             VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
+}
+
+/** Re-materializes a video bubble after a playback failure once the engine accepts a fresh Retry. */
+@Suppress("LongParameterList")
+private fun retryFailedVideoBubblePlayback(
+    controller: ConversationController,
+    scope: kotlinx.coroutines.CoroutineScope,
+    playbackRecoveryJob: MutableState<Job?>,
+    context: android.content.Context,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    state: VideoTileState,
+    onFile: (File?) -> Unit,
+) {
+    controller.retryAttachmentTransfer(
+        messageIdHex,
+        attachmentIndex,
+        onAccepted = {
+            state.loading = true
+            playbackRecoveryJob.value =
+                scope.launch {
+                    try {
+                        onFile(
+                            rematerializeVideoAttachmentAfterPlaybackFailure(
+                                context,
+                                controller,
+                                messageIdHex,
+                                attachmentIndex,
+                                reference,
+                                mine,
+                            ),
+                        )
+                        state.failed = false
+                    } catch (t: Throwable) {
+                        currentCoroutineContext().ensureActive()
+                        if (t is CancellationException) throw t
+                        state.markFailed(t)
+                        onFile(null)
+                    } finally {
+                        state.loading = false
+                    }
+                }
+        },
+        onFailure = { state.markFailed(it) },
+    )
 }
 
 /** Center glyph for [VideoPlayDisc], keeping retry, upload, download, and play states distinct. */
@@ -322,6 +355,7 @@ internal class VideoTileState(
     initialPosterMaxEdgePx: Int = 0,
 ) {
     val materializationLock = Mutex()
+    var loadingRun = 0
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var storageFailed by mutableStateOf(false)
@@ -499,53 +533,6 @@ private fun rememberVideoIntentAndTransfer(
         transfer = transfer,
         policySettled = appliedPolicy == policyAllowsMaterialization,
     )
-}
-
-/** Runs serialized video materialization and records cancellation or failure against the tile state. */
-@Composable
-private fun videoMaterializationEffect(
-    binding: VideoTileBinding,
-    state: VideoTileState,
-    intentState: MutableState<AttachmentMaterializationIntent>,
-    cachedPlaintextOnEntry: Boolean,
-) {
-    val context = LocalContext.current
-    val materializationIntent = intentState.value
-    LaunchedEffect(binding.pillKey, binding.epoch, materializationIntent, cachedPlaintextOnEntry, state.reloadToken) {
-        if (binding.cacheAvailability.file.value != null || !materializationIntent.shouldMaterialize) {
-            return@LaunchedEffect
-        }
-        state.loading = true
-        runCatching {
-            // Drain the old shared publication before Retry can join a fresh file load.
-            state.materializationLock.withLock {
-                binding.videoFileResolver(
-                    context,
-                    binding.controller,
-                    binding.messageIdHex,
-                    binding.attachmentIndex,
-                    binding.reference,
-                    binding.mine,
-                    materializationIntent.priority,
-                )
-            }
-        }.onSuccess { f ->
-            currentCoroutineContext().ensureActive()
-            binding.cacheAvailability.file.value = f
-            state.failed = false
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            intentState.value =
-                intentState.value.afterMaterializationFailure(it) { cause ->
-                    val tag = if (binding.gridTile) "MediaVideoGridTile" else "MediaVideoBubble"
-                    val message =
-                        if (binding.gridTile) "video_tile_auto_materialize_failed" else "video_auto_materialize_failed"
-                    Log.w(tag, message)
-                    state.markFailed(cause)
-                }
-        }
-        state.loading = false
-    }
 }
 
 // The prototype's video affordances: a 44dp inverse-surface disc with a 24dp glyph, and a duration chip.

@@ -1,0 +1,37 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/EphemeralPlaybackLifecycle.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RetireEphemeralPlaybackFileOnDispose",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/EphemeralPlaybackLifecycle.kt",
+        "anchor": "fun RetireEphemeralPlaybackFileOnDispose(",
+        "test_ids": [
+          "MED-030"
+        ]
+      },
+      {
+        "surface": "ReceivedVoiceBubbleTranscription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/EphemeralPlaybackLifecycle.kt",
+        "anchor": "fun ReceivedVoiceBubbleTranscription(",
+        "test_ids": [
+          "MED-030"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Ephemeral playback publication uses randomized CSPRNG filenames tracked in memory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/EphemeralPlaybackLifecycle.kt",
+        "anchor": "fun publishEphemeralPlaybackSource(",
+        "test_ids": [
+          "MED-030",
+          "GRP-017",
+          "MSG-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

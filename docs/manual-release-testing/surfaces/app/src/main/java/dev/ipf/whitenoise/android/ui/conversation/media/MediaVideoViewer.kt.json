@@ -25,6 +25,24 @@
           "MED-033",
           "AXY-022"
         ]
+      },
+      {
+        "surface": "VideoViewerPageActiveEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoViewer.kt",
+        "anchor": "fun VideoViewerPageActiveEffect(",
+        "test_ids": [
+          "MED-030",
+          "MED-041"
+        ]
+      },
+      {
+        "surface": "VideoViewerPlayerLifecycleEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoViewer.kt",
+        "anchor": "fun VideoViewerPlayerLifecycleEffects(",
+        "test_ids": [
+          "MED-030",
+          "MED-041"
+        ]
       }
     ],
     "source_coverage": [

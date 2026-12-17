@@ -41,6 +41,7 @@ internal fun wipeSessionAttachmentPlaintext(
     cacheRoot: File,
     onFailure: (String, Throwable) -> Unit,
 ) {
+    EphemeralPlaybackStore.forgetUnder(cacheRoot)
     listOf(
         MediaCacheDirs.VOICE,
         MediaCacheDirs.VIDEO,

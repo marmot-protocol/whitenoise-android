@@ -11,8 +11,12 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
@@ -26,6 +30,7 @@ import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.stopPausedVoicePlayback
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
@@ -112,6 +117,15 @@ open class WhiteNoiseApplication :
 
     private val nativePrewarmStarted = AtomicBoolean(false)
 
+    @Volatile
+    private var startupPlaybackSweepJob: kotlinx.coroutines.Job? = null
+
+    /** Awaits the process startup playback sweep so tests planting untracked fixture files do not race it. */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun awaitStartupPlaybackSweepForTests() {
+        startupPlaybackSweepJob?.join()
+    }
+
     /**
      * Loads the native library off Main, once, on the first [appState] access (the launcher
      * activity makes it right after `super.onCreate`). Tile, tone, receiver and widget starts
@@ -156,9 +170,24 @@ open class WhiteNoiseApplication :
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onChanged = { activity, foreground ->
+                if (!activity.isChangingConfigurations) {
+                    setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
+                }
                 if (!foreground && !activity.isChangingConfigurations) {
+                    val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(cacheDir)
+                    stopPausedVoicePlayback()
                     dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
                         .trim(hidden = true)
+                    if (initializedAppState() == null) {
+                        applicationScope.launch(Dispatchers.IO) {
+                            sweepEphemeralPlaybackPlaintext(
+                                cacheRoot = cacheDir,
+                                retireHeld = true,
+                                maxGeneration = sweepGeneration,
+                                fencePending = false,
+                            )
+                        }
+                    }
                 }
                 initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
                     if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
@@ -204,6 +233,19 @@ open class WhiteNoiseApplication :
     override fun onCreate() {
         super.onCreate()
         if (android.os.Process.isIsolated()) return
+        val startupGeneration = EphemeralPlaybackStore.beginStartupSweepGeneration()
+        startupPlaybackSweepJob =
+            applicationScope.launch(Dispatchers.IO) {
+                runCatchingCancellable {
+                    sweepEphemeralPlaybackPlaintext(
+                        cacheRoot = cacheDir,
+                        maxGeneration = startupGeneration,
+                        fencePending = false,
+                    )
+                }.onFailure {
+                    Log.w("WhiteNoiseApplication", "ephemeral playback sweep will retry on next startup")
+                }
+            }
         registerActivityLifecycleCallbacks(foregroundActivities)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)

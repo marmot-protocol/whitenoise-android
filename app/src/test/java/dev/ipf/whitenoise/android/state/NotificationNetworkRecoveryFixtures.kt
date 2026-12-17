@@ -33,7 +33,7 @@ internal data class RecoveryCoordinatorHooks(
     val wakeDurableOutbound: suspend () -> Boolean = { true },
     val awaitRetry: suspend (Long, Int) -> Unit = { _, _ -> },
     val onDrainCompleted: () -> Unit = {},
-    val onRecoveryAttemptStarted: (Long) -> Unit = {},
+    val onRecoveryAttemptStarted: suspend (Long) -> Unit = {},
     val onRecoveryExhausted: (Long, NotificationNetworkRecoveryOutcome) -> Unit = { _, _ -> },
 )
 

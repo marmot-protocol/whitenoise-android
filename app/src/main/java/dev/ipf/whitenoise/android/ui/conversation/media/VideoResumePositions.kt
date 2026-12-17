@@ -207,7 +207,8 @@ internal fun VideoResumeHandle.saveFrom(player: Player) {
 }
 
 /**
- * The conversation's resume handle for a viewer page's [player], or null outside a conversation viewer. Call it
+ * The conversation's resume handle for a viewer page's [player], falling back to [fallback] outside a conversation
+ * viewer so in-viewer ephemeral file replacement (such as background/foreground) still restores position. Call it
  * after the effect that releases [player]: effects are disposed in reverse order, so the position is recorded
  * before the release.
  */
@@ -215,8 +216,9 @@ internal fun VideoResumeHandle.saveFrom(player: Player) {
 internal fun rememberVideoResumeHandle(
     player: Player,
     playerKey: VideoViewerPlayerKey,
+    fallback: VideoResumePositions? = null,
 ): VideoResumeHandle? {
-    val positions = LocalVideoResumePositions.current
+    val positions = LocalVideoResumePositions.current ?: fallback
     val resume = remember(playerKey, positions) { positions?.handle(playerKey.contentKey) }
     DisposableEffect(player, resume) {
         val listener = resume?.confirmationListener()?.also(player::addListener)

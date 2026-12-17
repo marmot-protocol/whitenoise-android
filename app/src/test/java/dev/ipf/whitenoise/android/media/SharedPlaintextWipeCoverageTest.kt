@@ -420,7 +420,7 @@ class SharedPlaintextWipeCoverageTest {
         assertEquals(listOf(stale.name), context.revoked)
     }
 
-    /** Cold-start sweep deletes crash-orphaned `draft-playback-*.m4a` files regardless of age (#5132). */
+    /** Cold-start sweep deletes crash-orphaned draft playbacks and persisted voice files regardless of age. */
     @Test
     fun startupReapsOrphanedVoiceDraftPlaybacksRegardlessOfAge() {
         val voiceDir = File(application.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
@@ -432,7 +432,7 @@ class SharedPlaintextWipeCoverageTest {
         sweepStaleSharedMedia(application, maxAgeMillis = Long.MAX_VALUE)
 
         assertFalse(orphan.exists())
-        assertTrue(received.exists())
+        assertFalse(received.exists())
     }
 
     /** Profile QR share cleans up its staged file immediately when screen ownership is lost (#5132). */
