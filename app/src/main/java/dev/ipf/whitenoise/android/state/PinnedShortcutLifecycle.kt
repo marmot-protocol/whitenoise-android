@@ -224,14 +224,21 @@ internal suspend fun <T> WhiteNoiseAppState.withRevokedPinnedTarget(
     remove: suspend () -> T,
 ): T {
     val tokens = PinnedConversationTokens.create(appContext)
-    return tokens.withRemovalRevoked(accountRef, groupIdHex) {
-        if (groupIdHex != null) {
-            withContext(Dispatchers.IO) {
-                conversationAlertPreferences.resources
-                    .predecessors(accountRef, groupIdHex)
-                    .forEach { tokens.revokeGroup(accountRef, it) }
+    val runRevoked: suspend () -> T = {
+        tokens.withRemovalRevoked(accountRef, groupIdHex) {
+            if (groupIdHex != null) {
+                withContext(Dispatchers.IO) {
+                    conversationAlertPreferences.resources
+                        .predecessors(accountRef, groupIdHex)
+                        .forEach { tokens.revokeGroup(accountRef, it) }
+                }
             }
+            remove()
         }
-        remove()
+    }
+    return if (groupIdHex == null) {
+        accountSession.teardownSuppression.suppressing(accountRef, runRevoked)
+    } else {
+        runRevoked()
     }
 }

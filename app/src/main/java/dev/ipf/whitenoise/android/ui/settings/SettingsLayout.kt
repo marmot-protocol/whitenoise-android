@@ -393,7 +393,7 @@ internal fun SettingsPanel(
  * A read-only row: its glyph, then the title over its value in the quiet supporting style, on the
  * group's shape and fill. The glyph shares the switch, link and action rows' column so mixed groups
  * stay aligned, and the row reads as one node for TalkBack and the icon audit. Holding a row with
- * [explanation] explains [title].
+ * [explanation] explains [title]. Optional [supporting] text sits under the value in the same style.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -403,6 +403,7 @@ internal fun SettingsValue(
     value: String,
     modifier: Modifier = Modifier,
     explanation: String? = null,
+    supporting: String? = null,
     leading: (@Composable () -> Unit)?,
 ) {
     SettingsGroupPanel(
@@ -428,6 +429,13 @@ internal fun SettingsValue(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                supporting?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

@@ -26,7 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Choosing the agent the viewer's group messages go to: the menu rows, the button's selected ring and TalkBack. */
+/** Choosing the agent the viewer's group messages go to: the menu rows, the button and TalkBack. */
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
 class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     /** The targeted agent's checked row leads the menu by name, and each agent's drill-in offers the row first. */
@@ -38,10 +38,10 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     /** The row mirrors in right-to-left and keeps its label on one line in a large font. */
     @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
 
-    /** The selected ring circles the targeted agent's mark, clear of the waiting badge and the working ring. */
+    /** The targeted agent keeps its normal mark in each status. */
     @Test fun buttonsLight() = recordButtons(dark = false, "light")
 
-    /** The ring in the AMOLED theme. */
+    /** Targeted marks in the AMOLED theme. */
     @Test fun buttonsDark() = recordButtons(dark = true, "dark")
 
     /**
@@ -75,7 +75,6 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
             .assertContentDescriptionEquals(
                 "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
             )
-        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
@@ -98,7 +97,11 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
                 )
             }
         }
-        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals(
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+            )
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         composeRule
@@ -110,7 +113,9 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
         assertEquals(null, targeted)
-        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat, Gemini CLI waiting for you. Agent options")
     }
 
     /** Without a target action, as in a direct chat, the menu has no target row. */
@@ -139,7 +144,7 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_menu_$suffix.png")
     }
 
-    /** Records the targeted button in each status, so the selected ring is checked against every status color. */
+    /** Records the targeted button in each status, including the working and waiting states. */
     private fun recordButtons(
         dark: Boolean,
         suffix: String,

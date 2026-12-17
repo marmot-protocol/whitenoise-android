@@ -28,6 +28,14 @@
         "test_ids": [
           "MED-017"
         ]
+      },
+      {
+        "surface": "User-initiated attachment job mirrors bounded transient retry and reschedules via JobScheduler",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentUserInitiatedDownloadService.kt",
+        "anchor": "internal fun finishUserInitiatedAttachmentDownload(",
+        "test_ids": [
+          "MED-022"
+        ]
       }
     ]
   },

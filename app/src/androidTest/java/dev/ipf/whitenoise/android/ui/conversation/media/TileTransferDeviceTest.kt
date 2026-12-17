@@ -106,23 +106,19 @@ class TileTransferDeviceTest {
     /** Sends the three generated attachments from the sender and projects each for the receiver, undownloaded. */
     private suspend fun sendTiles(session: FixtureSession): Map<String, TransferTile> {
         val peers = session.createPeers()
-        val jpeg = FixtureMediaAssets.jpeg(JPEG_SEED)
+        val known = FixtureMediaAssets.largeJpeg(IMAGE_BYTES, JPEG_SEED + 1L)
+        val unknown = FixtureMediaAssets.largeJpeg(IMAGE_BYTES, JPEG_SEED + 3L)
+        val failed = FixtureMediaAssets.paddedVideo(FixtureMediaAssets.video(), VIDEO_BYTES, 2L)
         val sends =
             mapOf(
-                "known" to FixtureMediaAssets.paddedJpeg(jpeg, IMAGE_BYTES, 1L),
-                "unknown" to FixtureMediaAssets.paddedJpeg(jpeg, IMAGE_BYTES, 3L),
-                "failed" to FixtureMediaAssets.paddedVideo(FixtureMediaAssets.video(), VIDEO_BYTES, 2L),
+                "known" to FixtureMediaAssets.attachment(known.bytes, "image/jpeg", "tile-known.jpg", known.dimensions),
+                "unknown" to
+                    FixtureMediaAssets.attachment(unknown.bytes, "image/jpeg", "tile-unknown.jpg", unknown.dimensions),
+                "failed" to FixtureMediaAssets.attachment(failed, "video/mp4", "tile-failed.mp4", "320x240"),
             )
         val tiles = mutableMapOf<String, TransferTile>()
-        for ((name, bytes) in sends) {
+        for ((name, attachment) in sends) {
             val isVideo = name == "failed"
-            val attachment =
-                FixtureMediaAssets.attachment(
-                    bytes,
-                    if (isVideo) "video/mp4" else "image/jpeg",
-                    if (isVideo) "tile-$name.mp4" else "tile-$name.jpg",
-                    if (isVideo) "320x240" else "1280x960",
-                )
             val sent =
                 sendAndroidFixtureMedia(
                     session.context,

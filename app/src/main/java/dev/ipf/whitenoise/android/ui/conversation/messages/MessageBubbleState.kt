@@ -177,6 +177,7 @@ internal class MessageBubbleSurfaceState(
     var reactionSheetEmoji by mutableStateOf<String?>(null)
     var customizeReactionsOpen by mutableStateOf(false)
     var configureReactionsDraft by mutableStateOf<List<String>>(emptyList())
+    var doubleTapReactionDraft by mutableStateOf<String?>(null)
     var configureReactionSlot by mutableStateOf<Int?>(null)
     var deleteDialogOpen by mutableStateOf(false)
     var deleteInFlight by mutableStateOf(false)
@@ -240,6 +241,7 @@ internal class MessageBubbleSurfaceState(
         emoji: String,
     ) {
         configureReactionsDraft = RecentEmojiList.withQuickChoiceAt(configureReactionsDraft, slot, emoji)
+        doubleTapReactionDraft = doubleTapReactionDraft?.takeIf { it in configureReactionsDraft }
     }
 }
 

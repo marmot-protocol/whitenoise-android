@@ -6,8 +6,11 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 
 internal const val VIEWER_SVG_SOURCE_EDGE = 8192
+
 private const val MIN_VIEWER_SVG_EXTENT = 0.000001
+
 private const val SVG_BOTTOM_COMPONENT_INDEX = 3
+
 private const val MAX_VIEWER_SVG_PIXELS = 4_194_304L
 
 /** Fractional original-document units; raster source-pixel regions remain integers. */

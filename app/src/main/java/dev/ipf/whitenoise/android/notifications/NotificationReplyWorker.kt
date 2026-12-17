@@ -203,16 +203,28 @@ class NotificationReplyWorker(
         action: NotificationAction,
         reply: String,
     ): Result {
+        // Capture before post-send mark-read and retry scheduling so a newer sibling card
+        // arriving during those round-trips is not dismissed by reply cleanup.
+        val dismissBaselineMs = NotificationReplyDismissTiming.nowMillis()
         runCatchingCancellable {
-            withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
-            if (!markReadAfterNotificationSend(applicationContext, application.appState, action)) {
+            runCatchingCancellable {
+                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+            }.onFailure { Log.w(TAG, "notification_reply_mark_read_runtime_start_failed") }
+            if (
+                !markReadAfterNotificationSend(
+                    context = applicationContext,
+                    appState = application.appState,
+                    action = action,
+                    allowRetryEnqueue = { !isStopped },
+                )
+            ) {
                 notificationWarning(TAG, "reply sent but mark-read failed") {
                     "group=${action.target.groupIdHex.take(8)} message=${action.target.messageIdHex.orEmpty().take(8)}"
                 }
             }
         }.onFailure { Log.w(TAG, "notification_reply_mark_read_cleanup_failed") }
         runCatchingCancellable {
-            dismissSentReplyNotification(applicationContext, action, reply)
+            dismissSentReplyNotification(applicationContext, action, reply, dismissBaselineMs)
         }.onFailure { Log.w(TAG, "notification_reply_card_cleanup_failed") }
         notificationReplyActionHandled(sent = true)
         return Result.success()
@@ -307,11 +319,9 @@ class NotificationReplyWorker(
         appContext: Context,
         action: NotificationAction,
         reply: String,
+        dismissBaselineMs: Long,
     ) {
         val presenter = LocalNotificationPresenter(appContext)
-        // Baseline for sparing sibling cards that arrive during the retry+settle
-        // window below: only cards already present when we start are cleared.
-        val dismissBaselineMs = System.currentTimeMillis()
         withContext(NonCancellable) {
             try {
                 val resolved =

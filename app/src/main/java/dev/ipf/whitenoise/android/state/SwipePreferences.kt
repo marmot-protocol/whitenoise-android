@@ -16,6 +16,7 @@ internal data class SwipePreferenceState(
     val chatRight: SwipeAction = SwipeAction.Off,
     val pullUnread: Boolean = true,
     val flipToShowQr: Boolean = false,
+    val doubleTapReaction: String? = null,
 ) {
     fun choice(binding: SwipeBinding): SwipeAction =
         when (binding) {
@@ -62,12 +63,18 @@ internal class SwipePreferences(
         state = read()
     }
 
+    /** Stores an explicit shortcut on this device. A missing choice keeps double-tap read-aloud. */
+    fun setDoubleTapReaction(emoji: String?) {
+        preferences.edit().putString(DOUBLE_TAP_REACTION_KEY, emoji).apply()
+        state = read()
+    }
+
     fun reset() {
         preferences
             .edit()
             .also { edit ->
                 SwipeBinding.entries.forEach { edit.remove(key(it)) }
-                edit.remove("pull_unread").remove(FLIP_TO_SHOW_QR_KEY)
+                edit.remove("pull_unread").remove(FLIP_TO_SHOW_QR_KEY).remove(DOUBLE_TAP_REACTION_KEY)
             }.apply()
         state = SwipePreferenceState()
     }
@@ -84,10 +91,12 @@ internal class SwipePreferences(
             value(SwipeBinding.ChatRight),
             readPrefSafe(true) { preferences.getBoolean("pull_unread", true) },
             readPrefSafe(false) { preferences.getBoolean(FLIP_TO_SHOW_QR_KEY, false) },
+            readPrefSafe(null) { preferences.getString(DOUBLE_TAP_REACTION_KEY, null) }?.takeIf { it.isNotBlank() },
         )
     }
 
     companion object {
+        private const val DOUBLE_TAP_REACTION_KEY = "double_tap_reaction"
         private const val FLIP_TO_SHOW_QR_KEY = "flip_to_show_qr"
 
         fun choices(binding: SwipeBinding): List<SwipeAction> =

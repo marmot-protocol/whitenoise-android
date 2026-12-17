@@ -10,8 +10,10 @@ internal const val OFFLINE_SPEECH_TO_TEXT_PACKAGE = "app.offlinespeechtotext"
 
 // Verified against production APKs. A new distribution signing key requires separate verification.
 internal const val OFFLINE_SPEECH_TO_TEXT_SIGNER = "3f23b7b5920072e9f1dd4e49c9c051e5c2c374504a644f693be4093ab86638ff"
-internal val offlineSpeechRecognitionService =
+
+internal val offlineSpeechRecognitionService: ComponentName by lazy {
     ComponentName(OFFLINE_SPEECH_TO_TEXT_PACKAGE, "dev.notune.transcribe.VoiceRecognitionService")
+}
 
 /** Installation metadata used to notice provider changes across an asynchronous speech hand-off. */
 internal data class SpeechProviderInstallation(

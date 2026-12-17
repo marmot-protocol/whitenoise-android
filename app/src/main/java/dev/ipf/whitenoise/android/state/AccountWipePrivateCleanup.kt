@@ -31,6 +31,10 @@ internal data class AccountWipeCleanup(
     val voicePending: Boolean = false,
     /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
     val fcmTokenDelete: Boolean = false,
+    /** Wipe still owes last-account device-wide diagnostics and notification-emoji cleanup (#5398). */
+    val deviceResiduePending: Boolean = false,
+    /** Account-private cleanup already finished; only [deviceResiduePending] remains in this record (#5398). */
+    val deviceResidueOnly: Boolean = false,
 )
 
 /** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
@@ -59,6 +63,8 @@ internal class AccountWipeCleanupJournal(
                     .put("editorPending", cleanup.editorPending)
                     .put("voicePending", cleanup.voicePending)
                     .put("fcmTokenDelete", cleanup.fcmTokenDelete)
+                    .put("deviceResiduePending", cleanup.deviceResiduePending)
+                    .put("deviceResidueOnly", cleanup.deviceResidueOnly)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
             val file = fileFor(cleanup.account)
@@ -176,6 +182,8 @@ internal class AccountWipeCleanupJournal(
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
+                    deviceResiduePending = value.optBoolean("deviceResiduePending", false),
+                    deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -191,13 +199,16 @@ internal class AccountWipeCleanupJournal(
 internal val accountWipeCleanupMutex = Mutex()
 
 /** Confirmed removals whose journal update failed, still treated as removed by this process. Guarded by the lock. */
-private val unrecordedAccountWipeRemovals = mutableSetOf<String>()
+internal val unrecordedAccountWipeRemovals = mutableSetOf<String>()
 
 /** Plain sign-out voice cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
-private val unrecordedSignedOutVoiceCleanups = mutableSetOf<String>()
+internal val unrecordedSignedOutVoiceCleanups = mutableSetOf<String>()
 
 /** Wiped editor cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
-private val unrecordedWipedEditorCleanups = mutableSetOf<String>()
+internal val unrecordedWipedEditorCleanups = mutableSetOf<String>()
+
+/** Last-account device-residue cleanups whose journal write failed. Guarded by [accountWipeCleanupMutex]. */
+internal val unrecordedDeviceResidueCleanups = mutableSetOf<String>()
 
 internal fun WhiteNoiseAppState.accountWipeCleanupJournal(): AccountWipeCleanupJournal =
     AccountWipeCleanupJournal(appContext.noBackupFilesDir.resolve("account-wipe-cleanup"))
@@ -224,28 +235,23 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
             accountWipeCleanupMutex.withLock {
                 val journal = accountWipeCleanupJournal()
                 val existing = journal.pendingFor(accountRef)
-                val voicePending =
-                    (existing?.voiceOnly == true && existing.removed) ||
-                        existing?.voicePending == true ||
-                        accountRef in unrecordedSignedOutVoiceCleanups
-                // An earlier confirmed removal's cleanup stays owed through this wipe, whatever its outcome.
                 val owed = journal.owesConfirmedCleanup(accountRef)
-                val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
                 val fcmTokenDelete =
                     (owed && existing?.fcmTokenDelete != false) ||
                         (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
                 val record =
-                    AccountWipeCleanup(
-                        accountRef,
-                        shareAccount,
-                        removed = owed,
-                        editorPending = editorPending,
-                        voicePending = voicePending,
-                        fcmTokenDelete = fcmTokenDelete,
-                    )
+                    buildPreparedAccountWipeCleanup(
+                        existing = existing,
+                        accountRef = accountRef,
+                        shareAccount = shareAccount,
+                        owed = owed,
+                    ).copy(fcmTokenDelete = fcmTokenDelete)
                 journal.record(record).also { recorded ->
                     if (recorded) unrecordedAccountWipeRemovals -= accountRef
-                    if (recorded) unrecordedSignedOutVoiceCleanups -= accountRef
+                    if (recorded) {
+                        unrecordedSignedOutVoiceCleanups -= accountRef
+                        unrecordedDeviceResidueCleanups -= accountRef
+                    }
                 }
             }
         }
@@ -314,8 +320,12 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountEditorCleanup(account:
             val journal = accountWipeCleanupJournal()
             val existing = journal.pendingFor(account)
             val record =
-                existing?.copy(removed = true, voiceOnly = false, editorPending = true)
-                    ?: AccountWipeCleanup(account, shareAccount = null, removed = true, editorPending = true)
+                existing?.copy(
+                    removed = true,
+                    voiceOnly = false,
+                    editorPending = true,
+                    deviceResidueOnly = false,
+                ) ?: AccountWipeCleanup(account, shareAccount = null, removed = true, editorPending = true)
             if (journal.record(record)) {
                 unrecordedWipedEditorCleanups -= account
             } else {
@@ -332,10 +342,11 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountEditorCleanup(account:
  * account signed in again cannot remove the new session's drafts. [stillCurrent] is checked under the lock, so a
  * confirmation from an account list that went stale while waiting deletes nothing.
  */
-@Suppress("CyclomaticComplexMethod") // Serializes voice, share, editor, scoped settings and journal settlement.
+@Suppress("CyclomaticComplexMethod") // Serializes private cleanup, device residue and journal settlement.
 internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     cleanup: AccountWipeCleanup,
     shareFiles: PrivateShareFiles,
+    deviceEmpty: Boolean? = null,
     stillCurrent: () -> Boolean = { true },
 ): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
@@ -343,9 +354,13 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             if (!stillCurrent()) return@withLock false
             val journal = accountWipeCleanupJournal()
             val recorded = journal.pendingFor(cleanup.account)
+            if (recorded == null && cleanup.isOnlyDeviceResidue() && journal.hasRecord(cleanup.account)) {
+                return@withLock false
+            }
             val unrecordedVoice = cleanup.voiceOnly && cleanup.account in unrecordedSignedOutVoiceCleanups
             val unrecordedEditor = cleanup.editorPending && cleanup.account in unrecordedWipedEditorCleanups
-            val hasUnrecorded = unrecordedVoice || unrecordedEditor
+            val unrecordedDeviceResidue = cleanup.account in unrecordedDeviceResidueCleanups
+            val hasUnrecorded = unrecordedVoice || unrecordedEditor || unrecordedDeviceResidue
             // A damaged record may hold a confirmed removal, so only a caller that confirms removal finishes it.
             val pending =
                 recorded
@@ -358,24 +373,6 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             if (cleanup.removed && recorded?.removed != true && !journal.record(pending.copy(removed = true))) {
                 if (!pending.voiceOnly) unrecordedAccountWipeRemovals += cleanup.account
             }
-            val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
-            val voice = runCatching { voiceDrafts.purgeAccount(cleanup.account) }.getOrDefault(false)
-            val shares =
-                cleanup.shareAccount
-                    ?.takeIf { !voiceOnlyAttempt && it.isNotBlank() }
-                    ?.let { account ->
-                        runCatching { shareFiles.leases.releaseAccount(account) }.getOrDefault(false)
-                    } ?: true
-            val needsEditor =
-                !voiceOnlyAttempt &&
-                    (pending.editorPending || cleanup.account in unrecordedWipedEditorCleanups)
-            val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
-            val scopedSettingsCleared =
-                voiceOnlyAttempt ||
-                    !(cleanup.removed || pending.removed) ||
-                    runCatchingCancellable {
-                        removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
-                    }.isSuccess
             val fcmDeleteHandedOff =
                 settlePendingVoiceOnly ||
                     !pending.fcmTokenDelete ||
@@ -383,20 +380,31 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
                         runCatching { notificationDelivery.pushTokenStore.recordPendingFcmTokenDelete() }
                             .getOrDefault(false)
                     }
-            val finished =
-                when {
-                    settlePendingVoiceOnly -> voice && journal.record(pending.copy(voicePending = false))
-                    !editor || !scopedSettingsCleared || !fcmDeleteHandedOff -> false
-                    else -> voice && shares && journal.finish(cleanup.account)
-                }
-            if (finished) {
-                unrecordedSignedOutVoiceCleanups -= cleanup.account
-                if (!settlePendingVoiceOnly) {
-                    unrecordedAccountWipeRemovals -= cleanup.account
-                    unrecordedWipedEditorCleanups -= cleanup.account
-                }
-            }
-            finished
+            val voiceDrafts = VoiceDraftStore(appContext.noBackupFilesDir.resolve("voice-drafts"))
+            val accountPrivateDone =
+                pending.isOnlyDeviceResidue() ||
+                    (
+                        runAccountPrivateCleanupSteps(
+                            cleanup = cleanup,
+                            pending = pending.copy(editorPending = pending.editorPending || unrecordedEditor),
+                            voiceDrafts = voiceDrafts,
+                            shareFiles = shareFiles,
+                            voiceOnlyAttempt = voiceOnlyAttempt,
+                            settlePendingVoiceOnly = settlePendingVoiceOnly,
+                        ) &&
+                            fcmDeleteHandedOff
+                    )
+            val needsDeviceResidue =
+                !voiceOnlyAttempt && (pending.deviceResiduePending || unrecordedDeviceResidue)
+            settleAccountWipeJournal(
+                journal = journal,
+                cleanup = cleanup,
+                pending = pending,
+                settlePendingVoiceOnly = settlePendingVoiceOnly,
+                accountPrivateDone = accountPrivateDone,
+                needsDeviceResidue = needsDeviceResidue,
+                deviceEmpty = deviceEmpty,
+            )
         }
     }
 
@@ -435,8 +443,9 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
         }
     val finished =
         cleanup != null &&
-            runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
-                .getOrDefault(false)
+            runCatchingCancellable {
+                finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext), deviceEmpty = false)
+            }.getOrDefault(false)
     if (!finished && reportFailure) presentAccountWipeCleanupFailure()
     return finished
 }
@@ -454,29 +463,10 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
     val present = accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
     val signedIn = accounts.filterNot(AccountSummaryFfi::signedOut).mapTo(mutableSetOf(), AccountSummaryFfi::label)
     mutationsScope.launch(Dispatchers.IO) {
-        val pending =
-            readAccountWipeCleanup {
-                val disk = runCatching { pending() }.getOrDefault(emptyList())
-                val known = disk.mapTo(mutableSetOf(), AccountWipeCleanup::account)
-                val memoryEditor =
-                    unrecordedWipedEditorCleanups
-                        .filter { it !in known }
-                        .map { AccountWipeCleanup(it, shareAccount = null, removed = true, editorPending = true) }
-                val memoryVoice =
-                    unrecordedSignedOutVoiceCleanups
-                        .filter { it !in known && it !in unrecordedWipedEditorCleanups }
-                        .map { AccountWipeCleanup(it, shareAccount = null, removed = true, voiceOnly = true) }
-                disk + memoryEditor + memoryVoice
-            }
         val eligible =
-            pending
-                .filter { cleanup ->
-                    when {
-                        cleanup.voiceOnly -> cleanup.account !in signedIn
-                        cleanup.account !in present -> true
-                        else -> cleanup.voicePending && cleanup.account !in signedIn
-                    }
-                }.takeIf { it.isNotEmpty() } ?: return@launch
+            readAccountWipeCleanup { pendingAccountWipeRetryEntries() }
+                .filter { cleanup -> isRetryEligible(cleanup, present, signedIn) }
+                .takeIf { it.isNotEmpty() } ?: return@launch
         val shareFiles = runCatching { PrivateShareFiles(appContext) }.getOrNull()
         val current = { accountListLifetime.isCurrent(accountListToken) }
         eligible.forEach { cleanup ->
@@ -486,8 +476,18 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                 when {
                     shareFiles == null -> false
                     cleanup.voiceOnly || cleanup.account !in present ->
-                        finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)
-                    else -> finishAccountWipeCleanup(cleanup.copy(voiceOnly = true), shareFiles, current)
+                        finishAccountWipeCleanup(
+                            cleanup.copy(removed = true),
+                            shareFiles,
+                            deviceEmpty = accounts.isEmpty(),
+                            stillCurrent = current,
+                        )
+                    else ->
+                        finishAccountWipeCleanup(
+                            cleanup.copy(voiceOnly = true),
+                            shareFiles,
+                            stillCurrent = current,
+                        )
                 }
             if (!settled) {
                 appStateDebug { "account wipe cleanup retry failed" }

@@ -27,7 +27,7 @@ private data class PersistedInstallerHandoff(
  */
 @Suppress("TooManyFunctions") // Cohesive persistence boundary for one attachment-intent record type.
 internal class AttachmentDownloadIntentStore(
-    private val preferences: SharedPreferences,
+    internal val preferences: SharedPreferences,
     private val installerHandoffRecords: AttachmentInstallerHandoffRecordStore =
         VolatileAttachmentInstallerHandoffRecordStore(),
 ) {
@@ -40,7 +40,7 @@ internal class AttachmentDownloadIntentStore(
     fun setInteractive(
         request: AttachmentTransferRequest,
         interactive: Boolean,
-    ) = updateOwned(INTERACTIVE_IDENTITIES, request, interactive)
+    ) = setInteractiveState(request, interactive)
 
     fun isInteractive(request: AttachmentTransferRequest) = requestToken(request) in readSet(INTERACTIVE_IDENTITIES)
 
@@ -473,7 +473,7 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
-    private fun readSet(key: String): Set<String> = preferences.getStringSet(key, emptySet()).orEmpty().toSet()
+    internal fun readSet(key: String): Set<String> = preferences.getStringSet(key, emptySet()).orEmpty().toSet()
 
     private fun updateSet(
         key: String,
@@ -511,7 +511,7 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "AttachmentIntentStore"
         val LOCK = Any()
         const val PAUSED_ACCOUNTS = "attachment_download_paused_accounts"
@@ -547,10 +547,10 @@ private fun PersistedInstallerHandoff.toPersistedValues(): Map<String, String> =
     )
 
 /** Hides a raw account reference before it enters ordinary preferences. */
-private fun accountToken(accountRef: String): String = attachmentIdentityDigest(accountRef)
+internal fun accountToken(accountRef: String): String = attachmentIdentityDigest(accountRef)
 
 /** Produces the opaque token shared by transfer-intent sets. */
-private fun requestToken(request: AttachmentTransferRequest): String = attachmentIdentityTag(request)
+internal fun requestToken(request: AttachmentTransferRequest): String = attachmentIdentityTag(request)
 
 /** Scopes a viewer handoff to one account, group, and navigation session. */
 private fun destinationToken(destination: AttachmentOpenDestination): String =

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,15 +46,15 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Every preset, Off and Custom fit in one screen without scrolling; this is the baseline for the sheet. */
+    /** Every preset, Off and Custom fit on one screen; a short timer shows the notice it most needs. */
     @Test fun everyDurationIsVisibleAtOnce() {
-        render(currentSecs = 604_800L)
+        render(currentSecs = 300L)
         (disappearingGridSecs + 0L).forEach { secs ->
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertIsDisplayed()
         }
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.disappearing_explainer)).assertIsDisplayed()
+        composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_picker.png")
     }
 
@@ -128,6 +129,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(DAY_SECONDS))).performClick()
         repeat(2) { composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_INCREASE_TAG).performClick() }
         composeRule.onNodeWithText("3 days").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_custom_dark_green.png")
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.waitForIdle()
@@ -199,7 +201,11 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertExists()
         }
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
+        // The notice follows the rows, so Custom stays on screen and the notice is a scroll away.
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_light.png")
+        val notice = context.getString(R.string.disappearing_offline_notice)
+        composeRule.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
     }
 
     /** A tap on another preset applies it and closes the dialog, with no Save step. */
@@ -245,6 +251,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(DAY_SECONDS))).performClick()
         repeat(2) { composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_INCREASE_TAG).performClick() }
         composeRule.onNodeWithText("3 days").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_custom_dark_green.png")
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(DIALOG_EXIT_MS)
