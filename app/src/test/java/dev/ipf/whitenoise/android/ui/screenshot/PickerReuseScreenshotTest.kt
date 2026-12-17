@@ -156,7 +156,7 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
         val known = mutableStateOf(listOf(WhiteNoisePickerItem.person(hex, "Maya", searchNpub = npub)))
         var matches = emptyList<Boolean>()
         composeRule.setContent {
-            val chat = state.chatListItems.single()
+            val chat = state.chatListItems.singleOrNull() ?: return@setContent
             val aliases = rememberShareAccountAliases(state, ACCOUNT_REF, listOf(hex))
             val share = shareTargetPresentation(chat, aliases, GroupTitleCopy.Default)
             val filter = PickerQuery(query.value)
@@ -171,6 +171,7 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
                     rememberEntityPickerRows(saved, query.value, setOf(hex), state).singleOrNull()?.id == hex,
                 )
         }
+        composeRule.waitUntil(5_000) { matches.isNotEmpty() }
         composeRule.runOnIdle {
             assertEquals(List(4) { true }, matches)
             known.value = emptyList()
@@ -195,16 +196,19 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
             CoroutineScope(Dispatchers.Main.immediate).launch { state.refreshProfile(PEER_A) }
         }
         composeRule.waitUntil(5_000) { state.avatarUrl(PEER_A) == photo }
-        var allowed: String? = null
-        composeRule.setContent {
-            val row = rememberSettingsPeople(state).single()
-            allowed = allowedAvatarSource(row.avatarUrl, row.allowRemoteAvatarFetch)
-        }
+        var rows = emptyList<WhiteNoisePickerItem>()
+        composeRule.setContent { rows = rememberSettingsPeople(state) }
+        composeRule.waitUntil(5_000) { rows.isNotEmpty() }
         composeRule.runOnIdle {
-            assertEquals(photo, allowed)
+            val row = rows.single()
+            assertEquals(photo, allowedAvatarSource(row.avatarUrl, row.allowRemoteAvatarFetch))
             state.runtimeMirrors.blocks.stop()
         }
-        composeRule.runOnIdle { assertEquals(null, allowed) }
+        composeRule.runOnIdle {
+            val row = rows.single()
+            assertEquals(photo, row.avatarUrl)
+            assertEquals(null, allowedAvatarSource(row.avatarUrl, row.allowRemoteAvatarFetch))
+        }
     }
 
     /** Two sending accounts can know the same peer by different private names. */
