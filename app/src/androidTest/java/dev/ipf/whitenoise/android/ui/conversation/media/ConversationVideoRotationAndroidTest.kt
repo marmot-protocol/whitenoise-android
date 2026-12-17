@@ -93,7 +93,7 @@ class ConversationVideoRotationAndroidTest {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             expectedOrientation = Configuration.ORIENTATION_PORTRAIT,
         )
-        appState = appState(targetContext)
+        appState = createAppState(targetContext)
         controller =
             ConversationController(
                 appState = appState,
@@ -546,7 +546,7 @@ class ConversationVideoRotationAndroidTest {
             }
 
     /** Creates local-only app state without account or network bootstrap work. */
-    private fun appState(context: Context) =
+    private fun createAppState(context: Context) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(EmptyDraftPersistence),
