@@ -803,10 +803,7 @@ internal fun ConversationMediaDraftContent(
         // Preserve the caption's acceptance generation for the lifetime of this
         // preview; recomposition must not rebind its eventual callback to newer text.
         val seededCaption = remember(state, chatId) { composerText() }
-        val preparedPreviews =
-            remember(state.backedPhotos, state.preparedPhotos) {
-                state.preparedPreviews()
-            }
+        val preparedPreviews = remember(state.backedPhotos, state.preparedPhotos) { state.preparedPreviews() }
         previewStateHolder.SaveableStateProvider(if (onClosePreview == null) chatId else previewKey) {
             androidx.compose.runtime.CompositionLocalProvider(
                 dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains provides
@@ -872,6 +869,7 @@ internal fun ConversationMediaDraftContent(
                         mediaSlots.getOrNull(index)?.let { state.openEditor(it, origin) }
                     },
                     preparedPhotoPreviews = preparedPreviews,
+                    preparedMedia = state.preparedPhotos,
                     preparingPhotoSlotIds = state.preparingSlotIds,
                     nonEditableMediaSlotIds = state.nonEditableDescriptions.keys,
                     nonEditableMediaDescriptions = state.nonEditableDescriptions,

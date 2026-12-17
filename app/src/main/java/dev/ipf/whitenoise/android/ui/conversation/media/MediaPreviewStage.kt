@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 
 private const val THUMBNAIL_MAX_EDGE_PX = 256
@@ -85,6 +86,7 @@ internal fun MediaPreviewPager(
     onIncludedChange: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     HorizontalPager(
         state = pagerState,
@@ -102,6 +104,7 @@ internal fun MediaPreviewPager(
             page = page,
             metadata = metadata[item.uri],
             prepared = (item as? StagedPreviewItem.Media)?.let { prepared[it.slot.id] },
+            savedMediaType = preparedMedia[item.pick]?.attachment?.mediaType,
             included = key !in excluded,
             active = pagerState.settledPage == page && !pagerState.isScrollInProgress,
             onIncludedChange = { included -> onIncludedChange(key, included) },
@@ -173,11 +176,12 @@ private fun MediaPreviewPage(
     page: Int,
     metadata: LocalPreviewMetadata?,
     prepared: PreparedPhotoPreview?,
+    savedMediaType: String?,
     included: Boolean,
     active: Boolean,
     onIncludedChange: (Boolean) -> Unit,
 ) {
-    val label = item.previewLabel(metadata, prepared?.mediaType)
+    val label = item.previewLabel(metadata, savedMediaType ?: prepared?.mediaType)
     Box(
         Modifier
             .fillMaxSize()

@@ -53,6 +53,7 @@
         "anchor": "fun MediaPreviewPager(",
         "test_ids": [
           "MED-001",
+          "MED-003",
           "MED-026"
         ]
       },

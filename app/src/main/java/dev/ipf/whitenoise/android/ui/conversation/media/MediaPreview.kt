@@ -46,6 +46,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.decodeAdmittedAttachmentImage
 import dev.ipf.whitenoise.android.media.decodeLocalPreviewStill
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
@@ -257,6 +258,7 @@ internal fun MediaPreviewScreen(
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),
@@ -303,6 +305,7 @@ internal fun MediaPreviewScreen(
             onAddDocuments = onAddDocuments,
             onEditMediaAt = onEditMediaAt,
             preparedPhotoPreviews = preparedPhotoPreviews,
+            preparedMedia = preparedMedia,
             preparingPhotoSlotIds = preparingPhotoSlotIds,
             nonEditableMediaSlotIds = nonEditableMediaSlotIds,
             nonEditableMediaDescriptions = nonEditableMediaDescriptions,
@@ -311,11 +314,7 @@ internal fun MediaPreviewScreen(
     }
 }
 
-/**
- * Staged attachments in app-theme colors: a pager of frames, a filmstrip and a Done action that applies
- * the frames the user unchecked. Output quality belongs to the photo editor, so nothing on this screen
- * re-encodes an attachment. Preview-only mode delegates Send back to the composer.
- */
+/** Done applies exclusions without re-encoding media. Preview-only mode delegates Send to the composer. */
 @Composable
 @Suppress("LongParameterList", "LongMethod", "UNUSED_PARAMETER", "CyclomaticComplexMethod")
 internal fun MediaPreviewContent(
@@ -330,6 +329,7 @@ internal fun MediaPreviewContent(
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),
@@ -381,8 +381,7 @@ internal fun MediaPreviewContent(
                             // not evidence of either, so a still whose probe is still in flight keeps
                             // its action rather than losing it for the life of the screen.
                             ?.takeIf { onEditMediaAt != null && !collection.gridMode }
-                            ?.takeIf { currentMetadata?.isVideo != true }
-                            ?.takeIf { currentMetadata?.isGif != true }
+                            ?.takeIf { currentMetadata?.isVideo != true && currentMetadata?.isGif != true }
                             ?.let { media ->
                                 MediaPreviewEditAction(
                                     enabled =
@@ -436,6 +435,7 @@ internal fun MediaPreviewContent(
                     pagerState = pagerState,
                     metadata = metadata,
                     prepared = preparedPhotoPreviews,
+                    preparedMedia = preparedMedia,
                     excluded = excluded.toSet(),
                     onIncludedChange = { key, included ->
                         excluded = if (included) excluded - key else (excluded + key).distinct()

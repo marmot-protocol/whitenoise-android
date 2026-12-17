@@ -16,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.AnimationSourceFixtures.gif
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.conversation.preparedPhotoPreviews
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,7 +51,7 @@ class ComposerRefusedPreviewTest {
     private fun renderPager(
         uri: Uri,
         isVideo: Boolean = false,
-        prepared: Map<String, PreparedPhotoPreview> = emptyMap(),
+        preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
         onIncludedChange: (String, Boolean) -> Unit = { _, _ -> },
     ) {
         val isGif = uri.lastPathSegment?.endsWith(".gif") == true
@@ -60,7 +62,8 @@ class ComposerRefusedPreviewTest {
                     items = listOf(item),
                     pagerState = rememberPagerState { 1 },
                     metadata = mapOf(uri to LocalPreviewMetadata(isVideo, displayName = null, isGif = isGif)),
-                    prepared = prepared,
+                    prepared = preparedPhotoPreviews(emptyMap(), preparedMedia),
+                    preparedMedia = preparedMedia,
                     excluded = emptySet(),
                     onIncludedChange = onIncludedChange,
                     onDismiss = {},
@@ -109,8 +112,25 @@ class ComposerRefusedPreviewTest {
     @Test
     fun restoredVideoUsesSavedTypeForTheFallbackAndInclusionControl() {
         val video = ComposerDocumentReaderTest.prepared("video/mp4", "clip.mp4")
-        val prepared = preparedPhotoPreviews(emptyMap(), mapOf("refused-slot" to video))
-        renderPager(Uri.parse("content://expired-picker/clip"), prepared = prepared)
+        renderPager(Uri.parse("content://expired-picker/clip"), preparedMedia = mapOf("refused-slot" to video))
+        awaitMediaLabel("Video")
+        composeRule.onNodeWithText("Photo").assertDoesNotExist()
+        composeRule.onNodeWithTag("conversation.media.inclusion.target").assertContentDescriptionEquals("Video")
+    }
+
+    /** File-backed drafts retain a type even though they have no inline bytes for the preview decoder. */
+    @Test
+    fun fileBackedVideoKeepsItsLabelAndCheckboxWhenPickerAccessExpires() {
+        val staged = ComposerDocumentReaderTest.prepared("video/mp4", "clip.mp4")
+        val video =
+            staged.copy(
+                attachment = staged.attachment.copy(plaintext = ByteArray(0)),
+                restoredFromNative = true,
+                storedBytes = 4096L,
+            )
+        val drafts = mapOf("refused-slot" to video)
+        assertTrue(preparedPhotoPreviews(emptyMap(), drafts).isEmpty())
+        renderPager(Uri.parse("content://expired-picker/clip"), preparedMedia = drafts)
         awaitMediaLabel("Video")
         composeRule.onNodeWithText("Photo").assertDoesNotExist()
         composeRule.onNodeWithTag("conversation.media.inclusion.target").assertContentDescriptionEquals("Video")
