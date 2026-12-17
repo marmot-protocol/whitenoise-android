@@ -48,7 +48,7 @@ internal class ConversationControllerReactions(
 
         val outcome =
             try {
-                convergeReactionIntent(owner, emoji, key, initialMine)
+                convergeReactionIntent(emoji, key, initialMine)
             } catch (cancel: CancellationException) {
                 recomputeReactions(optimisticReactionChanges.clearReactionIntent(optimisticId, target))
                 throw cancel
@@ -88,16 +88,17 @@ internal class ConversationControllerReactions(
 
     /** Drives native state toward the newest intent without blocking later optimistic taps. */
     private suspend fun convergeReactionIntent(
-        owner: ReactionMutationTarget,
         emoji: String,
         key: Pair<String, String>,
         initialMine: Boolean,
     ): ReactionIntentDrainOutcome =
-        drainReactionIntent(key, reactionIntentConflator, initialMine) { commitMine ->
-            retryBusyReactionMutation(
-                stillDesired = { reactionIntentConflator.latest(key)?.desiredMine == commitMine },
-            ) {
-                if (commitMine) {
+        drainReactionIntent(key, reactionIntentConflator, initialMine) { intent ->
+            fun isCurrent() = reactionIntentConflator.latest(key) === intent
+
+            // The group lock may outlive this tap, even if a later tap chooses the same state.
+            val owner = intent.owner.copy(stillAvailable = { isCurrent() && intent.owner.stillAvailable() })
+            retryBusyReactionMutation(stillDesired = ::isCurrent) {
+                if (intent.desiredMine) {
                     controller.commitReactionAdd(owner, emoji) {
                         if (controller.window
                                 .references(owner.messageId)
@@ -176,7 +177,7 @@ internal class ConversationControllerReactions(
             val desired = !base
             optimisticReactionChanges[overlay] = OptimisticReactionChange(target, emoji, add = desired)
             recomputeReactions(setOf(target))
-            val submitted = reactionIntentConflator.submit(key, desired)
+            val submitted = reactionIntentConflator.submit(key, desired, owner)
             onLocalIntent(desired)
             base.takeIf { submitted.shouldDrain }
         }
@@ -230,26 +231,28 @@ internal class ConversationControllerReactions(
     }
 }
 
-/** Reactions must wait for a blocked leave to be resolved, even with seeded membership. */
+/** A seeded member may react, but a blocked leave or a pending invitation still takes precedence. */
+internal fun ConversationController.canPublishReaction(): Boolean {
+    if (showsBlockedLeave || dmPeerBlocked || group.pendingConfirmation) return false
+    return canAcceptReaction(
+        accountRef = conversationAccountRef,
+        membersVerified = membersVerified,
+        isSelfMember = isSelfMember,
+        seededSelfMember = seededSelfMember,
+        selfLeft = selfMembership.selfLeft,
+        unrecoverable = group.unrecoverable,
+        disbanding = group.disbanding,
+        disbanded = group.isRetired,
+    )
+}
+
+/** Capture the account and message at admission, preserving the caller's live target check. */
 private fun ConversationController.reactionTarget(
     message: AppMessageRecordFfi,
     stillAvailable: () -> Boolean,
 ): ReactionMutationTarget? {
     val accountRef = conversationAccountRef
-    val blocked = showsBlockedLeave || dmPeerBlocked || group.pendingConfirmation
-    if (
-        blocked ||
-        !canAcceptReaction(
-            accountRef = accountRef,
-            membersVerified = membersVerified,
-            isSelfMember = isSelfMember,
-            seededSelfMember = seededSelfMember,
-            selfLeft = selfMembership.selfLeft,
-            unrecoverable = group.unrecoverable,
-            disbanding = group.disbanding,
-            disbanded = group.isRetired,
-        )
-    ) {
+    if (!canPublishReaction()) {
         appState.present(R.string.toast_reaction_failed)
         return null
     }

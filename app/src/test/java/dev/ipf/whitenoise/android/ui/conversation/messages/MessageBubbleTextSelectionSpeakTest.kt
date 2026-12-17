@@ -260,7 +260,7 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
     @Test
     fun doubleTapOwnMessageTextOpensEditWhileReadAloudIsIdle() {
         val engine = FakeSessionEngine()
-        val appState = appStateWithTts(engine)
+        val appState = appStateWithTts(engine).apply { swipePreferences.setDoubleTapReaction("👍") }
         val item = ownTimelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         renderSingleBubble(item, controller, appState)
@@ -360,7 +360,7 @@ class MessageBubbleTextSelectionSpeakTest : MessageBubbleTextGestureFixture() {
     @Test
     fun doubleTapOwnMessageTextSeeksWhileReadAloudOwnsTheConversation() {
         val engine = FakeSessionEngine()
-        val appState = appStateWithTts(engine)
+        val appState = appStateWithTts(engine).apply { swipePreferences.setDoubleTapReaction("👍") }
         val item = ownTimelineMessage("First sentence. Second sentence.")
         val controller = conversationController(appState)
         val started =

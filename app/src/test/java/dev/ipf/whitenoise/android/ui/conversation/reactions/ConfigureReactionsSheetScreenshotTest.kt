@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -87,6 +88,36 @@ class ConfigureReactionsSheetScreenshotTest : ShotsComposeV2Test() {
         captureScreenRoboImage("src/test/snapshots/configure_reactions_seven_rtl_large_font.png")
     }
 
+    /** Selecting the shortcut only changes the draft. Reset clears the selection. */
+    @Test
+    fun doubleTapChoiceRemainsADraftUntilDone() {
+        val selected = mutableListOf<String?>()
+        val applied = mutableListOf<List<String>>()
+        render(
+            current = RecentEmojiList.DefaultQuickChoices,
+            onApply = { applied += it },
+            onDoubleTapChange = { selected += it },
+        )
+        composeRule.onNodeWithText("Double-tap reaction").performClick()
+        composeRule.onNodeWithText("😂").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("😂").assertIsDisplayed()
+        assertEquals(listOf("😂"), selected)
+        assertEquals(emptyList<List<String>>(), applied)
+        composeRule.onNodeWithText("Reset").performClick()
+        assertEquals(listOf("😂", null), selected)
+    }
+
+    /** Removing the chosen slot also clears the shortcut, even if the emoji is added again later. */
+    @Test
+    fun removingSelectedReactionClearsShortcut() {
+        val changes = mutableListOf<String?>()
+        render(current = EIGHT_CHOICES, initialReaction = "🚀", onDoubleTapChange = { changes += it })
+        composeRule.onNodeWithContentDescription("Remove reaction 7, 🚀").performClick()
+        composeRule.onNodeWithText("Off").assertIsDisplayed()
+        assertEquals(listOf<String?>(null), changes)
+    }
+
     private fun render(
         current: List<String>,
         darkTheme: Boolean = false,
@@ -94,8 +125,11 @@ class ConfigureReactionsSheetScreenshotTest : ShotsComposeV2Test() {
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         onApply: (List<String>) -> Unit = {},
+        initialReaction: String? = null,
+        onDoubleTapChange: (String?) -> Unit = {},
         onPickSlot: (Int, List<String>) -> Unit = { _, _ -> },
     ) {
+        val reaction = mutableStateOf(initialReaction)
         composeRule.setContent {
             ShotsTheme(
                 darkTheme = darkTheme,
@@ -107,6 +141,11 @@ class ConfigureReactionsSheetScreenshotTest : ShotsComposeV2Test() {
                     current = current,
                     onDismiss = {},
                     onApply = onApply,
+                    doubleTapReaction = reaction.value,
+                    onDoubleTapChange = {
+                        reaction.value = it
+                        onDoubleTapChange(it)
+                    },
                     onPickSlot = onPickSlot,
                 )
             }

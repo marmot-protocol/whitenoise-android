@@ -119,6 +119,7 @@ private fun MessageBubbleSheets(
                     } else {
                         {
                             surfaces.configureReactionsDraft = quickReactionEmojis
+                            surfaces.doubleTapReactionDraft = appState.swipePreferences.state.doubleTapReaction
                             surfaces.emojiPickerOpen = false
                             surfaces.customizeReactionsOpen = true
                         }
@@ -127,21 +128,7 @@ private fun MessageBubbleSheets(
         }
     }
     if (surfaces.customizeReactionsOpen && !deleted) {
-        val onQuickReactionsSave = inputs.onQuickReactionsSave
-        ConfigureReactionsSheet(
-            current = surfaces.configureReactionsDraft,
-            onDismiss = { surfaces.customizeReactionsOpen = false },
-            onApply = { choices ->
-                onQuickReactionsSave(choices)
-                surfaces.customizeReactionsOpen = false
-            },
-            onPickSlot = { index, draft ->
-                surfaces.configureReactionsDraft = draft
-                surfaces.configureReactionSlot = index
-                surfaces.customizeReactionsOpen = false
-                surfaces.emojiPickerOpen = true
-            },
-        )
+        ReactionConfiguration(appState, surfaces, inputs)
     }
     val editState = inputs.editState
     if (surfaces.editHistoryOpen && !deleted && editState != null) {
@@ -255,3 +242,32 @@ internal fun messageDetailsAttachmentLabels(record: AppMessageRecordFfi): List<S
     MediaReferenceSupport
         .parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL)
         .map { it.attachmentLabel.ifBlank { it.mediaType } }
+
+/** Keeps the shortcut in the slot picker draft until Done applies both choices. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ReactionConfiguration(
+    appState: WhiteNoiseAppState,
+    surfaces: MessageBubbleSurfaceState,
+    inputs: MessageBubbleOverlayInputs,
+) {
+    val onQuickReactionsSave = inputs.onQuickReactionsSave
+    ConfigureReactionsSheet(
+        current = surfaces.configureReactionsDraft,
+        doubleTapReaction = surfaces.doubleTapReactionDraft,
+        onDoubleTapChange = { surfaces.doubleTapReactionDraft = it },
+        onDismiss = { surfaces.customizeReactionsOpen = false },
+        onApply = { choices ->
+            val reaction = surfaces.doubleTapReactionDraft?.takeIf { it in choices }
+            appState.swipePreferences.setDoubleTapReaction(reaction)
+            onQuickReactionsSave(choices)
+            surfaces.customizeReactionsOpen = false
+        },
+        onPickSlot = { index, draft ->
+            surfaces.configureReactionsDraft = draft
+            surfaces.configureReactionSlot = index
+            surfaces.customizeReactionsOpen = false
+            surfaces.emojiPickerOpen = true
+        },
+    )
+}

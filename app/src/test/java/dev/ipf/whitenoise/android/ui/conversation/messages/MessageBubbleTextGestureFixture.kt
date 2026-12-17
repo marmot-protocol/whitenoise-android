@@ -218,6 +218,7 @@ abstract class MessageBubbleTextGestureFixture {
                 appState = appState,
                 textSelectionMode = textSelectionMode,
                 onTextSelectionModeChange = onTextSelectionModeChange,
+                quickReactionEmojis = dev.ipf.whitenoise.android.core.RecentEmojiList.DefaultQuickChoices,
                 isActionMenuOpen = isActionMenuOpen,
                 onActionMenuOpenChange = onActionMenuOpenChange,
                 ttsHighlightPassage = timelineRowTtsHighlightPassage(item.record.messageIdHex, ttsState),
