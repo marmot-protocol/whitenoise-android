@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,8 +49,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * [onSelect] alone a row is chosen and the caller closes; without it the rows only read. [onDone] pins a Done button.
  * Items that carry a [WhiteNoisePickerItem.chat] draw the chat list's own row through [appState].
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseEntityPickerSheet(
     title: String,
@@ -64,12 +64,39 @@ fun WhiteNoiseEntityPickerSheet(
     rowTagPrefix: String = "entity.choice",
     appState: WhiteNoiseAppState? = null,
 ) {
-    var query by rememberSaveable(title) { mutableStateOf("") }
+    val search = rememberSaveable(title) { mutableStateOf("") }
     val selectedCount = if (multiple && onSelect != null) items.count { it.id in selectedIds } else 0
-    var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount, query = query)
+    var showingSelected by rememberSelectedFilterState(title, selectedCount = selectedCount, query = search.value)
     // An emptied selection falls back to the whole list.
     val narrowed = showingSelected && selectedCount > 0
-    val visible = entityPickerRows(items, query, selectedIds.takeIf { narrowed })
+    val visible = entityPickerRows(items, search.value, selectedIds.takeIf { narrowed })
+    WhiteNoiseEntityPickerSheet(search, title, description, searchTag, onDismiss) { terminal ->
+        WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
+            if (show) search.value = ""
+            showingSelected = show
+        })
+        WhiteNoiseEntityPickerList(visible, selectedIds, multiple, onSelect, terminal, rowTagPrefix, appState)
+        if (onDone != null) {
+            WhiteNoiseButton(
+                onClick = { terminal.close(onDone) },
+                modifier = Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
+            ) { Text(selectionConfirmLabel(stringResource(R.string.done), selectedCount)) }
+        }
+    }
+}
+
+/** Shared search and dismissal for both title-filtered entities and pre-ranked member rows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+@Suppress("FunctionNaming")
+internal fun WhiteNoiseEntityPickerSheet(
+    search: MutableState<String>,
+    title: String,
+    description: String?,
+    searchTag: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.(SheetTerminalMotion) -> Unit,
+) {
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
     val maxHeight = with(LocalDensity.current) { (windowHeightPx * SHEET_HEIGHT_SHARE).toDp() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -105,8 +132,8 @@ fun WhiteNoiseEntityPickerSheet(
                 )
             }
             WhiteNoiseCompactSearchField(
-                value = query,
-                onValueChange = { if (terminal.acceptsInput) query = it },
+                value = search.value,
+                onValueChange = { if (terminal.acceptsInput) search.value = it },
                 placeholder = stringResource(R.string.folder_search),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier =
@@ -117,17 +144,7 @@ fun WhiteNoiseEntityPickerSheet(
                             vertical = WhiteNoiseSpacing.Related,
                         ).testTag(searchTag),
             )
-            WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
-                if (show) query = ""
-                showingSelected = show
-            })
-            WhiteNoiseEntityPickerList(visible, selectedIds, multiple, onSelect, terminal, rowTagPrefix, appState)
-            if (onDone != null) {
-                WhiteNoiseButton(
-                    onClick = { terminal.close(onDone) },
-                    modifier = Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
-                ) { Text(selectionConfirmLabel(stringResource(R.string.done), selectedCount)) }
-            }
+            content(terminal)
         }
     }
 }

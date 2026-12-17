@@ -21,7 +21,7 @@ name: groups-transfer-admin-cancel
 - tapOn:
     id: chat_info.transfer_admin
 - assertVisible:
-    text: Transfer administration
+    text: Choose an admin
 - assertVisible:
     text: Maestro Bob
 - back

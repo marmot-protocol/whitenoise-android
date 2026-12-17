@@ -1283,7 +1283,8 @@
     <string name="sole_admin_transfer_hint">You\'re the only admin. Transfer admin to leave or step down.</string>
     <string name="sole_admin_leave_blocked_title">Transfer admin first</string>
     <string name="sole_admin_leave_blocked_message">You\'re the only admin of this group. Transfer admin to another member before you leave.</string>
-    <string name="transfer_admin_picker_subtitle">Pick a member to make admin. You\'ll step down right away.</string>
+    <string name="transfer_admin_picker_title">Choose an admin</string>
+    <string name="transfer_admin_picker_subtitle">You’ll step down when you confirm.</string>
     <string name="transfer_admin_no_candidates">No other members to transfer admin to.</string>
     <string name="toast_couldnt_load_mls_state">Couldn\'t load MLS state</string>
     <string name="toast_couldnt_load_push_debug_info">Couldn\'t load push delivery info</string>
