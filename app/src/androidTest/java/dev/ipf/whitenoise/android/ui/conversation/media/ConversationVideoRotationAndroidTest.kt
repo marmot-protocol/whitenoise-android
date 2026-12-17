@@ -38,6 +38,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -84,6 +85,7 @@ class ConversationVideoRotationAndroidTest {
     /** Pins portrait, creates the production controller, and installs a hash-verified local fixture. */
     @Before
     fun setUp() {
+        setEphemeralPlaybackAppBackgrounded(false)
         requestOrientationAndAwait(
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             expectedOrientation = Configuration.ORIENTATION_PORTRAIT,

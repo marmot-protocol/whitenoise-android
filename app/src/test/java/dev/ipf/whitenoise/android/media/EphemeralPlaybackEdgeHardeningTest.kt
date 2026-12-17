@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import android.app.Activity
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.AppForegroundActivities
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackEphemeralHold
 import dev.ipf.whitenoise.android.audio.VoicePlaybackPlayer
@@ -561,6 +563,44 @@ class EphemeralPlaybackEdgeHardeningTest {
 
             assertNull("pausing while backgrounded must tear down the player", VoicePlaybackController.state.value.key)
             assertFalse("pausing while backgrounded must delete the ephemeral voice file", voiceFile.exists())
+        }
+
+    /** Opening and closing an untracked activity (e.g. widget config) never clears backgrounded voice teardown. */
+    @Test
+    fun untrackedActivityStartAndStopPreservesBackgroundVoicePauseTeardown() =
+        runTest {
+            installVoicePlayerFactory { _, _ -> FakeVoicePlayer() }
+            val tracked = Activity()
+            val untracked = Activity()
+            val foreground =
+                AppForegroundActivities(
+                    tracks = { it === tracked },
+                    hostsConversation = { it === tracked },
+                    onConversationHostChanged = {},
+                    onChanged = { _, fg -> setEphemeralPlaybackAppBackgrounded(!fg, context.cacheDir) },
+                )
+            foreground.onActivityPostStarted(tracked)
+
+            val ref = reference("audio/mp4", sourceEpoch = 15uL)
+            val voiceFile =
+                materializeVoiceAttachmentSource(context, "untracked-bg-voice", 0, ref) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(6, 5, 4))
+                }
+            assertEquals(
+                VoicePlaybackController.PlaybackStartResult.Started,
+                VoicePlaybackController.play("untracked-bg-voice#0#15", voiceFile),
+            )
+
+            // Main activity backgrounds while voice plays; an untracked activity then opens and closes.
+            foreground.onActivityPostStopped(tracked)
+            foreground.onActivityPostStarted(untracked)
+            foreground.onActivityPostStopped(untracked)
+            assertTrue("untracked activity must keep backgrounded flag", EphemeralPlaybackStore.isAppBackgrounded())
+
+            VoicePlaybackController.pause()
+            deferredDeletes.drain()
+            assertNull("pause after untracked activity must stop player", VoicePlaybackController.state.value.key)
+            assertFalse("pause after untracked activity must delete voice file", voiceFile.exists())
         }
 
     private fun reference(

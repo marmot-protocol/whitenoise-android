@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
@@ -91,6 +92,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +116,12 @@ class ConversationVoiceDownloadProductionAndroidTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** Clears process-wide background state that an earlier MainActivity test in the same shard may have left set. */
+    @Before
+    fun resetBackgroundState() {
+        setEphemeralPlaybackAppBackgrounded(false)
+    }
 
     /** A newer explicit history jump remains authoritative when the held download completes. */
     @Test

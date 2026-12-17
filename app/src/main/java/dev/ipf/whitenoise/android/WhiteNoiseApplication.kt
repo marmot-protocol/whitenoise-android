@@ -159,7 +159,6 @@ open class WhiteNoiseApplication :
             tracks = { it is MainActivity || it is ConversationCameraActivity },
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
-            onUntrackedActivityStarted = { setEphemeralPlaybackAppBackgrounded(false) },
             onChanged = { activity, foreground ->
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
