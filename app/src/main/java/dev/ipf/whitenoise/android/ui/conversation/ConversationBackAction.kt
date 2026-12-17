@@ -31,8 +31,8 @@ internal fun conversationBackAction(
  *
  * A paused drag may hold the inset below its target indefinitely. Count only
  * consecutive frames at the same target. Foreground callers cancel on close.
- * A menu restoring a hidden keyboard can see the previous hide finish first,
- * so it requires a positive target and bounds this wait with its own timeout.
+ * A nonzero inset can belong to the previous hide. For a menu, wait for
+ * an opening target before allowing Back to settle at zero.
  */
 internal suspend fun awaitImeInsetAtTarget(
     stableFramesRequired: Int = 2,
@@ -43,12 +43,14 @@ internal suspend fun awaitImeInsetAtTarget(
 ) {
     var stableFrames = 0
     var previousTarget: Int? = null
+    var returning = !requireOpen || readTargetInset() > 0
     while (true) {
         awaitFrame()
         val target = readTargetInset()
         if (previousTarget != target) stableFrames = 0
         previousTarget = target
-        val reached = (!requireOpen || target > 0) && readInset() == target
+        if (target > 0) returning = true
+        val reached = returning && readInset() == target
         stableFrames = if (reached) stableFrames + 1 else 0
         if (stableFrames >= stableFramesRequired.coerceAtLeast(1)) return
     }

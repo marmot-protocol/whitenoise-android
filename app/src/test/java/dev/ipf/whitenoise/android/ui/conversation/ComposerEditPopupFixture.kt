@@ -59,7 +59,8 @@ internal class ComposerEditPopupFixture(
     private val rule: ComposeContentTestRule,
     private val readIme: (() -> EditImeMetrics)? = null,
 ) {
-    private val sendMotion = ComposerSendMotion()
+    // Keep the sentinel fill stable as the measured bubble widens toward the fixture composer.
+    private val sendMotion = ComposerSendMotion().apply { sourceFill = Color.Magenta }
     private var editingId by mutableStateOf<String?>(null)
     private var menuOpen by mutableStateOf(true)
     private var dismissals = 0

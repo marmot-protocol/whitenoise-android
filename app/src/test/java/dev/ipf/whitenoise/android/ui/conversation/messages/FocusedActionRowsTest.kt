@@ -52,6 +52,19 @@ class FocusedActionRowsTest {
     }
 
     @Test
+    fun tallerSecondaryActionAboveStandaloneDisclosureReachesFullSize() {
+        val rows = FocusedActionRows(listOf(110, 150), listOf(48, 72, 48), 2, 1, disclosurePairs = false)
+        val slot = rows.position(1)
+        for (step in 0..100) {
+            val edge = rows.disclosure(step / 100f, 170)
+            val fraction = rows.revealed(1, edge)
+            assertTrue(slot.y + 72 * fraction <= edge.top)
+            if (step == 0) assertEquals(0f, fraction)
+            if (step == 100) assertEquals(1f, fraction)
+        }
+    }
+
+    @Test
     fun wrappedLabelsUseTheirMeasuredHeight() {
         val rows =
             FocusedActionRows(listOf(180), listOf(68, 96, 72, 120), 2, 1, disclosurePairs = false)

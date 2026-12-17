@@ -376,7 +376,11 @@ class ComposerEditStartCoverageTest {
         }
         assertEquals("No guessed dock at 368 ms", sourceTop, frames.last().bounds.top, 0.5f)
         assertTrue("The popup hasn't finished before the dock wait ends", motion.popupChromeAlpha() > 0f)
-        composeRule.mainClock.advanceTimeBy(112)
+        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.onRoot().captureToImage()
+        assertEquals("No false landing at 608 ms", sourceTop, frames.last().bounds.top, 0.5f)
+        assertTrue("The cold lead keeps widening", frames.last().bounds.width > previous.width + 1f)
+        composeRule.mainClock.advanceTimeBy(EDIT_COLD_DOCK_LIMIT_MILLIS - 608 + 80)
         motion.assertDescentInProgress()
         composeRule.onRoot().captureToImage()
         assertTrue("The fallback lands toward the real editor", frames.last().bounds.top > sourceTop + 1f)
@@ -524,10 +528,14 @@ class ComposerEditStartCoverageTest {
         val travel = (p - departure.progress) / (1f - departure.progress)
         assertTrue("Keep moving from the last width", travel in 0.01f..<1f)
         assertEquals(editFlightBounds(start, targetSurface, p, travel), frames.last().bounds)
-        composeRule.mainClock.advanceTimeBy(96)
+        val surface = checkNotNull(send.sourceSurface?.screenBounds())
+        composeRule.publishEditMotionState { live.intValue = 310 }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onRoot().captureToImage()
+        assertTrue("Rising keyboard must clear the bubble", frames.last().bounds.bottom <= surface.bottom - 90f + 0.5f)
+        composeRule.mainClock.advanceTimeBy(80)
         composeRule.onRoot().captureToImage()
         assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
-        val surface = checkNotNull(send.sourceSurface?.screenBounds())
         composeRule.publishEditMotionState {
             live.intValue = 300
             target.intValue = 0

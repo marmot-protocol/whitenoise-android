@@ -57,7 +57,12 @@ internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 
 // Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
 internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
+
+// Keep a committed bubble moving below the reveal threshold for cold keyboards that report late.
+internal const val EDIT_COLD_DOCK_LIMIT_MILLIS = 672L
 private const val EDIT_LEAD_END = 0.40f
+private const val EDIT_COLD_LEAD_END = 0.52f
+private val EditColdLead = CubicBezierEasing(0.09f, 0.44f, 0.42f, 0.82f)
 private val EditLead = CubicBezierEasing(0.12f, 0.42f, 0.53f, 0.83f)
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
@@ -119,9 +124,6 @@ internal data class EditImeMetrics(
     val destinationReady: Boolean
         get() = !usesImeProjection || hasDockedTarget || (heldImeBottomPx == null && (imeVisible || imeStartedRising))
 
-    val wakeDetected: Boolean
-        get() = hasDockedTarget || imeBottomPx > navBottomPx
-
     /** A still-closing IME can leave live inset values while the menu owns the composer height. */
     val imeStartedRising: Boolean
         get() = imeBottomPx > navBottomPx && (heldImeBottomPx == null || hasDockedTarget)
@@ -177,7 +179,7 @@ internal class EditFlightImeState(
 
     /** Retain the announced dock until the live inset settles or the projection eases away. */
     private var dockTargetPx by mutableStateOf<Int?>(null)
-    private var followLiveEdge by mutableStateOf(false)
+    private var drawnDockPx: Float? = null
     private var placedInsetPx by mutableStateOf<Int?>(null)
     private val liftWeight = Animatable(1f)
 
@@ -187,7 +189,6 @@ internal class EditFlightImeState(
     /** Start at the held or measured dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
         initialDockPx = metrics.initialDockPx.toFloat()
-        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
     }
 
     /** Pair inset changes with the composer position that applied them. A detached composer has no placement. */
@@ -198,8 +199,8 @@ internal class EditFlightImeState(
     /** Morph only the residual difference when the actual keyboard reports a different height. */
     suspend fun measureDock(metrics: EditImeMetrics) {
         // A retarget starts from the landing drawn now, even mid-adjustment, so it never jumps or doubles back.
-        // Drawing floors each dock at the live inset before blending, so rebase on the drawn lift, not the raw docks.
-        val shown = dockTargetPx?.let { projectedLiftPx(metrics) + (placedInsetPx ?: metrics.composerInsetPx) }
+        // A target change can arrive together with a lower live inset. Keep the prior frame's floor.
+        val shown = dockTargetPx?.let { drawnDockPx ?: (projectedLiftPx(metrics) + appliedInset(metrics)) }
         if (shown != null) {
             initialDockPx = shown
             toMeasuredDock.snapTo(0f)
@@ -214,8 +215,9 @@ internal class EditFlightImeState(
     /** Back may clear the target before the keyboard starts moving down. Keep the current landing steady. */
     fun pinDockTarget(metrics: EditImeMetrics) {
         dockTargetPx = metrics.imeTargetBottomPx.takeIf { it > metrics.navBottomPx }
-        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.wakeDetected
     }
+
+    private fun appliedInset(metrics: EditImeMetrics): Int = placedInsetPx ?: metrics.composerInsetPx
 
     /** Follow the known destination without letting a rising keyboard cover the moving message. */
     fun verticalProgress(
@@ -223,14 +225,15 @@ internal class EditFlightImeState(
         projected: Rect,
         live: Rect,
         progress: Float,
+        metrics: EditImeMetrics? = null,
     ): Float {
         val start = landingStartProgress
         val travel = start?.let { ((progress - it) / (1f - it)).coerceIn(0f, 1f) } ?: 0f
-        return if (imeCoupled && (followLiveEdge || start == null)) {
-            editVerticalProgress(source, projected, live, travel)
-        } else {
-            travel
-        }
+        if (!imeCoupled || metrics?.usesImeProjection == false) return travel
+        // A held composer reserves space before the keyboard appears. Placement can also lag a live resize.
+        val gap = metrics?.let { appliedInset(it) - maxOf(it.imeBottomPx, it.navBottomPx) } ?: 0
+        val edge = if (gap == 0) live else live.translate(0f, gap.toFloat())
+        return editVerticalProgress(source, projected, edge, travel)
     }
 
     /** Checks whether the projected landing point has caught up with the live composer. */
@@ -242,7 +245,7 @@ internal class EditFlightImeState(
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
     private fun projectedLiftPx(ime: EditImeMetrics): Float {
         val target = dockTargetPx ?: ime.imeTargetBottomPx
-        val applied = placedInsetPx ?: ime.composerInsetPx
+        val applied = appliedInset(ime)
         // The menu still reserves the last measured keyboard. A transient shorter target
         // (e.g. before the suggestion strip attaches) must never push the editor below it.
         // MenuImeBackdrop already returns a genuinely shorter keyboard to its live edge.
@@ -273,17 +276,21 @@ internal class EditFlightImeState(
     fun effectiveLiftPx(
         metrics: EditImeMetrics,
         maxSafeLiftPx: Float,
+        recordDraw: Boolean = false,
     ): Float {
         if (!imeCoupled || aligned) return 0f
         val weighted = projectedLiftPx(metrics) * liftWeight.value.coerceIn(0f, 1f)
-        return weighted.coerceAtMost(maxSafeLiftPx.coerceAtLeast(0f))
+        val lift = weighted.coerceAtMost(maxSafeLiftPx.coerceAtLeast(0f))
+        // Popup and layer queries can precede the overlay draw. Only record a landing that was shown.
+        if (recordDraw) drawnDockPx = appliedInset(metrics) + lift
+        return lift
     }
+}
 
-    /** Alpha of the real composer pill, revealed during the late part of the flight [progress]. */
-    fun composerSurfaceAlpha(progress: Float): Float {
-        val elapsed = progress - EDIT_COMPOSER_REVEAL_START
-        return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
-    }
+/** Reveal the live composer underneath the still opaque bubble. */
+internal fun editComposerSurfaceAlpha(progress: Float): Float {
+    val elapsed = progress - EDIT_COMPOSER_REVEAL_START
+    return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
 }
 
 /** Fade the traveling shell as the real composer takes over. */
@@ -305,17 +312,22 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
     progress: AnimationState<Float, AnimationVector1D>,
     readMetrics: () -> EditImeMetrics,
 ) = coroutineScope {
+    val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val canLead = scaledEditFlightDuration(scale) != null
+    val cold = state.imeCoupled && canLead && readMetrics().heldImeBottomPx == null
     val keyboard =
         launch(start = CoroutineStart.UNDISPATCHED) {
             if (state.imeCoupled) {
-                withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) {
-                    snapshotFlow(readMetrics).first { it.destinationReady }
+                val destination = snapshotFlow(readMetrics)
+                val dock = withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) { destination.first { it.destinationReady } }
+                if (dock == null && cold && isReleased) {
+                    withTimeoutOrNull(EDIT_COLD_DOCK_LIMIT_MILLIS - EDIT_IME_START_BUDGET_MILLIS) {
+                        destination.first { it.destinationReady }
+                    }
                 }
             }
         }
     awaitRelease()
-    val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val canLead = scaledEditFlightDuration(scale) != null
     if (!isReleased || !keyboard.isActive || !canLead) {
         keyboard.join()
         return@coroutineScope
@@ -324,8 +336,12 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
     val lead =
         launch(start = CoroutineStart.UNDISPATCHED) {
             // The wait budget is wall time. Leave enough distance for the measured landing.
-            val leadMillis = (EDIT_IME_START_BUDGET_MILLIS / scale).toInt().coerceAtLeast(1)
-            progress.animateTo(EDIT_LEAD_END, tween(leadMillis, easing = EditLead))
+            val budget = if (cold) EDIT_COLD_DOCK_LIMIT_MILLIS else EDIT_IME_START_BUDGET_MILLIS
+            val leadMillis = (budget / scale).toInt().coerceAtLeast(1)
+            progress.animateTo(
+                if (cold) EDIT_COLD_LEAD_END else EDIT_LEAD_END,
+                tween(leadMillis, easing = if (cold) EditColdLead else EditLead),
+            )
         }
     keyboard.join()
     lead.cancelAndJoin()
@@ -349,11 +365,11 @@ internal suspend fun runUnifiedEditFlight(
                     // An unheld keyboard can still change its docked height. A held restore keeps its first dock.
                     snapshotFlow(readMetrics)
                         .filter { it.imeTargetBottomPx > it.navBottomPx }
-                        .distinctUntilChangedBy { it.imeTargetBottomPx }
                         .transformWhile { metrics ->
                             emit(metrics)
                             metrics.heldImeBottomPx == null
-                        }.collectLatest(imeState::measureDock)
+                        }.distinctUntilChangedBy { it.imeTargetBottomPx }
+                        .collectLatest(imeState::measureDock)
                 }
             }
         try {

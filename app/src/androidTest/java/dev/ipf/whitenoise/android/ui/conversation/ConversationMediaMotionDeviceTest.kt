@@ -334,6 +334,7 @@ private class MediaDialogTrace {
     private val actions = StringBuilder()
     private val frames = StringBuilder()
     private val draws = ArrayList<PhotoDraw>()
+    private var published = emptyList<PhotoDraw>()
     private var active: Window? = null
     private var pass = -1
     private var source: Rect? = null
@@ -390,7 +391,10 @@ private class MediaDialogTrace {
     fun publish() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         try {
-            instrumentation.runOnMainSync { active?.let(::detach) }
+            instrumentation.runOnMainSync {
+                active?.let(::detach)
+                published = draws.toList()
+            }
         } finally {
             worker.quitSafely()
             worker.join(2_000L)
@@ -400,7 +404,7 @@ private class MediaDialogTrace {
             Bundle().apply {
                 putString("motion_actions_media_dialog", actions.toString())
                 putString("motion_frames_media_dialog", frames.toString())
-                putString("motion_draws_media_dialog", draws.joinToString(",") { it.encode() })
+                putString("motion_draws_media_dialog", published.joinToString(",") { it.encode() })
             },
         )
     }
@@ -409,7 +413,7 @@ private class MediaDialogTrace {
     fun assertTravelRecorded() {
         assertTrue("No renderer timing from the viewer window", frames.isNotEmpty())
         repeat(2) { index ->
-            val samples = draws.filter { it.pass == index }
+            val samples = published.filter { it.pass == index }
             val first = samples.first()
             assertTrue("Missing initial thumbnail for pass $index", first.source != null && first.progress == 0f)
             assertTrue("Missing opening travel", samples.any { !it.closing && it.inFlight })

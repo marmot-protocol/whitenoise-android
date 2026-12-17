@@ -51,8 +51,10 @@ import androidx.compose.ui.util.lerp as lerpFloat
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 internal const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 internal const val EDIT_COMPOSER_REVEAL_START = 0.56f
-internal const val EDIT_COMPOSER_REVEAL_SPAN = 0.44f
 internal const val EDIT_SHELL_FADE_START = 0.68f
+
+// The pill must cover the timeline before the moving text loses its opaque background.
+internal const val EDIT_COMPOSER_REVEAL_SPAN = EDIT_SHELL_FADE_START - EDIT_COMPOSER_REVEAL_START
 internal const val EDIT_SHELL_FADE_INTERVAL = 0.32f
 private const val EDIT_SURFACE_MIN_SCALE = 0.82f
 private const val EDIT_SURFACE_MAX_SCALE = 1.18f
@@ -178,13 +180,7 @@ internal class ComposerEditMotion {
      * preventing an empty composer rectangle from appearing before the bubble and keyboard align.
      */
     val composerSurfaceAlpha: Float
-        get() {
-            if (flight == null) return 1f
-            val p = progressState?.value ?: 0f
-            val imeState = activeImeState
-            return imeState?.composerSurfaceAlpha(p)
-                ?: ((p - EDIT_COMPOSER_REVEAL_START) / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
-        }
+        get() = editComposerSurfaceAlpha(handoffProgress)
 
     /** Both windows read this frame's projected edges, even when the popup draws first. */
     fun popupFlightBounds(
@@ -199,7 +195,7 @@ internal class ComposerEditMotion {
         val source = original.frameBoundsOnScreen
         val lift = if (metrics != null && state != null) state.effectiveLiftPx(metrics, live.top) else 0f
         val target = live.translate(0f, -lift)
-        val vertical = state?.verticalProgress(source, target, live, verticalProgress) ?: verticalProgress
+        val vertical = state?.verticalProgress(source, target, live, verticalProgress, metrics) ?: verticalProgress
         return editFlightBounds(source, target, handoffProgress, vertical)
     }
 
@@ -410,17 +406,17 @@ private fun DrawScope.drawEditFlightFrame(
     val canvasOrigin = imeState.canvasCoordinates?.canvasScreenOrigin() ?: return
     val source = active.source
     val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source)
-    val liftPx = imeState.effectiveLiftPx(metrics, maxSafeLiftPx = resolved.surface.top)
+    val liftPx = imeState.effectiveLiftPx(metrics, resolved.surface.top, recordDraw = true)
     val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
     val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
     val targetViewport = if (liftPx != 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
-    val vertical = imeState.verticalProgress(source.frameBoundsOnScreen, targetSurface, resolved.surface, progress)
-    val bounds = editFlightBounds(source.frameBoundsOnScreen, targetSurface, progress, vertical)
+    val origin = source.frameBoundsOnScreen
+    val vertical = imeState.verticalProgress(origin, targetSurface, resolved.surface, progress, metrics)
+    val bounds = editFlightBounds(origin, targetSurface, progress, vertical)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
     val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
     val shellAlpha = editShellAlpha(progress)
-
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
     val reflow = targetCache.reflowStart(source, destLayout, targetEditor, targetViewport)
@@ -440,7 +436,7 @@ private fun DrawScope.drawEditFlightFrame(
         )
     val anchorX =
         editTextAnchorX(
-            source.frameBoundsOnScreen,
+            origin,
             source.textBoundsOnScreen,
             targetSurface,
             targetEditor,

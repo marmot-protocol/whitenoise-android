@@ -64,6 +64,22 @@ class ComposerEditKeyboardStartTest {
         assertTrue(started)
     }
 
+    /** A cold dock announced after the initial timeout must not trigger a second landing. */
+    @Test
+    fun lateDockJoinsTheMovingPictureBeforeEditorReveal() {
+        picture.release()
+        start()
+        rule.mainClock.advanceTimeBy(400)
+        val widthAtTimeout = progress.value
+        rule.mainClock.advanceTimeBy(192)
+        assertFalse(started)
+        assertTrue(progress.value > widthAtTimeout)
+        assertTrue(progress.value < EDIT_COMPOSER_REVEAL_START)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(started)
+    }
+
     /** No dock or platform commit may hold the editor indefinitely. Both deadlines run concurrently. */
     @Test
     fun missingKeyboardAndCommitShareOneDeadline() {
@@ -197,6 +213,24 @@ class ComposerEditKeyboardStartTest {
         }
     }
 
+    /** A hold can begin with the existing target. Ignore later target changes during that hold. */
+    @Test
+    fun repeatedTargetStillTransfersOwnershipToTheMenu() {
+        metrics.value = EditImeMetrics(120, 220, 0, null)
+        val state = EditFlightImeState(imeCoupled = true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            LaunchedEffect(Unit) { runUnifiedEditFlight(progress, state) { metrics.value } }
+        }
+        rule.mainClock.advanceTimeBy(192)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(heldImeBottomPx = 120) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 300) }
+        rule.mainClock.advanceTimeBy(112)
+        assertEquals(100f, state.effectiveLiftPx(metrics.value, 600f), 0f)
+        rule.mainClock.advanceTimeBy(600)
+    }
+
     /** A second keyboard height mid-adjustment turns the landing around from where it is, not from the old target. */
     @Test
     fun secondRetargetStartsFromTheLandingOnScreen() {
@@ -209,6 +243,12 @@ class ComposerEditKeyboardStartTest {
         retargetTwice(liveInset = 200, firstDock = 180, secondDock = 240)
     }
 
+    /** A single update can lower the live edge while announcing a taller keyboard. */
+    @Test
+    fun fallingLiveInsetCannotLowerTheStartOfTheNextAdjustment() {
+        retargetTwice(liveInset = 200, firstDock = 180, secondDock = 240, placed = 120, nextLive = 140)
+    }
+
     /**
      * Docks the editor at 220 px over a keyboard at [liveInset], retargets to [firstDock], then to [secondDock]
      * halfway through that adjustment. The second adjustment starts at the drawn landing and settles on its dock.
@@ -217,27 +257,32 @@ class ComposerEditKeyboardStartTest {
         liveInset: Int,
         firstDock: Int,
         secondDock: Int,
+        placed: Int = liveInset,
+        nextLive: Int = liveInset,
     ) {
         val rising = EditImeMetrics(liveInset, 220, 0, null)
         metrics.value = rising
         val state = EditFlightImeState(imeCoupled = true)
-        val lift = { state.effectiveLiftPx(metrics.value, 600f) }
+        state.updateComposerPlacement(rising.copy(imeBottomPx = placed))
+        val lift = { state.effectiveLiftPx(metrics.value, 600f, recordDraw = true) }
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LaunchedEffect(Unit) { runUnifiedEditFlight(progress, state) { metrics.value } }
         }
         rule.mainClock.advanceTimeBy(240)
-        val docked = (220 - liveInset).toFloat()
+        val docked = (220 - placed).toFloat()
         assertEquals(docked, lift(), 0f)
         rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = firstDock) }
         rule.mainClock.advanceTimeBy(48)
         val shown = lift()
-        val firstLift = (maxOf(firstDock, liveInset) - liveInset).toFloat()
+        val firstLift = (maxOf(firstDock, liveInset) - placed).toFloat()
         assertTrue("The first adjustment is under way, got $shown", shown > minOf(docked, firstLift) + 1f)
         assertTrue("The first adjustment is under way, got $shown", shown < maxOf(docked, firstLift) - 1f)
-        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = secondDock) }
+        rule.publishEditMotionState {
+            metrics.value = rising.copy(imeBottomPx = nextLive, imeTargetBottomPx = secondDock)
+        }
         assertEquals("The second adjustment starts from the landing on screen", shown, rule.runOnIdle { lift() }, 0.01f)
-        val settled = (secondDock - liveInset).toFloat()
+        val settled = (secondDock - placed).toFloat()
         var distance = abs(settled - shown)
         repeat(8) {
             rule.mainClock.advanceTimeByFrame()

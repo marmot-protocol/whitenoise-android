@@ -196,6 +196,20 @@ class MenuImeBackdropTest {
             assertEquals(300 to 300, current)
         }
 
+    /** Back during a returning keyboard must hand off as soon as the closed inset settles. */
+    @Test fun dismissingDuringRestoreReleasesTheHoldAtZero() =
+        runTest {
+            var current = 120 to 300
+            val frames = ArrayDeque(listOf(160 to 300, 80 to 0, 0 to 0, 0 to 0))
+            awaitMenuImeRestore(
+                readInset = { current.first },
+                readTargetInset = { current.second },
+                awaitFrame = { current = frames.removeFirst() },
+            )
+            assertEquals(0, frames.size)
+            assertEquals(0L, testScheduler.currentTime)
+        }
+
     /** Checks the restore wait deadline and a continuous release to a closed keyboard. */
     @Test fun failedRestorationWaitIsBoundedAndZeroEndpointReleasesContinuously() =
         runTest {

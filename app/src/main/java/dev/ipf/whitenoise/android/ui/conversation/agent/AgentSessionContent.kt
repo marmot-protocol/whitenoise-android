@@ -57,7 +57,11 @@ internal fun AgentSessionContent(
             }
             AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(item.rowId, expanded)) {
                 // Each setting already animates its height. An outer size tween would lag behind it.
-                AgentSessionControls(session, actions, Modifier.padding(horizontal = WhiteNoiseSpacing.Related))
+                AgentSessionControls(
+                    session,
+                    actions.copy(enabled = expanded && actions.enabled),
+                    Modifier.padding(horizontal = WhiteNoiseSpacing.Related),
+                )
             }
         }
     }

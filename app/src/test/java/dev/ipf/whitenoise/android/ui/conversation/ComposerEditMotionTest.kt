@@ -440,7 +440,11 @@ class ComposerEditMotionTest {
             composeRule.waitForIdle()
             composeRule.onRoot().captureToImage()
             val progress = editMotion.handoffProgress
-            assertTrue("Flight advances smoothly ($progress <= $previousProgress)", progress > previousProgress)
+            if (previousProgress == 1f) {
+                assertEquals("The landed bubble stays put while the keyboard finishes", 1f, progress, 0f)
+            } else {
+                assertTrue("Flight advances smoothly ($progress <= $previousProgress)", progress > previousProgress)
+            }
             previousProgress = progress
             val expectedBackdrop = editBackdropPresence(progress)
             assertEquals(

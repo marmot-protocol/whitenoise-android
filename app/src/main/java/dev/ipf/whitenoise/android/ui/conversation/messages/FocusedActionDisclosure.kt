@@ -182,8 +182,10 @@ internal class FocusedActionRows(
                 val inside = (edge.top + height - top).toFloat() / height
                 minOf(beside, inside)
             } else {
-                val room = edge.top - maxOf(compact.y, top + gap)
-                room.toFloat() / height
+                // An unpaired disclosure can start below a taller cell in the preceding row.
+                val start = maxOf(compact.y, top + gap)
+                val distance = minOf(height, expanded.y - start).coerceAtLeast(1)
+                (edge.top - start).toFloat() / distance
             }
         return fraction.coerceIn(0f, 1f)
     }

@@ -73,14 +73,23 @@ class ComposerEditGeometryTest {
         }
     }
 
+    /** Keep timeline text out of the moving bubble even when a frame skips across the handoff. */
+    @Test
+    fun editorCoversTheTimelineBeforeTheBubbleFades() {
+        for (frame in 0..100) {
+            val progress = frame / 100f
+            val uncovered = (1f - editShellAlpha(progress)) * (1f - editComposerSurfaceAlpha(progress))
+            assertEquals(0f, uncovered, 0f)
+        }
+    }
+
     /** No frame may draw real editor controls while the whole conversation is blurred. */
     @Test
     fun backdropClearsBeforeTheComposerAppears() {
-        val flight = EditFlightImeState(imeCoupled = true)
         for (frame in 0..100) {
             val progress = frame / 100f
             val blur = editBackdropPresence(progress)
-            assertEquals(0f, blur * flight.composerSurfaceAlpha(progress), 0f)
+            assertEquals(0f, blur * editComposerSurfaceAlpha(progress), 0f)
         }
     }
 }

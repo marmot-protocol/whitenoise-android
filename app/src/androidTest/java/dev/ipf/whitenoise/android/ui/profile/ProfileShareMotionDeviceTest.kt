@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Point
 import android.os.SystemClock
 import android.view.Surface
+import android.view.inspector.WindowInspector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -194,7 +195,11 @@ class ProfileShareMotionDeviceTest {
         waitUntil(IME_TIMEOUT_MS) {
             var docked = false
             scenario.scenario.onActivity { activity ->
-                val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                val picker =
+                    WindowInspector.getGlobalWindowViews().firstOrNull {
+                        it !== activity.window.decorView && it.isShown && it.hasWindowFocus()
+                    } ?: return@onActivity
+                val insets = ViewCompat.getRootWindowInsets(picker)
                 val ime = WindowInsetsCompat.Type.ime()
                 docked = insets?.isVisible(ime) == true && insets.getInsets(ime).bottom > 0
             }
