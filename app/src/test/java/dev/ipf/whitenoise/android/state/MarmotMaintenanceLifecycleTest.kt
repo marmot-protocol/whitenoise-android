@@ -280,6 +280,31 @@ class MarmotMaintenanceLifecycleTest {
             }
         }
 
+    /** An old pause may finish cancelling after a replacement job already owns the same account. */
+    @Test
+    fun cancelledPauseDoesNotReleaseTheReplacementJob() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val releasePause = CompletableDeferred<Unit>()
+            val marmot = RecordingMaintenanceMarmot(onPause = { releasePause.await() })
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(false)
+                dispatcher.scheduler.runCurrent()
+
+                lifecycle.onAccountsChanged(emptyList())
+                lifecycle.onAccountsChanged(listOf("alice"))
+                dispatcher.scheduler.runCurrent()
+                lifecycle.setAppInForeground(true)
+                dispatcher.scheduler.runCurrent()
+                assertEquals(listOf("pause:alice", "pause:alice"), marmot.calls)
+
+                releasePause.complete(Unit)
+                advanceUntilIdle()
+                assertEquals(listOf("pause:alice", "pause:alice", "resume:alice"), marmot.calls)
+            }
+        }
+
     /** Account list changes pause newly added accounts while backgrounded and retire signed-out accounts. */
     @Test
     fun accountAdditionsAndSignOutsPreservePausedState() =

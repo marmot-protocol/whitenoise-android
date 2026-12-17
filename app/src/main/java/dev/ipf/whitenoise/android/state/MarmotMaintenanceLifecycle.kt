@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -205,13 +204,12 @@ internal class MarmotMaintenanceLifecycle(
                     keepDraining = settleStep(accountRef, step, currentJob, outcome.isSuccess)
                 }
             }
-        } catch (cancelled: CancellationException) {
+        } finally {
             synchronized(stateLock) {
                 val slot = slots[accountRef]
                 if (slot != null && slot.job === currentJob) slot.job = null
                 if (accountRef !in targetAccounts && slot?.job == null) slots.remove(accountRef)
             }
-            throw cancelled
         }
     }
 
