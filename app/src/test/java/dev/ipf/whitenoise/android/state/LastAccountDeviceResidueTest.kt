@@ -241,6 +241,53 @@ class LastAccountDeviceResidueTest {
         }
 
     /**
+     * A same-process retry after a failed confirmed-empty deletion with an unreadable journal must clean device
+     * diagnostics without letting `retryAccountWipeCleanup` overwrite or delete the unreadable private-data record.
+     */
+    @Test
+    fun sameProcessRetryAfterUnreadableJournalDeletionFailureCleansDiagnosticsAndPreservesRecord() =
+        runBlocking {
+            val dirs = seedAllDeviceDiagnostics()
+            val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
+            val state =
+                appStateWithEmptyPostWipeRuntime(
+                    cachedAccounts = listOf(account("leaving"), account("ghost")),
+                    onPostWipeListAccounts = { corruptAllJournalRecords(journalDir) },
+                )
+
+            assertTrue(dirs.startupFiles.setWritable(false))
+            val completion =
+                try {
+                    checkNotNull(state.signOutAndWipeActiveAccount())
+                } finally {
+                    assertTrue(dirs.startupFiles.setWritable(true))
+                }
+
+            assertFalse("failed deletion must not yield a clean wipe", completion.report.clean)
+            assertTrue(
+                "in-process fallback must record the failed device cleanup",
+                "leaving" in unrecordedDeviceResidueCleanups,
+            )
+            assertTrue(
+                "device-only fallback must stay out of private journal retries while record is unreadable",
+                state.readAccountWipeCleanup { pendingAccountWipeRetryEntries().none { it.account == "leaving" } },
+            )
+
+            // Same-process empty-list reconciliation (retaining in-memory fallback): cleans diagnostics, keeps record.
+            val retryToken = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(emptyList(), retryToken)
+            withTimeout(5_000) {
+                while (dirs.startupFiles.exists() || "leaving" in unrecordedDeviceResidueCleanups) delay(10)
+            }
+            assertFalse(dirs.dictation.exists())
+            assertFalse(dirs.dmCreate.exists())
+            assertFalse(dirs.performance.exists())
+            assertFalse(dirs.startupFiles.exists())
+            assertFalse(dirs.notificationEmoji.exists())
+            assertEqualsTrue(state.readAccountWipeCleanup { hasRecord("leaving") && scan()?.hasUnreadable == true })
+        }
+
+    /**
      * Empty-inventory reconciliation without a wipe-journal obligation clears stale `cacheDir/notification_emoji`
      * while preserving startup diagnostics for a fresh install.
      */

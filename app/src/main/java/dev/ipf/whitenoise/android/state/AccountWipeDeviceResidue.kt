@@ -225,7 +225,11 @@ private fun settlePendingDeviceResidueEntries(
     return allSettled
 }
 
-/** Collects persisted wipe-journal records together with in-memory fallbacks awaiting retry. */
+/**
+ * Collects persisted wipe-journal records together with private-cleanup in-memory fallbacks awaiting retry.
+ * Device-only fallbacks in [unrecordedDeviceResidueCleanups] are reconciled exclusively by
+ * [reconcilePendingLastAccountDeviceResidue] so they can never overwrite an unreadable private-cleanup record (#5398).
+ */
 internal fun AccountWipeCleanupJournal.pendingAccountWipeRetryEntries(): List<AccountWipeCleanup> {
     val disk = runCatching { pending() }.getOrDefault(emptyList())
     val known = disk.mapTo(mutableSetOf(), AccountWipeCleanup::account)
@@ -237,22 +241,7 @@ internal fun AccountWipeCleanupJournal.pendingAccountWipeRetryEntries(): List<Ac
         unrecordedSignedOutVoiceCleanups
             .filter { it !in known && it !in unrecordedWipedEditorCleanups }
             .map { AccountWipeCleanup(it, shareAccount = null, removed = true, voiceOnly = true) }
-    val memoryDeviceResidue =
-        unrecordedDeviceResidueCleanups
-            .filter {
-                it !in known &&
-                    it !in unrecordedWipedEditorCleanups &&
-                    it !in unrecordedSignedOutVoiceCleanups
-            }.map {
-                AccountWipeCleanup(
-                    it,
-                    shareAccount = null,
-                    removed = true,
-                    deviceResiduePending = true,
-                    deviceResidueOnly = true,
-                )
-            }
-    return disk + memoryEditor + memoryVoice + memoryDeviceResidue
+    return disk + memoryEditor + memoryVoice
 }
 
 /** Reports whether a pending wipe-journal record is eligible to run against the confirmed native inventory. */

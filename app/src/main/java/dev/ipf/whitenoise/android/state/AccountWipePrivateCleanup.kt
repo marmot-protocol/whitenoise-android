@@ -348,6 +348,9 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             if (!stillCurrent()) return@withLock false
             val journal = accountWipeCleanupJournal()
             val recorded = journal.pendingFor(cleanup.account)
+            if (recorded == null && cleanup.isOnlyDeviceResidue() && journal.hasRecord(cleanup.account)) {
+                return@withLock false
+            }
             val unrecordedVoice = cleanup.voiceOnly && cleanup.account in unrecordedSignedOutVoiceCleanups
             val unrecordedEditor = cleanup.editorPending && cleanup.account in unrecordedWipedEditorCleanups
             val unrecordedDeviceResidue = cleanup.account in unrecordedDeviceResidueCleanups
