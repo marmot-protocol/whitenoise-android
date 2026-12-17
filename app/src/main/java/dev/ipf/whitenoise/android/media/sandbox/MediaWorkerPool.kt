@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -424,14 +423,11 @@ internal class MediaWorkerPool(
     }
 
     private fun connection(worker: MediaWorker): ServiceConnection =
-        object : ServiceConnection {
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            onConnected = { service ->
                 var spareStamp: Int? = null
                 synchronized(lock) {
-                    if (worker.disposed || worker.binder != null) return
+                    if (worker.disposed || worker.binder != null) return@serviceConnection
                     worker.binder = service
                     worker.bound = true
                     worker.remote = Messenger(service)
@@ -456,14 +452,9 @@ internal class MediaWorkerPool(
                 resumeRetirementAfterBinding(worker)
                 dispose(worker)
                 spareStamp?.let { stamp -> handler.postDelayed({ retireIfIdle(worker, stamp) }, spareIdleMs()) }
-            }
-
-            override fun onServiceDisconnected(name: ComponentName) = disconnected(worker)
-
-            override fun onBindingDied(name: ComponentName) = disconnected(worker)
-
-            override fun onNullBinding(name: ComponentName) = disconnected(worker)
-        }
+            },
+            onUnavailable = { disconnected(worker) },
+        )
 
     /**
      * A binding Android declares dead or null before it ever connected never received input: it is unbound

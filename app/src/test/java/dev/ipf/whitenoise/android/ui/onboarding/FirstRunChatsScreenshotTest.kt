@@ -9,12 +9,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -33,7 +36,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REACT_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REPLY_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
+import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
+import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -90,28 +99,22 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 // Android ripples can still be fading behind the next menu after the Compose clock settles.
                 CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                    LearnWhiteNoiseScreen(onBack = {})
                 }
             }
         }
         composeRule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_amoled.png")
-        composeRule.onNodeWithText("Next").performClick()
+        nextScreen()
+        composeRule.onNodeWithText("Find your people").assertIsDisplayed()
+        composeRule.onNodeWithText("Show your QR code", substring = true).assertHasNoClickAction()
+        nextScreen()
+        composeRule.onNodeWithText("Tap the pencil, then New group", substring = true).assertIsDisplayed()
+        nextScreen()
+        composeRule.onNodeWithText("Swipe right on a message to reply by default", substring = true).assertIsDisplayed()
+        // The practice chat opens from its rows, which work before an account exists.
+        composeRule.onNodeWithText("See you tomorrow!").assertDoesNotExist()
+        composeRule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Show a friend your QR code", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Open Share & connect").assertDoesNotExist()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_share_amoled.png")
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_find_amoled.png")
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Tap New group", substring = true).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_groups_amoled.png")
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Swipe right to reply", substring = true).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_actions_amoled.png")
         composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Reply").assertIsDisplayed()
@@ -137,12 +140,33 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Reply").performClick()
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_reply_amoled.png")
         composeRule.onNodeWithContentDescription("Cancel reply").performClick()
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.mainClock.advanceTimeBy(600)
+        continueToTheLastScreen()
+    }
+
+    private fun nextScreen() {
+        composeRule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+    }
+
+    /** Past the practice chat the tour continues in order, and the screen list reaches the last screen directly. */
+    private fun continueToTheLastScreen() {
+        composeRule.onNodeWithText("Next: Send more than text").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
+        // Before an account exists the tour offers no Settings shortcut.
+        composeRule.onNodeWithText("Touch and hold the mic", substring = true).assertHasNoClickAction()
+        composeRule.onNodeWithText("All topics").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule
+            .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
+            .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)))
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Built on Marmot").assertIsDisplayed()
         composeRule.onNodeWithText("Done").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_interop_amoled.png")
     }
 
     /** In RTL the instruction and the practice gesture both use a left swipe. */
@@ -154,15 +178,15 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = if (signedIn) ({}) else null)
+                    LearnWhiteNoiseScreen(onBack = {}, openSetting = { if (signedIn) ({}) else null })
                 }
             }
         }
-        repeat(if (signedIn) 3 else 4) {
-            composeRule.onNodeWithText("Next").performClick()
-            composeRule.mainClock.advanceTimeBy(600)
-        }
-        composeRule.onNodeWithText("Swipe left to reply", substring = true).assertIsDisplayed()
+        repeat(3) { nextScreen() }
+        composeRule.onNodeWithText("Swipe left on a message to reply by default", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Settings › Chats › Swipe actions", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performScrollTo().performTouchInput { swipeLeft() }
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()

@@ -7949,14 +7949,54 @@
         {
           "case": "settings-help-support",
           "selector": {
-            "text": "Share your profile"
+            "text": "Private messaging, made simple"
           },
-          "scope": "Help hub navigation to the first visible control.",
+          "scope": "Help hub opens the tour at its welcome screen, then Next walks to Reply, react and more and Built on Marmot.",
           "opened_by": {
             "text": "Learn White Noise"
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnPracticeSheet.kt",
+      "symbol": "LearnPracticeSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "scope": "The touch-and-hold row on Reply, react and more opens the practice chat in a sheet, and Back returns to the tour.",
+          "entry_assertion": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "opened_by": {
+            "id": "learn.practice.react"
+          }
+        }
+      ],
+      "remaining": "The swipe row, Close, recreation, large text and RTL are covered by LearnTourScreenshotTest, LearnMessageDemoTest and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+      "symbol": "LearnTopicsSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "id": "learn.topic.Reply"
+          },
+          "scope": "All topics opens the screen list at the current screen, and choosing Send more than text jumps there.",
+          "entry_assertion": {
+            "id": "learn.topicsList"
+          },
+          "opened_by": {
+            "id": "learn.topics"
+          }
+        }
+      ],
+      "remaining": "Seen marks after reading several screens are visual (SET-123). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",

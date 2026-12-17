@@ -11,7 +11,8 @@ internal object WhiteNoiseUrls {
     const val BUG_REPORT = "https://github.com/marmot-protocol/whitenoise-android/issues/new/choose"
 
     const val PRIVACY_POLICY = "https://www.whitenoise.chat/privacy"
-    const val MARMOT_APPS = "https://marmot.build/apps.html"
+    const val MARMOT_APPS = "https://marmot.build/awesome"
+    const val AWESOME_MARMOT = "https://github.com/marmot-protocol/awesome-marmot"
     const val DOWNLOAD = "https://www.whitenoise.chat/download"
 
     // Follow the latest reviewed agent setup guidance without requiring an Android release. People read the

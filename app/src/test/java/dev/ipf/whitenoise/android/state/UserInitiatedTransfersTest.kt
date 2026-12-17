@@ -100,4 +100,21 @@ class UserInitiatedTransfersTest {
 
         assertEquals("attachment_transfer begin seq=1 owner=user_initiated_job attempt=n/a", lines.single())
     }
+
+    /** Ending a stale run by its captured token never pops or ends a replacement run for the same job id. */
+    @Test
+    fun staleTokenFinishLeavesReplacementRunLiveAndStoppable() {
+        val stale = transfers.began(11)
+        val replacement = transfers.began(11)
+
+        transfers.finished(stale, AttachmentTransferOutcome.Failed)
+
+        assertEquals(1, ledger.liveCount())
+        assertEquals(emptyList<String>(), outcomes())
+
+        transfers.finished(replacement, AttachmentTransferOutcome.Completed)
+
+        assertEquals(0, ledger.liveCount())
+        assertEquals(listOf("completed"), outcomes())
+    }
 }

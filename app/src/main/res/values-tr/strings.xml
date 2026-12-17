@@ -1503,9 +1503,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Rölelerde, başkalarının sizi gruplara eklemesini sağlayan davet anahtarları.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Aynı anahtarla yeniden giriş yapabilirsiniz, ancak önceki gruplar, mesajlar ve medya bu cihazdan silinir. Gruplara yeniden katılmak için yeni davetler gerekir.</string>
     <string name="sign_out_and_wipe_sheet_intro">Bu hesabı bu cihazdan kalıcı olarak kaldırır.</string>
-    <string name="sign_out_sheet_changes_body">Bildirimler durur ve geçici veriler temizlenir. İsteğe bağlı olarak yayımlanmış davet anahtarlarınızı rölelerden kaldırın.</string>
+    <string name="sign_out_sheet_changes_body">Bildirimler durur, geçici veriler temizlenir ve gönderilmemiş sesli mesajlar silinir. İsteğe bağlı olarak yayımlanmış davet anahtarlarınızı rölelerden kaldırın.</string>
     <string name="sign_out_sheet_changes_heading">Neler değişir</string>
-    <string name="sign_out_sheet_stays_body">Gruplar, geçmiş ve taslaklar kalır. Kimlik cihazın anahtar zincirinde durur, böylece hesap seçicisinden tekrar giriş yapabilirsiniz.</string>
+    <string name="sign_out_sheet_stays_body">Gruplar, geçmiş ve metin taslakları kalır. Kimlik cihazın anahtar zincirinde durur, böylece hesap seçicisinden tekrar giriş yapabilirsiniz.</string>
     <string name="sign_out_sheet_stays_heading">Bu cihazda kalır</string>
     <string name="toast_signed_out_and_wiped">Hesap bu cihazdan silindi</string>
     <string name="toast_couldnt_wipe_account">Hesap silinemedi</string>
@@ -1596,7 +1596,7 @@
     <string name="disappearing_1_hour">1 saat</string>
     <string name="disappearing_5_minutes">5 dakika</string>
     <string name="disappearing_30_seconds">30 saniye</string>
-    <string name="disappearing_explainer">Okunmamış gelen mesajların süresi, onları okuduğunuzda başlar. Diğer yeni mesajlar seçtiğiniz süre sonunda herkes için kalıcı olarak silinir.</string>
+    <string name="disappearing_offline_notice">Bir mesaj gönderildiği andan zamanlayıcısı dolana kadar çevrimdışı kalan biri onu kaçırabilir.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d saniye</item>
         <item quantity="other">%d saniye</item>
@@ -2953,12 +2953,7 @@
     <string name="first_run_instant_setup">Sohbete hazırsın. Evet, bu kadar hızlı.</string>
     <string name="first_run_quick_tour">Kısa bir tura çık</string>
     <string name="first_run_learn_title">Özel mesajlaşmak çok kolay</string>
-    <string name="first_run_learn_intro">Arkadaşlarınla sohbet et veya bir grup kur. Mesajların uçtan uca şifrelenir. Telefon numarası veya e-posta adresi gerekmez.</string>
     <string name="learn_example_coffee">Bize bir masa ayırırım.</string>
-    <string name="first_run_learn_share">Arkadaşına QR kodunu göster veya profil bağlantını gönder. Böylece telefon numaranı bilmeden sana mesaj yazabilir.</string>
-    <string name="first_run_learn_find">QR kodu taramak, bağlantı yapıştırmak veya ada göre arama yapmak için karşılama ekranında “Kişileri bul”a dokun.</string>
-    <string name="first_run_learn_groups">Sürpriz bir parti mi planlıyorsun? “Yeni grup” seçeneğine dokun ve kimi davet edeceğini seç. Mesajları yalnızca grup üyeleri okuyabilir.</string>
-    <string name="first_run_learn_actions">%1$s ve yanıtla. Tepki vermek için basılı tut.</string>
     <string name="first_run_change_name">Adı değiştir</string>
     <string name="first_run_find_people">Kişileri bul</string>
     <string name="first_run_share_contact">Kişini paylaş</string>

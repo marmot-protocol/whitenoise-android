@@ -77,6 +77,7 @@ internal fun wipeReport(
     outcome: WipeOutcomeFfi,
     mediaFailure: WipeFailureItem? = null,
     editorFailure: WipeFailureItem? = null,
+    deviceResidueFailure: WipeFailureItem? = null,
 ): WipeReport =
     WipeReport(
         stages =
@@ -101,7 +102,7 @@ internal fun wipeReport(
                     stage = WipeStage.WipingLocalData,
                     completedCount = null,
                     failures =
-                        listOfNotNull(mediaFailure, editorFailure).distinct() +
+                        listOfNotNull(mediaFailure, editorFailure, deviceResidueFailure).distinct() +
                             if (outcome.localCleanup.completed) {
                                 emptyList()
                             } else {

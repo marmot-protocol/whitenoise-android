@@ -28,36 +28,13 @@ internal fun ConversationDictationController.deliverTranscript(
         completeRecoveredPaste(sessionId, target, transcript)
         return
     }
-    when (
-        completion.paste(
-            ConversationDictationCompletionOwner.DraftOperation(
-                sessionId = sessionId,
-                target = target,
-                text = transcript,
-                attempts = DICTATION_DRAFT_WRITE_ATTEMPTS,
-                currentSessionId = { state.sessionId },
-                validate = { completedTargetValidation(target) },
-            ),
-        )
-    ) {
-        ConversationDictationCompletionOwner.PasteResult.Accepted -> {
-            conversationDictationDiagnostic("event=paste_write outcome=accepted")
-            complete(target)
-        }
-        ConversationDictationCompletionOwner.PasteResult.Retained ->
-            fail(sessionId, target, ConversationDictationFailure.Unknown, retainedTranscript = transcript)
-        ConversationDictationCompletionOwner.PasteResult.DeferredByHost ->
-            fail(
-                sessionId,
-                target,
-                ConversationDictationFailure.DraftWriteDeferred,
-                retainedTranscript = transcript,
-                attemptRecovery = false,
-            )
-        ConversationDictationCompletionOwner.PasteResult.Superseded,
-        ConversationDictationCompletionOwner.PasteResult.Abandoned,
-        -> Unit
-    }
+    applyDraftPasteResult(
+        sessionId = sessionId,
+        target = target,
+        transcript = transcript,
+        result = completion.paste(draftOperation(sessionId, target, transcript)),
+        logAccepted = true,
+    )
 }
 
 /** An already recovered insertion is replaced once and completes only after its fenced write succeeds. */

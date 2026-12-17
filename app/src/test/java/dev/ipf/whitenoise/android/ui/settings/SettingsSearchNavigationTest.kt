@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -37,6 +38,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -61,6 +63,22 @@ class SettingsSearchNavigationTest {
     private var capabilityCalls = 0
     private val nativeAccessCalls = AtomicInteger()
     private val profileNameReads = AtomicInteger()
+
+    /** Opening Help from the last lesson preserves the tour and its position on system Back. */
+    @Test
+    fun helpFromTheLearnTourReturnsToTheSameLesson() {
+        mount(initialDetail = SettingsDetail.HelpSupport)
+        composeRule.onNodeWithText(context.getString(R.string.learn_white_noise)).performClick()
+        composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).performClick()
+        val marmot = learnTopicRowTag(LearnScreen.BuiltOnMarmot)
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(marmot))
+        composeRule.onNodeWithTag(marmot).performClick()
+        composeRule.onNodeWithText("Report a bug or find app details under Help.").performScrollTo().performClick()
+        composeRule.onNodeWithTag("help.destinations").assertIsDisplayed()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithTag(learnPageTag(LearnScreen.BuiltOnMarmot)).assertIsDisplayed()
+        composeRule.onNodeWithText("12 of 12").assertIsDisplayed()
+    }
 
     @Test fun resultRevealsBelowFoldControlWithoutOpeningItsDialogAndToolbarBackRestoresQuery() {
         val appState = mount()
@@ -430,6 +448,7 @@ class SettingsSearchNavigationTest {
         restoration: StateRestorationTester? = null,
         suppressMotion: Boolean = true,
         withAccount: Boolean = false,
+        initialDetail: SettingsDetail? = null,
     ): WhiteNoiseAppState {
         val appState =
             WhiteNoiseAppState(
@@ -458,8 +477,9 @@ class SettingsSearchNavigationTest {
             )
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             WhiteNoiseTheme {
-                var stack by
-                    rememberSaveable(stateSaver = SettingsTestStackSaver) { mutableStateOf(settingsChain(null)) }
+                var stack by rememberSaveable(stateSaver = SettingsTestStackSaver) {
+                    mutableStateOf(settingsChain(initialDetail))
+                }
                 var viewport by rememberSaveable(
                     stateSaver = SettingsHomeViewport.Saver,
                 ) { mutableStateOf(SettingsHomeViewport.Top) }

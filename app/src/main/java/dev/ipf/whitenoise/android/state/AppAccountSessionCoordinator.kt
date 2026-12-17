@@ -98,6 +98,46 @@ internal data class AccountSessionTeardown(
 )
 
 /**
+ * Tracks accounts currently undergoing sign-out or destructive wipe on one app-state instance,
+ * plus whole-device erase-all runs, using reference counts so nested or overlapping brackets
+ * always clear on completion or error without suppressing unrelated accounts.
+ */
+internal class AccountTeardownSuppression {
+    private val lock = Any()
+    private val accounts = mutableMapOf<String, Int>()
+    private var allAccounts = 0
+
+    /** Marks [accountRef] as tearing down for the duration of [block], always clearing on exit. */
+    suspend fun <T> suppressing(
+        accountRef: String,
+        block: suspend () -> T,
+    ): T {
+        synchronized(lock) { accounts[accountRef] = (accounts[accountRef] ?: 0) + 1 }
+        return try {
+            block()
+        } finally {
+            synchronized(lock) {
+                val remaining = (accounts[accountRef] ?: 1) - 1
+                if (remaining > 0) accounts[accountRef] = remaining else accounts.remove(accountRef)
+            }
+        }
+    }
+
+    /** Marks every account as tearing down during a full device erase, always clearing on exit. */
+    suspend fun <T> suppressingAll(block: suspend () -> T): T {
+        synchronized(lock) { allAccounts += 1 }
+        return try {
+            block()
+        } finally {
+            synchronized(lock) { allAccounts = (allAccounts - 1).coerceAtLeast(0) }
+        }
+    }
+
+    /** True while [accountRef] or every account on this runtime has an active teardown bracket. */
+    fun isSuppressed(accountRef: String): Boolean = synchronized(lock) { allAccounts > 0 || accountRef in accounts }
+}
+
+/**
  * Owns Android account-session ordering. Bootstrap attempts dispatch through [stateDispatcher].
  * Activation, identity publication and teardown inherit the facade caller's state
  * confinement and cancellation context, including its continuation dispatcher. Native startup, one-shot
@@ -122,6 +162,9 @@ internal class AppAccountSessionCoordinator(
 
     /** Outdates work begun for an account's copy once that copy is removed from this device. */
     val copyLifetimes = AccountCopyLifetimes()
+
+    /** Scopes teardown retry suppression to the departing account(s) without affecting other accounts. */
+    val teardownSuppression = AccountTeardownSuppression()
 
     /** UI cancellation only abandons the wait; the existing mutation scope retains the single bootstrap. */
     suspend fun bootstrapAttempt(start: suspend () -> Unit): Deferred<Unit> =

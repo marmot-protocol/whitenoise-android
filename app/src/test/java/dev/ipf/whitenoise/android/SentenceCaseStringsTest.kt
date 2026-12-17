@@ -46,6 +46,8 @@ class SentenceCaseStringsTest {
         assertEquals(emptyList<String>(), titleCaseWords("Profile ready · Optional details available"))
         assertEquals(emptyList<String>(), titleCaseWords("Use default (Off)"))
         assertEquals(emptyList<String>(), titleCaseWords("This is a sentence. It Can Say Anything."))
+        assertEquals(emptyList<String>(), titleCaseWords("<b>Lock White Noise</b> with your screen lock."))
+        assertEquals(listOf("Theme"), titleCaseWords("<b>Change the Theme</b>."))
     }
 
     private fun englishStrings(): Map<String, String> {
@@ -96,7 +98,9 @@ class SentenceCaseStringsTest {
                 "explanation_settings_profile_row",
                 "group_image_search_preview_subtitle_ready",
                 "key_export_expired_body",
-                "learn_open_share",
+                "learn_open_setting",
+                "learn_screen_marmot_help",
+                "learn_screen_yours_notifications",
                 "native_push_google_play_unavailable_subtitle",
                 "native_push_subtitle",
                 "notification_delivery_push_detail",
@@ -119,13 +123,15 @@ class SentenceCaseStringsTest {
                 "translation_service_stopped",
             )
 
+        private val MARKUP = Regex("""</?[a-z]+>""")
         private val DETAIL_BREAK = Regex("""[.!?:…]\s+""")
         private val SEGMENT_BREAK = Regex("""[·()]""")
         private val WORD = Regex("""(?<![\w#])[A-Za-z][\w'’-]*""")
 
         /** Capitalised words after each label segment's first word that are not proper nouns or acronyms. */
         fun titleCaseWords(text: String): List<String> {
-            val label = text.split(DETAIL_BREAK, limit = 2).first()
+            // Inline markup such as <b> is not a word, so the first word is the first word of the visible text.
+            val label = text.replace(MARKUP, "").split(DETAIL_BREAK, limit = 2).first()
             return label.split(SEGMENT_BREAK).filter { it.length <= MAX_LABEL_LENGTH }.flatMap { segment ->
                 WORD
                     .findAll(segment)

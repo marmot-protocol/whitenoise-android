@@ -200,8 +200,9 @@ private fun String.occurrenceStarts(needle: String): List<Int> {
 }
 
 /** Reports whether [index] is a legal cursor boundary rather than the middle of a grapheme. */
-@Suppress("MaxLineLength")
-private fun String.isGraphemeBoundary(index: Int): Boolean = index in 0..length && graphemeBoundaryAtOrBefore(index) == index
+private fun String.isGraphemeBoundary(index: Int): Boolean =
+    index in 0..length &&
+        graphemeBoundaryAtOrBefore(index) == index
 
 /** Scores matching right-side anchor context starting at [startInclusive]. */
 private fun commonPrefixLengthAt(
@@ -233,6 +234,9 @@ private fun commonSuffixLengthAt(
 }
 
 private const val MIN_ANCHOR_CONTEXT_CHARS = 3
+
 private const val MAX_ANCHOR_SCORE_CHARS = 64
+
 private const val MAX_EMPTY_SELECTION_SCAN_LENGTH = 4_096
+
 private const val EMPTY_SELECTION_SCAN_RADIUS = 1_024

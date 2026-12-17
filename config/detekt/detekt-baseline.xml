@@ -45,8 +45,6 @@
     <ID>CyclomaticComplexMethod:MediaFileBubble.kt:@Composable internal fun MediaFileBubble</ID>
     <ID>CyclomaticComplexMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
     <ID>CyclomaticComplexMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
-    <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$fun decodeSampledFromUri: Bitmap?</ID>
-    <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$fun readDownscaledJpeg: DownscaledJpeg?</ID>
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$internal fun jpegExifOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaPipeline.kt:MediaPipeline$private fun parseTiffOrientation: Int?</ID>
     <ID>CyclomaticComplexMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
@@ -253,7 +251,6 @@
     <ID>LongMethod:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
     <ID>LongMethod:MediaLibrary.kt:@Composable internal fun FileLibraryRow</ID>
     <ID>LongMethod:MediaLibrary.kt:@Composable internal fun VoiceLibraryRow</ID>
-    <ID>LongMethod:MediaPipeline.kt:MediaPipeline$fun readVideoForUpload: VideoReadResult</ID>
     <ID>LongMethod:MediaPipelineTest.kt:MediaPipelineTest$private fun exifOrientationSegment: ByteArray</ID>
     <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoBubble</ID>
     <ID>LongMethod:MediaVideo.kt:@Composable internal fun MediaVideoGridTile</ID>
@@ -735,8 +732,6 @@
     <ID>MaxLineLength:MediaIo.kt:put(android.provider.MediaStore.Images.Media.MIME_TYPE, mediaType.ifBlank { MediaPipeline.RECOMPRESSED_MIME })</ID>
     <ID>MaxLineLength:MediaIo.kt:val sourceBytes = source.takeIf { it.isFile }?.length()?.takeIf { it &gt; 0L } ?: throw java.io.IOException("missing video source")</ID>
     <ID>MaxLineLength:MediaLibrary.kt:private</ID>
-    <ID>MaxLineLength:MediaPipeline.kt:MediaPipeline$internal fun exifOrientationRequiresPixelTransform: Boolean</ID>
-    <ID>MaxLineLength:MediaPipeline.kt:MediaPipeline$val (displayTargetW, displayTargetH) = targetDimensionsForExifOrientation(srcWidth, srcHeight, maxEdgePx, orientation)</ID>
     <ID>MaxLineLength:MediaPipelineBoundedReadTest.kt:MediaPipelineBoundedReadTest$assertTrue(MediaPipeline.copyStreamToFileWithinCap(ByteArrayInputStream(source), tmp, cap = source.size.toLong()))</ID>
     <ID>MaxLineLength:MediaPipelineTest.kt:MediaPipelineTest$val jpeg = minimalJpegWith(exifOrientationSegment(MediaPipeline.EXIF_ORIENTATION_ROTATE_270, littleEndian = true))</ID>
     <ID>MaxLineLength:MediaPreview.kt:)</ID>
@@ -847,7 +842,6 @@
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindGroupSystem = 1210uL</ID>
     <ID>MayBeConstant:MessageProjector.kt:MessageProjector$private val KindReaction = 7uL</ID>
     <ID>NestedBlockDepth:AudioWaveformExtractor.kt:AudioWaveformExtractor$internal fun &lt;FormatT&gt; decodeBlocking: FloatArray?</ID>
-    <ID>NestedBlockDepth:MediaPipeline.kt:MediaPipeline$fun decodeSampledFromUri: Bitmap?</ID>
     <ID>NestedBlockDepth:MessageProjector.kt:MessageProjector$fun reactionTallies: List&lt;ReactionTally&gt;</ID>
     <ID>NestedBlockDepth:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>ReturnCount:AccountUnread.kt:private fun accountMissingFromLoadedRoster: Boolean</ID>
@@ -941,9 +935,6 @@
     <ID>ReturnCount:MediaAutoDownloadMatrix.kt:MediaAutoDownloadMatrix$fun withToggle: MediaAutoDownloadMatrix</ID>
     <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun cachedRecordUrls: List&lt;UrlEntry&gt;</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun canSeedStaticThumbnailFromMediaType: Boolean</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun decodeSampledBitmap: Bitmap?</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun imageDimOrNull: String?</ID>
-    <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readDownscaledJpeg: DownscaledJpeg?</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readOriginalImageForUpload: OriginalImageReadResult</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun readVideoForUpload: VideoReadResult</ID>
     <ID>ReturnCount:MediaPipeline.kt:MediaPipeline$fun swapExtensionToJpg: String</ID>
@@ -1025,11 +1016,8 @@
     <ID>ReturnCount:TimelineProjector.kt:TimelineProjector$fun displayBody: String</ID>
     <ID>ReturnCount:TimelineRetentionProjection.kt:internal fun isDisappearingSendTimeExpiryDeferred: Boolean</ID>
     <ID>ReturnCount:TtsChunkerTest.kt:TtsChunkerTest$private fun String.hasOnlyPairedSurrogates: Boolean</ID>
-    <ID>ReturnCount:TtsPlaybackQueue.kt:TtsPlaybackQueue$private fun parseCurrentGenerationIndex: Int?</ID>
     <ID>ReturnCount:UserShare.kt:internal fun parseSharedUserFromText: SharedUser?</ID>
     <ID>ReturnCount:ViewerState.kt:internal fun applyAvatarDownwardDrag: AvatarDragDismissResult</ID>
-    <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun duckForTransientAudioFocusLoss</ID>
-    <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun pauseForTransientAudioFocusLoss</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private fun restoreAfterAudioFocusGain</ID>
     <ID>ReturnCount:VoicePlaybackController.kt:VoicePlaybackController$private suspend fun playLocked: PlaybackStartResult</ID>
     <ID>ReturnCount:VoiceRecordingController.kt:VoiceRecordingController$fun start: Boolean</ID>

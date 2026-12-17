@@ -10,6 +10,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -89,14 +91,15 @@ internal class NativeHistoryBackupsAccess(
     override suspend fun restoreStatus(): BackupRestoreStatusFfi = call { backupRestoreStatus(account) }
 
     /** Delivers restore updates and closes the subscription when observation ends. */
-    override suspend fun followRestore(onStatus: (BackupRestoreStatusFfi) -> Unit) =
+    override suspend fun followRestore(onStatus: (status: BackupRestoreStatusFfi, isSnapshot: Boolean) -> Unit) =
         call {
             // Acquisition, reads and close all enter the binding off the main thread; a cancelled acquisition still
             // returns its subscription so it is closed.
             val watch = withContext(NonCancellable) { watchBackupRestore(account) }
             try {
-                watch.snapshot()?.let(onStatus)
-                while (isCurrent()) onStatus(watch.next() ?: break)
+                currentCoroutineContext().ensureActive()
+                watch.snapshot()?.let { onStatus(it, true) }
+                while (isCurrent()) onStatus(watch.next() ?: break, false)
             } finally {
                 watch.close()
             }
