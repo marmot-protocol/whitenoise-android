@@ -54,12 +54,6 @@ internal class PickerQuery(
 
     /** Decode a pasted npub once so a contact with no cached key label still matches. */
     fun matchesAccount(value: String): Boolean = matchesKey(value) || hex.equals(value, ignoreCase = true)
-
-    /** Share already folds the search values when the row presentation changes. */
-    fun matchesFolded(
-        names: List<String>,
-        keys: List<String>,
-    ): Boolean = names.any { it.contains(needle) } || (identity && keys.any { it.contains(needle) })
 }
 
 /** Only cached presentation data is read here. Private names belong to the destination account. */

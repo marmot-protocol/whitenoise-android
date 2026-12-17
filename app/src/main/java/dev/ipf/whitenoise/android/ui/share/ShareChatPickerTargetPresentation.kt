@@ -4,17 +4,20 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.pickerPeerIds
 
-/** One share target with its resolved title and the folded values search matches against. */
+/** One share target with its resolved title and searchable names and keys. */
 internal data class ShareChatPickerTargetPresentation(
     val item: ChatListItem,
     val title: String,
-    val foldedHumanSearchValues: List<String>,
-    val foldedIdentitySearchValues: List<String>,
-)
+    private val names: List<String>,
+    private val keys: List<String>,
+) {
+    /** Use the same name comparison and key threshold as Forward and settings. */
+    fun matches(query: PickerQuery): Boolean = names.any(query::matchesName) || keys.any(query::matchesKey)
+}
 
 /** An unnamed pair can borrow a visible title and avatar even when the engine classifies it as a group. */
 internal fun shareProfileIds(
@@ -72,10 +75,9 @@ internal fun shareTargetPresentation(
     return ShareChatPickerTargetPresentation(
         item = item,
         title = title,
-        foldedHumanSearchValues = humanSearchValues.map(::localeInvariantFold),
-        foldedIdentitySearchValues =
+        names = humanSearchValues,
+        keys =
             (listOf(item.group.groupIdHex) + searchableAccounts.flatMap { it.identity })
-                .map(::localeInvariantFold)
                 .distinct(),
     )
 }

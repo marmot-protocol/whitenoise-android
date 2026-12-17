@@ -483,13 +483,11 @@ private class ShareChatPickerState(
     val canStage: Boolean
         get() = selected.isNotEmpty() && selected.all(targetGroupIds::contains)
 
-    /** Matches folded presentation values, restricting identity aliases to queries shaped like account identifiers. */
+    /** Matches presentation values, restricting identity aliases to queries shaped like account identifiers. */
     fun filtered(presentedTargets: List<ShareChatPickerTargetPresentation>): List<ShareChatPickerTargetPresentation> {
         val search = PickerQuery(query)
         if (search.empty) return presentedTargets
-        return presentedTargets.filter {
-            search.matchesFolded(it.foldedHumanSearchValues, it.foldedIdentitySearchValues)
-        }
+        return presentedTargets.filter { it.matches(search) }
     }
 
     var isCommitting: () -> Boolean = { false }

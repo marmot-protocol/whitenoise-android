@@ -165,7 +165,7 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
             val saved = peopleConditionRows(known.value, listOf(hex))
             matches =
                 listOf(
-                    filter.matchesFolded(share.foldedHumanSearchValues, share.foldedIdentitySearchValues),
+                    share.matches(filter),
                     forward.singleOrNull()?.first == chat,
                     rememberEntityPickerRows(choices, query.value, null, state).singleOrNull()?.id == GROUP_A,
                     rememberEntityPickerRows(saved, query.value, setOf(hex), state).singleOrNull()?.id == hex,

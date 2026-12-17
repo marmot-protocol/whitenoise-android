@@ -23,16 +23,25 @@ class PickerSearchTest {
     private val alice = WhiteNoisePickerItem.person(hex, "Alice", searchNpub = npub)
     private val other = WhiteNoisePickerItem.person("b".repeat(64), "Alice")
 
-    /** Lowercasing İ adds a combining dot, which must not hide an exact match in a raw title. */
-    @Test fun dottedCapitalIMatchesBothRawAndFoldedTitles() {
-        val query = PickerQuery(" İpek ")
+    /** Lowercasing İ adds a combining dot, which must not break prefix or exact matches. */
+    @Test fun dottedCapitalIMatchesTitlesAcrossPickers() {
         val chat =
-            ChatListItem(group(hex), latest = null, otherMemberAccount = null, memberCount = 3, memberSnapshot = null)
-        val row = WhiteNoisePickerItem(hex, "İpek", chat = chat)
+            ChatListItem(
+                group = group(hex).copy(name = "İpek"),
+                latest = null,
+                otherMemberAccount = null,
+                memberCount = 3,
+                memberSnapshot = null,
+            )
+        val share = shareTargetPresentation(chat, emptyMap(), GroupTitleCopy.Default)
+        val row = WhiteNoisePickerItem(hex, share.title, chat = chat)
         val person = alice.copy(title = "İpek")
-        assertTrue(query.matchesChatTitle(chat, "İpek"))
-        assertEquals(listOf(row, person), entityPickerRows(listOf(row, person, other), query))
-        assertTrue(query.matchesFolded(listOf("i\u0307pek"), emptyList()))
+        for (text in listOf(" İpek ", " ip ")) {
+            val query = PickerQuery(text)
+            assertTrue(share.matches(query))
+            assertTrue(query.matchesChatTitle(chat, share.title))
+            assertEquals(listOf(row, person), entityPickerRows(listOf(row, person, other), query))
+        }
     }
 
     /** A shared display name or avatar seed cannot identify a person. */
@@ -86,15 +95,18 @@ class PickerSearchTest {
         val group = dm.copy(projection = chatRow(id).copy(conversationKind = ChatConversationKindFfi.GROUP))
         assertEquals(listOf(hex), pickerPeerIds(dm, owner))
         assertTrue(pickerPeerIds(group, owner).isEmpty())
-        val alias = ShareAccountAliases("Maya", listOf("Maya", "orchard"), listOf(hex, npub))
+        val alias = ShareAccountAliases("Maya", listOf("Maya", "İpek"), listOf(hex, npub))
         val aliases = mapOf(hex to alias)
         val before = shareTargetPresentation(dm, aliases, GroupTitleCopy.Default)
         val after = shareTargetPresentation(group, aliases, GroupTitleCopy.Default)
         assertEquals(listOf(hex), shareProfileIds(group, owner))
         assertEquals("Maya", after.title)
-        assertTrue("orchard" in before.foldedHumanSearchValues)
-        assertEquals(listOf("maya"), after.foldedHumanSearchValues)
-        assertEquals(listOf(id), after.foldedIdentitySearchValues)
+        assertTrue(before.matches(PickerQuery("ip")))
+        assertFalse(after.matches(PickerQuery("ip")))
+        assertFalse(after.matches(PickerQuery(hex)))
+        assertFalse(after.matches(PickerQuery(npub)))
+        assertTrue(after.matches(PickerQuery("maya")))
+        assertTrue(after.matches(PickerQuery(id)))
         val named = group.copy(group = group.group.copy(name = "Team"))
         assertTrue(shareProfileIds(named, owner).isEmpty())
         assertFalse(PickerQuery("npub1").matchesChatTitle(dm, "npub142424...4qamrcaj"))
@@ -104,8 +116,7 @@ class PickerSearchTest {
     /** Key-shaped words are still valid names. */
     @Test fun shortHexWordsMatchNamesAndNeverSearchHiddenIdentifiers() {
         val query = PickerQuery(" Cafe ")
-        assertTrue(query.matchesFolded(listOf("cafe society"), emptyList()))
-        assertFalse(query.matchesFolded(emptyList(), listOf("cafebabecafebabe")))
+        assertTrue(query.matchesName("cafe society"))
         assertFalse(query.matchesKey("cafebabecafebabe"))
         assertTrue(PickerQuery("CAFEbabe").matchesKey("cafebabecafebabe"))
         assertFalse(PickerQuery(npub).matchesKey(hex))
