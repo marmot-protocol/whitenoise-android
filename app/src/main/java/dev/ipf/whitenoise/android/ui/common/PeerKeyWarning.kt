@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.graphemeBoundaryAtOrBefore
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.PeerKeyOwner
@@ -99,18 +100,26 @@ private fun PeerKeyObserver(
     }
 }
 
+private const val WARNING_NAME_LIMIT = 24
+
 /** Treat a local nickname or cached profile as a display hint only. Isolate its direction from the warning. */
 @Composable
 private fun peerKeyTitle(
     missing: Boolean,
     contactName: String?,
 ): String {
-    val name =
-        ProfileSanitizer.displayName(contactName)
-            ?: return stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
+    val generic = stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
+    val name = ProfileSanitizer.displayName(contactName)?.warningName() ?: return generic
     val format = if (missing) R.string.peer_key_missing_named else R.string.peer_key_changed_named
     val message = stringResource(format, "\u2068$name\u2069")
     return "\u2068$message\u2069"
+}
+
+/** Bound the fixed header without cutting a grapheme or showing a lone ellipsis. */
+private fun String.warningName(): String? {
+    if (length <= WARNING_NAME_LIMIT) return this
+    val end = graphemeBoundaryAtOrBefore(WARNING_NAME_LIMIT)
+    return if (end == 0) null else take(end) + "…"
 }
 
 /** Keep hiding a notice separate from accepting a changed or absent proof. */
@@ -146,7 +155,7 @@ internal fun PeerKeyCard(
         }
     }
     choice?.let { selected ->
-        PeerKeyDialog(notice, npub, title, selected, onDismiss = { choice = null }) {
+        PeerKeyDialog(notice, npub, selected, onDismiss = { choice = null }) {
             choice = null
             decide(selected)
         }
@@ -159,7 +168,6 @@ internal fun PeerKeyCard(
 private fun PeerKeyDialog(
     notice: PeerKeyNotice,
     npub: String,
-    title: String,
     selected: PeerKeyDecision,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -172,8 +180,9 @@ private fun PeerKeyDialog(
             hash == null -> stringResource(R.string.peer_key_verify_missing, npub)
             else -> stringResource(R.string.peer_key_verify, npub, hash)
         }
+    // The dialog title does not scroll. Keep the exact identity and fingerprint in the scrollable body.
     ConfirmDialog(
-        title = title,
+        title = stringResource(if (hash == null) R.string.peer_key_missing else R.string.peer_key_changed),
         message = message,
         confirmLabel = stringResource(if (dismiss) R.string.dismiss else R.string.peer_key_confirm),
         onConfirm = onConfirm,

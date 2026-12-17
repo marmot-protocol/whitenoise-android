@@ -49,6 +49,17 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         assertTrue(decisions.isEmpty())
     }
 
+    /** Long, full-width names cannot displace the verification details on a narrow large-text screen. */
+    @Test
+    fun longNameKeepsVerificationReachable() {
+        render(PeerKeyNotice(observedPeerKey(), true), "安".repeat(80))
+        composeRule.onNodeWithText("安…", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Review").performClick()
+        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
+        composeRule.onNodeWithText("npub1" + "a".repeat(58), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+    }
+
     /** A missing profile must never attribute an alert to the inviter or interpolate an empty identity. */
     @Test
     fun unnamedPeerKeepsGenericTitle() {
