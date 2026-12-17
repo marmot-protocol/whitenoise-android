@@ -297,8 +297,7 @@ internal suspend fun materializeVideoAttachment(
     mine: Boolean,
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     senderPubkeyHex: String? = null,
-    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
+    expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
 ): java.io.File {
     val resolvedReference =
         authoritativeVisualMediaReference(reference, mine) {
@@ -309,8 +308,7 @@ internal suspend fun materializeVideoAttachment(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = resolvedReference,
-        expectedStoreBgGen = expectedStoreBgGen,
-        expectedPubBgGen = expectedPubBgGen,
+        expectedBackgroundGeneration = expectedBackgroundGeneration,
         resolveSource = {
             val retained =
                 if (mine) {
@@ -338,8 +336,7 @@ internal suspend fun materializeVideoAttachmentSource(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
+    expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
@@ -359,8 +356,7 @@ internal suspend fun materializeVideoAttachmentSource(
                         attachmentKey = attachmentKey,
                         ciphertextSha256 = reference.ciphertextSha256,
                         previewMediaType = "video/*",
-                        expectedStoreBackgroundGeneration = expectedStoreBgGen,
-                        expectedPublicationBackgroundGeneration = expectedPubBgGen,
+                        expectedBackgroundGeneration = expectedBackgroundGeneration,
                         loadSource = resolveSource,
                     )
                 EphemeralMaterializationResult(published, newlyPublished = true)
@@ -423,8 +419,7 @@ internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
 ): java.io.File {
-    val bgStoreGen = EphemeralPlaybackStore.currentBackgroundGeneration()
-    val bgPubGen = AttachmentCachePublication.currentPlaybackBackgroundGeneration()
+    val bgGen = EphemeralPlaybackStore.currentBackgroundGeneration()
     clearVideoAttachmentCacheAfterPlaybackFailure(context, controller, messageIdHex, attachmentIndex, reference, mine)
     return materializeVideoAttachment(
         context = context,
@@ -433,8 +428,7 @@ internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
         attachmentIndex = attachmentIndex,
         reference = reference,
         mine = mine,
-        expectedStoreBgGen = bgStoreGen,
-        expectedPubBgGen = bgPubGen,
+        expectedBackgroundGeneration = bgGen,
     )
 }
 

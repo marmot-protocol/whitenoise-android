@@ -911,8 +911,7 @@ internal suspend fun materializeVoiceAttachmentSource(
     reference: MediaAttachmentReferenceFfi,
     materializationOwner: Any? = null,
     allowWhileBackgrounded: Boolean = false,
-    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
+    expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
@@ -935,8 +934,7 @@ internal suspend fun materializeVoiceAttachmentSource(
                                 attachmentKey,
                                 reference.ciphertextSha256,
                                 "audio/*",
-                                expectedStoreBgGen,
-                                expectedPubBgGen,
+                                expectedBackgroundGeneration,
                                 allowWhileBackgrounded,
                                 resolveSource,
                             )

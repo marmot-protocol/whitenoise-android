@@ -27,7 +27,6 @@ internal object AttachmentCachePublication {
     private val stripes = Array(STRIPE_COUNT) { Stripe() }
 
     private val wipeLifetime = StalenessGuard()
-    private val playbackBackgroundLifetime = StalenessGuard()
     private val messageFence = MessagePublicationFence()
     private val messageFenceListeners = CopyOnWriteArraySet<() -> Unit>()
 
@@ -52,10 +51,6 @@ internal object AttachmentCachePublication {
         val messageGeneration: Long,
         /** The attachment's ciphertext hash, so a purge that knows only the hash can fence this publication. */
         val ciphertextSha256: String? = null,
-        /** Playback-background sweep generation captured for ephemeral playback publications. */
-        val playbackBackgroundGeneration: Long = 0L,
-        /** True when this permit must be rejected after a background playback sweep fences pending publications. */
-        val fencedByPlaybackBackground: Boolean = false,
     )
 
     private class Stripe {
@@ -82,26 +77,13 @@ internal object AttachmentCachePublication {
         sourceEpoch: ULong,
     ): String = "$messageIdHex#$attachmentIndex#$sourceEpoch"
 
-    /** Captures the current playback background-sweep generation before slow pre-publication hops. */
-    fun currentPlaybackBackgroundGeneration(): Long = playbackBackgroundLifetime.capture()
-
-    /** True when no playback background sweep has advanced past [generation]. */
-    fun isPlaybackBackgroundCurrent(generation: Long): Boolean = playbackBackgroundLifetime.isCurrent(generation)
-
-    /** Advances the background playback sweep fence so in-flight ephemeral publications cannot land late. */
-    fun fencePlaybackBackgroundPublications() {
-        playbackBackgroundLifetime.advance()
-    }
-
     /**
      * Capture a publication permit before any retained/controller plaintext load.
-     * Returns null when the stripe is mid-invalidation or [expectedPlaybackBackgroundGeneration] was superseded.
+     * Returns null when a wipe or same-stripe invalidation is in progress.
      */
     fun capturePermit(
         attachmentKey: String,
         ciphertextSha256: String? = null,
-        fenceOnPlaybackBackground: Boolean = false,
-        expectedPlaybackBackgroundGeneration: Long? = null,
     ): Permit? {
         if (wipesInProgress > 0) return null
         val stripe = stripeFor(attachmentKey)
@@ -111,17 +93,11 @@ internal object AttachmentCachePublication {
             synchronized(this) {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
-                val bgGen = playbackBackgroundLifetime.capture()
-                if (expectedPlaybackBackgroundGeneration != null && bgGen != expectedPlaybackBackgroundGeneration) {
-                    return null
-                }
                 return Permit(
                     wipeGeneration = wipeLifetime.capture(),
                     stripeGeneration = stripe.lifetime.capture(),
                     messageGeneration = messageFence.capture(),
                     ciphertextSha256 = ciphertextSha256,
-                    playbackBackgroundGeneration = bgGen,
-                    fencedByPlaybackBackground = fenceOnPlaybackBackground,
                 )
             }
         }
@@ -360,10 +336,6 @@ internal object AttachmentCachePublication {
         permit: Permit,
     ): Boolean =
         wipeLifetime.isCurrent(permit.wipeGeneration) &&
-            (
-                !permit.fencedByPlaybackBackground ||
-                    playbackBackgroundLifetime.isCurrent(permit.playbackBackgroundGeneration)
-            ) &&
             stripe.lifetime.isCurrent(permit.stripeGeneration) &&
             stripe.invalidatingCount == 0 &&
             messageFence.isCurrent(attachmentKey.substringBefore('#'), permit.messageGeneration) &&

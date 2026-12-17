@@ -112,15 +112,14 @@ internal suspend fun publishEphemeralPlaybackSource(
     attachmentKey: String,
     ciphertextSha256: String?,
     previewMediaType: String,
-    expectedStoreBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
-    expectedPublicationBackgroundGeneration: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
+    expectedBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
     allowWhileBackgrounded: Boolean = false,
     loadSource: suspend () -> AttachmentPlaintext,
 ): File {
     val entry =
         EphemeralPlaybackStore.beginPublication(
             slot = slot,
-            expectedBackgroundGeneration = expectedStoreBackgroundGeneration.takeUnless { allowWhileBackgrounded },
+            expectedBackgroundGeneration = expectedBackgroundGeneration.takeUnless { allowWhileBackgrounded },
             allowWhileBackgrounded = allowWhileBackgrounded,
         )
     var committed = false
@@ -129,13 +128,9 @@ internal suspend fun publishEphemeralPlaybackSource(
             AttachmentCachePublication.capturePermit(
                 attachmentKey = attachmentKey,
                 ciphertextSha256 = ciphertextSha256,
-                fenceOnPlaybackBackground = !allowWhileBackgrounded,
-                expectedPlaybackBackgroundGeneration =
-                    expectedPublicationBackgroundGeneration.takeUnless { allowWhileBackgrounded },
             ) ?: throw staleOrBackgroundFencedException(
                 allowWhileBackgrounded,
-                expectedStoreBackgroundGeneration,
-                expectedPublicationBackgroundGeneration,
+                expectedBackgroundGeneration,
                 "stale playback attachment publication",
             )
         withContext(Dispatchers.IO) {
@@ -147,8 +142,7 @@ internal suspend fun publishEphemeralPlaybackSource(
                 if (!published) {
                     throw staleOrBackgroundFencedException(
                         allowWhileBackgrounded,
-                        expectedStoreBackgroundGeneration,
-                        expectedPublicationBackgroundGeneration,
+                        expectedBackgroundGeneration,
                         "attachment cache publication aborted",
                     )
                 }
@@ -164,16 +158,12 @@ internal suspend fun publishEphemeralPlaybackSource(
 /** Returns a background-fenced exception when a background sweep superseded this publication. */
 private fun staleOrBackgroundFencedException(
     allowWhileBackgrounded: Boolean,
-    expectedStoreBgGen: Long,
-    expectedPubBgGen: Long,
+    expectedBackgroundGeneration: Long,
     fallbackMessage: String,
 ): IOException {
     val fenced =
         !allowWhileBackgrounded &&
-            (
-                !AttachmentCachePublication.isPlaybackBackgroundCurrent(expectedPubBgGen) ||
-                    EphemeralPlaybackStore.currentBackgroundGeneration() != expectedStoreBgGen
-            )
+            EphemeralPlaybackStore.currentBackgroundGeneration() != expectedBackgroundGeneration
     return if (fenced) EphemeralPlaybackBackgroundFencedException() else IOException(fallbackMessage)
 }
 

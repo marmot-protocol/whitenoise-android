@@ -85,24 +85,23 @@ internal fun purgeMessagePlaybackPlaintext(
 
 /**
  * Updates the app-backgrounded playback publication gate. Entering background fences pending publications so late
- * foreground materializations cannot write plaintext while backgrounded; returning to foreground re-enables them.
+ * foreground materializations cannot commit while backgrounded; returning to foreground re-enables them.
  */
 internal fun setEphemeralPlaybackAppBackgrounded(
     backgrounded: Boolean,
     cacheRoot: File? = null,
 ) {
-    if (backgrounded) AttachmentCachePublication.fencePlaybackBackgroundPublications()
     EphemeralPlaybackStore.setAppBackgrounded(backgrounded, cacheRoot)
 }
 
 /**
- * Fences in-flight ephemeral playback publications across [AttachmentCachePublication] and [EphemeralPlaybackStore] so
- * no publication waiting on source bytes or temp-file rename can commit after app backgrounding. Returns the fenced
- * store generation so an async IO sweep can skip entries created after a quick return to foreground. Safe on Main.
+ * Fences in-flight ephemeral playback publications in [EphemeralPlaybackStore] so no publication waiting on source
+ * bytes or temp-file rename can commit after app backgrounding. Returns the fenced store generation so an async IO
+ * sweep can skip entries created after a quick return to foreground. Safe on Main.
  */
 internal fun fenceEphemeralPlaybackBackgroundPublications(cacheRoot: File? = null): Long {
-    AttachmentCachePublication.fencePlaybackBackgroundPublications()
-    return EphemeralPlaybackStore.fencePendingPublications(cacheRoot)
+    val generation = EphemeralPlaybackStore.fencePendingPublications(cacheRoot)
+    return generation
 }
 
 /**

@@ -234,8 +234,7 @@ class EphemeralPlaybackEdgeHardeningTest {
     fun backgroundFenceRejectsNewAndStalePublicationsWhileAllowingBackgroundAutoplay() =
         runTest {
             val videoRef = ephemeralTestReference("video/mp4", sourceEpoch = 6uL)
-            val preBgStoreGen = EphemeralPlaybackStore.currentBackgroundGeneration()
-            val preBgPubGen = AttachmentCachePublication.currentPlaybackBackgroundGeneration()
+            val preBgGen = EphemeralPlaybackStore.currentBackgroundGeneration()
 
             setEphemeralPlaybackAppBackgrounded(true, context.cacheDir)
             val blocked =
@@ -267,8 +266,7 @@ class EphemeralPlaybackEdgeHardeningTest {
                         attachmentKey = AttachmentCachePublication.attachmentKey("stale-pre-bg", 0, 6uL),
                         ciphertextSha256 = null,
                         previewMediaType = "video/*",
-                        expectedStoreBackgroundGeneration = preBgStoreGen,
-                        expectedPublicationBackgroundGeneration = preBgPubGen,
+                        expectedBackgroundGeneration = preBgGen,
                     ) { AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3)) }
                 }
             assertTrue(staleOutcome.exceptionOrNull() is EphemeralPlaybackBackgroundFencedException)
