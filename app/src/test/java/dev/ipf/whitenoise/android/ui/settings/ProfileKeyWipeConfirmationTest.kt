@@ -94,7 +94,11 @@ class ProfileKeyWipeConfirmationTest {
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
-                    ProfileKeyWipeConfirmationDialog(input = remember { TextFieldState() }, onConfirm = {}, onDismiss = {})
+                    ProfileKeyWipeConfirmationDialog(
+                        input = remember { TextFieldState() },
+                        onConfirm = {},
+                        onDismiss = {},
+                    )
                 }
             }
         }

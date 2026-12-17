@@ -160,6 +160,7 @@ internal fun FullSpectrumColorPicker(
 }
 
 /** Keep the last slider colour visible while the user is editing an incomplete value. */
+@Suppress("FunctionNaming")
 @Composable
 private fun ColorHexField(
     hex: TextFieldState,

@@ -124,7 +124,12 @@ internal fun SmartFolderPeopleConditionPage(
                             "folder.mode",
                             Explanation(modeLabel, stringResource(R.string.explanation_organize_cond_mode)),
                         ) { mode = it }
-                        FolderConditionOptions(optionsExpanded, { optionsExpanded = !optionsExpanded }, not) { not = it }
+                        FolderConditionOptions(
+                            expanded = optionsExpanded,
+                            onToggle = { optionsExpanded = !optionsExpanded },
+                            negated = not,
+                            onNegatedChange = { not = it },
+                        )
                         if (optionsExpanded) {
                             WhiteNoiseTextField(
                                 state = publicKey,
