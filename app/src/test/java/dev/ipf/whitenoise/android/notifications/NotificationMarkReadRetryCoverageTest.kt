@@ -22,8 +22,14 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplySendClock
+import dev.ipf.whitenoise.android.state.eraseEveryAccount
+import dev.ipf.whitenoise.android.state.isNotificationMarkReadRetrySuppressed
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
+import dev.ipf.whitenoise.android.state.withRevokedPinnedTarget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -61,6 +68,9 @@ class NotificationMarkReadRetryCoverageTest {
     @Volatile
     private var runtimeStartHook: (() -> Unit)? = null
 
+    @Volatile
+    private var onReactHook: (() -> Unit)? = null
+
     private lateinit var fixture: NotificationBootstrapTestFixture
     private lateinit var workerContext: NotificationWorkerTestApplication
 
@@ -80,9 +90,16 @@ class NotificationMarkReadRetryCoverageTest {
         fixture =
             NotificationBootstrapTestFixture(
                 context = realContext,
-                accounts = listOf(signingAccount()),
+                accounts =
+                    listOf(
+                        signingAccount(ACCOUNT_A, "aa".repeat(32)),
+                        signingAccount(ACCOUNT_B, "bb".repeat(32)),
+                    ),
                 onSendText = { _, _, _ -> sentSummary() },
-                onReactToMessage = { sentSummary() },
+                onReactToMessage = {
+                    onReactHook?.invoke()
+                    sentSummary()
+                },
                 onRuntimeStart = { runtimeStartHook?.invoke() },
                 onMarkTimelineMessageRead = {
                     onMarkReadAttempt?.invoke()
@@ -158,7 +175,7 @@ class NotificationMarkReadRetryCoverageTest {
                 LocalNotificationFormatter.reactionDismissalKey(action.target.accountRef, action.target.groupIdHex)
             onMarkReadAttempt = {
                 ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
-                manager.notify(siblingKey.tag, siblingKey.id, conversationCard(NEWER_MESSAGE_ID_HEX))
+                manager.notify(siblingKey.tag, siblingKey.id, conversationCard(realContext, NEWER_MESSAGE_ID_HEX))
             }
             try {
                 val workId = UUID.randomUUID()
@@ -194,9 +211,9 @@ class NotificationMarkReadRetryCoverageTest {
             assertCursorOnlyRetryEnqueued(action)
         }
 
-    /** Stopped workers and accounts in destructive teardown do not enqueue new follow-up mark-read work. */
+    /** Stopped workers do not enqueue new follow-up mark-read work after a transient failure. */
     @Test
-    fun markReadAfterSendSkipsRetryEnqueueWhenWorkerStoppedOrAccountTeardownSuppressed() =
+    fun markReadAfterSendSkipsRetryEnqueueWhenWorkerStopped() =
         runTest {
             fixture.bootstrap()
             markReadFailure = IllegalStateException("storage busy")
@@ -214,20 +231,141 @@ class NotificationMarkReadRetryCoverageTest {
 
             assertFalse("stopped worker must not enqueue follow-up mark-read work", stoppedHandled)
             assertNoCursorRetryEnqueued(stoppedAction)
+        }
 
-            val teardownAction = testNotificationAction(NotificationActionKind.REPLY, messageIdHex = "12".repeat(32))
-            fixture.appState.networkNotificationRecoverySuppressed = true
-            try {
-                val teardownHandled =
-                    pumpingMainLooper {
-                        markReadAfterNotificationSend(workerContext, fixture.appState, teardownAction)
-                    }
-
-                assertFalse("account teardown must suppress follow-up mark-read work", teardownHandled)
-                assertNoCursorRetryEnqueued(teardownAction)
-            } finally {
-                fixture.appState.networkNotificationRecoverySuppressed = false
+    /** Wiping active account A suppresses A's retry while B's App-Lock-blocked reaction retry still queues. */
+    @Test
+    fun wipeOfActiveAccountDoesNotSuppressSecondaryAccountCursorRetry() =
+        runTest {
+            fixture.bootstrap()
+            val accountAAction = testNotificationAction(NotificationActionKind.REACT, accountRef = ACCOUNT_A)
+            val accountBAction =
+                testNotificationAction(
+                    kind = NotificationActionKind.REACT,
+                    accountRef = ACCOUNT_B,
+                    messageIdHex = "22".repeat(32),
+                )
+            val reactionInFlight = CountDownLatch(1)
+            val releaseReaction = CountDownLatch(1)
+            onReactHook = {
+                reactionInFlight.countDown()
+                check(releaseReaction.await(10, TimeUnit.SECONDS)) { "timed out waiting for active wipe setup" }
             }
+
+            pumpingMainLooper {
+                coroutineScope {
+                    val bWork =
+                        async(Dispatchers.Default) {
+                            buildReactionWorker(accountBAction, UUID.randomUUID(), reaction = "👍").doWork()
+                        }
+                    try {
+                        assertTrue("reaction worker must reach MDK send", reactionInFlight.await(10, TimeUnit.SECONDS))
+                        fixture.appState.withRevokedPinnedTarget(ACCOUNT_A) {
+                            fixture.appState.networkNotificationRecoverySuppressed = true
+                            fixture.appState.setAppLockScreenVisibleForTest(true)
+                            try {
+                                releaseReaction.countDown()
+                                assertEquals(Result.success(), bWork.await())
+                                assertEquals(1, fixture.reactToMessageCalls.get())
+                                assertEquals(0, fixture.markReadCalls.get())
+                                assertCursorOnlyRetryEnqueued(accountBAction)
+
+                                val aHandled =
+                                    markReadAfterNotificationSend(workerContext, fixture.appState, accountAAction)
+                                assertFalse("departing account A must not enqueue follow-up mark-read work", aHandled)
+                                assertNoCursorRetryEnqueued(accountAAction)
+                            } finally {
+                                fixture.appState.networkNotificationRecoverySuppressed = false
+                            }
+                        }
+                    } finally {
+                        releaseReaction.countDown()
+                    }
+                }
+            }
+
+            // Suppression clears cleanly even when a teardown bracket throws before completion.
+            pumpingMainLooper {
+                runCatching {
+                    fixture.appState.withRevokedPinnedTarget(ACCOUNT_A) {
+                        throw IllegalStateException("wipe aborted")
+                    }
+                }
+                assertFalse(fixture.appState.isNotificationMarkReadRetrySuppressed(ACCOUNT_A))
+            }
+        }
+
+    /** Full erase-all-app-data suppresses retries for every account and clears suppression on exit. */
+    @Test
+    fun eraseAllAppDataSuppressesRetriesForEveryAccountAndClearsOnExit() =
+        runTest {
+            fixture.bootstrap()
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            val accountAAction = testNotificationAction(NotificationActionKind.REPLY, accountRef = ACCOUNT_A)
+            val accountBAction =
+                testNotificationAction(
+                    kind = NotificationActionKind.REACT,
+                    accountRef = ACCOUNT_B,
+                    messageIdHex = "33".repeat(32),
+                )
+
+            pumpingMainLooper {
+                fixture.appState.eraseEveryAccount(
+                    wipe = { account ->
+                        if (account.label == ACCOUNT_B) {
+                            assertFalse(markReadAfterNotificationSend(workerContext, fixture.appState, accountAAction))
+                            assertFalse(markReadAfterNotificationSend(workerContext, fixture.appState, accountBAction))
+                        }
+                        null
+                    },
+                )
+                assertFalse(fixture.appState.isNotificationMarkReadRetrySuppressed(ACCOUNT_A))
+                assertFalse(fixture.appState.isNotificationMarkReadRetrySuppressed(ACCOUNT_B))
+            }
+            assertNoCursorRetryEnqueued(accountAAction)
+            assertNoCursorRetryEnqueued(accountBAction)
+
+            fixture.appState.eraseAllAppData.running = true
+            try {
+                assertFalse(
+                    pumpingMainLooper {
+                        markReadAfterNotificationSend(workerContext, fixture.appState, accountBAction)
+                    },
+                )
+                assertNoCursorRetryEnqueued(accountBAction)
+            } finally {
+                fixture.appState.eraseAllAppData.running = false
+            }
+        }
+
+    /** A signed-out or removed account in a loaded inventory stays suppressed without affecting other accounts. */
+    @Test
+    fun signedOutOrRemovedAccountInLoadedInventorySuppressesRetryWithoutAffectingOtherAccount() =
+        runTest {
+            fixture.bootstrap()
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            val accountAAction = testNotificationAction(NotificationActionKind.REPLY, accountRef = ACCOUNT_A)
+            val accountBAction =
+                testNotificationAction(
+                    kind = NotificationActionKind.REACT,
+                    accountRef = ACCOUNT_B,
+                    messageIdHex = "44".repeat(32),
+                )
+
+            pumpingMainLooper {
+                fixture.appState.publishRefreshedAccountList(
+                    kotlin.Result.success(
+                        listOf(
+                            signingAccount(ACCOUNT_A, "aa".repeat(32), signedOut = true),
+                            signingAccount(ACCOUNT_B, "bb".repeat(32)),
+                        ),
+                    ),
+                )
+                assertFalse(markReadAfterNotificationSend(workerContext, fixture.appState, accountAAction))
+                assertTrue(markReadAfterNotificationSend(workerContext, fixture.appState, accountBAction))
+            }
+            assertNoCursorRetryEnqueued(accountAAction)
+            assertCursorOnlyRetryEnqueued(accountBAction)
         }
 
     /** App Lock engaging during runtime startup defers on the lock budget without burning failure attempts. */
@@ -468,9 +606,9 @@ class NotificationMarkReadRetryCoverageTest {
         manager.notify(
             originalAction.notificationTag,
             originalAction.notificationId,
-            conversationCard(NEWER_MESSAGE_ID_HEX),
+            conversationCard(realContext, NEWER_MESSAGE_ID_HEX),
         )
-        manager.notify(siblingKey.tag, siblingKey.id, conversationCard(NEWER_MESSAGE_ID_HEX))
+        manager.notify(siblingKey.tag, siblingKey.id, conversationCard(realContext, NEWER_MESSAGE_ID_HEX))
         try {
             val markReadCallsBefore = fixture.markReadCalls.get()
             val retryResult = pumpingMainLooper { buildMarkReadWorker(persistedInput).doWork() }
@@ -546,45 +684,51 @@ class NotificationMarkReadRetryCoverageTest {
         if (workId != null) builder.setId(workId)
         return builder.build()
     }
-
-    /** Builds a synthetic conversation card stamped with [messageIdHex]. */
-    private fun conversationCard(messageIdHex: String): Notification =
-        NotificationCompat
-            .Builder(realContext, TEST_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setStyle(
-                NotificationCompat
-                    .MessagingStyle(Person.Builder().setName("Me").build())
-                    .addMessage("newer message", 2_000L, Person.Builder().setName("Alice").build()),
-            ).addExtras(
-                Bundle().apply {
-                    putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, messageIdHex)
-                },
-            ).build()
-
-    /** Builds a running local-signing test account matching [testNotificationAction]. */
-    private fun signingAccount() =
-        AccountSummaryFfi(
-            label = "account-a",
-            accountIdHex = "aa".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    /** Builds a published MDK send summary for reply and reaction worker tests. */
-    private fun sentSummary() =
-        SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf("ab".repeat(32)),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
-
-    private companion object {
-        private const val TEST_CHANNEL_ID = "mark-read-retry-test"
-        private val NEWER_MESSAGE_ID_HEX = "99".repeat(32)
-    }
 }
+
+private const val ACCOUNT_A = "account-a"
+private const val ACCOUNT_B = "account-b"
+private const val TEST_CHANNEL_ID = "mark-read-retry-test"
+private val NEWER_MESSAGE_ID_HEX = "99".repeat(32)
+
+/** Builds a synthetic conversation card stamped with [messageIdHex]. */
+private fun conversationCard(
+    context: Context,
+    messageIdHex: String,
+): Notification =
+    NotificationCompat
+        .Builder(context, TEST_CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setStyle(
+            NotificationCompat
+                .MessagingStyle(Person.Builder().setName("Me").build())
+                .addMessage("newer message", 2_000L, Person.Builder().setName("Alice").build()),
+        ).addExtras(
+            Bundle().apply {
+                putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, messageIdHex)
+            },
+        ).build()
+
+/** Builds a local-signing test account with [label], [accountIdHex], and [signedOut] status. */
+private fun signingAccount(
+    label: String = ACCOUNT_A,
+    accountIdHex: String = "aa".repeat(32),
+    signedOut: Boolean = false,
+) = AccountSummaryFfi(
+    label = label,
+    accountIdHex = accountIdHex,
+    localSigning = true,
+    externalSigning = false,
+    signedOut = signedOut,
+    running = !signedOut,
+    unlinked = false,
+)
+
+/** Builds a published MDK send summary for reply and reaction worker tests. */
+private fun sentSummary() =
+    SendSummaryFfi(
+        published = 1u,
+        messageIds = listOf("ab".repeat(32)),
+        acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
+        maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+    )

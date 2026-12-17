@@ -11,6 +11,7 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isNotificationMarkReadRetrySuppressed
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -201,7 +202,7 @@ internal suspend fun markReadAfterNotificationSend(
     action: NotificationAction,
     allowRetryEnqueue: () -> Boolean = { true },
 ): Boolean {
-    val (outcome, recoveryAllowed) =
+    val (outcome, retryAllowed) =
         withContext(Dispatchers.Main.immediate) {
             val readOutcome =
                 appState.markNotificationMessageReadIfAllowed(
@@ -209,12 +210,12 @@ internal suspend fun markReadAfterNotificationSend(
                     groupIdHex = action.target.groupIdHex,
                     messageIdHex = action.target.messageIdHex.orEmpty(),
                 )
-            readOutcome to !appState.networkNotificationRecoverySuppressed
+            readOutcome to !appState.isNotificationMarkReadRetrySuppressed(action.target.accountRef)
         }
     return when (outcome) {
         NotificationMarkReadOutcome.Marked -> true
         is NotificationMarkReadOutcome.RetryableOrLocked ->
-            if (allowRetryEnqueue() && recoveryAllowed) {
+            if (allowRetryEnqueue() && retryAllowed) {
                 NotificationMarkReadWorker.enqueue(
                     context,
                     action.copy(kind = NotificationActionKind.MARK_READ),

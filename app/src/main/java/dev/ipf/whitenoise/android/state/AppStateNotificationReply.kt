@@ -309,6 +309,18 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
 }
 
 /**
+ * Whether post-send mark-read retry queueing is suppressed for [accountRef] because that specific
+ * account is tearing down, already departed or signed out in a loaded account list, or a full
+ * erase-all-app-data run is active.
+ */
+internal fun WhiteNoiseAppState.isNotificationMarkReadRetrySuppressed(accountRef: String): Boolean =
+    when {
+        eraseAllAppData.running || accountSession.teardownSuppression.isSuppressed(accountRef) -> true
+        !accountListLoaded -> false
+        else -> accounts.firstOrNull { it.label == accountRef }?.signedOut != false
+    }
+
+/**
  * Reconcile a background [accountRef]'s per-account unread aggregate after
  * a successful notification-action mark-read whose authoritative row could
  * not fold into a bound [ChatsController]. Without this, the acting
