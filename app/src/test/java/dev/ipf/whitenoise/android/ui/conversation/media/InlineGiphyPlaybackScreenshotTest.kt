@@ -6,14 +6,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.onRoot
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -49,19 +47,13 @@ class InlineGiphyPlaybackScreenshotTest : ShotsComposeV2Test() {
         val footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null)
         val first = DecodedAttachmentPresentation.Static(transport.pixels(Color.RED), true)
         val second = DecodedAttachmentPresentation.Static(transport.pixels(Color.RED), true)
-        val lifecycle = ViewerPageTestLifecycleOwner()
         val focused =
             object : WindowInfo {
                 override val isWindowFocused = true
             }
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark) {
-                // Exercise playback in a foreground window independently of the host's motion settings.
-                CompositionLocalProvider(
-                    LocalWindowInfo provides focused,
-                    LocalLifecycleOwner provides lifecycle,
-                    LocalSystemAnimationsEnabled provides true,
-                ) {
+                CompositionLocalProvider(LocalWindowInfo provides focused) {
                     Column {
                         RemoteGiphyMediaCard(
                             media,
@@ -86,7 +78,7 @@ class InlineGiphyPlaybackScreenshotTest : ShotsComposeV2Test() {
             }
         }
         // The transport publishes the drawable before the card attaches and starts it on the UI thread.
-        composeRule.waitUntil(10_000) {
+        composeRule.waitUntil(5_000) {
             composeRule.runOnIdle { transport.animations.singleOrNull()?.isRunning == true }
         }
         composeRule.runOnIdle {
