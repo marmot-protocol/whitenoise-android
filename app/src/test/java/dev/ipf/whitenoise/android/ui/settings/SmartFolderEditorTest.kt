@@ -158,6 +158,40 @@ class SmartFolderEditorTest {
         assertEquals(setOf("a".repeat(64)), (root.value.children.single() as SmartFolderFilter.Condition).values)
     }
 
+    /** Collapsing More options does not undo the exclusion or save it early in either editor. */
+    @Test fun conditionEditorsKeepExclusionUntilSave() {
+        val initial = SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD)))
+        val root = render(initial)
+        composeRule.onNodeWithTag("folder.condition.0").performClick()
+        excludeAndCollapse()
+        assertEquals(initial, root.value)
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
+        composeRule.waitForIdle()
+        assertTrue((root.value.children.single() as SmartFolderFilter.Condition).not)
+        composeRule.onNodeWithTag("folder.add.").performClick()
+        composeRule.onNodeWithTag("folder.addField.PARTICIPANTS").performClick()
+        composeRule.onNodeWithText("Agent").performClick()
+        excludeAndCollapse()
+        assertEquals(1, root.value.children.size)
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
+        composeRule.waitForIdle()
+        val people =
+            root.value.children
+                .filterIsInstance<SmartFolderFilter.Condition>()
+                .single { it.field == FolderField.PARTICIPANTS }
+        assertTrue(people.not)
+        assertEquals(setOf("a".repeat(64)), people.values)
+    }
+
+    private fun excludeAndCollapse() {
+        val options = composeRule.onNodeWithTag("folder.conditionOptions")
+        options.performClick()
+        composeRule.onNodeWithTag("folder.conditionNot").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_negate_condition)).performClick()
+        options.performClick()
+        composeRule.onNodeWithTag("folder.conditionNot").assertDoesNotExist()
+    }
+
     /** Back from an unchanged People page just closes it and leaves the rule untouched. */
     @Test fun peoplePageBackWithoutChangesClosesAndKeepsTheRule() {
         val initial = SmartFolderFilter.Group()

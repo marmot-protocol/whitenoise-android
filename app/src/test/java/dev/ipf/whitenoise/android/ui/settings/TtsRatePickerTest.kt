@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -38,6 +39,19 @@ class TtsRatePickerTest {
         composeRule.onNode(hasSetTextAction()).performTextReplacement("1.2")
         composeRule.onNodeWithText(app.getString(R.string.tts_rate_apply)).performClick()
         composeRule.runOnIdle { assertEquals(1.2f, appliedRate) }
+    }
+
+    @Test fun keyboardDoneAppliesOnlyAValidRate() {
+        val applied = mutableListOf<Float>()
+        composeRule.setUiOtherContent(darkTheme = false) {
+            TtsCustomRateEditor(initialRate = 1.0f, onDismiss = {}, onRateSelected = { applied.add(it) })
+        }
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextReplacement("")
+        field.performImeAction()
+        field.performTextReplacement("1.2")
+        field.performImeAction()
+        composeRule.runOnIdle { assertEquals(listOf(1.2f), applied) }
     }
 
     @Test fun clearedCustomRateShowsInlineAndAccessibilityError() {

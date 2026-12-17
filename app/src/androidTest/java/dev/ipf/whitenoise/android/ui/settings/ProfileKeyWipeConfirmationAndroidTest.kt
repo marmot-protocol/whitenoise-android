@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,7 +74,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
             }
         }
         val confirm = composeRule.onNodeWithTag("profile_keys.wipe_confirm")
-        val field = composeRule.onNodeWithText(context.getString(R.string.sign_out_and_wipe_confirm_field_label))
+        val field = composeRule.onNode(hasSetTextAction())
         val instruction =
             composeRule.onNodeWithText(context.getString(R.string.sign_out_and_wipe_confirm_instruction, keyword))
         confirm.assertIsNotEnabled()

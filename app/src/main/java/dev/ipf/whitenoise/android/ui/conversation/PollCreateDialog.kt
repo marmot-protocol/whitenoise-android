@@ -204,7 +204,7 @@ internal fun PollCreateForm(
             state = question,
             label = { Text(stringResource(R.string.poll_question)) },
             modifier = Modifier.fillMaxWidth(),
-            lineLimits = TextFieldLineLimits.SingleLine,
+            singleLine = true,
             enabled = enabled,
             errorMessage = questionIssue,
         )
@@ -222,7 +222,7 @@ internal fun PollCreateForm(
                         state = field,
                         label = { Text(stringResource(R.string.poll_option, index + 1)) },
                         containerModifier = Modifier.weight(1f),
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        singleLine = true,
                         enabled = enabled,
                     )
                     if (index >= 2) {

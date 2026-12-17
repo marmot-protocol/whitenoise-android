@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -59,7 +60,7 @@ class ProfileKeyWipeConfirmationTest {
             "Actions should stack on a 320 dp window at 200% text: $confirmBounds, $cancelBounds",
             confirmBounds.bottom <= cancelBounds.top || cancelBounds.bottom <= confirmBounds.top,
         )
-        val field = composeRule.onNodeWithText(context.getString(R.string.sign_out_and_wipe_confirm_field_label))
+        val field = composeRule.onNode(hasSetTextAction())
         // Scroll actions run on clock frames, so the clock advances only for the scroll itself.
         composeRule.mainClock.autoAdvance = true
         field.performScrollTo()

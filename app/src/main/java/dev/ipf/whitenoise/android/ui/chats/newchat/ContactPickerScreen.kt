@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import kotlinx.coroutines.isActive
 import java.util.Locale
 
 /** The pinned confirm button, which opens the review step where the flow has one. */
@@ -538,6 +539,9 @@ private fun LazyListScope.contactPickerSelectedRows(
 private fun rememberCandidateProfileClick(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
-) = rememberMeasuredControlClick { origin ->
-    appState.presentCandidateProfile(candidate, origin)
+): Pair<Modifier, () -> Unit> {
+    val row = rememberCoroutineScope()
+    return rememberMeasuredControlClick { origin ->
+        appState.presentCandidateProfile(candidate, origin) { row.isActive }
+    }
 }

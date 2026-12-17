@@ -176,7 +176,7 @@ private fun NewGroupRecipientAccountScreen(
                 retry = { if (owner.isCurrent()) retry++ },
                 toggle = ::toggle,
                 profile = { candidate, origin ->
-                    if (owner.isCurrent()) appState.presentCandidateProfile(candidate, origin)
+                    appState.presentCandidateProfile(candidate, origin, owner::isCurrent)
                 },
             ),
         isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },

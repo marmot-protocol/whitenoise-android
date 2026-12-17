@@ -491,8 +491,7 @@ private fun NewMessageAccountScreen(
         candidate: RecipientSearch.Candidate,
         origin: Rect?,
     ) {
-        if (!canInteract()) return
-        appState.presentCandidateProfile(candidate, origin)
+        appState.presentCandidateProfile(candidate, origin, ::canInteract)
     }
     val actions =
         NewMessageActions(

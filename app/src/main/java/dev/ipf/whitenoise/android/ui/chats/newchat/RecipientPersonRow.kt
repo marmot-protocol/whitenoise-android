@@ -64,8 +64,10 @@ internal fun RecipientPersonRow(
 internal fun WhiteNoiseAppState.presentCandidateProfile(
     candidate: RecipientSearch.Candidate,
     origin: Rect?,
+    isCurrent: () -> Boolean,
 ) {
     fun present(npub: String) {
+        if (!isCurrent()) return
         if (candidate.searchProfile != null) {
             presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
         } else {
@@ -73,6 +75,7 @@ internal fun WhiteNoiseAppState.presentCandidateProfile(
         }
     }
 
+    if (!isCurrent()) return
     if (candidate.npub.isBlank()) {
         openAccountProfileWith(candidate.accountIdHex, ::present)
     } else {

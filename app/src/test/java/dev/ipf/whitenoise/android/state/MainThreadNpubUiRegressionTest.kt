@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,15 +72,43 @@ class MainThreadNpubUiRegressionTest {
             val metadata = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
             val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", "", searchProfile = metadata)
             val origin = Rect(2f, 4f, 20f, 30f)
-            app.presentCandidateProfile(candidate, origin)
+            app.presentCandidateProfile(candidate, origin) { true }
             awaitMainSettled { app.pendingProfileNpub != null }
             assertEquals(PEER_NPUB, app.pendingProfileNpub)
             assertEquals(metadata, app.pendingProfileMetadata)
             assertEquals(origin, app.pendingProfileOrigin)
 
-            app.presentCandidateProfile(candidate.copy(npub = SECOND_NPUB, accountIdHex = SECOND_HEX, searchProfile = null), null)
+            val other = RecipientSearch.Candidate(SECOND_HEX, "Bob", SECOND_NPUB)
+            app.presentCandidateProfile(other, null) { true }
             assertEquals(SECOND_NPUB, app.pendingProfileNpub)
             assertFalse(app.pendingProfileFromDiscovery)
+        }
+
+    /** A cold profile cannot replace the next screen or cross an account reset. */
+    @Test
+    fun coldRecipientProfileRequiresBothPickerAndAccountToRemainCurrent() =
+        runMainThreadTest {
+            for (switchAccount in listOf(false, true)) {
+                val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+                var active = true
+                app.presentCandidateProfile(RecipientSearch.Candidate(PEER_HEX, "Alice", ""), null) { active }
+                if (switchAccount) app.profileCacheLifetime.advance() else active = false
+                awaitMainSettled {
+                    app.profileScope.coroutineContext.job.children
+                        .none { it.isActive }
+                }
+                assertNull(app.pendingProfileNpub)
+            }
+        }
+
+    /** The profile loader accepts the account id as its fallback reference when encoding fails. */
+    @Test
+    fun missingRecipientEncodingDoesNotOpenAnEmptyProfile() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { error("Unavailable") })
+            app.presentCandidateProfile(RecipientSearch.Candidate(PEER_HEX, "Alice", ""), null) { true }
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_HEX, app.pendingProfileNpub)
         }
 
     /** Verifies a newer profile tap supersedes an earlier delayed cold async profile tap (M6). */
