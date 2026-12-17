@@ -303,7 +303,7 @@ internal class AccountSetupCoordinator(
                         // Only new recoveries count; the current generation is the network this screen opened on.
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
-                    )
+                    ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
             controller?.reconnect()

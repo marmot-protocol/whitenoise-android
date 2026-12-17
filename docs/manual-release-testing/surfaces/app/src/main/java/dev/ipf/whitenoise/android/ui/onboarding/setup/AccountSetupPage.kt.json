@@ -46,7 +46,17 @@
           "ONB-018",
           "ONB-019",
           "ONB-021",
-          "ONB-023"
+          "ONB-023",
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "SetupSignerApprovalPinnedActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupPage.kt",
+        "anchor": "fun SetupSignerApprovalPinnedActions(",
+        "test_ids": [
+          "ONB-027",
+          "ONB-028"
         ]
       },
       {

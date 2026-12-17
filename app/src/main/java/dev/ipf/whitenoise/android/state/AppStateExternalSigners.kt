@@ -457,7 +457,7 @@ internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> =
         .orEmpty()
 
 /** Whether [accountIdHex] is recorded as a remote-signer account on this device (case-insensitive). */
-private fun WhiteNoiseAppState.isRememberedRemoteSignerAccount(accountIdHex: String): Boolean {
+internal fun WhiteNoiseAppState.isRememberedRemoteSignerAccount(accountIdHex: String): Boolean {
     val normalized = accountIdHex.trim().lowercase(java.util.Locale.ROOT)
     return rememberedRemoteSignerAccounts().any {
         it.trim().lowercase(java.util.Locale.ROOT) == normalized

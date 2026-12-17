@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,9 @@ import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPromptBody
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.openRemoteSignerApproval
 import kotlinx.coroutines.flow.first
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
@@ -48,6 +52,8 @@ internal fun AccountSetupScreen(
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val (signerApproval, onFinishSignerApproval) = rememberSetupSignerApproval(controller, state.busy)
     LaunchedEffect(controller, lifecycleOwner, appLock) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // The lock decision can still be pending when the Activity resumes.
@@ -73,6 +79,9 @@ internal fun AccountSetupScreen(
         { step, endpoint, revision, epoch ->
             controller.edit(step, OnboardingActionFfi.EDIT_RELAYS, revision, endpoint, epoch)
         },
+        signerApproval = signerApproval,
+        onOpenSignerApproval = context::openRemoteSignerApproval,
+        onFinishSignerApproval = onFinishSignerApproval,
     )
 }
 
@@ -92,6 +101,9 @@ internal fun AccountSetupContent(
     randomName: (String?) -> String,
     onToggleDetails: () -> Unit = {},
     onRemoveRelay: (OnboardingStepFfi, String, ULong, String?) -> Unit = { _, _, _, _ -> },
+    signerApproval: RemoteSignerApprovalPrompt? = null,
+    onOpenSignerApproval: (String) -> Boolean = { false },
+    onFinishSignerApproval: (String) -> Unit = {},
 ) {
     val step = state.currentStep
     val snapshot = state.snapshot
@@ -131,62 +143,20 @@ internal fun AccountSetupContent(
             onReconnect,
             onOpenChats,
             onRemoveRelay,
+            signerApproval = signerApproval,
+            onOpenSignerApproval = onOpenSignerApproval,
+            onFinishSignerApproval = onFinishSignerApproval,
         )
     }
-    SetupPage(stringResource(R.string.setup_title), back, actions.takeIf { state.hasPinnedActions }) {
+    SetupPage(
+        stringResource(R.string.setup_title),
+        back,
+        actions.takeIf { state.hasPinnedActionsFor(signerApproval) },
+    ) {
         SetupStageProgress(state)
         SetupErrors(state, onReconnect)
-        when (state.setupSurface()) {
-            SetupSurface.Editor -> {
-                val editor = checkNotNull(state.editor)
-                Text(
-                    stringResource(
-                        if (editor.action == OnboardingActionFfi.EDIT_PROFILE) {
-                            R.string.setup_action_edit_profile
-                        } else {
-                            R.string.setup_action_edit_relays
-                        },
-                    ),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                SetupEditorContent(editor, checkNotNull(fields), state.busy, randomName, step?.findings.orEmpty())
-                state.relayRemovalIssue?.let { issue ->
-                    WhiteNoiseCallout(
-                        text =
-                            stringResource(
-                                if (issue == RelayRemovalIssue.UNSAFE_DECLARATION) {
-                                    R.string.setup_repair_edit_unavailable
-                                } else {
-                                    R.string.setup_add_relay_before_saving
-                                },
-                            ),
-                        icon = R.drawable.ic_error,
-                        isError = true,
-                    )
-                }
-            }
-            SetupSurface.Ready -> SetupProgress(ready = true)
-            SetupSurface.Progress -> {
-                SetupProgress()
-                if (snapshot != null && step != null) SetupOperationNotice(snapshot, step, showCancellation = true)
-            }
-            SetupSurface.Decision -> {
-                if (step != null) {
-                    SetupDecisionHeading(state)
-                    SetupStepExplanation(state)
-                    SetupDecisionContent(state)
-                    SetupDirectRelayRemoval(state)
-                    if (snapshot?.proposal?.relayRepair != null &&
-                        OnboardingActionFfi.APPROVE_REPAIR in step.actions
-                    ) {
-                        Text(
-                            stringResource(R.string.setup_relay_publication_scope),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        }
+        if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
+        SetupSurfaceBody(state, snapshot, step, fields, randomName)
         if (snapshot != null && !state.busy && !snapshot.ready) {
             val detailStateId =
                 if (state.detailsExpanded) {
@@ -204,6 +174,68 @@ internal fun AccountSetupContent(
             if (state.detailsExpanded) {
                 SetupDetails(state, onAction, onEdit)
                 SetupAlternativeActions(state, onAction, onEdit)
+            }
+        }
+    }
+}
+
+/** Renders the active setup surface body. */
+@Composable
+private fun SetupSurfaceBody(
+    state: AccountSetupState,
+    snapshot: OnboardingSnapshotFfi?,
+    step: OnboardingStepStateFfi?,
+    fields: SetupEditorFields?,
+    randomName: (String?) -> String,
+) {
+    when (state.setupSurface()) {
+        SetupSurface.Editor -> {
+            val editor = checkNotNull(state.editor)
+            Text(
+                stringResource(
+                    if (editor.action == OnboardingActionFfi.EDIT_PROFILE) {
+                        R.string.setup_action_edit_profile
+                    } else {
+                        R.string.setup_action_edit_relays
+                    },
+                ),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            SetupEditorContent(editor, checkNotNull(fields), state.busy, randomName, step?.findings.orEmpty())
+            state.relayRemovalIssue?.let { issue ->
+                WhiteNoiseCallout(
+                    text =
+                        stringResource(
+                            if (issue == RelayRemovalIssue.UNSAFE_DECLARATION) {
+                                R.string.setup_repair_edit_unavailable
+                            } else {
+                                R.string.setup_add_relay_before_saving
+                            },
+                        ),
+                    icon = R.drawable.ic_error,
+                    isError = true,
+                )
+            }
+        }
+        SetupSurface.Ready -> SetupProgress(ready = true)
+        SetupSurface.Progress -> {
+            SetupProgress()
+            if (snapshot != null && step != null) SetupOperationNotice(snapshot, step, showCancellation = true)
+        }
+        SetupSurface.Decision -> {
+            if (step != null) {
+                SetupDecisionHeading(state)
+                SetupStepExplanation(state)
+                SetupDecisionContent(state)
+                SetupDirectRelayRemoval(state)
+                if (snapshot?.proposal?.relayRepair != null &&
+                    OnboardingActionFfi.APPROVE_REPAIR in step.actions
+                ) {
+                    Text(
+                        stringResource(R.string.setup_relay_publication_scope),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
