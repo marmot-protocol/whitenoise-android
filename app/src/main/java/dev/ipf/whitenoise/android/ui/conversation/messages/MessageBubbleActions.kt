@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canPublishReaction
 import dev.ipf.whitenoise.android.state.confirmedReplyTarget
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
@@ -55,24 +56,16 @@ internal class MessageBubbleActions(
         val record: AppMessageRecordFfi get() = item.record
     }
 
-    /**
-     * The message Reply, Edit and a reaction act on. Usually [Inputs.record]. A menu action queued behind the exit
-     * animation can run on a replaced instance after the pending send it was opened for confirmed; that send's
-     * row is then gone, and its client token resolves through the controller's local-send mapping to the confirmed
-     * row, so Edit opens the text the timeline now shows. When nothing resolves, the record is used unchanged.
-     */
-    private fun Inputs.actionRecord(): AppMessageRecordFfi {
-        if (controller.currentActionTimelineItem(record.messageIdHex) != null) return record
-        val confirmedId = controller.confirmedReplyTarget(record.messageIdHex).takeIf { it != record.messageIdHex }
-        return confirmedId?.let(controller::currentActionTimelineItem)?.record ?: record
-    }
-
     /** Starts a reply to this message, or to the current poll target, unless it is deleted or read-only. */
     fun beginReply() {
         with(latest.value) {
             if (deleted || actionsReadOnly) return
             val target =
-                if (isPollRecord) currentPollActionTarget(controller, pollOwner)?.record ?: return else actionRecord()
+                if (isPollRecord) {
+                    currentPollActionTarget(controller, pollOwner)?.record ?: return
+                } else {
+                    actionRecord(controller)
+                }
             controller.replyingTo = target
             onActionMenuOpenChange(false)
         }
@@ -139,7 +132,41 @@ internal class MessageBubbleActions(
         }
     }
 
-    fun reactWithEmoji(emoji: String) {
+    /** Recheck the live row and account before applying a shortcut captured by the tap observer. */
+    fun reactToDoubleTap(
+        emoji: String,
+        runtime: Int,
+    ) {
+        val record = latest.value.record
+        val owner = pollOwner
+
+        // The reaction may wait behind another group commit. Check again inside that lock before add or removal.
+        fun stillAvailable(): Boolean {
+            val inputs = latest.value
+            val current = controller.currentActionTimelineItem(owner.messageId) ?: return false
+            val validOwner =
+                runtime == appState.runtimeGeneration &&
+                    appState.activeAccountRef == owner.accountRef &&
+                    controller.acceptsConversationActionOwner(owner.accountRef, owner.groupId)
+            val validRow =
+                current.record == record &&
+                    !current.isInitialSeed &&
+                    current.projected?.invalidationStatus == null &&
+                    !controller.isMessageMine(current.record)
+            val canReact = !inputs.deleted && !inputs.actionsReadOnly && controller.canPublishReaction()
+            return validOwner && validRow && canReact
+        }
+
+        if (appState.swipePreferences.state.doubleTapReaction == emoji && stillAvailable()) {
+            reactWithEmoji(emoji, ::stillAvailable)
+        }
+    }
+
+    /** Apply each entry point's availability check even if publishing had to wait. */
+    fun reactWithEmoji(
+        emoji: String,
+        stillAvailable: () -> Boolean = { true },
+    ) {
         with(latest.value) {
             // Chokepoint guard: never react to a deleted message, whatever path
             // (menu, emoji picker) called in — even if that surface was open when
@@ -147,7 +174,7 @@ internal class MessageBubbleActions(
             if (deleted || actionsReadOnly) return
             // Route via launchMutation: same survives-navigation rationale as delete/send.
             val reactionOrigin = localReactionMotion.takeOrigin(emoji)
-            val actionRecord = if (isPollRecord) record else actionRecord()
+            val actionRecord = if (isPollRecord) record else actionRecord(controller)
             appState.launchMutation {
                 val target =
                     if (isPollRecord) {
@@ -158,7 +185,7 @@ internal class MessageBubbleActions(
                 controller.toggleReaction(emoji, target, onLocalIntent = { added ->
                     localReactionMotion.accept(emoji, added, reactionOrigin)
                 }) {
-                    !isPollRecord || currentPollActionTarget(controller, pollOwner) != null
+                    stillAvailable() && (!isPollRecord || currentPollActionTarget(controller, pollOwner) != null)
                 }
             }
         }
@@ -204,7 +231,7 @@ internal class MessageBubbleActions(
 
     /** True when the composer is already editing this exact message so re-tapping Edit preserves the draft. */
     val isEditingThisMessage: Boolean
-        get() = with(latest.value) { controller.editingMessageId == actionRecord().messageIdHex }
+        get() = with(latest.value) { controller.editingMessageId == actionRecord(controller).messageIdHex }
 
     /** Opens this message in the edit composer; reply and edit modes are mutually exclusive in the composer banner. */
     fun beginEdit(closeMenu: Boolean = true): Boolean =
@@ -212,7 +239,7 @@ internal class MessageBubbleActions(
             if (deleted || actionsReadOnly) return false
             if (closeMenu) onActionMenuOpenChange(false)
             controller.replyingTo = null
-            controller.beginMessageEdit(actionRecord().messageIdHex)
+            controller.beginMessageEdit(actionRecord(controller).messageIdHex)
             true
         }
 }
@@ -245,4 +272,15 @@ internal fun rememberMessageBubbleActions(
             latest = latest,
         )
     }
+}
+
+/**
+ * Resolve Reply, Edit and reactions against the confirmed message if a pending send finished while the menu
+ * was closing. The controller maps its client token to the confirmed row. Keep the original record when
+ * it is still present or no replacement can be resolved.
+ */
+private fun MessageBubbleActions.Inputs.actionRecord(controller: ConversationController): AppMessageRecordFfi {
+    if (controller.currentActionTimelineItem(record.messageIdHex) != null) return record
+    val confirmedId = controller.confirmedReplyTarget(record.messageIdHex).takeIf { it != record.messageIdHex }
+    return confirmedId?.let(controller::currentActionTimelineItem)?.record ?: record
 }

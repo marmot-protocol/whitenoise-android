@@ -467,6 +467,7 @@
     <string name="open_emoji_picker">Abrir seletor de emojis</string>
     <string name="show_keyboard">Mostrar teclado</string>
     <string name="emoji_backspace">Apagar emoji</string>
+    <string name="double_tap_reaction">Reação ao toque duplo</string>
     <string name="configure_reactions">Configurar reações</string>
     <string name="configure_reactions_guidance">Toque em um emoji para substituí-lo.</string>
     <string name="reset">Redefinir</string>
@@ -1507,9 +1508,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Chaves de convite nos relays que permitem a outras pessoas adicionar você a grupos.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Você pode entrar de novo com a mesma chave, mas grupos, mensagens e mídia anteriores somem deste dispositivo. Voltar aos grupos exige novos convites.</string>
     <string name="sign_out_and_wipe_sheet_intro">Remove permanentemente esta conta deste dispositivo.</string>
-    <string name="sign_out_sheet_changes_body">As notificações param e os dados temporários são apagados. Opcionalmente, remova dos relays suas chaves de convite publicadas.</string>
+    <string name="sign_out_sheet_changes_body">As notificações param, os dados temporários são apagados e as mensagens de voz não enviadas são excluídas. Opcionalmente, remova dos relays suas chaves de convite publicadas.</string>
     <string name="sign_out_sheet_changes_heading">O que muda</string>
-    <string name="sign_out_sheet_stays_body">Grupos, histórico e rascunhos permanecem. A identidade fica no chaveiro do dispositivo, então você pode entrar de novo pelo seletor de contas.</string>
+    <string name="sign_out_sheet_stays_body">Grupos, histórico e rascunhos de texto permanecem. A identidade fica no chaveiro do dispositivo, então você pode entrar de novo pelo seletor de contas.</string>
     <string name="sign_out_sheet_stays_heading">Permanece neste dispositivo</string>
     <string name="toast_signed_out_and_wiped">Conta apagada deste dispositivo</string>
     <string name="toast_couldnt_wipe_account">Não foi possível apagar a conta</string>
@@ -1600,7 +1601,7 @@
     <string name="disappearing_1_hour">1 hora</string>
     <string name="disappearing_5_minutes">5 minutos</string>
     <string name="disappearing_30_seconds">30 segundos</string>
-    <string name="disappearing_explainer">As mensagens recebidas não lidas iniciam o temporizador quando você as lê. As outras mensagens novas são excluídas permanentemente para todos após o período escolhido.</string>
+    <string name="disappearing_offline_notice">Se alguém ficar offline desde o envio de uma mensagem até o fim do temporizador, poderá não recebê-la.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>

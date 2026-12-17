@@ -54,7 +54,7 @@ import java.util.concurrent.atomic.AtomicLong
  * executing the persisted retry recovers the cursor without dismissing newer cards (#5389).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationMarkReadRetryCoverageTest {
     private lateinit var realContext: Context
     private lateinit var cipher: NotificationReplyCipher

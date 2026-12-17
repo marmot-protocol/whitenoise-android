@@ -2354,6 +2354,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+      "symbol": "DoubleTapReactionMenu",
+      "bindings": [
+        {
+          "case": "reactions-configure-reset-back",
+          "selector": {
+            "text": "Off"
+          },
+          "scope": "After Reset, open the double-tap menu, check the default emoji and Off choices, then return to the editor without applying changes.",
+          "entry_assertion": {
+            "text": "😂"
+          },
+          "opened_by": {
+            "text": ".*Double-tap reaction.*"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
       "symbol": "ReactionDetailsSheet",
       "bindings": [

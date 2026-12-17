@@ -465,6 +465,7 @@
     <string name="open_emoji_picker">Emoji-Auswahl öffnen</string>
     <string name="show_keyboard">Tastatur anzeigen</string>
     <string name="emoji_backspace">Emoji löschen</string>
+    <string name="double_tap_reaction">Reaktion bei Doppeltippen</string>
     <string name="configure_reactions">Reaktionen konfigurieren</string>
     <string name="configure_reactions_guidance">Tippe auf ein Emoji, um es zu ersetzen.</string>
     <string name="reset">Zurücksetzen</string>
@@ -1514,9 +1515,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Einladungsschlüssel auf Relays, über die andere dich zu Gruppen hinzufügen.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Du kannst dich mit demselben Schlüssel wieder anmelden, aber frühere Gruppen, Nachrichten und Medien sind von diesem Gerät weg. Zum Wiedereintritt in Gruppen brauchst du neue Einladungen.</string>
     <string name="sign_out_and_wipe_sheet_intro">Entfernt dieses Konto dauerhaft von diesem Gerät.</string>
-    <string name="sign_out_sheet_changes_body">Benachrichtigungen enden und temporäre Daten werden gelöscht. Optional: veröffentlichte Einladungsschlüssel von Relays entfernen.</string>
+    <string name="sign_out_sheet_changes_body">Benachrichtigungen enden, temporäre Daten werden gelöscht und nicht gesendete Sprachnachrichten werden entfernt. Optional: veröffentlichte Einladungsschlüssel von Relays entfernen.</string>
     <string name="sign_out_sheet_changes_heading">Was sich ändert</string>
-    <string name="sign_out_sheet_stays_body">Gruppen, Verlauf und Entwürfe bleiben. Die Identität bleibt im Schlüsselbund des Geräts, du kannst dich also über die Kontoauswahl wieder anmelden.</string>
+    <string name="sign_out_sheet_stays_body">Gruppen, Verlauf und Textentwürfe bleiben. Die Identität bleibt im Schlüsselbund des Geräts, du kannst dich also über die Kontoauswahl wieder anmelden.</string>
     <string name="sign_out_sheet_stays_heading">Bleibt auf diesem Gerät</string>
     <string name="toast_signed_out_and_wiped">Konto von diesem Gerät gelöscht</string>
     <string name="toast_couldnt_wipe_account">Konto konnte nicht gelöscht werden</string>
@@ -1607,7 +1608,7 @@
     <string name="disappearing_1_hour">1 Stunde</string>
     <string name="disappearing_5_minutes">5 Minuten</string>
     <string name="disappearing_30_seconds">30 Sekunden</string>
-    <string name="disappearing_explainer">Ungelesene empfangene Nachrichten starten ihren Timer, wenn du sie liest. Andere neue Nachrichten werden nach der gewählten Dauer für alle endgültig gelöscht.</string>
+    <string name="disappearing_offline_notice">Wer vom Senden einer Nachricht bis zum Ablauf ihres Timers offline bleibt, verpasst sie möglicherweise.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d Sekunde</item>
         <item quantity="other">%d Sekunden</item>

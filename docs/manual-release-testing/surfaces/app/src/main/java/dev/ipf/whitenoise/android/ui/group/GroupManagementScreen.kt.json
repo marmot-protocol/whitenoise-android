@@ -118,6 +118,14 @@
           "GRP-001",
           "GRP-008"
         ]
+      },
+      {
+        "surface": "string:disappearing_offline_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.disappearing_offline_notice",
+        "test_ids": [
+          "GRP-059"
+        ]
       }
     ],
     "source_coverage": [

@@ -452,6 +452,7 @@
     <string name="open_emoji_picker">開啟表情符號選擇器</string>
     <string name="show_keyboard">顯示鍵盤</string>
     <string name="emoji_backspace">刪除表情符號</string>
+    <string name="double_tap_reaction">點兩下回應</string>
     <string name="configure_reactions">設定回應</string>
     <string name="configure_reactions_guidance">點按表情符號即可替換。</string>
     <string name="reset">重設</string>
@@ -1484,9 +1485,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中繼上讓他人把你加入群組的邀請金鑰。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一把金鑰重新登入，但過往群組、訊息和媒體將從此裝置消失。重新加入群組需要新的邀請。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久從此裝置移除該帳戶。</string>
-    <string name="sign_out_sheet_changes_body">通知會停止，暫存資料會被清除。你也可以選擇從中繼移除已發布的邀請金鑰。</string>
+    <string name="sign_out_sheet_changes_body">通知會停止，暫存資料會被清除，未傳送的語音訊息會被刪除。你也可以選擇從中繼移除已發布的邀請金鑰。</string>
     <string name="sign_out_sheet_changes_heading">將發生的變化</string>
-    <string name="sign_out_sheet_stays_body">群組、歷史紀錄和草稿會保留。身分仍在裝置鑰匙圈中，因此可從帳戶選擇器重新登入。</string>
+    <string name="sign_out_sheet_stays_body">群組、歷史紀錄和文字草稿會保留。身分仍在裝置鑰匙圈中，因此可從帳戶選擇器重新登入。</string>
     <string name="sign_out_sheet_stays_heading">保留在本裝置上</string>
     <string name="toast_signed_out_and_wiped">帳戶已從本裝置清除</string>
     <string name="toast_couldnt_wipe_account">無法清除帳戶</string>
@@ -1571,7 +1572,7 @@
     <string name="disappearing_1_hour">1 小時</string>
     <string name="disappearing_5_minutes">5 分鐘</string>
     <string name="disappearing_30_seconds">30 秒</string>
-    <string name="disappearing_explainer">未讀的已接收訊息會在你閱讀時開始計時。其他新訊息會在你設定的時長後對所有人永久刪除。</string>
+    <string name="disappearing_offline_notice">如果有人從訊息傳送起一直離線到計時結束，可能會錯過這則訊息。</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="other">%d 秒</item>
     </plurals>

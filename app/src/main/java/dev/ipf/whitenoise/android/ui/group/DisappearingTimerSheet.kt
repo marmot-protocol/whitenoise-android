@@ -200,7 +200,7 @@ internal fun DisappearingMessagesPickerSheet(
                     DisappearingSheetPage.Presets ->
                         DisappearingPresetsPage(
                             selected = selected,
-                            explainer = explainer ?: stringResource(R.string.disappearing_explainer),
+                            explainer = explainer ?: stringResource(R.string.disappearing_offline_notice),
                             confirmSecs = confirmSecs,
                             confirmOpen = confirmOpen,
                             confirmIdentity = confirmIdentity,
@@ -538,6 +538,7 @@ private fun DisappearingCustomPage(
             Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.Section),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
+            DisappearingOfflineNotice()
             DisappearingCustomControls(state)
             Spacer(Modifier.size(WhiteNoiseSpacing.Related))
             Button(

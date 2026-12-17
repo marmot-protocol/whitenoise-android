@@ -146,7 +146,10 @@ internal class DeviceLinkController(
         retired = true
     }
 
-    /** Re-reads the roster. A failed read keeps the rows already shown and marks the failure for a retry. */
+    /**
+     * Re-reads the roster. A failed read keeps the rows already shown and marks the failure for a retry; a cancelled
+     * read keeps them too and clears the refreshing mark.
+     */
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior rows.
     suspend fun refreshRoster() {
         rosterReads.withLock {
@@ -156,6 +159,8 @@ internal class DeviceLinkController(
                 try {
                     native.linkedDevices(accountRef)
                 } catch (cancel: CancellationException) {
+                    // A read cancelled when the screen stops publishes no rows, but must not leave the spinner on.
+                    if (current) roster = roster.copy(refreshing = false)
                     throw cancel
                 } catch (_: Throwable) {
                     null
