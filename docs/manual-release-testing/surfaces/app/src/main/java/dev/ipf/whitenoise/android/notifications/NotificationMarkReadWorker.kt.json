@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadWorker.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Post-reply and post-reaction mark-read retries on transient failures or App Lock without dismissing newer cards",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationMarkReadWorker.kt",
+        "anchor": "internal suspend fun markReadAfterNotificationSend(",
+        "test_ids": [
+          "NTF-016",
+          "NTF-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

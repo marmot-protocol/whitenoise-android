@@ -13,6 +13,14 @@ import java.net.URLDecoder
 import java.util.Base64
 
 class GiphySearchClientTest {
+    /** GIPHY API and media requests use a generic non-identifying User-Agent (#5398). */
+    @Test
+    fun giphyUserAgentIsGenericAndNonIdentifying() {
+        assertEquals("Mozilla/5.0", GIPHY_USER_AGENT)
+        assertFalse(GIPHY_USER_AGENT.contains("WhiteNoise", ignoreCase = true))
+        assertFalse(GIPHY_USER_AGENT.contains("Android", ignoreCase = true))
+    }
+
     /** Search inputs stay in their own encoded parameters, and blank or oversized inputs skip the request. */
     @Test
     fun buildsBoundedGiphySearchRequest() {

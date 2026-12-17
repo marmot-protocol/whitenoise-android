@@ -326,31 +326,26 @@ object SafeHttpsGet {
      * certificate hostname check ([pinnedHostnameVerifier]) all carry the
      * original hostname.
      */
-    private fun pinnedConnection(
+    internal fun pinnedConnection(
         parsed: URL,
         address: InetAddress,
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
         requestHeaders: Map<String, String>,
-    ): HttpsURLConnection? {
-        val host = parsed.host ?: return null
-        val pinned = pinnedUrl(parsed, address) ?: return null
-        val connection =
-            (runCatching { pinned.openConnection() }.getOrNull() as? HttpsURLConnection) ?: return null
-        connection.connectTimeout = connectTimeoutMillis
-        connection.readTimeout = readTimeoutMillis
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "GET"
-        requestHeaders.forEach { (name, value) ->
-            connection.setRequestProperty(name, value)
+    ): HttpsURLConnection? =
+        parsed.host?.let { host ->
+            pinnedUrl(parsed, address)
+                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.apply {
+                    connectTimeout = connectTimeoutMillis
+                    readTimeout = readTimeoutMillis
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    applyPinnedRequestHeaders(host, requestHeaders)
+                    sslSocketFactory = SniPinningSslSocketFactory(sslSocketFactory, host)
+                    hostnameVerifier = pinnedHostnameVerifier(host)
+                }
         }
-        // The URL authority is the IP literal, so restore the real virtual
-        // host at the HTTP layer. Set last so no caller header can shadow it.
-        connection.setRequestProperty("Host", host)
-        connection.sslSocketFactory = SniPinningSslSocketFactory(connection.sslSocketFactory, host)
-        connection.hostnameVerifier = pinnedHostnameVerifier(host)
-        return connection
-    }
 
     /**
      * [parsed] with its authority swapped for [address]'s literal, keeping

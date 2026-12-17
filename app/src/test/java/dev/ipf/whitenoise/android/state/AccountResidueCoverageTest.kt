@@ -199,7 +199,7 @@ class AccountResidueCoverageTest {
     /** `base/name` of an app-private file or directory -> decision. */
     private val directories: Map<String, Decision> =
         mapOf(
-            "cacheDir/audit_logs" to Decision.Registry("clearPreparedAuditLogShares("),
+            "cacheDir/audit_logs" to Decision.Registry("clearAuditAndDictationLogShares("),
             "cacheDir/camera" to Decision.SessionPlaintext,
             "cacheDir/composer_paste" to Decision.SessionPlaintext,
             "cacheDir/composer_paste/native_drafts" to Decision.SessionPlaintext,
@@ -209,25 +209,25 @@ class AccountResidueCoverageTest {
             "cacheDir/document_reader" to Decision.SessionPlaintext,
             "cacheDir/media-decoder-input" to Decision.Device("decoder input deleted after each decode"),
             "cacheDir/nostr_video" to Decision.SessionPlaintext,
-            "cacheDir/notification_emoji" to Decision.Device("copies of the device's custom emoji"),
+            "cacheDir/notification_emoji" to Decision.Registry("clearNotificationEmojiArtwork("),
             "cacheDir/shared_media" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
-            "cacheDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "cacheDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "cacheDir/transcripts" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "cacheDir/upload_sources" to Decision.SessionPlaintext,
             "cacheDir/video_attachments" to Decision.SessionPlaintext,
             "cacheDir/voice_attachments" to Decision.SessionPlaintext,
             "dataDir/shared_prefs" to Decision.Device("legacy preference files read once for import"),
             "filesDir/Marmot" to Decision.Device("native runtime root; the native account wipe removes the account"),
-            "filesDir/diagnostics" to Decision.Device("closed performance labels and clamped numbers"),
+            "filesDir/diagnostics" to Decision.Registry("PerformanceDiagnostics.clearStoredLog("),
             "filesDir/emoji" to Decision.Device("the device's custom emoji images"),
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
-            "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
-                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
+                Decision.Own("settleAccountWipeJournal("),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
-            "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
+            "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
-            "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
+            "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
             "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
             "noBackupFilesDir/pending-forward-requests" to
@@ -347,6 +347,17 @@ class AccountResidueCoverageTest {
         assertTrue("clearOwnedSensitiveClipboard(" in wipeBody)
         assertTrue("purgeWipedAccountSources(" in wipeBody)
         assertTrue("removeKeptUnlinkedAccounts(" in wipeBody)
+        assertTrue("clearPreparedAuditLogShares(" in wipeBody)
+        assertTrue("clearLastAccountDeviceResidue(" in wipeBody)
+        val lastAccountBody = cleaner.functionBody("clearLastAccountDeviceResidue")
+        listOf(
+            "clearAuditAndDictationLogShares(",
+            "DictationDiagnostics.wipe(",
+            "DmCreationDiagnostics.wipe(",
+            "PerformanceDiagnostics.clearStoredLog(",
+            "StartupDiagnostics.clear(",
+            "clearNotificationEmojiArtwork(",
+        ).forEach { assertTrue(it, it in lastAccountBody) }
         val signOutBody = cleaner.functionBody("clearSignedOutAccountResidue")
         assertTrue("clearOwnedSensitiveClipboard(" in signOutBody)
         assertTrue("cancelNotificationActionsFor(" in signOutBody)
@@ -361,6 +372,8 @@ class AccountResidueCoverageTest {
             "retryAccountWipeCleanup(accounts, accountListToken)",
             "accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }",
             "conversationNotificationRouting.forgetAll()",
+            "clearNotificationEmojiArtwork(appContext)",
+            "reconcilePendingLastAccountDeviceResidue(",
         ).forEach { assertTrue(it, it in retained) }
     }
 
@@ -390,7 +403,9 @@ class AccountResidueCoverageTest {
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
-        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        assertTrue("cleanup.copy(removed = true)" in cleanup && "deviceEmpty = accounts.isEmpty()" in cleanup)
+        assertTrue("retainPostWipeAccountState(" in wipe)
+        assertTrue("wipeReport(outcome, mediaFailure, editorFailure, residueFailure)" in wipe)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label,")
         val refuse = activation.indexOf("return null", startIndex = gate)

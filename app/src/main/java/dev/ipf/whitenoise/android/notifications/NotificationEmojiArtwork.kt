@@ -32,8 +32,8 @@ internal const val NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS = 250L
 private const val MAX_CANDIDATE_CODES = 16
 private const val MAX_SOURCE_CHARS = 8192
 private const val MAX_ARTIFACTS = 64
-private const val EXPORT_DIRECTORY = "notification_emoji"
-private val ownedName = Regex("[0-9a-f-]{36}\\.png")
+internal const val NOTIFICATION_EMOJI_EXPORT_DIRECTORY = "notification_emoji"
+internal val NOTIFICATION_EMOJI_FILE_NAME = Regex("[0-9a-f-]{36}\\.png")
 private val artifactLock = NotificationEmojiLeases.lock
 
 /** An entire optional preview reads no more than four source images' worth of bytes. */
@@ -230,7 +230,7 @@ private fun writeNotificationEmojiArtifact(
     image: Bitmap,
 ): NotificationEmojiArtifact? =
     synchronized(artifactLock) {
-        val directory = File(context.cacheDir, EXPORT_DIRECTORY)
+        val directory = File(context.cacheDir, NOTIFICATION_EMOJI_EXPORT_DIRECTORY)
         val directoryReady = directory.isDirectory || directory.mkdirs()
         if (!directoryReady || Files.isSymbolicLink(directory.toPath())) return@synchronized null
         val existing = directory.listFiles() ?: return@synchronized null
@@ -259,7 +259,9 @@ private fun writeNotificationEmojiArtifact(
 
 /** Avoid extra tray IPC when this application has no notification artwork to reconcile. */
 internal fun hasNotificationEmojiArtwork(context: Context): Boolean =
-    File(context.cacheDir, EXPORT_DIRECTORY).listFiles()?.any { ownedName.matches(it.name) } == true
+    File(context.cacheDir, NOTIFICATION_EMOJI_EXPORT_DIRECTORY)
+        .listFiles()
+        ?.any { NOTIFICATION_EMOJI_FILE_NAME.matches(it.name) } == true
 
 /** Called only with a confirmed OS snapshot under its existing mutation/visibility gate. */
 internal fun pruneNotificationEmojiArtwork(
@@ -268,9 +270,9 @@ internal fun pruneNotificationEmojiArtwork(
 ) {
     val live = cards.flatMap { notificationEmojiUris(it.notification) }.toSet()
     synchronized(artifactLock) {
-        val directory = File(context.cacheDir, EXPORT_DIRECTORY)
+        val directory = File(context.cacheDir, NOTIFICATION_EMOJI_EXPORT_DIRECTORY)
         if (!directory.isDirectory || Files.isSymbolicLink(directory.toPath())) return
-        directory.listFiles().orEmpty().filter { ownedName.matches(it.name) }.forEach { file ->
+        directory.listFiles().orEmpty().filter { NOTIFICATION_EMOJI_FILE_NAME.matches(it.name) }.forEach { file ->
             if (!file.isFile || Files.isSymbolicLink(file.toPath()) || NotificationEmojiLeases.contains(file.name)) {
                 return@forEach
             }

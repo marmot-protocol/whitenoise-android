@@ -62,7 +62,7 @@ internal class StartupDiagnosticRecorder(
         if (result == PerformanceResult.FAILURE && failedStage == null) failedStage = entry.stage
         addEvent(
             "exit stage=${entry.stage.name} token=$token " +
-                "duration_ms=${elapsed(entry.startedAt)} result=${result.name}",
+                "duration_ms=${clampedElapsed(nowMs(), entry.startedAt)} result=${result.name}",
         )
     }
 
@@ -107,6 +107,14 @@ internal class StartupDiagnosticRecorder(
         }
     }
 
+    /** Clears recorded history and invalidates in-flight stage tokens so late exits cannot persist prior data. */
+    fun reset() =
+        synchronized(lock) {
+            failedStage = null
+            active.clear()
+            events.clear()
+        }
+
     /** Captures immutable host-only text; exporters never wait for a native stage or writer. */
     fun snapshot(): String =
         synchronized(lock) {
@@ -115,7 +123,10 @@ internal class StartupDiagnosticRecorder(
                 appendLine(detail())
                 failedStage?.let { appendLine("failed_stage=${it.name}") }
                 active.forEach { (token, entry) ->
-                    appendLine("active stage=${entry.stage.name} token=$token duration_ms=${elapsed(entry.startedAt)}")
+                    appendLine(
+                        "active stage=${entry.stage.name} token=$token " +
+                            "duration_ms=${clampedElapsed(nowMs(), entry.startedAt)}",
+                    )
                 }
                 events.forEach(::appendLine)
             }
@@ -125,19 +136,16 @@ internal class StartupDiagnosticRecorder(
     private fun detail(): String {
         val latest = active.values.lastOrNull()
         return "stage=${latest?.stage?.name ?: "BETWEEN_STAGES"} " +
-            "stage_elapsed_ms=${latest?.let { elapsed(it.startedAt) } ?: 0} " +
-            "attempt=$attempt attempt_elapsed_ms=${elapsed(attemptStartedAt)} active_count=${active.size}"
+            "stage_elapsed_ms=${latest?.let { clampedElapsed(nowMs(), it.startedAt) } ?: 0} " +
+            "attempt=$attempt attempt_elapsed_ms=${clampedElapsed(nowMs(), attemptStartedAt)} active_count=${active.size}"
     }
 
     /** Adds fixed-schema events to a ring; sink faults never become application failures. */
     private fun addEvent(event: String) {
         if (events.size == MAX_EVENTS) events.removeFirst()
-        events.addLast("elapsed_ms=${elapsed(processStartedAt)} attempt=$attempt $event")
+        events.addLast("elapsed_ms=${clampedElapsed(nowMs(), processStartedAt)} attempt=$attempt $event")
         runCatching { persist(snapshot()) }
     }
-
-    /** Clamps an injected clock defensively while keeping durations monotonic in production. */
-    private fun elapsed(start: Long): Long = (nowMs() - start).coerceAtLeast(0L)
 
     private data class Entry(
         val stage: StartupDiagnosticStage,
@@ -149,3 +157,9 @@ internal class StartupDiagnosticRecorder(
         private const val MAX_ACTIVE_STAGES = 24
     }
 }
+
+/** Clamps an injected clock defensively while keeping durations monotonic in production. */
+private fun clampedElapsed(
+    now: Long,
+    start: Long,
+): Long = (now - start).coerceAtLeast(0L)

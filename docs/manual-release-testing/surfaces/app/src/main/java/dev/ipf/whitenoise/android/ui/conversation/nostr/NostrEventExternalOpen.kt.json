@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "nostr: event references confirm before leaving White Noise",
+        "surface": "nostr: event references confirm before leaving White Noise via a browsable ACTION_VIEW intent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventExternalOpen.kt",
         "anchor": "fun rememberNostrEventExternalOpen(",
         "test_ids": [

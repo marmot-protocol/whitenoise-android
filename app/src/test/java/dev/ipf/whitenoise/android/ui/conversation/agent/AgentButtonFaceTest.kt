@@ -105,7 +105,7 @@ class AgentButtonFaceTest {
                 alsoWorking = listOf(geminiWorking),
             ),
             Case(
-                "a working target replaces a held rear mark, so its ring shows",
+                "a working target replaces a held rear mark, so its mark shows",
                 listOf(codexWorking, claudeWorking, geminiTargetedWorking),
                 held = codexWorking,
                 heldBehind = claudeWorking,
@@ -147,10 +147,10 @@ class AgentButtonFaceTest {
 
     /**
      * Two same-lab agents without pictures whose names share a first initial and whose keys pick the same palette
-     * color get distinct two-word monograms in front, behind, and with the target ring.
+     * color get distinct two-word monograms in front, behind, and when targeted.
      */
     @Test
-    fun sameLabSameInitialSameColorPairGetsDistinctMarksInFrontBehindAndTargetRing() {
+    fun sameLabSameInitialSameColorPairGetsDistinctMarksInFrontBehindAndWhenTargeted() {
         val code = entry("Claude Code", AgentLab.Anthropic, key = SAME_COLOR_KEY_A).copy(status = AgentStatus.Working)
         val reviewer =
             entry("Claude Reviewer", AgentLab.Anthropic, key = SAME_COLOR_KEY_B).copy(status = AgentStatus.Working)
@@ -222,7 +222,7 @@ class AgentButtonFaceTest {
     /**
      * Six pictureless same-lab agents with identical two-word initials ("CC") exhaust the five-color palette.
      * Even when default indices are 0, 0, 0, 0, 0, 1 and only the second and sixth agents work, every agent keeps a
-     * stable, pairwise-distinct (monogram, color) mark in front, behind, and inside the target ring.
+     * stable, pairwise-distinct (monogram, color) mark in front, behind, and when targeted.
      */
     @Test
     fun sixSameLabSameInitialAgentsRemainDistinctWhenPaletteOverflows() {

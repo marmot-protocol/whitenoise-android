@@ -1484,9 +1484,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中继上让他人把你加入群组的邀请密钥。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一密钥重新登录，但过往群组、消息和媒体将从此设备消失。重新加入群组需要新的邀请。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久从此设备移除该账户。</string>
-    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除。你也可以选择从中继移除已发布的邀请密钥。</string>
+    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除，未发送的语音消息会被删除。你也可以选择从中继移除已发布的邀请密钥。</string>
     <string name="sign_out_sheet_changes_heading">将发生的变化</string>
-    <string name="sign_out_sheet_stays_body">群组、历史记录和草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
+    <string name="sign_out_sheet_stays_body">群组、历史记录和文字草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
     <string name="sign_out_sheet_stays_heading">保留在本设备上</string>
     <string name="toast_signed_out_and_wiped">账户已从本设备清除</string>
     <string name="toast_couldnt_wipe_account">无法清除账户</string>
@@ -1571,7 +1571,7 @@
     <string name="disappearing_1_hour">1 小时</string>
     <string name="disappearing_5_minutes">5 分钟</string>
     <string name="disappearing_30_seconds">30 秒</string>
-    <string name="disappearing_explainer">未读的已接收消息会在你阅读时开始计时。其他新消息会在你设定的时长后对所有人永久删除。</string>
+    <string name="disappearing_offline_notice">如果有人从消息发送起一直离线到计时结束，可能会错过这条消息。</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="other">%d 秒</item>
     </plurals>
