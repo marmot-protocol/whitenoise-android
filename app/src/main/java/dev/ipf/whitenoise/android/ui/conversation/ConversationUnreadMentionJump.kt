@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.isNostrEntityCached
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.tracedPagingSection
 import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
@@ -340,9 +341,12 @@ internal fun rememberConversationUnreadMentions(
             selfAccountIdHex = selfAccountIdHex,
             authoritativeMentionsViewer = controller.window::mentionsViewer,
         ) {
-            mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens) {
-                documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
-            }
+            var cold = false
+            val hit =
+                mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens) {
+                    detectDocumentSelfMention(msg, selfAccountIdHex, appState) { cold = true }
+                }
+            hit.also { if (cold && !it) mentionDetectionCache.remove(msg.record.messageIdHex) }
         }
     }
     // Entry-session state objects can change while this controller and chat stay the same.
@@ -393,3 +397,20 @@ internal fun rememberConversationUnreadMentions(
     }
     return ConversationUnreadMentions(mentionSeed, mentionsSelf, unreadMentionMessageIdsState, unreadMentionCountState)
 }
+
+/**
+ * Checks whether [msg]'s Markdown mentions [selfAccountIdHex] via the cache-only entity reader,
+ * invoking [onColdEntity] when any uncached entity triggered an off-main warm so callers do not
+ * pin a provisional false result across the subsequent entity-warm revision bump.
+ */
+private fun detectDocumentSelfMention(
+    msg: TimelineMessage,
+    selfAccountIdHex: String?,
+    appState: WhiteNoiseAppState,
+    onColdEntity: () -> Unit,
+): Boolean =
+    documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex) { bech32 ->
+        appState.accountIdHexForMention(bech32).also { resolved ->
+            if (resolved == null && !appState.profiles.isNostrEntityCached(bech32)) onColdEntity()
+        }
+    }

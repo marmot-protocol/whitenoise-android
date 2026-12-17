@@ -234,10 +234,14 @@ internal class ProfileRevisions(
     var global by mutableIntStateOf(0)
         private set
     private val accounts = ProfileAccountRevisions(maxAccounts)
+    private val entities = ProfileAccountRevisions(maxAccounts)
 
     val epoch: Int get() = accounts.epoch
 
     fun forAccount(accountIdHex: String): ProfileAccountRevision = accounts.revision(accountIdHex)
+
+    /** Observes only [reference]'s narrow bech32-to-hex revision without subscribing to global updates. */
+    fun forEntity(reference: String): ProfileAccountRevision = entities.revision(reference)
 
     /** Advances the global revision so every profile-reading projection recomposes. */
     fun bumpGlobal() {
@@ -245,6 +249,9 @@ internal class ProfileRevisions(
     }
 
     fun bumpAccount(accountIdHex: String) = accounts.bump(accountIdHex)
+
+    /** Advances only [reference]'s entity revision so readers of other mentions do not recompose. */
+    fun bumpEntity(reference: String) = entities.bump(reference)
 
     /** One profile changed: advances the global revision and that account's revision. */
     fun bump(accountIdHex: String) {
@@ -261,10 +268,11 @@ internal class ProfileRevisions(
     /** Invalidates every profile-keyed projection after a cache or nickname reset. */
     fun resetAccounts() = accounts.reset()
 
-    /** Cross-account cache invalidation: advances the global revision and drops per-account revisions. */
+    /** Cross-account cache invalidation: advances the global revision and drops per-account and entity revisions. */
     fun invalidateAll() {
         global += 1
         accounts.reset()
+        entities.reset()
     }
 }
 

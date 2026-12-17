@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
 import dev.ipf.whitenoise.android.share.activeAccountInvite
@@ -281,7 +282,7 @@ private fun NewMessageAccountScreen(
                 accountRef = accountRef,
                 runtimeGeneration = runtimeGeneration,
                 query = query,
-                targetReference = appState.npub(resolvedHex),
+                targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
                 retryKey = searchRetry,
                 chatRevision = appState.forwardTargetsRevision,
             )
@@ -445,7 +446,7 @@ private fun NewMessageAccountScreen(
     /** Starts or opens the direct chat with a search candidate. */
     fun startOrOpenConversation(candidate: RecipientSearch.Candidate) {
         openOrCreateChat(
-            npub = candidate.npub,
+            npub = candidate.npub.ifBlank { candidate.accountIdHex },
             hexForProgress = candidate.accountIdHex,
             recipientName = candidate.displayName,
             existingDmGroupIdHex = candidate.existingDmGroupIdHex,
@@ -456,7 +457,7 @@ private fun NewMessageAccountScreen(
         if (identifierQuery && resolution.resolvedHex != null) {
             resolvedHex
                 ?.let {
-                    listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npub(it)))
+                    listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
                 }.orEmpty()
         } else {
             matches
@@ -574,7 +575,7 @@ private fun NewMessageAccountScreen(
         NewMessageContent(
             startingAs = startingAccount(appState, accountRef, runtimeGeneration),
             inviteShareInProgress = inviteShareInProgress,
-            isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null },
+            isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
             queryState = queryState,
             people = people,
             search = userSearch,

@@ -12,7 +12,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,10 +22,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.isSenderBlockedInMirror
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
@@ -83,6 +84,46 @@ internal fun sharedUserAvatarRemoteFetchAllowed(
     !controller.automaticMediaBlockedFor(messageSenderPubkeyHex) &&
         (sharedUserAccountIdHex == null || !controller.isSenderBlockedInMirror(sharedUserAccountIdHex))
 
+/**
+ * Resolves and sends shared contacts sequentially in picker selection order without crossing the
+ * FFI on Main, entering composer edit mode, or consuming an unrelated pending reply.
+ */
+internal fun sendSharedUsers(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    candidates: List<RecipientSearch.Candidate>,
+    onReveal: () -> Unit,
+) {
+    if (candidates.isEmpty()) return
+    val accountRef = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
+    val groupIdHex = controller.group.groupIdHex
+    appState.launchMutation {
+        val npubs =
+            candidates.mapNotNull { candidate ->
+                val canonical =
+                    candidate.npub.takeIf { it.startsWith("npub1") }
+                        ?: appState.resolveNpubForDisplay(candidate.accountIdHex)
+                canonical.takeIf(String::isNotBlank)
+            }
+        if (
+            appState.activeAccountRef != accountRef ||
+            appState.runtimeGeneration != runtime ||
+            controller.group.groupIdHex != groupIdHex
+        ) {
+            return@launchMutation
+        }
+        npubs.forEach { npub ->
+            controller.send(
+                formatUserShareText(npub),
+                onAccepted = onReveal,
+                consumeReply = false,
+                allowEdit = false,
+            )
+        }
+    }
+}
+
 /** Resolves and renders a shared-user card inside a conversation bubble with remote-avatar gating. */
 @Composable
 @Suppress("FunctionNaming")
@@ -93,7 +134,7 @@ internal fun ConversationSharedUserCard(
     appState: WhiteNoiseAppState,
     showViewAction: Boolean,
 ) {
-    val accountIdHex = remember(user.npub) { appState.accountIdHexForMention(user.npub) }
+    val accountIdHex = appState.accountIdHexForMention(user.npub)
     UserMessageBubble(
         user = user,
         onOpen = { appState.presentProfile(user.npub) },

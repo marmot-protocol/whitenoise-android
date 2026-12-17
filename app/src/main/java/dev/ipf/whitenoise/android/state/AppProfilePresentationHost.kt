@@ -23,6 +23,9 @@ internal interface AppProfilePresentationHost {
 
     fun marmot(): MarmotInterface
 
+    /** Whether a live native runtime is currently attached to the host. */
+    fun hasMarmotRuntime(): Boolean = true
+
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
     suspend fun <T> marmotIo(
@@ -58,6 +61,9 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
         override val profileCacheLifetime: StalenessGuard get() = state.profileCacheLifetime
 
         override fun marmot(): MarmotInterface = state.marmot()
+
+        /** True when [state] currently owns an initialized native runtime. */
+        override fun hasMarmotRuntime(): Boolean = state.marmotRuntime != null
 
         override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = state.marmotIo(block)
 

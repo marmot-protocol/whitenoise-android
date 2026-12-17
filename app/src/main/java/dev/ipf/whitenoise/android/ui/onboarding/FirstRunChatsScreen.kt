@@ -63,6 +63,7 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
+import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -153,7 +154,7 @@ internal fun FirstRunChatsScreen(
         FirstRunPage.Settings -> FirstRunSettings(appState, onBack = { page = FirstRunPage.Chats })
         FirstRunPage.Find ->
             FirstRunFindPage(
-                resolve = { raw -> firstRunContact(raw, appState::accountIdHexForMention) },
+                resolve = { raw -> firstRunContactSuspend(raw, appState::resolveNostrEntityAccountIdHex) },
                 onBack = { page = FirstRunPage.Chats },
                 onContact = { contact -> commit(null, contact) },
                 onSearchByName = { commit(WelcomeAction.Search) },

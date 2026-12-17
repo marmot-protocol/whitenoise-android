@@ -15,12 +15,15 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
@@ -32,7 +35,10 @@ import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -48,11 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
-import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
-import dev.ipf.whitenoise.android.ui.qr.QrScanResult
-import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
-import dev.ipf.whitenoise.android.ui.qr.warningToastRes
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -265,7 +267,7 @@ internal fun ContactPickerScreen(
                 .then(pickerBody),
         ) {
             RecipientSearchField(
-                isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null },
+                isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
                 state = queryState,
                 placeholder = stringResource(R.string.search_people_hint),
                 onPasteRejected = { appState.present(R.string.error_invalid_identity_reference) },
@@ -315,7 +317,7 @@ internal fun ContactPickerScreen(
                             RecipientSearch.Candidate(
                                 accountIdHex = resolvedAccountIdHex,
                                 displayName = appState.displayName(resolvedAccountIdHex),
-                                npub = appState.npub(resolvedAccountIdHex),
+                                npub = appState.npubForDisplay(resolvedAccountIdHex),
                             )
                         if (
                             shouldAutoSelectResolvedIdentifier(
@@ -400,23 +402,44 @@ internal fun ContactPickerScreen(
         }
     }
 
-    if (showScanner) {
-        QrScannerDialog(
-            onDismiss = { showScanner = false },
-            onScan = { raw ->
-                showScanner = false
-                val accountIdHex = appState::accountIdHexForMention
-                when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, accountIdHex)) {
-                    is QrScanOutcome.FillRecipientQuery ->
-                        queryState.replaceRecipientText(outcome.reference)
-                    is QrScanOutcome.BlockedSensitivePayload ->
-                        appState.present(outcome.kind.warningToastRes())
-                    QrScanOutcome.Invalid, is QrScanOutcome.OpenProfileNpub, is QrScanOutcome.OpenProfileNprofile ->
-                        appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
-                }
-            },
-        )
-    }
+    ContactPickerQrScanner(showScanner, appState, queryState) { showScanner = false }
+}
+
+/** Hosts the contact picker's QR scanner with lifecycle, account, and latest-scan guards. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ContactPickerQrScanner(
+    showScanner: Boolean,
+    appState: WhiteNoiseAppState,
+    queryState: androidx.compose.foundation.text.input.TextFieldState,
+    onDismiss: () -> Unit,
+) {
+    val scanScope = rememberCoroutineScope()
+    val scanAccountRef = appState.activeAccountRef
+    val scanRuntime = appState.runtimeGeneration
+    var pickerActive by remember { mutableStateOf(true) }
+    var scanRequestToken by remember { mutableLongStateOf(0L) }
+    DisposableEffect(Unit) { onDispose { pickerActive = false } }
+    if (!showScanner) return
+    QrScannerDialog(
+        onDismiss = onDismiss,
+        onScan = { raw ->
+            onDismiss()
+            val token = ++scanRequestToken
+            applyRecipientQrScan(
+                raw = raw,
+                appState = appState,
+                queryState = queryState,
+                scope = scanScope,
+                isCurrent = {
+                    pickerActive &&
+                        scanRequestToken == token &&
+                        appState.activeAccountRef == scanAccountRef &&
+                        appState.runtimeGeneration == scanRuntime
+                },
+            )
+        },
+    )
 }
 
 /** Auto-selects a resolved identifier only when asked and the row is idle, not a member and not yet selected. */
@@ -519,8 +542,16 @@ private fun rememberCandidateProfileClick(
     candidate: RecipientSearch.Candidate,
 ) = rememberMeasuredControlClick { origin ->
     if (candidate.searchProfile != null) {
-        appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
-    } else {
+        if (candidate.npub.isNotBlank()) {
+            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
+        } else {
+            appState.openAccountProfileWith(candidate.accountIdHex) { npub ->
+                appState.presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
+            }
+        }
+    } else if (candidate.npub.isNotBlank()) {
         appState.presentProfile(candidate.npub, origin = origin)
+    } else {
+        appState.presentAccountProfileAsync(candidate.accountIdHex, origin = origin)
     }
 }

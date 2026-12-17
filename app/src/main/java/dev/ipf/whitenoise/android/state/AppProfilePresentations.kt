@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -32,20 +31,23 @@ import kotlinx.coroutines.withContext
 internal class AppProfilePresentations(
     internal val appContext: Context,
     registry: ScopedCacheRegistry,
-    private val marmotIoDispatcher: CoroutineDispatcher,
+    internal val marmotIoDispatcher: CoroutineDispatcher,
     internal val accountIdHexResolver: (suspend (String) -> String?)?,
     private val profileReader: (suspend (String) -> UserProfileMetadataFfi?)?,
     private val profileDisplayNameReader: (suspend (String) -> String?)?,
-    private val npubPresentationReader: (suspend (String) -> String?)?,
+    internal val npubPresentationReader: (suspend (String) -> String?)?,
     private val profileRefreshRequest: (suspend (String) -> Unit)?,
     private val host: AppProfilePresentationHost,
 ) {
     internal val accounts: List<AccountSummaryFfi> get() = host.accounts
     private val activeAccountRef: String? get() = host.activeAccountRef
-    private val profileScope: CoroutineScope get() = host.profileScope
-    private val profileCacheLifetime: StalenessGuard get() = host.profileCacheLifetime
+    internal val profileScope: CoroutineScope get() = host.profileScope
+    internal val profileCacheLifetime: StalenessGuard get() = host.profileCacheLifetime
 
     internal fun marmot(): MarmotInterface = host.marmot()
+
+    /** True when the host currently owns a live native [AppMarmotRuntime] instance. */
+    internal fun hasMarmotRuntime(): Boolean = host.hasMarmotRuntime()
 
     internal suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = host.marmotIo(block)
 
@@ -138,7 +140,9 @@ internal class AppProfilePresentations(
     private val profileMaterializations =
         profileCache<CompletableDeferred<Unit>>(registry, "profile-materializations", MAX_MATERIALIZING_PROFILES)
 
-    internal val nostrEntityAccountIds = NostrEntityAccountIdCache()
+    internal val identityWarms = AppProfileIdentityWarms(registry)
+
+    internal val nostrEntityAccountIds = NostrEntityAccountIdCache(registry = registry)
 
     internal val mentionProfileRequests =
         MentionProfileRequests(defer = { profileScope.launch(Dispatchers.Main) { it() } }, fetch = ::requestProfile)
@@ -307,7 +311,7 @@ internal class AppProfilePresentations(
                 )
             }
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readNpubPresentation(accountIdHex)
+        val canonicalNpub = readNpubPresentation(accountIdHex, epoch)
         val hasProfileData = profile != null || rawDisplayName != null
         if (hasProfileData || canonicalNpub != null) {
             // Drop the result if an account switch / sign-out cleared the caches
@@ -458,7 +462,7 @@ internal class AppProfilePresentations(
         val seed = if (hasProfile) null else loadAccountSwitchProfileSeed(id)
         val localName =
             seed?.displayName ?: synchronized(lock) { profilePresentations[id]?.displayName }
-        val canonicalNpub = if (localName.isNullOrBlank()) readNpubPresentation(id) else null
+        val canonicalNpub = if (localName.isNullOrBlank()) readNpubPresentation(id, epoch) else null
         withContext(Dispatchers.Main.immediate) {
             if (profileCacheLifetime.isCurrent(epoch)) {
                 publishNpubPresentation(id, canonicalNpub)
@@ -469,28 +473,11 @@ internal class AppProfilePresentations(
         }
     }
 
-    /** Reads the canonical key off the UI thread on a cache miss. The caller owns publication and lifetime. */
-    internal suspend fun readNpubPresentation(accountIdHex: String): String? =
-        runCatchingCancellable {
-            val cached = npubs.get(accountIdHex)
-            val encoded =
-                cached ?: if (npubPresentationReader != null) {
-                    withContext(marmotIoDispatcher) { npubPresentationReader.invoke(accountIdHex) }
-                } else {
-                    marmotIo { this.npub(accountIdHex) }
-                }
-            npubPresentation(accountIdHex, encoded) { null }.takeIf(String::isNotEmpty)
-        }.getOrNull()
-
-    /** Canonical encoding is presentation-only; publish its revision behind the caller's lifetime fence. */
-    private fun publishNpubPresentation(
+    /** Reads the canonical key off the UI thread on a cache miss, coalescing within [epoch]. */
+    internal suspend fun readNpubPresentation(
         accountIdHex: String,
-        canonicalNpub: String?,
-    ) {
-        if (canonicalNpub == null || npubs.get(accountIdHex) == canonicalNpub) return
-        npubs.put(accountIdHex, canonicalNpub)
-        revisions.bump(accountIdHex)
-    }
+        epoch: Long = profileCacheLifetime.capture(),
+    ): String? = readCoalescedNpubPresentation(accountIdHex, epoch)
 
     /** Read one persisted profile without mutating the active account caches. */
     internal suspend fun loadAccountSwitchProfileSeed(id: String): AccountSwitchProfileSeed =

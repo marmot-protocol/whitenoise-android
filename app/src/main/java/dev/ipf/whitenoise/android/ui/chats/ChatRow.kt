@@ -60,6 +60,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
 import dev.ipf.whitenoise.android.state.previewExpired
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
@@ -260,7 +261,7 @@ internal fun ChatRow(
                 customActions =
                     listOf(
                         CustomAccessibilityAction(openProfileLabel) {
-                            onOpenProfile(appState.npub(openableDmAvatarAccount))
+                            appState.openAccountProfileWith(openableDmAvatarAccount, onOpenProfile)
                             true
                         },
                     )

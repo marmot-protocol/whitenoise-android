@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
@@ -397,7 +398,7 @@ private fun ReactionParticipantRow(
     }
     val (profileModifier, profileClick) =
         rememberMeasuredControlClick { origin ->
-            appState.presentProfile(appState.npub(participant.sender), origin = origin)
+            appState.presentAccountProfileAsync(participant.sender, origin = origin)
         }
     val rowModifier =
         if (mine && onRemove != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().then(profileModifier)

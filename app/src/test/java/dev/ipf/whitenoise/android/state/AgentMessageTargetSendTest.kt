@@ -187,7 +187,7 @@ class AgentMessageTargetSendTest {
                 .apply { membersVerified = true }
         appState.attachConversationController(controller)
         try {
-            appState.npubForDisplay(AGENT_A)
+            appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
             val captions = mutableListOf<String>()
             val results = mutableListOf<Boolean>()
             for (caption in listOf("look at this", "", "@$AGENT_NPUB already named")) {

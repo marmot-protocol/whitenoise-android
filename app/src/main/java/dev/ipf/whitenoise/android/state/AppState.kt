@@ -270,7 +270,7 @@ class WhiteNoiseAppState private constructor(
         activeAccountRef: String?,
         profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
         profileDisplayNameReader: (suspend (String) -> String?)? = null,
-        npubPresentationReader: (suspend (String) -> String?)? = { null },
+        npubPresentationReader: (suspend (String) -> String?)? = DefaultTestNpubPresentationReader,
         profileRefreshRequest: (suspend (String) -> Unit)? = null,
         identityLoginCalls: IdentityLoginCalls? = null,
         marmotAccessObserver: (() -> Unit)? = null,
@@ -307,7 +307,7 @@ class WhiteNoiseAppState private constructor(
         accountIdHexResolver = accountIdHexResolver,
         profileReader = profileReader,
         profileDisplayNameReader = profileDisplayNameReader,
-        npubPresentationReader = npubPresentationReader,
+        npubPresentationReader = resolveDefaultNpubPresentationReader(npubPresentationReader, initialMarmotRuntime),
         profileRefreshRequest = profileRefreshRequest,
         identityLoginCalls = identityLoginCalls,
         marmotAccessObserver = marmotAccessObserver,
@@ -639,7 +639,7 @@ class WhiteNoiseAppState private constructor(
     internal var displayThumbnailReconciliationRequested = false
 
     @Volatile
-    private var marmotRuntime: AppMarmotRuntime? = initialMarmotRuntime
+    internal var marmotRuntime: AppMarmotRuntime? = initialMarmotRuntime
 
     /** Questions about overriding MDK's advisory refusals of a group change, shown at app level (#3289). */
     internal val groupChangeConfirmations = GroupChangeConfirmations()
@@ -4680,10 +4680,7 @@ class WhiteNoiseAppState private constructor(
      * tap must never become an ACTION_VIEW nostr: intent — identity taps stay
      * in the app's own profile sheet. Unresolvable references no-op.
      */
-    fun presentNostrProfile(bech32: String) {
-        val accountIdHex = profiles.nostrEntityAccountIdHex(bech32) ?: return
-        presentProfile(npub(accountIdHex))
-    }
+    fun presentNostrProfile(bech32: String) = presentNostrProfileAsync(bech32)
 
     fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 

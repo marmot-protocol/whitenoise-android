@@ -398,7 +398,7 @@ private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
                     useDirectLayout = useDirectLayout,
                     silentUpdate = true,
                     replaceCurrentMessage = true,
-                    shortNpub = ::shortNpub,
+                    shortNpub = ::cachedShortNpubOrUnknown,
                     isPostStillAllowed = {
                         isNotDismissed() && isNotificationEnrichmentAllowed(candidate, firstPost)
                     },
@@ -468,7 +468,7 @@ private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate(
             context = appContext,
             update = update,
             content = content.copy(reactedToPreview = verifiedReactionPreview(update, content.reactedToPreview)),
-            shortNpub = ::shortNpub,
+            shortNpub = ::cachedShortNpubOrUnknown,
         )
     val outcome =
         if (
