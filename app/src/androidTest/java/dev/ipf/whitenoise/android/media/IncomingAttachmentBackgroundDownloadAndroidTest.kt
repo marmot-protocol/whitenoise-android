@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -457,6 +458,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             JSONObject()
                 .put("schema", 1)
                 .put("hold_pid", Process.myPid())
+                .put("work_id", running.id.toString())
                 .put("stopped_at_ms", System.currentTimeMillis())
                 .put("receiver", receiver.label)
                 .put("request", requestJson(request))
@@ -489,19 +491,16 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             check(!startedBeforeBind) { "the application's own state started before the fixture bound its account" }
             val request = requestFrom(manifest.getJSONObject("request"))
             val manager = WorkManager.getInstance(context)
-            val name = attachmentDownloadWorkName(request)
-            val beforeBind = manager.getWorkInfosForUniqueWork(name).get().map { it.state }
-            check(WorkInfo.State.ENQUEUED in beforeBind && beforeBind.none { it == WorkInfo.State.SUCCEEDED }) {
-                "the stopped work ran before the fixture bound its account: $beforeBind"
-            }
+            val workId = stoppedWorkId(manager, manifest)
             val runtime = FixtureSession.openMarmot(root, relays, blobPort).also { marmot = it }
             runtime.start()
             val receiver = runtime.listAccounts().single { it.label == manifest.getString("receiver") }
-            bindReceiver(runtime, receiver)
+            val pause = resumePauseIfRequested(runtime, request, blobPort)
+            bindReceiver(pause ?: runtime, receiver)
             withContext(Dispatchers.Main.immediate) { requireNotNull(state).setAppInForeground(false) }
             val backoffEnds = manifest.getLong("stopped_at_ms") + AttachmentDownloadWorker.BACKOFF_SECONDS * 1_000L
             val marginMillis = backoffEnds - System.currentTimeMillis()
-            awaitResumedWork(manager, name) {
+            awaitResumedWork(manager, workId, pause, requireNotNull(state)) {
                 reportStall(context, requireNotNull(state), runtime, receiver, request.groupIdHex, listOf(request))
             }
             val visible = visibleActivities()
@@ -545,7 +544,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
 
     /** Builds the receiver's app state with real network callbacks and binds it as the application's state. */
     private suspend fun bindReceiver(
-        runtime: Marmot,
+        runtime: MarmotInterface,
         receiver: AccountSummaryFfi,
     ) {
         val wrapped = AppMarmotRuntime(root.absolutePath, runtime)

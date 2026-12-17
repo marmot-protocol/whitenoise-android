@@ -21,6 +21,16 @@ from scripts.check_fuzz_pr_triggers import TriggerPolicyError, pr_paths
 
 WORKFLOW = '.github/workflows/android-instrumented.yml'
 
+# Only these PRs need to hold a real resumed worker through both pause graces and retry backoff.
+RECEIPT_PAUSE_DEVICE = (
+    'app/src/androidTest/java/dev/ipf/whitenoise/android/media/IncomingAttachmentBackgroundDownloadAndroidTest.kt',
+    'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptFixtureWaits.kt',
+)
+RECEIPT_PAUSE_INPUTS = RECEIPT_PAUSE_DEVICE + (
+    'tools/attachment-fixture/background_receipt_runner.py',
+    'tools/attachment-fixture/background_receipt_checker.py',
+)
+
 # Only the controlled attachment fixture reads these. None carries the
 # @PullRequestDeviceSmoke annotation the PR connected run selects.
 FIXTURE_ONLY = (
@@ -37,7 +47,7 @@ FIXTURE_ONLY = (
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/ApkInstallerAttachmentProbe.kt',
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/FixtureSession.kt',
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/MatrixAttachmentProbe.kt',
-    'app/src/androidTest/java/dev/ipf/whitenoise/android/media/IncomingAttachmentBackgroundDownloadAndroidTest.kt',
+    *RECEIPT_PAUSE_DEVICE,
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptFixtureSupport.kt',
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/BackgroundReceiptNetworkDiagnostics.kt',
     'app/src/androidTest/java/dev/ipf/whitenoise/android/media/PlatformInterruptedAttachmentProbe.kt',
@@ -110,6 +120,7 @@ FIXTURE_DISPATCH = (
 )
 
 FULL_FIXTURE = 'full'
+PAUSED_RECEIPT_FIXTURE = 'full-with-receipt-pause'
 VIDEO_METADATA_FIXTURE = 'video-metadata'
 BOTH = {'attachment_fixture': True, 'attachment_fixture_scope': FULL_FIXTURE, 'connected': True}
 
@@ -156,7 +167,9 @@ def changed_paths(base, head):
 
 
 def fixture_scope(paths):
-    """The fixture campaign [paths] can affect: the whole campaign, only the video-metadata scenario, or none."""
+    """Select full coverage, full coverage with a paused receipt, video metadata only or no fixture."""
+    if any(path in RECEIPT_PAUSE_INPUTS for path in paths):
+        return PAUSED_RECEIPT_FIXTURE
     video = VIDEO_METADATA_FIXTURE_ONLY + VIDEO_METADATA_SHARED
     focused = any(matches(path, video) for path in paths)
     other = any(matches(path, FIXTURE_ONLY + FIXTURE_SHARED + FIXTURE_DISPATCH) and not matches(path, video)
@@ -168,13 +181,13 @@ def fixture_scope(paths):
 
 def select(event, paths, triggers):
     """Fail open: anything other than a readable PR diff runs both lanes."""
-    if event != 'pull_request' or not paths or not triggers:
+    if event != 'pull_request':
         return dict(BOTH)
-    triggering = [path for path in paths if matches(path, triggers)]
+    triggering = [path for path in paths or () if matches(path, triggers or ())]
     if not triggering:
         # The workflow started, so some path matched. A mismatch with GitHub's
         # matcher means this reader cannot be trusted for this diff.
-        return dict(BOTH)
+        return dict(BOTH, attachment_fixture_scope=PAUSED_RECEIPT_FIXTURE)
     scope = fixture_scope(paths)
     return {
         'attachment_fixture': bool(scope),

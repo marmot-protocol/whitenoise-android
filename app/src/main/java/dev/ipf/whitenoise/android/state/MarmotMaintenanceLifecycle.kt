@@ -178,37 +178,37 @@ internal class MarmotMaintenanceLifecycle(
     /** Serializes pause/resume transitions for one [accountRef] until it converges to the latest desired state. */
     private suspend fun drainAccount(accountRef: String) {
         val currentJob = coroutineContext[Job]
-        try {
-            var keepDraining = true
-            while (keepDraining) {
-                val step = nextStepLocked(accountRef, currentJob)
-                if (step == null) {
-                    keepDraining = false
-                } else {
-                    val outcome =
-                        runCatchingCancellable {
-                            withContext(ioDispatcher) {
-                                if (step.pause) {
-                                    step.runtime.pauseMaintenance(accountRef)
-                                } else {
-                                    step.runtime.resumeMaintenance(accountRef)
-                                }
+        var keepDraining = true
+        while (keepDraining) {
+            val step = nextStepLocked(accountRef, currentJob)
+            if (step == null) {
+                keepDraining = false
+            } else {
+                val outcome =
+                    runCatchingCancellable(
+                        onCancellation = {
+                            synchronized(stateLock) {
+                                val slot = slots[accountRef]
+                                if (slot != null && slot.job === currentJob) slot.job = null
+                                if (accountRef !in targetAccounts && slot?.job == null) slots.remove(accountRef)
                             }
-                        }.onFailure { failure ->
-                            val verb = if (step.pause) "pause" else "resume"
-                            val accountPrefix = accountRef.take(8)
-                            appStateDebug(failure) {
-                                "maintenance $verb failed account=$accountPrefix: ${failure.readableMessage()}"
+                        },
+                    ) {
+                        withContext(ioDispatcher) {
+                            if (step.pause) {
+                                step.runtime.pauseMaintenance(accountRef)
+                            } else {
+                                step.runtime.resumeMaintenance(accountRef)
                             }
                         }
-                    keepDraining = settleStep(accountRef, step, currentJob, outcome.isSuccess)
-                }
-            }
-        } finally {
-            synchronized(stateLock) {
-                val slot = slots[accountRef]
-                if (slot != null && slot.job === currentJob) slot.job = null
-                if (accountRef !in targetAccounts && slot?.job == null) slots.remove(accountRef)
+                    }.onFailure { failure ->
+                        val verb = if (step.pause) "pause" else "resume"
+                        val accountPrefix = accountRef.take(8)
+                        appStateDebug(failure) {
+                            "maintenance $verb failed account=$accountPrefix: ${failure.readableMessage()}"
+                        }
+                    }
+                keepDraining = settleStep(accountRef, step, currentJob, outcome.isSuccess)
             }
         }
     }

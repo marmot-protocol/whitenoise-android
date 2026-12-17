@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "MDK maintenance pause on background and resume on foreground or wake lease",
+        "surface": "MDK maintenance pause on background and resume on foreground or wake, including an interrupted pause",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotMaintenanceLifecycle.kt",
         "anchor": "internal class MarmotMaintenanceLifecycle(",
         "test_ids": [
