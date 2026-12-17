@@ -14,6 +14,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.sandbox.processAnimationAdmission
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,8 +30,18 @@ import org.robolectric.annotation.GraphicsMode
 class AnimatedGroupAvatarTest {
     @get:Rule val composeRule = createComposeRule()
 
+    private val owner = TestOwner()
+
+    /** Let pending avatar decodes release their place before the Compose test clock shuts down. */
+    @After fun releaseAvatarPlayback() {
+        composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
+        composeRule.waitUntil {
+            groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS &&
+                processAnimationAdmission.inlineOpen()
+        }
+    }
+
     @Test fun visibleGroupSourcesAreBoundedAndBackgroundReleasesAllSlots() {
-        val owner = TestOwner()
         var reads = 0
         var mounted by mutableStateOf(true)
         composeRule.setContent {
@@ -61,7 +73,7 @@ class AnimatedGroupAvatarTest {
     @Test fun failedDecoderReleasesItsSlotAndLeavesStaticFallback() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 AnimatedGroupAvatarOverlay(
                     GroupAvatarAnimation("failure") {
                         reads++
@@ -85,7 +97,7 @@ class AnimatedGroupAvatarTest {
         var reads = 0
         var decodes = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 AnimatedGroupAvatarOverlay(
                     GroupAvatarAnimation("static-gif") {
                         reads++
@@ -116,7 +128,7 @@ class AnimatedGroupAvatarTest {
     @Test fun reducedMotionNeverReadsGroupBytes() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 AnimatedGroupAvatarOverlay(
                     GroupAvatarAnimation("group") {
                         reads++
@@ -137,7 +149,7 @@ class AnimatedGroupAvatarTest {
     @Test fun groupActionReviewRetainsTheGroupPlaybackPolicy() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity(
                     dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup(
                         id = "group",
@@ -160,7 +172,7 @@ class AnimatedGroupAvatarTest {
     @Test fun contactRowsForwardGroupAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow(
                     title = "Group",
                     subtitle = null,
@@ -183,7 +195,7 @@ class AnimatedGroupAvatarTest {
     @Test fun profileSharedGroupStripForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 dev.ipf.whitenoise.android.ui.profile.PersonSharedGroupAvatars(
                     rows =
                         listOf(
@@ -209,7 +221,7 @@ class AnimatedGroupAvatarTest {
     @Test fun profileSharedGroupListForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides TestOwner()) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 dev.ipf.whitenoise.android.ui.profile.PersonGroupsInCommonContent(
                     rows =
                         listOf(

@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.settings.CHAT_FOLDER_EDIT_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditContent
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditFormState
+import dev.ipf.whitenoise.android.ui.settings.FolderPeople
 import dev.ipf.whitenoise.android.ui.settings.defaultSmartFolder
 import dev.ipf.whitenoise.android.ui.settings.firstFolderRule
 import dev.ipf.whitenoise.android.ui.settings.resetQuickFilters
@@ -127,8 +128,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
                     onSave = {},
                     onDelete = {},
                     onBack = {},
-                    people = listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
-                    resolveKey = { null },
+                    people = FolderPeople(listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent"))) { null },
                     onRulesChange = {},
                 )
             }

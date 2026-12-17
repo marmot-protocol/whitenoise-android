@@ -11,6 +11,13 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import java.util.Locale
 
+/** Keep the editor’s people list, search context and account-bound key resolver together. */
+internal class FolderPeople(
+    val rows: List<WhiteNoisePickerItem>,
+    val appState: WhiteNoiseAppState? = null,
+    val resolveKey: suspend (String) -> String?,
+)
+
 /** The rows each folder picker lists. */
 internal class ChatFolderPickerRows(
     val people: List<WhiteNoisePickerItem>,
@@ -75,7 +82,10 @@ internal fun ChatFolderChatSelection(
             },
         items =
             when (mode) {
-                FolderPicker.People -> rows.people
+                FolderPicker.People ->
+                    remember(rows.people, selection.people) {
+                        peopleConditionRows(rows.people, selection.people.toList())
+                    }
                 FolderPicker.Preview -> rows.preview
                 FolderPicker.Chats -> rows.chats
                 FolderPicker.Excluded -> rows.excluded
