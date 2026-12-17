@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicLong
  * workers still execute even if the device locks before delivery runs.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationActionLockCoverageTest {
     private lateinit var application: WhiteNoiseApplication
 

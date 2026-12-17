@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [AttachmentDownloadJobRuns], and [AttachmentTransfers] ledger.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserInitiatedDownloadRetryCoverageTest {
     private lateinit var application: WhiteNoiseApplication
@@ -569,7 +569,9 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         store.spendTransientRetry(request)
         assertTrue(store.hasSpentTransientRetry(request))
 
-        application.appState.enqueueAttachmentDownload(
+        val state = application.appState
+        assertFalse("Attachment fixtures must not start live platform services", state.startPlatformServices)
+        state.enqueueAttachmentDownload(
             request = request,
             priority = AttachmentDownloadPriority.Interactive,
         )
@@ -580,7 +582,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         )
 
         store.spendTransientRetry(request)
-        application.appState.enqueueAttachmentDownload(
+        state.enqueueAttachmentDownload(
             request = request,
             priority = AttachmentDownloadPriority.Interactive,
         )
