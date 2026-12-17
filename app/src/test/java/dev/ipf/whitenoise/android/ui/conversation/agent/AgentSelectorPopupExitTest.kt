@@ -173,7 +173,8 @@ class AgentSelectorPopupExitTest {
             onDetails = { detailsClicks++ },
             onChoose = { value -> chosen = value },
         )
-        rule.onNodeWithText("Atlas").performClick()
+        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${"a".repeat(64)}").performClick()
+        assertEquals("the open arrow must not change the target", null, targetedAgent)
         rule.waitForIdle()
         rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
         val popup = rule.onAllNodes(isPopup()).onLast()
