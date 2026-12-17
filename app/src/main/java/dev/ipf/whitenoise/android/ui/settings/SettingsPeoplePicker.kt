@@ -7,13 +7,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import java.util.Locale
 
-/** Keep the editor’s people list, search context and account-bound key resolver together. */
-internal class FolderPeople(
-    val rows: List<WhiteNoisePickerItem>,
-    val appState: WhiteNoiseAppState? = null,
-    val resolveKey: suspend (String) -> String?,
-)
-
 /** Known people in chat recency order. Resolve private photos only for the account that supplies these chats. */
 @Composable
 internal fun rememberSettingsPeople(appState: WhiteNoiseAppState): List<WhiteNoisePickerItem> {
