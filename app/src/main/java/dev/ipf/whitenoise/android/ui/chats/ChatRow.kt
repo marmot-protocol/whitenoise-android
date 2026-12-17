@@ -14,8 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -42,7 +44,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
+import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
@@ -54,6 +60,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
+import dev.ipf.whitenoise.android.state.previewExpired
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -63,6 +70,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.hasEmojiInlineContent
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.chatListSelectionRowClickable(
@@ -538,3 +547,30 @@ internal fun MentionBadge(modifier: Modifier = Modifier) {
 private const val LEGACY_NOTE_KIND = 1uL
 private const val CHAT_MESSAGE_KIND = 9uL
 private const val AGENT_STREAM_FINAL_KIND = 1209uL
+
+private const val CLOCK_RECHECK_SECONDS = 60uL
+private const val MILLIS_PER_SECOND = 1_000uL
+
+/** Owns a visible row's deadline timer and recomputes from wall time every foreground transition. */
+@Composable
+internal fun rememberChatPreviewExpired(preview: ChatListMessagePreviewFfi?): State<Boolean> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(preview.previewExpired(unixSeconds()), preview, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = unixSeconds()
+                value = preview.previewExpired(now)
+                val expiry = preview?.retentionExpiresAt
+                if (preview?.retentionSeconds == null || preview.retentionSeconds == 0uL || expiry == null) {
+                    awaitCancellation()
+                }
+                // Bounded periodic checks also handle wall-clock adjustments without overflowing milliseconds.
+                val remaining = if (expiry > now) expiry - now else CLOCK_RECHECK_SECONDS
+                delay((minOf(remaining, CLOCK_RECHECK_SECONDS) * MILLIS_PER_SECOND).toLong())
+            }
+        }
+    }
+}
+
+/** Clamps pre-epoch clocks rather than interpreting a negative timestamp as a far-future unsigned value. */
+private fun unixSeconds(): ULong = (System.currentTimeMillis().coerceAtLeast(0) / MILLIS_PER_SECOND.toLong()).toULong()

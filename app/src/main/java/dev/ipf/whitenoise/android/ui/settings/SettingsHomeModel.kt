@@ -299,7 +299,7 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.HistoryBackups, SettingsDetail.ManageStorage, SettingsDetail.TrustedPeople -> SettingsDetail.Data
         SettingsDetail.Licenses -> SettingsDetail.About
         SettingsDetail.LicenseNotice -> SettingsDetail.Licenses
-        SettingsDetail.LinkedDevices -> SettingsDetail.Account
+        SettingsDetail.LinkedDevices, SettingsDetail.ChatDefaults -> SettingsDetail.Account
         SettingsDetail.NotificationProfiles -> SettingsDetail.Notifications
         SettingsDetail.RelayDetails -> SettingsDetail.Relays
         SettingsDetail.StoredAttachments -> SettingsDetail.ManageStorage

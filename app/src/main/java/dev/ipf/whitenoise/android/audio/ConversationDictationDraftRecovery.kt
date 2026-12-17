@@ -386,3 +386,14 @@ internal fun ConversationDictationDraftRecovery.recover(
     transcript: String,
     options: ConversationDictationDraftRecovery.Options = ConversationDictationDraftRecovery.Options(),
 ): Boolean = recoverWithResult(session, target, transcript, options).draftRecovered
+
+/** Host refusal provenance is distinct from an unlocked conditional-write conflict. */
+internal sealed interface ConversationDictationDraftWrite {
+    data class Written(
+        val revision: Long,
+    ) : ConversationDictationDraftWrite
+
+    data object DeferredByHost : ConversationDictationDraftWrite
+
+    data object Refused : ConversationDictationDraftWrite
+}

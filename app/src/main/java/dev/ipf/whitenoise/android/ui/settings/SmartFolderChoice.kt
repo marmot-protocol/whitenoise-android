@@ -44,12 +44,7 @@ internal fun FolderAddFilterButton(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
-                .explainOnLongPress(
-                    Explanation(
-                        label,
-                        stringResource(R.string.explanation_organize_add_filter),
-                    ),
-                ),
+                .explainOnLongPress(label, R.string.explanation_organize_add_filter),
     ) {
         Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))

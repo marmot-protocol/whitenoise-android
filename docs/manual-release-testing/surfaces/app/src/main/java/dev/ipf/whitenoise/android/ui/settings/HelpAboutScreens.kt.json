@@ -121,15 +121,6 @@
         ]
       },
       {
-        "surface": "string:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HelpAboutScreens.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "SET-018",
-          "SET-019"
-        ]
-      },
-      {
         "surface": "string:developer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HelpAboutScreens.kt",
         "anchor": "R.string.developer",

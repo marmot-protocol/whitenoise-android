@@ -9,20 +9,24 @@ import androidx.compose.ui.test.onNodeWithTag
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE_SETTING
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationFixture
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationHarness
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteTimelinePresentationFixture
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,7 +102,9 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
                 lastReadMessageIdHex = rows[HISTORY_COUNT - 1].messageIdHex,
             )
         val fixture = harness.create(scripted.subscriptions, row)
-        fixture.appState.updateCollapseLongMessagesInGroup(ConversationTimelineTestIds.GROUP_ID, collapseLongMessages)
+        val appState = fixture.appState
+        val chat = SettingScope.Chat(checkNotNull(appState.settingOwner()), ConversationTimelineTestIds.GROUP_ID)
+        runBlocking { appState.saveSetting(LONG_MESSAGE_COLLAPSE_SETTING, chat, collapseLongMessages).getOrThrow() }
         val mounted = mutableStateOf(true)
         val evidence = ViewportEvidence()
         try {

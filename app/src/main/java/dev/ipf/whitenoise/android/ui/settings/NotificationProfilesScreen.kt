@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,11 +34,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ActiveNotificationProfile
 import dev.ipf.whitenoise.android.notifications.MAX_NOTIFICATION_PROFILES
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
+import dev.ipf.whitenoise.android.notifications.NotificationProfileTileAddOutcome
+import dev.ipf.whitenoise.android.notifications.NotificationProfilesState
+import dev.ipf.whitenoise.android.notifications.requestAddNotificationProfileTile
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.NotificationProfileQuickSheet
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -140,9 +144,7 @@ internal fun NotificationProfilesContent(
                     modifier =
                         Modifier
                             .testTag("notification-profiles.create")
-                            .explainOnLongPress(
-                                Explanation(createLabel, stringResource(R.string.explanation_privacy_notif_profiles)),
-                            ),
+                            .explainOnLongPress(createLabel, R.string.explanation_privacy_notif_profiles),
                 ) { Icon(painterResource(R.drawable.ic_add), createLabel) }
             }
         },
@@ -277,3 +279,84 @@ internal fun NotificationProfileLeading(
 }
 
 private val ProfileEmojiSize = 20.sp
+
+/**
+ * Opt-in shortcuts for switching profiles. [onAddTile] is null when the tile is already in the panel or Android
+ * cannot offer it; [tileHint] then explains where to add it by hand.
+ */
+internal data class NotificationProfileQuickAccess(
+    val showInChatList: Boolean,
+    val onShowInChatListChange: (Boolean) -> Unit,
+    val onAddTile: (() -> Unit)?,
+    val tileHint: Boolean,
+)
+
+/** Builds the quick-access controls for the stored [state]; every write runs off the main thread. */
+@Composable
+internal fun rememberNotificationProfileQuickAccess(
+    appState: WhiteNoiseAppState,
+    state: NotificationProfilesState,
+): NotificationProfileQuickAccess {
+    val context = LocalContext.current
+    val store = appState.notificationProfiles
+
+    fun write(change: () -> Boolean) {
+        appState.launchMutation {
+            val saved = withContext(Dispatchers.IO) { runCatching(change).getOrDefault(false) }
+            if (!saved) appState.present(R.string.notification_profile_change_failed)
+        }
+    }
+    val canOffer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val onAddTile: (() -> Unit)? =
+        if (canOffer && !state.tileAdded) {
+            {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestAddNotificationProfileTile(context) { outcome ->
+                        when (outcome) {
+                            NotificationProfileTileAddOutcome.ADDED -> write { store.setTileAdded(true) }
+                            NotificationProfileTileAddOutcome.DECLINED -> Unit
+                            NotificationProfileTileAddOutcome.FAILED ->
+                                appState.present(R.string.notification_profile_add_tile_failed)
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        }
+    return NotificationProfileQuickAccess(
+        showInChatList = state.showInChatList,
+        onShowInChatListChange = { show -> write { store.setShowInChatList(show) } },
+        onAddTile = onAddTile,
+        tileHint = !canOffer,
+    )
+}
+
+/** "Show in chat list" and, where Android offers it, "Add to Quick Settings". */
+@Suppress("FunctionNaming")
+@Composable
+internal fun NotificationProfileQuickAccessSection(quickAccess: NotificationProfileQuickAccess) {
+    SettingsSection(stringResource(R.string.notification_profiles_quick_access))
+    SettingsGroup {
+        switchRow(
+            "chat_list",
+            R.string.notification_profile_show_in_chat_list,
+            quickAccess.showInChatList,
+            quickAccess.onShowInChatListChange,
+            iconRes = R.drawable.ic_chat,
+            subtitleRes = R.string.notification_profile_show_in_chat_list_detail,
+            modifier = Modifier.testTag("notification-profiles.show-in-chat-list"),
+        )
+        quickAccess.onAddTile?.let { onAddTile ->
+            actionRow(
+                "tile",
+                R.string.notification_profile_add_tile,
+                onAddTile,
+                iconRes = R.drawable.ic_add,
+                subtitleRes = R.string.notification_profile_add_tile_detail,
+                modifier = Modifier.testTag("notification-profiles.add-tile"),
+            )
+        }
+    }
+    if (quickAccess.tileHint) SettingsExplainer(stringResource(R.string.notification_profile_tile_hint))
+}

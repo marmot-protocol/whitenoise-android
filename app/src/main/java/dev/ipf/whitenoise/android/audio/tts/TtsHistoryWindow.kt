@@ -30,11 +30,7 @@ internal object TtsHistoryWindow {
     ): List<TtsQueuedMessage> {
         val seen = existing.mapNotNullTo(hashSetOf()) { it.messageIdHex.takeIf(String::isNotEmpty) }
         val deduped = incoming.filter { it.messageIdHex.isNotEmpty() && seen.add(it.messageIdHex) }
-        val combined =
-            when (direction) {
-                TtsHistoryDirection.Older -> deduped + existing
-                TtsHistoryDirection.Newer -> existing + deduped
-            }
+        val combined = if (direction == TtsHistoryDirection.Older) deduped + existing else existing + deduped
         val targetIndex = combined.indexOfFirst { it.messageIdHex == targetMessageIdHex }
         return when {
             combined.size <= maxMessages || targetIndex < 0 -> combined

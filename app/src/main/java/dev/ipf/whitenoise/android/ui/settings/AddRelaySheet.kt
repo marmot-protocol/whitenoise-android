@@ -9,10 +9,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,20 +23,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayAddressAttention
 import dev.ipf.whitenoise.android.state.relayAddressAttention
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The Add relay task sheet: a secure URL, the lists it should join (starting from [initialRoles]), and one pinned
  * Add action.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun AddRelaySheet(
@@ -61,14 +56,8 @@ internal fun AddRelaySheet(
     val duplicate = acceptable && roles.isNotEmpty() && missingRelayRoles(existing, currentValue, roles).isEmpty()
     val rejected = rejectedUrl != null && rejectedUrl == currentValue
     val canAdd = acceptable && !duplicate && roles.isNotEmpty() && !busy
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheet, ownerKey)
-    val close = { terminal.close(onDismiss) }
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = close,
-        sheetState = sheet,
-        interactionEnabled = terminal.acceptsInput,
-    ) {
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss, ownerKey = ownerKey, lockWhileClosing = true) { terminal ->
+        val close = { terminal.close(onDismiss) }
         Column(Modifier.fillMaxWidth()) {
             WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = close)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -112,12 +101,7 @@ internal fun AddRelaySheet(
                         Modifier
                             .fillMaxWidth()
                             .testTag("relay.add.submit")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.add_relay),
-                                    stringResource(R.string.explanation_relays_add_submit),
-                                ),
-                            ),
+                            .explainOnLongPress(R.string.add_relay, R.string.explanation_relays_add_submit),
                     enabled = canAdd && terminal.acceptsInput,
                     loading = busy,
                     loadingLabel = stringResource(R.string.relay_list_publishing),

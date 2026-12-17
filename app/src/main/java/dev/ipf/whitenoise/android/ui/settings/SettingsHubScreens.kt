@@ -11,12 +11,15 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
+import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
 import dev.ipf.whitenoise.android.state.SignInAlertTier
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.headerShortcutsForDevice
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.devices.DevicesRowTrailing
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesScreen
@@ -60,6 +63,7 @@ internal fun AccountScreen(
                     onOpenLinkedDevices = { onOpenDetail(SettingsDetail.LinkedDevices) },
                     onOpenDetail = onOpenDetail,
                     devicesTier = appState.devicesRowTier(),
+                    showChatDefaults = appState.settingOwner() != null,
                 )
             }
         }
@@ -84,7 +88,7 @@ internal fun LinkedDevicesRoute(
 /**
  * The Account hub's connected group; the Profile row carries the live readiness summary. The Devices row is
  * present only when [onOpenLinkedDevices] is given, with a badge for a sign-in to review or an open security warning
- * per [devicesTier].
+ * per [devicesTier]. [showChatDefaults] adds the Chat defaults row once the account can hold its own values.
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -92,6 +96,7 @@ internal fun AccountHubGroup(
     readiness: ProfileReadiness,
     onOpenLinkedDevices: (() -> Unit)? = null,
     devicesTier: SignInAlertTier = SignInAlertTier.Passive,
+    showChatDefaults: Boolean = false,
     onOpenDetail: (SettingsDetail?) -> Unit,
 ) {
     SettingsGroup(
@@ -141,6 +146,18 @@ internal fun AccountHubGroup(
                     modifier = Modifier.testTag("settings.account.linked_devices"),
                     trailing = { DevicesRowTrailing(devicesTier) },
                     leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
+                )
+            }
+        }
+        if (showChatDefaults) {
+            row("chat_defaults") { context ->
+                SettingsLink(
+                    context = context,
+                    title = stringResource(R.string.chat_defaults),
+                    routeKey = SettingsDetail.ChatDefaults,
+                    onClick = { onOpenDetail(SettingsDetail.ChatDefaults) },
+                    modifier = Modifier.testTag("settings.account.chat_defaults"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
                 )
             }
         }
@@ -199,26 +216,8 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_swipe) },
                         )
                     }
-                    row("composer") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.composer_settings),
-                            explanation = stringResource(R.string.explanation_organize_hub_composer),
-                            subtitle = stringResource(R.string.composer_settings_detail),
-                            routeKey = SettingsDetail.Composer,
-                            onClick = { onOpenDetail(SettingsDetail.Composer) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_edit_note) },
-                        )
-                    }
-                    row("chat_header") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.header_shortcuts_title),
-                            explanation = stringResource(R.string.explanation_organize_hub_chat_header),
-                            onClick = { onOpenDetail(SettingsDetail.ChatHeader) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
-                        )
-                    }
+                    composerRow { onOpenDetail(SettingsDetail.Composer) }
+                    chatHeaderRow(appState) { onOpenDetail(SettingsDetail.ChatHeader) }
                     row("enter_behavior") { context ->
                         SettingsLink(
                             context = context,
@@ -240,27 +239,56 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_mood) },
                         )
                     }
-                    wideGroupMessagesRow(appState)
-                    quickAccountSwitchingRow(appState)
+                    chatPreferenceSwitches(appState)
                 }
             }
         }
     }
 }
 
-private fun SettingsGroupScope.wideGroupMessagesRow(appState: WhiteNoiseAppState) {
-    row("wide_group_messages") { context ->
-        SettingsSwitch(
+/** Opens the device-level composer toolbar from Chats settings. */
+private fun SettingsGroupScope.composerRow(onOpen: () -> Unit) {
+    row("composer") { context ->
+        SettingsLink(
             context = context,
-            title = stringResource(R.string.wide_group_messages),
-            explanation = stringResource(R.string.wide_group_messages_explanation),
-            checked = appState.wideGroupMessagesGlobalDefault,
-            subtitle = stringResource(R.string.wide_group_messages_subtitle),
-            modifier = Modifier.testTag("settings.chats.wide_group_messages"),
-            onCheckedChange = appState::updateWideGroupMessagesGlobalDefault,
-            leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
+            title = stringResource(R.string.composer_settings),
+            explanation = stringResource(R.string.explanation_organize_hub_composer),
+            subtitle = stringResource(R.string.composer_settings_detail),
+            routeKey = SettingsDetail.Composer,
+            modifier = Modifier.testTag("settings.chats.composer"),
+            onClick = onOpen,
+            leading = { SettingsLeadingIcon(R.drawable.ic_edit_note) },
         )
     }
+}
+
+/** Adds the Chats row that shows the device header shortcuts and opens their editor. */
+private fun SettingsGroupScope.chatHeaderRow(
+    appState: WhiteNoiseAppState,
+    onOpen: () -> Unit,
+) {
+    row("chat_header") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.header_shortcuts_title),
+            explanation = stringResource(R.string.explanation_organize_hub_chat_header),
+            value = HEADER_SHORTCUTS.valueLabel(appState.headerShortcutsForDevice().value),
+            modifier = Modifier.testTag("settings.chats.chat_header"),
+            onClick = onOpen,
+            leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
+        )
+    }
+}
+
+/** The Chats hub's inline device switches. */
+private fun SettingsGroupScope.chatPreferenceSwitches(appState: WhiteNoiseAppState) {
+    row("wide_group_messages") { context ->
+        ScopedDeviceSwitch(context, appState, WIDE_GROUP_MESSAGES, "settings.chats.wide_group_messages")
+    }
+    row("collapse_long_messages") { context ->
+        ScopedDeviceSwitch(context, appState, LONG_MESSAGE_COLLAPSE, "settings.chats.collapse_long_messages")
+    }
+    quickAccountSwitchingRow(appState)
 }
 
 private fun SettingsGroupScope.quickAccountSwitchingRow(appState: WhiteNoiseAppState) {

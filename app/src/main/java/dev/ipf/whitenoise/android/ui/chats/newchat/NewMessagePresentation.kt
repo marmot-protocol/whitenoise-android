@@ -39,8 +39,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.LocalMeasuredPenDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -178,45 +176,37 @@ private fun NewMessageActionGroup(
         if (friendsEntry != null) {
             row("friends") { context -> FriendsOnMarmotEntryLink(context, friendsEntry, actions.friends, !busy) }
         }
-        row("new_group") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_group),
-                actions.newGroup,
-                modifier = Modifier.performanceTestTag(PerformanceTestTags.NEW_GROUP),
-                enabled = !busy,
-                leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-            )
-        }
-        row("scan_qr") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_connect_qr),
-                actions.scanQr,
-                enabled = !busy && connectQrEnabled,
-                leading = { SettingsLeadingIcon(R.drawable.ic_qr_code_scanner) },
-            )
-        }
-        row("invite") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_invite_friend),
-                actions.invite,
-                enabled = !busy,
-                leading = { SettingsLeadingIcon(R.drawable.ic_share) },
-            )
-        }
-        row("agent_settings") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_talk_to_agent),
-                actions.agentSettings,
-                modifier = Modifier.testTag("new_message.agentSettings"),
-                explanation = stringResource(R.string.explanation_new_message_talk_to_agent),
-                enabled = !busy && !inviteShareInProgress,
-                leading = { SettingsLeadingIcon(R.drawable.ic_ai_agents) },
-            )
-        }
+        linkRow(
+            "new_group",
+            R.string.new_group,
+            actions.newGroup,
+            iconRes = R.drawable.ic_group_add,
+            modifier = Modifier.performanceTestTag(PerformanceTestTags.NEW_GROUP),
+            enabled = !busy,
+        )
+        linkRow(
+            "scan_qr",
+            R.string.new_message_connect_qr,
+            actions.scanQr,
+            iconRes = R.drawable.ic_qr_code_scanner,
+            enabled = !busy && connectQrEnabled,
+        )
+        linkRow(
+            "invite",
+            R.string.new_message_invite_friend,
+            actions.invite,
+            iconRes = R.drawable.ic_share,
+            enabled = !busy,
+        )
+        linkRow(
+            "agent_settings",
+            R.string.new_message_talk_to_agent,
+            actions.agentSettings,
+            iconRes = R.drawable.ic_ai_agents,
+            explanationRes = R.string.explanation_new_message_talk_to_agent,
+            modifier = Modifier.testTag("new_message.agentSettings"),
+            enabled = !busy && !inviteShareInProgress,
+        )
     }
 }
 

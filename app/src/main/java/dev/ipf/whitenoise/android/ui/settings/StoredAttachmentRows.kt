@@ -23,7 +23,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,16 +45,23 @@ import androidx.compose.ui.text.style.TextOverflow.Companion.MiddleEllipsis
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.state.findNativeAttachment
+import dev.ipf.whitenoise.android.state.hasNativeAttachment
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentViewerHost
+import dev.ipf.whitenoise.android.ui.chats.rememberGlobalAttachmentOpener
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private val StoredAttachmentPreviewSize = 40.dp
 
@@ -155,7 +166,8 @@ private fun StoredAttachmentRow(
                 .settingsRowBorder(context)
                 .testTag("storage.attachment")
                 .explainOnLongPress(
-                    Explanation(title, stringResource(R.string.explanation_privacy_storage_attachment_open)),
+                    title,
+                    R.string.explanation_privacy_storage_attachment_open,
                     holdToExplain = false,
                 ),
         enabled = enabled,
@@ -297,5 +309,77 @@ private fun StoredAttachmentPreview(
                 )
             }
         }
+    }
+}
+
+/**
+ * Opens a stored attachment so it can be reviewed before removal, through the same pipelines the Files & media library
+ * uses: photos and videos in the full-screen viewer, files in the app chosen for them, audio in the shared player.
+ * Nothing is downloaded, since every listed attachment is already on the device. It returns the action a row's tap
+ * calls; a tap while an earlier one is still resolving is ignored, and a result that arrives after the account changed
+ * is dropped.
+ */
+@Composable
+internal fun rememberStoredAttachmentPreview(appState: WhiteNoiseAppState): (StoredAttachment) -> Unit {
+    val account = appState.activeAccountRef
+    val chats = appState.chatListItems + appState.archivedChatListItems
+    var shown by remember(account) { mutableStateOf<List<GlobalAttachmentItem>>(emptyList()) }
+    val unavailable = { _: GlobalAttachmentItem -> appState.present(R.string.storage_open_failed) }
+    val opener = rememberGlobalAttachmentOpener(appState, account, chats, shown, unavailable)
+    // A copy removed between the check below and the open is reported, never downloaded again.
+    opener?.onMissingFile = unavailable
+    opener?.let { GlobalAttachmentViewerHost(it, appState, shown, loading = false, onGoToMessage = null) }
+    val scope = rememberCoroutineScope()
+    val pending = remember(account) { arrayOfNulls<Job>(1) }
+    return remember(opener, account) {
+        { attachment ->
+            if (opener != null && account != null && pending[0]?.isActive != true) {
+                pending[0] =
+                    scope.launch {
+                        val generation = appState.runtimeGeneration
+                        val item = resolveStoredAttachment(appState, account, attachment)
+                        // A result for an account or runtime the screen no longer shows is dropped unannounced.
+                        if (appState.activeAccountRef != account || appState.runtimeGeneration != generation) {
+                            return@launch
+                        }
+                        if (item == null) {
+                            appState.present(R.string.storage_open_failed)
+                        } else {
+                            shown = listOf(item)
+                            opener.items = shown
+                            opener.open(item)
+                        }
+                    }
+            }
+        }
+    }
+}
+
+/**
+ * The library item for [attachment], with the message reference MarmotKit holds for it, or null once its local copy
+ * or message is gone.
+ */
+private suspend fun resolveStoredAttachment(
+    appState: WhiteNoiseAppState,
+    account: String,
+    attachment: StoredAttachment,
+): GlobalAttachmentItem? {
+    val request = attachment.transferRequest(account)
+    // Only a copy still on the device opens, so a row removed meanwhile never starts a download.
+    val local = runCatchingCancellable { appState.hasNativeAttachment(request) }.getOrDefault(false)
+    val match = if (local) runCatchingCancellable { appState.findNativeAttachment(request) }.getOrNull() else null
+    return match?.let {
+        GlobalAttachmentItem(
+            groupIdHex = attachment.groupIdHex,
+            chatTitle = appState.chatTitle(account, attachment.groupIdHex).orEmpty(),
+            messageIdHex = attachment.messageIdHex,
+            attachmentIndex = attachment.attachmentIndex,
+            mediaType = it.reference.mediaType.ifBlank { attachment.mediaType },
+            label = storageDisplayName(attachment.fileName).orEmpty(),
+            timelineAt = it.timelineAt,
+            sender = it.sender,
+            sourceMessageIdHex = attachment.sourceMessageIdHex,
+            reference = it.reference,
+        )
     }
 }

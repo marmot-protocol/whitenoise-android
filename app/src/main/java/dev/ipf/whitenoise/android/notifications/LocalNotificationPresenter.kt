@@ -49,13 +49,9 @@ class LocalNotificationPresenter(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val notificationPoster: (NotificationManagerCompat, String, Int, Notification) -> Unit =
         ::postLocalNotification,
-    private val cachedAvatarBitmap: (String?) -> Bitmap? = { url ->
-        url?.let(AvatarImageLoader::peekBitmap)
-    },
+    private val cachedAvatarBitmap: (String?) -> Bitmap? = { it?.let(AvatarImageLoader::peekBitmap) },
     internal val avatarBitmapResolver: (suspend (String?) -> Bitmap?)? = null,
-    private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { block ->
-        notificationEnrichmentScope.launch { block() }
-    },
+    private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { notificationEnrichmentScope.launch { it() } },
     private val quickReactionChoices: () -> List<String> = { notificationQuickReactionChoices(context) },
     private val notificationCanceller: (NotificationManagerCompat, String, Int) -> Unit = { manager, tag, id ->
         manager.cancel(tag, id)
@@ -75,6 +71,7 @@ class LocalNotificationPresenter(
     private val dynamicShortcutIds: () -> Set<String> = {
         ShortcutManagerCompat.getDynamicShortcuts(context).mapTo(mutableSetOf()) { it.id }
     },
+    internal val allowRemoteAvatarFetch: () -> Boolean = { !isNotificationDeviceLocked(context) },
     // Kept last so callers may still pass it as a trailing lambda.
     private val activeNotificationsProvider: (NotificationManager) -> Array<StatusBarNotification> = { manager ->
         manager.activeNotifications

@@ -372,17 +372,13 @@ private fun SettingsDetailRoute(
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
         SettingsDetail.VoiceNotes -> VoiceNoteSettingsScreen(appState, onBack)
         SettingsDetail.TextToSpeech -> TextToSpeechScreen(appState, onBack = onBack)
-        SettingsDetail.Translation -> TranslationSettingsScreen(onBack = onBack)
+        SettingsDetail.Translation -> TranslationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Dictation -> DictationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Gestures -> GestureSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatFolders -> ChatFoldersScreen(appState, onBack = onBack)
         SettingsDetail.LearnWhiteNoise -> LearnWhiteNoiseRoute(onBack, onDetailChange)
         SettingsDetail.Help ->
-            HelpScreen(
-                onBack = onBack,
-                onOpenBugReport = { onDetailChange(SettingsDetail.BugReport) },
-                onOpenAbout = { onDetailChange(SettingsDetail.About) },
-            )
+            HelpScreen(onBack, { onDetailChange(SettingsDetail.BugReport) }) { onDetailChange(SettingsDetail.About) }
         SettingsDetail.BugReport -> BugReportScreen(onBack = onBack)
         SettingsDetail.About ->
             AboutScreen(
@@ -398,6 +394,7 @@ private fun SettingsDetailRoute(
             OpenSourceLicensesScreen(onBack = onBack, onSelect = { onOpenItem(SettingsDetail.LicenseNotice, it.id) })
         SettingsDetail.LicenseNotice -> OpenSourceLicensesScreen(onBack = onBack, selectedId = arg)
         SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack, onOpenChat = onOpenSupportChat)
+        SettingsDetail.ChatDefaults -> ChatDefaultsScreen(appState, onBack = onBack)
         SettingsDetail.Developer ->
             DeveloperScreen(
                 appState = appState,
@@ -755,15 +752,13 @@ private fun SettingsProfileHeader(
                 }
             } else if (profileCount > 1) {
                 // The prototype switches profiles from the chat list (M135); until that lands, switching stays here.
-                row("switch_profile") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.switch_profile),
-                        onClick = onSwitchProfile,
-                        modifier = Modifier.testTag("settings.switch_profile"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_account_circle) },
-                    )
-                }
+                actionRow(
+                    "switch_profile",
+                    R.string.switch_profile,
+                    onSwitchProfile,
+                    iconRes = R.drawable.ic_settings_account_circle,
+                    modifier = Modifier.testTag("settings.switch_profile"),
+                )
             }
         }
     }

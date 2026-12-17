@@ -21,6 +21,15 @@
           "CHL-011",
           "FIND-001"
         ]
+      },
+      {
+        "surface": "GlobalSearchAttachmentModes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "fun GlobalSearchAttachmentModes(",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
+        ]
       }
     ],
     "source_coverage": [
@@ -30,6 +39,69 @@
         "anchor": "R.string.chat_list_voice_unavailable",
         "test_ids": [
           "FIND-010"
+        ]
+      },
+      {
+        "surface": "System voice search opens the platform recognizer and reports when it is unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "internal fun launchGlobalSearchVoiceInput(",
+        "test_ids": [
+          "FIND-010"
+        ]
+      },
+      {
+        "surface": "Voice search accepts only the trimmed first transcript of a successful result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "internal fun globalSearchVoiceTranscript(",
+        "test_ids": [
+          "FIND-010"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chat_list_search_mode_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.chat_list_search_mode_all",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "string:library_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.library_all",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "string:library_audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.library_audio",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "string:library_files",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.library_files",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "string:library_photos_videos",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.library_photos_videos",
+        "test_ids": [
+          "NCH-002",
+          "ACC-017"
         ]
       }
     ]

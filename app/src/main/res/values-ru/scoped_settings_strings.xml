@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Настройки чатов по умолчанию</string>
+    <string name="scoped_setting_save_failed">Не удалось сохранить настройку. Попробуйте ещё раз.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Изменено в %1$d чате</item>
+        <item quantity="few">Изменено в %1$d чатах</item>
+        <item quantity="many">Изменено в %1$d чатах</item>
+        <item quantity="other">Изменено в %1$d чата</item>
+    </plurals>
+    <string name="setting_on">Вкл.</string>
+    <string name="setting_off">Выкл.</string>
+    <string name="setting_default_value">По умолчанию · %1$s</string>
+    <string name="setting_from_device">С устройства</string>
+    <string name="setting_from_account">Из аккаунта</string>
+    <string name="setting_this_chat">Этот чат</string>
+</resources>

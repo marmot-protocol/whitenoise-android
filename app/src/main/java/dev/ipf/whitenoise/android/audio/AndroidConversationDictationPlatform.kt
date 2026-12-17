@@ -86,25 +86,20 @@ internal class AndroidConversationDictationPlatform(
         )
 
     /** Reports the runtime microphone grant required before creating an app-owned recognizer. */
-    override fun hasRecordAudioPermission(): Boolean {
-        val granted =
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED
-        conversationDictationDiagnostic("event=app_record_audio_permission granted=$granted")
-        return granted
-    }
+    override fun hasRecordAudioPermission(): Boolean =
+        (
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        ).also { conversationDictationDiagnostic("event=app_record_audio_permission granted=$it") }
 
     /** Detects system microphone blocking before opening a silent recorder. */
-    override fun microphoneAccess(): ConversationDictationMicrophoneAccess {
-        if (!hasRecordAudioPermission()) return ConversationDictationMicrophoneAccess.RuntimePermissionRequired
-        return if (context.getSystemService(AudioManager::class.java).isMicrophoneMute) {
-            ConversationDictationMicrophoneAccess.MicrophoneMuted
-        } else {
-            microphoneAppOpAccess()
+    override fun microphoneAccess(): ConversationDictationMicrophoneAccess =
+        when {
+            !hasRecordAudioPermission() -> ConversationDictationMicrophoneAccess.RuntimePermissionRequired
+            context.getSystemService(AudioManager::class.java).isMicrophoneMute ->
+                ConversationDictationMicrophoneAccess.MicrophoneMuted
+            else -> microphoneAppOpAccess()
         }
-    }
 
     // Any platform RuntimeException must release the registered receiver before propagating.
     @Suppress("TooGenericExceptionCaught", "DEPRECATION")
@@ -227,16 +222,16 @@ internal class AndroidConversationDictationPlatform(
             }
         } ?: false
 
-    override fun speechProviderPackage(): String? {
+    /** Resolves the speech provider once per session and returns it, or null when none is usable. */
+    private fun preparedProvider(): ConversationDictationProviderChoice? {
         if (!providerPrepared) prepareProviderSelection()
-        return sessionProvider?.packageName
+        return sessionProvider
     }
 
+    override fun speechProviderPackage(): String? = preparedProvider()?.packageName
+
     /** Returns the pinned SHA-256 signing digest of the resolved speech provider, if readable. */
-    override fun speechProviderSignerSha256(): String? {
-        if (!providerPrepared) prepareProviderSelection()
-        return sessionProvider?.signerSha256
-    }
+    override fun speechProviderSignerSha256(): String? = preparedProvider()?.signerSha256
 
     override fun isVerifiedOfflineSpeechProvider(): Boolean = sessionProvider?.verifiedOffline == true
 
@@ -317,32 +312,28 @@ internal class AndroidConversationDictationPlatform(
             )
         val captureContinuous = capture?.continuousStreaming == true
         val providerContinuous = verifiedOffline && sessionProviderSupportsContinuous
-        // Never feed a continuous-sized capture buffer through a chunked/context-edge stream.
-        if (captureContinuous && !providerContinuous) {
-            conversationDictationDiagnostic(
-                "event=caller_audio_mode enabled=false continuous=false context_edges=false " +
-                    "system_selected=$systemSelected provider_records=$providerRecords " +
-                    "supported=$supported requirement=${requirement.name}",
-            )
-            return null
-        }
         val continuousStreaming = captureContinuous && providerContinuous
-        val contextEdges =
-            if (verifiedOffline && !continuousStreaming) {
-                context.packageManager.callerAudioContextEdges(component)
-            } else {
-                null
-            }
+        // Never feed a continuous-sized capture buffer through a chunked/context-edge stream.
         val source =
-            capture?.openProviderStream(
-                mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
-                contextEdges = contextEdges,
-                continuousStreaming = continuousStreaming,
-            )
+            if (captureContinuous && !providerContinuous) {
+                null
+            } else {
+                val contextEdges =
+                    if (verifiedOffline && !continuousStreaming) {
+                        context.packageManager.callerAudioContextEdges(component)
+                    } else {
+                        null
+                    }
+                capture?.openProviderStream(
+                    mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
+                    contextEdges = contextEdges,
+                    continuousStreaming = continuousStreaming,
+                )
+            }
         conversationDictationDiagnostic(
             "event=caller_audio_mode enabled=${source != null} continuous=${source?.continuousStreaming == true} " +
-                "context_edges=${source?.contextEdges != null} " +
-                "system_selected=$systemSelected provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
+                "context_edges=${source?.contextEdges != null} system_selected=$systemSelected " +
+                "provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
         return source
     }

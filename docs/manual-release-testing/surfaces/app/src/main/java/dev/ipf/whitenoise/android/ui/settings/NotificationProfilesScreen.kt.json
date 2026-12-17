@@ -61,6 +61,14 @@
         "test_ids": [
           "NTF-049"
         ]
+      },
+      {
+        "surface": "NotificationProfileQuickAccessSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "fun NotificationProfileQuickAccessSection(",
+        "test_ids": [
+          "NTF-058"
+        ]
       }
     ],
     "settings_controls": [
@@ -77,7 +85,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
         "anchor": "R.string.notification_profile_change_failed",
         "test_ids": [
-          "NTF-051"
+          "NTF-051",
+          "NTF-058"
         ]
       },
       {
@@ -127,8 +136,63 @@
         "test_ids": [
           "NTF-049"
         ]
+      },
+      {
+        "surface": "string:notification_profile_add_tile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_add_tile",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profile_add_tile_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_add_tile_detail",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profile_add_tile_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_add_tile_failed",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profile_show_in_chat_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_show_in_chat_list",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profile_show_in_chat_list_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_show_in_chat_list_detail",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profile_tile_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profile_tile_hint",
+        "test_ids": [
+          "NTF-058"
+        ]
+      },
+      {
+        "surface": "string:notification_profiles_quick_access",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+        "anchor": "R.string.notification_profiles_quick_access",
+        "test_ids": [
+          "NTF-058"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

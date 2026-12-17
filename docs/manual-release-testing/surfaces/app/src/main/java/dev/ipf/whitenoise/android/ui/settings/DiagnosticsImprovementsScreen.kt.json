@@ -138,19 +138,6 @@
         ]
       },
       {
-        "surface": "string:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsImprovementsScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "SEC-007",
-          "SEC-008",
-          "SEC-009",
-          "SEC-010",
-          "SEC-012",
-          "SEC-013"
-        ]
-      },
-      {
         "surface": "string:delete",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsImprovementsScreen.kt",
         "anchor": "R.string.delete",
@@ -527,6 +514,5 @@
         ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

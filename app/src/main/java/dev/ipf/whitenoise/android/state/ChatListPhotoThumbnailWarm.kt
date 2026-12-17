@@ -49,14 +49,16 @@ internal class ChatListPhotoThumbnailWarmState {
     }
 }
 
-/** Warms visible chat-list notification avatars and top photo-preview L2 display thumbnails. */
+/** Warms visible chat-list notification avatars (checking device/App Lock once per pass) and photo thumbnails. */
 internal fun ChatsController.warmVisibleChatListMedia(
     visible: List<ChatListItem>,
     avatarWarmLimit: Int,
 ) {
     val warmCount = minOf(visible.size, avatarWarmLimit)
-    for (index in 0 until warmCount) {
-        preWarmNotificationAvatars(visible[index])
+    if (warmCount > 0 && appState.notificationRemoteAvatarFetchAllowed()) {
+        for (index in 0 until warmCount) {
+            preWarmNotificationAvatars(visible[index], lockChecked = true)
+        }
     }
     schedulePhotoPreviewThumbnailWarm(visible)
 }

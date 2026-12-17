@@ -951,7 +951,8 @@
     <string name="sole_admin_transfer_hint">Du bist der einzige Admin. Übertrage den Admin, um zu gehen oder zurückzutreten.</string>
     <string name="sole_admin_leave_blocked_title">Erst Admin übertragen</string>
     <string name="sole_admin_leave_blocked_message">Du bist der einzige Admin dieser Gruppe. Übertrage den Admin an ein anderes Mitglied, bevor du gehst.</string>
-    <string name="transfer_admin_picker_subtitle">Wähle ein Mitglied als Admin. Du trittst sofort zurück.</string>
+    <string name="transfer_admin_picker_title">Admin auswählen</string>
+    <string name="transfer_admin_picker_subtitle">Mit der Bestätigung gibst du deine Adminrechte ab.</string>
     <string name="transfer_admin_no_candidates">Keine anderen Mitglieder, an die der Admin übertragen werden kann.</string>
     <string name="toast_couldnt_load_mls_state">MLS-Status konnte nicht geladen werden</string>
     <string name="toast_couldnt_load_push_debug_info">Push-Zustellungsinformationen konnten nicht geladen werden</string>
@@ -1655,7 +1656,7 @@
     <string name="vibration_pattern_custom_in_android_settings">In den Android-Einstellungen angepasst</string>
     <string name="vibration_pattern_android_override">%1$s · Android-Einstellungen</string>
     <string name="chat_muted_badge">Stummgeschaltet</string>
-    <string name="collapse_long_messages_subtitle">Zeigt eine Vorschau langer Nachrichten in diesem Chat.</string>
+    <string name="collapse_long_messages_subtitle">Zeigt eine Vorschau langer Nachrichten.</string>
     <string name="search_members">Mitglieder suchen</string>
     <string name="member_list_sort_and_filter">Sortieren und filtern</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1727,6 +1728,8 @@
     <string name="notification_channel_account_security_global_description">Android-Benachrichtigungsverhalten für unbekannte Anmeldungen und Sicherheitswarnungen</string>
 
     <string name="chat_bubble_colors">Farben der Chatblasen</string>
+    <string name="bubble_colors_theme">Designfarben</string>
+    <string name="bubble_colors_custom">Eigene Farben</string>
     <string name="custom_emoji">Eigene Emoji</string>
     <string name="emoji_sets_title">Emoji-Sets</string>
     <string name="emoji_sets_account_required">Wähle ein Profil, um Emoji-Sets zu durchsuchen und zu installieren.</string>
@@ -1803,12 +1806,9 @@
     <string name="color_hex">Hex-Farbe</string>
     <string name="color_hex_error">Gib sechs Hexadezimalziffern ein, zum Beispiel #1D4ED8.</string>
     <string name="action_color_detail">Aktionsakzent für das Design „%1$s“. Hintergründe und Flächen bleiben neutral.</string>
-    <string name="chat_bubble_colors_global_detail">Standard-Nachrichtenfarben für das Design „%1$s“.</string>
-    <string name="chat_bubble_colors_chat_detail">Überschreibt diesen Chat in jedem Design. Zurücksetzen nutzt die Standardwerte von „%1$s“.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Standard-Umrissfarben für AMOLED. Blasen bleiben innen tiefschwarz.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Überschreibt diesen Chat in jedem Design: Umrisse in AMOLED, Füllungen in Hell und Dunkel. Zurücksetzen nutzt die AMOLED-Kontostandards.</string>
+    <string name="chat_bubble_colors_global_detail">Nachrichtenfarben für das Design „%1$s“.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Umrissfarben für AMOLED. Blasen bleiben innen tiefschwarz.</string>
     <string name="more_options">Weitere Optionen</string>
-    <string name="reset_to_global_colors">Auf globale Farben zurücksetzen</string>
 
     <string name="tts_warning_title">Externe Sprachausgabe</string>
     <string name="tts_warning_message">Die ausgewählte Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server des Entwicklers senden kann. Für Sprache auf dem Gerät installieren Sie RHVoice oder eSpeak NG über F-Droid oder Zapstore und wählen es in den Einstellungen.</string>
@@ -1879,11 +1879,7 @@
     <string name="tts_bar_history_error">Weitere Nachrichten konnten nicht geladen werden. Zum Wiederholen erneut tippen.</string>
     <string name="tts_auto_read_title">Nachrichten vorlesen</string>
     <string name="tts_auto_read_default_global_title">Nachrichten standardmäßig vorlesen</string>
-    <string name="tts_auto_read_default_global_subtitle">Liest ungelesene Nachrichten beim Öffnen eines Chats vor, sofern der Chat es nicht überschreibt</string>
-    <string name="tts_auto_read_use_default_off">Standard verwenden (Aus)</string>
-    <string name="tts_auto_read_use_default_on">Standard verwenden (Ein)</string>
-    <string name="tts_auto_read_override_on">Ein</string>
-    <string name="tts_auto_read_override_off">Aus</string>
+    <string name="tts_auto_read_default_global_subtitle">Liest ungelesene Nachrichten beim Öffnen eines Chats vor.</string>
     <string name="tts_settings_rate_system">System (Geräteeinstellung folgen)</string>
     <string name="speech_discovering">Sprachausgaben werden geprüft…</string>
     <string name="speech_no_engine">Keine nutzbare Sprachausgabe verfügbar.</string>
@@ -2997,11 +2993,6 @@
     <string name="explanation_privacy_data_low_data_mode">Reduziert den Datenverbrauch, indem automatische Mediendownloads pausiert, gesendete Fotos, Sprachnachrichten und Kameravideos auf Niedrig begrenzt, das Vorladen von Avataren im Hintergrund deaktiviert und automatische App-Update-Prüfungen verschoben werden. Deine gespeicherten Einstellungen werden beim Ausschalten wiederhergestellt.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Chat-Einstellungen</string>
-    <string name="chat_reading_and_language">Lesen &amp; Sprache</string>
-    <string name="chat_reading_default">Standard</string>
-    <string name="chat_reading_collapse_on">Lange Nachrichten eingeklappt</string>
-    <string name="chat_reading_translate_on">Automatisch übersetzen: Ein</string>
-    <string name="chat_reading_translate_off">Automatisch übersetzen: Aus</string>
     <string name="group_management_title">Gruppenverwaltung</string>
     <string name="group_policy_section">Gruppenrichtlinie</string>
     <string name="group_policy_admin_only_hint">Nur Admins können die Gruppenrichtlinie ändern.</string>

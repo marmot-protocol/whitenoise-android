@@ -15,6 +15,7 @@ internal data class AccountSessionActivationRequest(
     val deferUnreadRefresh: Boolean = false,
     val shouldActivate: () -> Boolean = { true },
     val preloadPolicy: AccountSwitchPreloadPolicy = AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT,
+    val onWipeCleanupBlocked: ((Long) -> Unit)? = null,
 )
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
@@ -350,6 +351,7 @@ internal class AppAccountSessionCoordinator(
                 activation.publish(request.label, generation, switching, prepared)
                 // The synchronous local-ready projection belongs to this same accepted publication.
                 onActivated()
+                handoff.markLandingPublished(generation)
                 activation.cancelReplacedLink(previous, request.label)
                 prepared to switching
             } else {

@@ -229,7 +229,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
       "symbol": "ChatRelayFeedbackDialog",
       "bindings": [
         {
@@ -994,6 +994,25 @@
             "text": "Choose profile"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSheets.kt",
+      "symbol": "WhiteNoiseTerminalBottomSheet",
+      "bindings": [
+        {
+          "case": "folder-rules-title-save-reopen",
+          "selector": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "scope": "Shared terminal sheet rendered by the Add filter sheet: opened, Title selected, valid condition saved and reopened.",
+          "entry_assertion": {
+            "id": "folder.addField.PARTICIPANTS"
+          },
+          "opened_by": {
+            "id": "folder.add."
+          }
         }
       ]
     },
@@ -2782,11 +2801,11 @@
         {
           "case": "groups-transfer-admin-cancel",
           "selector": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "scope": "native owner/member group opens administration handover sheet and cancels without changing administrators.",
           "entry_assertion": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "opened_by": {
             "id": "chat_info.transfer_admin"
@@ -2795,7 +2814,37 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembersScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+      "symbol": "WhiteNoiseAppState.showTransferAdminPicker",
+      "bindings": [
+        {
+          "case": "groups-transfer-admin-cancel",
+          "selector": {
+            "text": "Maestro Bob"
+          },
+          "scope": "Group management shows an eligible member in the shared picker before cancellation.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "opened_by": {
+            "id": "chat_info.transfer_admin"
+          }
+        },
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Maestro Carol"
+          },
+          "scope": "The departure picker shows a second eligible successor before the first selection.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
       "symbol": "GroupMembersScreen",
       "bindings": [
         {
@@ -2893,36 +2942,6 @@
             "text": "Mute for"
           },
           "scope": "per-chat mute picker opened then cancelled, without changing mute state."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
-      "symbol": "TtsAutoReadPickerContent",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "On"
-          },
-          "scope": "child read-aloud override choices with ON asserted and selected; exact payload precedes parent dismissal."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadPickerDialog.kt",
-      "symbol": "TtsAutoReadPickerDialog",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "Read messages aloud"
-          },
-          "scope": "read-aloud override dialog and child options; exact ON payload precedes dismissal.",
-          "entry_assertion": {
-            "text": "Read messages aloud"
-          },
-          "visible_on_entry": true
         }
       ]
     },
@@ -3187,7 +3206,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddProfileFeedbackDialog.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt",
       "symbol": "AddProfileFeedbackDialog",
       "bindings": [
         {
@@ -3625,6 +3644,25 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+      "symbol": "DestructiveWipeSheet",
+      "bindings": [
+        {
+          "case": "accounts-wipe-sheet-back",
+          "selector": {
+            "text": "What gets destroyed"
+          },
+          "scope": "Shared destructive wipe sheet rendered by Sign out & wipe; cancelled before confirmation or native destructive action.",
+          "entry_assertion": {
+            "text": "What gets destroyed"
+          },
+          "opened_by": {
+            "text": "Sign out & wipe"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutProgressDialog",
       "bindings": [
         {
@@ -3834,7 +3872,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save both colors, inline Reset to default, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
+          "scope": "Save both colors, pick the Default row, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
         },
         {
           "case": "preferences-bubble-colors-cancel",
@@ -3869,7 +3907,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save a per-chat override, use Reset to global colors and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
+          "scope": "Save a per-chat override, pick the Default row and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
         },
         {
           "case": "preferences-chat-bubble-colors-amoled",
@@ -3883,7 +3921,39 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Invalidate both bubble fields, inline Reset and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+          "scope": "Invalidate both bubble fields, pick the Default row and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/BubbleColorsEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "preferences-chat-bubble-colors-save",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page opened from the Chat bubble colors row in Chat settings; Save stores the chat's colours and closes it.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
+        },
+        {
+          "case": "preferences-chat-bubble-colors-reset",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page where the Default row and Save remove the chat's colours, so it reopens on the account's.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
         }
       ]
     },
@@ -5838,6 +5908,19 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+      "symbol": "ChatDeparturePicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Fixture successor group"
+          },
+          "scope": "The picker identifies the group before a successor is selected."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
       "symbol": "ChatDepartureSuccessor",
       "bindings": [
         {
@@ -6554,7 +6637,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTeamReport.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
       "symbol": "ProfileTeamReportSheet",
       "bindings": [
         {
@@ -7105,23 +7188,6 @@
           "entry_assertion": {
             "text": "Search languages"
           }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-      "symbol": "TranslationChatSettingsDialog",
-      "bindings": [
-        {
-          "case": "presentation-modal-translation-chat-on",
-          "selector": {
-            "text": "Use global setting"
-          },
-          "scope": "Audited production owner and distinctive asserted child; controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
-          "entry_assertion": {
-            "text": "Use global setting"
-          },
-          "visible_on_entry": true
         }
       ]
     },
@@ -7852,6 +7918,13 @@
       "second_device": ["ACC-025", "SET-061"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+      "symbol": "DeviceFullScreenDialog",
+      "bindings": [],
+      "remaining": "This shared full-screen dialog opens only from device-link, Devices and compromise surfaces that need a second installation or a native warning, which the single-emulator runner cannot provide. SET-061, SET-075, SET-078, SET-079 and ACC-025 cover its callers.",
+      "second_device": ["ACC-025", "SET-061", "SET-075", "SET-078", "SET-079"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationCameraActivity.kt",
       "symbol": "ConversationCameraScreen",
       "bindings": [
@@ -7923,7 +7996,7 @@
           }
         }
       ],
-      "remaining": "Seen marks after reading several screens are visual (SET-103). LearnTourScreenshotTest covers the current and seen rows."
+      "remaining": "Seen marks after reading several screens are visual (SET-121). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
@@ -8115,22 +8188,6 @@
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-      "symbol": "ChatReadingLanguageScreen",
-      "bindings": [
-        {
-          "case": "groups-notifications-back",
-          "selector": {
-            "text": "Collapse long messages"
-          },
-          "scope": "Layer 2 Reading & language screen opened from Chat settings and dismissed with Back.",
-          "opened_by": {
-            "text": "Reading & language"
-          }
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
       "symbol": "LocalDeleteConfirmDialog",
       "bindings": [
@@ -8179,15 +8236,231 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/WideGroupMessagesControls.kt",
-      "symbol": "WideGroupMessagesPickerDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatScopedSettingPicker",
       "bindings": [
         {
           "case": "groups-notifications-back",
           "selector": {
             "text": "On"
           },
-          "scope": "Per-group Wide group messages picker opened from Chat settings, showing its choices and dismissed with Back without changing the override.",
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatSettingPicker",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedSettingPicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedChoiceDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "presentation-selection-autoread-on",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
+          "entry_assertion": {
+            "text": "Read messages aloud"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+      "symbol": "HeaderShortcutsDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Per-chat Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Account Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Per-chat Composer page opened from Chat settings, showing Default above the toolbar editor, dismissed with Back without changing the chat's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Account Composer page opened from Chat defaults, showing Default above the toolbar editor, dismissed with Back without changing the account's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        }
+      ],
+      "remaining": "Saving a level's own toolbar, Default, reorder and drag and the Agent target cleanup remain with SET-111; these navigation cases are unexecuted."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "ChatDefaultsScreen",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "settings.chat_defaults.group"
+          },
+          "scope": "Chat defaults destination opened from Account, listing the account's scoped settings; Back returns to Account.",
+          "opened_by": {
+            "id": "settings.account.chat_defaults"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "AccountSettingPicker",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
           "entry_assertion": {
             "text": "Hide sender photos beside group messages for extra width."
           },

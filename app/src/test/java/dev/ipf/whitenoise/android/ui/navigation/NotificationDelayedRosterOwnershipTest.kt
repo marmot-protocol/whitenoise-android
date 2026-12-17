@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.TtsAutoReadPreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
+import dev.ipf.whitenoise.android.state.saveTtsAutoReadDeviceDefault
 import dev.ipf.whitenoise.android.state.shouldPostNotification
 import dev.ipf.whitenoise.android.state.timelineMessageIds
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -199,7 +200,7 @@ abstract class NotificationDelayedRosterFixture {
         val fixture = createFixture(preloadFinishesFirst = true, targetRosterFailures = 1, withSpeech = true)
         val engine = FakeSessionEngine()
         fixture.appState.forceUsableTtsResolutionForDelayedRosterTest()
-        fixture.appState.setTtsAutoReadGlobalDefault(true)
+        fixture.appState.saveTtsAutoReadDeviceDefault(true)
         fixture.appState.ttsController.attachEngine(engine)
         try {
             mountRoute(fixture)

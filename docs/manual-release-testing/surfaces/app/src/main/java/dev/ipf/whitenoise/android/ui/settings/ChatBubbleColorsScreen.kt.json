@@ -13,12 +13,21 @@
         ]
       },
       {
-        "surface": "ChatBubbleColorEditor",
+        "surface": "BubbleColorsPage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "fun ChatBubbleColorEditor(",
+        "anchor": "fun BubbleColorsPage(",
         "test_ids": [
           "SET-005",
-          "SET-006"
+          "SET-108"
+        ]
+      },
+      {
+        "surface": "ThemeBubbleColorsPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
+        "anchor": "fun ThemeBubbleColorsPage(",
+        "test_ids": [
+          "SET-005",
+          "SET-108"
         ]
       },
       {
@@ -40,12 +49,12 @@
         ]
       },
       {
-        "surface": "BubbleColorsResetButton",
+        "surface": "BubbleColorsDefaultRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "fun BubbleColorsResetButton(",
+        "anchor": "fun BubbleColorsDefaultRow(",
         "test_ids": [
           "SET-005",
-          "SET-072"
+          "SET-108"
         ]
       }
     ],
@@ -91,22 +100,6 @@
         ]
       },
       {
-        "surface": "string:chat_bubble_colors_chat_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.chat_bubble_colors_chat_detail",
-        "test_ids": [
-          "SET-005"
-        ]
-      },
-      {
-        "surface": "string:chat_bubble_colors_chat_amoled_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.chat_bubble_colors_chat_amoled_detail",
-        "test_ids": [
-          "SET-005"
-        ]
-      },
-      {
         "surface": "string:chat_bubble_colors_global_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
         "anchor": "R.string.chat_bubble_colors_global_detail",
@@ -123,40 +116,16 @@
         ]
       },
       {
-        "surface": "string:reset_to_default",
+        "surface": "string:setting_default_value",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.reset_to_default",
+        "anchor": "R.string.setting_default_value",
         "test_ids": [
-          "SET-005"
-        ]
-      },
-      {
-        "surface": "string:reset_to_global_colors",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.reset_to_global_colors",
-        "test_ids": [
-          "SET-005"
-        ]
-      },
-      {
-        "surface": "string:save",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.save",
-        "test_ids": [
-          "SET-005"
+          "SET-005",
+          "SET-108"
         ]
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.explanation_appearance_bubble_colors_reset",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.explanation_appearance_bubble_colors_reset",
-        "test_ids": [
-          "SET-054",
-          "SET-072"
-        ]
-      },
       {
         "surface": "R.string.explanation_appearance_bubble_colors_save",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",

@@ -10,6 +10,14 @@
         "test_ids": [
           "FIND-005"
         ]
+      },
+      {
+        "surface": "rememberGlobalSearchLookup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+        "anchor": "rememberGlobalSearchLookup(",
+        "test_ids": [
+          "FIND-015"
+        ]
       }
     ],
     "settings_controls": [

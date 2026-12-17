@@ -204,6 +204,16 @@
           "SET-077"
         ]
       }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.linked_chat_sync_title_not_syncing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesScreen.kt",
+        "anchor": "R.string.linked_chat_sync_title_not_syncing",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

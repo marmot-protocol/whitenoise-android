@@ -82,37 +82,29 @@ internal class TtsPlaybackMediaSessionCallback(
     private fun canControlPlayback(): Boolean = host.enforceAppLockBoundary() && !isDeviceLocked()
 
     /** Resumes the paused controller without rebuilding its queue. */
-    override fun onPlay() {
-        withOwnedSession { if (canControlPlayback()) controller.resume() }
-    }
+    override fun onPlay() = withOwnedSession { if (canControlPlayback()) controller.resume() }
 
     /** Pauses the shared controller while retaining its sentence cursor. */
-    override fun onPause() {
-        withOwnedSession { controller.pause() }
-    }
+    override fun onPause() = withOwnedSession { controller.pause() }
 
     /** Ends both platform playback and the app-owned history session. */
-    override fun onStop() {
-        withOwnedSession { host.stopSessionByReader() }
-    }
+    override fun onStop() = withOwnedSession { host.stopSessionByReader() }
 
     /** Advances one logical sentence, paging history at a message edge when needed. */
-    override fun onSkipToNext() {
-        withOwnedSession { if (canControlPlayback()) host.nextSentence() }
-    }
+    override fun onSkipToNext() = withOwnedSession { if (canControlPlayback()) host.nextSentence() }
 
     /** Moves back one logical sentence, paging history at a message edge when needed. */
-    override fun onSkipToPrevious() {
-        withOwnedSession { if (canControlPlayback()) host.previousSentence() }
-    }
+    override fun onSkipToPrevious() = withOwnedSession { if (canControlPlayback()) host.previousSentence() }
 
     /** Advances one message when message navigation is supported, paging history at a message edge. */
-    override fun onFastForward() {
-        withOwnedSession { if (canControlPlayback() && host.supportsMessageNavigation()) host.nextMessage() }
-    }
+    override fun onFastForward() =
+        withOwnedSession {
+            if (canControlPlayback() && host.supportsMessageNavigation()) host.nextMessage()
+        }
 
     /** Moves back one message when message navigation is supported, paging history at a message edge. */
-    override fun onRewind() {
-        withOwnedSession { if (canControlPlayback() && host.supportsMessageNavigation()) host.previousMessage() }
-    }
+    override fun onRewind() =
+        withOwnedSession {
+            if (canControlPlayback() && host.supportsMessageNavigation()) host.previousMessage()
+        }
 }

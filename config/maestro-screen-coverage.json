@@ -216,6 +216,9 @@
     ],
     "AgentKeyReview": [
       "settings-connectors"
+    ],
+    "ChatDefaults": [
+      "settings-chat-defaults"
     ]
   },
   "main_routes": {

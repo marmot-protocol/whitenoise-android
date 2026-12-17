@@ -100,16 +100,6 @@ internal fun reconcileProvisionalOpenChat(
     return authoritative?.let { reconcileOpenChatWithAuthoritativeRow(open, it) }
 }
 
-internal fun cacheAppliedGroupMembers(
-    appState: WhiteNoiseAppState,
-    account: String,
-    groupIdHex: String,
-    members: List<AppGroupMemberRecordFfi>,
-) {
-    appState.cacheGroupMemberSnapshot(account, groupIdHex, members)
-    appState.requestProfiles(members.map { it.memberIdHex })
-}
-
 internal data class AuthoritativeChatListMembers(
     val memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>>,
     val removedGroupIds: Set<String>,
@@ -511,6 +501,9 @@ class ChatsController private constructor(
     // titles, folder rules, shared groups, and profile actions without becoming
     // a second persistent source of protocol truth.
     internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
+
+    // Pending pickers can retain their group's last roster across a stream invalidation.
+    internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
 
     // A live group-record update invalidates the authoritative roster, but its
     // last rendered values remain useful for title/avatar continuity while a

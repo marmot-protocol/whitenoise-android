@@ -7,7 +7,7 @@ import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,18 +32,18 @@ internal val LocalTranslationPreferences = staticCompositionLocalOf<TranslationP
 @Composable
 internal fun rememberTranslationPreferences(): TranslationPreferences {
     val context = LocalContext.current
-    val preferences = remember(context.applicationContext) { TranslationPreferences(context) }
-    DisposableEffect(preferences) { onDispose { preferences.close() } }
-    return preferences
+    return remember(context.applicationContext) { TranslationPreferences(context) }
 }
 
-/** The conversation's translation session for its account, group and runtime; it also observes the reply. */
+/**
+ * The conversation's translation session for its account, group and runtime; it also observes the reply. Renditions
+ * clear when this chat's effective automatic choice changes, not when another chat's or a source label does.
+ */
 @Composable
 internal fun rememberConversationTranslation(
     appState: WhiteNoiseAppState,
     account: String?,
     controller: ConversationController,
-    preferences: TranslationPreferences,
     routeActive: Boolean,
 ): ConversationTranslationSession {
     val group = controller.group.groupIdHex
@@ -53,6 +53,7 @@ internal fun rememberConversationTranslation(
     val runtime = appState.runtimeGeneration
     val active by rememberUpdatedState(routeActive)
     val detector = IncomingLanguageDetector.shared(context.applicationContext.resources)
+    val incoming = remember(account, group) { derivedStateOf { appState.translationChoiceForChat(account, group) } }
     val session =
         remember(account, group, runtime) {
             ConversationTranslationSession(
@@ -60,11 +61,11 @@ internal fun rememberConversationTranslation(
                 { withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext) } },
                 { active && account != null && appState.translationOwnerCurrent(account, runtime, lifecycle) },
                 detectIncoming = { text -> withContext(Dispatchers.Default) { detector.detect(text) } },
+                incomingChoice = { incoming.value },
             )
         }
-    val preferencesRevision by preferences.changes.collectAsState()
     var ownedNotice by remember(session) { mutableStateOf<TransientNotice?>(null) }
-    LaunchedEffect(session, preferencesRevision, routeActive, appState.appLock.screenVisible) { session.clear() }
+    LaunchedEffect(session, incoming.value, routeActive, appState.appLock.screenVisible) { session.clear() }
     LaunchedEffect(session.failure) {
         ownedNotice?.let { appState.clearTransientNotice(it) }
         ownedNotice = null

@@ -83,91 +83,76 @@ internal fun DevicePrivacyScreen(
                     destination = SettingsDetail.DevicePrivacy,
                     surface = "device-protection",
                 ) {
-                    row("screen_security") { rowContext ->
-                        SettingsSwitch(
-                            context = rowContext,
-                            title = stringResource(R.string.allow_chat_screenshots),
-                            checked = !appState.allowChatScreenshotsInChats,
-                            onCheckedChange = { appState.updateAllowChatScreenshotsInChats(!it) },
-                            subtitle = stringResource(R.string.allow_chat_screenshots_subtitle),
-                            explanation = stringResource(R.string.explanation_privacy_screen_security),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_screenshot_monitor) },
-                        )
-                    }
-                    row("incognito_keyboard") { rowContext ->
-                        SettingsSwitch(
-                            context = rowContext,
-                            title = stringResource(R.string.force_incognito_keyboard),
-                            checked = appState.forceIncognitoKeyboard,
-                            onCheckedChange = { appState.updateForceIncognitoKeyboard(it) },
-                            subtitle = stringResource(R.string.incognito_keyboard_detail),
-                            explanation = stringResource(R.string.explanation_privacy_incognito_keyboard),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_keyboard) },
-                        )
-                    }
-                    row("wipe_when_unlinked") { rowContext ->
-                        SettingsSwitch(
-                            context = rowContext,
-                            title = stringResource(R.string.wipe_when_unlinked),
-                            checked = wipeWhenUnlinked,
-                            modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
-                            onCheckedChange = { on ->
-                                wipeWhenUnlinked = on
-                                applyWipeWhenUnlinkedChange(appState, on, { wipeWhenUnlinked }) {
-                                    wipeWhenUnlinked = false
-                                }
-                            },
-                            subtitle = stringResource(R.string.wipe_when_unlinked_detail),
-                            explanation = stringResource(R.string.explanation_privacy_wipe_when_unlinked),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_delete_sweep) },
-                        )
-                    }
-                    row("device_authentication") { rowContext ->
-                        SettingsSwitch(
-                            context = rowContext,
-                            title = stringResource(R.string.require_device_authentication),
-                            checked = authenticationEnabled,
-                            modifier = Modifier.testTag("privacy.device_authentication"),
-                            onCheckedChange = { enabled ->
-                                requestAppLockRequiredChange(
-                                    enabled,
-                                    appState.appLock.required,
-                                    secure,
-                                    effectiveAppLockChallenge,
-                                    appState.appLock::updateRequired,
-                                )
-                            },
-                            subtitle =
-                                stringResource(
-                                    if (secure) R.string.app_lock_enabled_detail else R.string.app_lock_setup_detail,
-                                ),
-                            enabled = secure,
-                            explanation = stringResource(R.string.explanation_privacy_device_auth),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_fingerprint) },
-                        )
-                    }
-                    if (!secure) {
-                        row("security_settings") { rowContext ->
-                            SettingsAction(
-                                context = rowContext,
-                                title = stringResource(R.string.open_android_security_settings),
-                                onClick = { openSecuritySettings(context) },
-                                explanation = stringResource(R.string.explanation_privacy_security_settings),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_open_in_new) },
+                    switchRow(
+                        "screen_security",
+                        R.string.allow_chat_screenshots,
+                        !appState.allowChatScreenshotsInChats,
+                        { appState.updateAllowChatScreenshotsInChats(!it) },
+                        R.drawable.ic_screenshot_monitor,
+                        R.string.explanation_privacy_screen_security,
+                        R.string.allow_chat_screenshots_subtitle,
+                    )
+                    switchRow(
+                        "incognito_keyboard",
+                        R.string.force_incognito_keyboard,
+                        appState.forceIncognitoKeyboard,
+                        { appState.updateForceIncognitoKeyboard(it) },
+                        R.drawable.ic_keyboard,
+                        R.string.explanation_privacy_incognito_keyboard,
+                        R.string.incognito_keyboard_detail,
+                    )
+                    switchRow(
+                        "wipe_when_unlinked",
+                        R.string.wipe_when_unlinked,
+                        wipeWhenUnlinked,
+                        { on ->
+                            wipeWhenUnlinked = on
+                            applyWipeWhenUnlinkedChange(appState, on, { wipeWhenUnlinked }) {
+                                wipeWhenUnlinked = false
+                            }
+                        },
+                        R.drawable.ic_delete_sweep,
+                        R.string.explanation_privacy_wipe_when_unlinked,
+                        R.string.wipe_when_unlinked_detail,
+                        modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
+                    )
+                    switchRow(
+                        "device_authentication",
+                        R.string.require_device_authentication,
+                        authenticationEnabled,
+                        { enabled ->
+                            requestAppLockRequiredChange(
+                                enabled,
+                                appState.appLock.required,
+                                secure,
+                                effectiveAppLockChallenge,
+                                appState.appLock::updateRequired,
                             )
-                        }
+                        },
+                        R.drawable.ic_fingerprint,
+                        R.string.explanation_privacy_device_auth,
+                        if (secure) R.string.app_lock_enabled_detail else R.string.app_lock_setup_detail,
+                        modifier = Modifier.testTag("privacy.device_authentication"),
+                        enabled = secure,
+                    )
+                    if (!secure) {
+                        actionRow(
+                            "security_settings",
+                            R.string.open_android_security_settings,
+                            { openSecuritySettings(context) },
+                            R.drawable.ic_open_in_new,
+                            R.string.explanation_privacy_security_settings,
+                        )
                     }
                     if (authenticationEnabled) {
-                        row("auto_lock") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.auto_lock),
-                                onClick = { autoLockPicker = true },
-                                value = delayLabels.getValue(appState.appLock.lockDelay),
-                                explanation = stringResource(R.string.explanation_privacy_auto_lock),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_lock_clock) },
-                            )
-                        }
+                        linkRow(
+                            "auto_lock",
+                            R.string.auto_lock,
+                            { autoLockPicker = true },
+                            R.drawable.ic_lock_clock,
+                            R.string.explanation_privacy_auto_lock,
+                            value = { delayLabels.getValue(appState.appLock.lockDelay) },
+                        )
                     }
                 }
             }
@@ -254,19 +239,18 @@ private fun LazyListScope.devicePrivacyBlockedUsersSection(
     item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
     item(key = "search.DevicePrivacy.4") {
         SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
-            row("blocked_users") { rowContext ->
-                SettingsLink(
-                    context = rowContext,
-                    title = stringResource(R.string.blocked_users),
-                    routeKey = SettingsDetail.BlockedUsers,
-                    onClick = onOpenBlockedUsers,
-                    explanation = stringResource(R.string.explanation_privacy_blocked_users),
-                    value =
-                        appState.runtimeMirrors.blocks.users.size
-                            .toString(),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                )
-            }
+            linkRow(
+                "blocked_users",
+                R.string.blocked_users,
+                onOpenBlockedUsers,
+                iconRes = R.drawable.ic_block,
+                explanationRes = R.string.explanation_privacy_blocked_users,
+                value = {
+                    appState.runtimeMirrors.blocks.users.size
+                        .toString()
+                },
+                routeKey = SettingsDetail.BlockedUsers,
+            )
         }
     }
 }
@@ -282,34 +266,30 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
     item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
     item(key = "search.DevicePrivacy.6") {
         SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {
-            row("default_disappearing_messages") { rowContext ->
-                SettingsLink(
-                    context = rowContext,
-                    title = stringResource(R.string.default_disappearing_messages),
-                    onClick = onOpenDefaultDisappearing,
-                    value = disappearingMessagesLabel(defaultDisappearingSeconds),
-                    subtitle = stringResource(R.string.default_disappearing_messages_detail),
-                    enabled = activeAccountRef != null,
-                    explanation = stringResource(R.string.explanation_privacy_default_disappearing),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
-                )
-            }
+            linkRow(
+                "default_disappearing_messages",
+                R.string.default_disappearing_messages,
+                onOpenDefaultDisappearing,
+                iconRes = R.drawable.ic_timer,
+                explanationRes = R.string.explanation_privacy_default_disappearing,
+                subtitleRes = R.string.default_disappearing_messages_detail,
+                value = { disappearingMessagesLabel(defaultDisappearingSeconds) },
+                enabled = activeAccountRef != null,
+            )
         }
     }
     item(key = "search.DevicePrivacy.7") { SettingsSection(stringResource(R.string.diagnostics)) }
     item(key = "search.DevicePrivacy.8") {
         SettingsGroup(modifier = Modifier.testTag("privacy.diagnostics.group")) {
-            row("diagnostics") { rowContext ->
-                SettingsLink(
-                    context = rowContext,
-                    title = stringResource(R.string.diagnostics_improvements),
-                    routeKey = SettingsDetail.DiagnosticsImprovements,
-                    onClick = onOpenDiagnostics,
-                    value = stringResource(summary),
-                    explanation = stringResource(R.string.explanation_privacy_diagnostics_link),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_monitoring) },
-                )
-            }
+            linkRow(
+                "diagnostics",
+                R.string.diagnostics_improvements,
+                onOpenDiagnostics,
+                iconRes = R.drawable.ic_monitoring,
+                explanationRes = R.string.explanation_privacy_diagnostics_link,
+                value = { stringResource(summary) },
+                routeKey = SettingsDetail.DiagnosticsImprovements,
+            )
         }
     }
 }

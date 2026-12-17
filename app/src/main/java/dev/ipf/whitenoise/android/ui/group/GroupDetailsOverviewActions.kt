@@ -19,8 +19,7 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.translation.TranslationChatSettingsFooter
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -70,10 +69,6 @@ internal fun GroupDetailsContentRoute(
             BackHandler { subScreens.close() }
             inputs.sheets.detailsRoute { DmGroupsRoute(inputs, subScreens::close) }
         }
-        current == ChatDetailsDestination.ReadingAndLanguage -> {
-            BackHandler { subScreens.close() }
-            inputs.sheets.detailsRoute { ChatReadingLanguageScreen(inputs, subScreens::close) }
-        }
         current == ChatDetailsDestination.GroupManagement && !isDm -> {
             BackHandler { subScreens.close() }
             inputs.sheets.detailsRoute {
@@ -93,9 +88,10 @@ internal fun GroupDetailsContentRoute(
 }
 
 /**
- * Layer 2 Chat settings screen (mirrors Settings → Chats): unheaded preferences card and
- * unheaded chat-actions card, with folder picker support.
+ * Layer 2 Chat settings screen (mirrors Settings → Chats): unheaded preferences card, the translation recovery and
+ * Offline Translator action, and unheaded chat-actions card, with folder picker support.
  */
+@Suppress("LongMethod") // The screen's cards and the pickers they open read best as one list.
 @Composable
 @NonRestartableComposable
 internal fun ChatSettingsScreen(
@@ -112,7 +108,7 @@ internal fun ChatSettingsScreen(
     val folderNames = rememberChatDetailsFolders(inputs, chatIdLower)
     var showFolderCreate by inputs.sheets.showFolderCreateState
     var showFolderPicker by inputs.pickers.showFolderPickerState
-    var showWideGroupMessagesPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
+    var openScopedSetting by rememberSaveable(controller.group.groupIdHex) { mutableStateOf<String?>(null) }
     val folderSummary =
         folderNames
             .takeIf { it.isNotEmpty() }
@@ -129,19 +125,16 @@ internal fun ChatSettingsScreen(
                     inputs = inputs,
                     folderSummary = folderSummary,
                     onOpenChild = onOpenChild,
-                    onOpenWideGroupMessages = { showWideGroupMessagesPicker = true },
+                    onOpenScopedSetting = { openScopedSetting = it },
                     onOpenFolders = { showFolderPicker = true },
                 )
             }
+            item(key = "translation") { TranslationChatSettingsFooter(appState, controller) }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
         }
     }
-    if (showWideGroupMessagesPicker && !inputs.sheets.isDm) {
-        WideGroupMessagesPickerDialog(
-            appState = appState,
-            controller = controller,
-            onDismiss = { showWideGroupMessagesPicker = false },
-        )
+    openScopedSetting?.let { settingId ->
+        ChatScopedSettingPicker(appState, controller, settingId, inputs.sheets.isDm) { openScopedSetting = null }
     }
     if (showFolderPicker) {
         ChatFolderPickerSheet(
@@ -160,62 +153,25 @@ internal fun ChatSettingsScreen(
     }
 }
 
-/** Preferences card on Layer 2 Chat settings: notifications, bubble colors, reading & language, and folders. */
+/** Preferences card on Layer 2 Chat settings: notifications, scoped settings, folders. */
 @Composable
 private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
     folderSummary: String?,
     onOpenChild: (ChatDetailsDestination) -> Unit,
-    onOpenWideGroupMessages: () -> Unit,
+    onOpenScopedSetting: (String) -> Unit,
     onOpenFolders: () -> Unit,
 ) {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
-    val defaultReadingLabel = stringResource(R.string.chat_reading_default)
-    val readingLanguageValue =
-        chatReadingLanguageSummary(
-            appState = appState,
-            accountRef = controller.boundAccountRef,
-            groupIdHex = controller.group.groupIdHex,
-            pickers = inputs.pickers,
-        ).takeUnless { it == defaultReadingLabel }
-    val wideGroupMessagesValue =
-        if (inputs.sheets.isDm) {
-            null
-        } else {
-            stringResource(
-                wideGroupMessagesLabelRes(
-                    override =
-                        appState.wideGroupMessagesOverrideInGroup(
-                            controller.group.groupIdHex,
-                            accountRef = controller.boundAccountRef,
-                        ),
-                    globalDefaultEnabled = appState.wideGroupMessagesGlobalDefault,
-                ),
-            )
-        }
+    val scopedRows = chatScopedRowStates(appState, controller, inputs.sheets.isDm)
     SettingsGroup(
         modifier = Modifier.testTag("chat_info.actions"),
         destination = "chat-settings",
         surface = "chat-preferences",
     ) {
         notificationsRow(inputs) { onOpenChild(ChatDetailsDestination.NotificationSettings) }
-        row("bubble_colors") { rowContext ->
-            SettingsLink(
-                context = rowContext,
-                title = stringResource(R.string.chat_bubble_colors),
-                explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
-                routeKey = "bubble-colors",
-                onClick = { onOpenChild(ChatDetailsDestination.BubbleColors) },
-                leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
-            )
-        }
-        if (wideGroupMessagesValue != null) {
-            wideGroupMessagesRow(value = wideGroupMessagesValue, onOpen = onOpenWideGroupMessages)
-        }
-        readingAndLanguageRow(readingLanguageValue) {
-            onOpenChild(ChatDetailsDestination.ReadingAndLanguage)
-        }
+        chatScopedSettingRows(scopedRows, onOpenScopedSetting)
         row("folders") { rowContext ->
             SettingsLink(
                 context = rowContext,
@@ -419,25 +375,6 @@ private fun SettingsGroupScope.notificationsRow(
                     inputs.conversationNotifyMode,
                 ),
             leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
-        )
-    }
-}
-
-/** Renders the Reading & language navigation row with any active local reading overrides. */
-private fun SettingsGroupScope.readingAndLanguageRow(
-    summary: String?,
-    onOpen: () -> Unit,
-) {
-    row("reading_language") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.chat_reading_and_language),
-            value = summary,
-            explanation = stringResource(R.string.explanation_chat_info_reading_language),
-            routeKey = "reading-language",
-            onClick = onOpen,
-            modifier = Modifier.testTag("chat_info.reading_language"),
-            leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
         )
     }
 }

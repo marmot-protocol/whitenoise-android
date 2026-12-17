@@ -49,7 +49,6 @@ private val motionOwnerParts: Map<String, List<String>> =
                 "GroupDetailsMembersPage.kt",
                 "GroupDetailsDangerGroup.kt",
                 "GroupManagementScreen.kt",
-                "ChatReadingLanguageScreen.kt",
             ),
         "ConversationMediaDraft.kt" to listOf("ConversationMediaDraftPhotos.kt"),
         "SettingsScreen.kt" to listOf("SettingsAppUpdates.kt"),

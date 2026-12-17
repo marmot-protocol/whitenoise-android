@@ -51,8 +51,16 @@
         "test_ids": [
           "NCH-014"
         ]
+      },
+      {
+        "surface": "StickyFormActionBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSelection.kt",
+        "anchor": "fun StickyFormActionBar(",
+        "test_ids": [
+          "AXY-001",
+          "FIND-024"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

@@ -81,7 +81,6 @@ import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
 import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
-import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -736,11 +735,7 @@ class WhiteNoiseAppState private constructor(
     internal val conversationVibrationPreferences = ConversationVibrationPreferences(appContext)
     internal val conversationNotificationRouting by lazy { ConversationNotificationRouting(appContext) }
     internal val notificationPreviewSettings by lazy { NotificationPreviewSettings.forContext(appContext) }
-    internal val localNotificationPresenter =
-        LocalNotificationPresenter(
-            appContext,
-            contactAvatarOverride = { scope, contact -> contactDetails.contactAvatarOverrideForScope(scope, contact) },
-        )
+    internal val localNotificationPresenter = newLocalNotificationPresenter()
     internal val notificationContentInvalidations =
         NotificationContentInvalidations(NOTIFICATION_CONTENT_INVALIDATION_CAPACITY)
     internal val notificationReconcileLocks = Array(64) { Mutex() }
@@ -781,6 +776,11 @@ class WhiteNoiseAppState private constructor(
                     accountRef: String?,
                     groupIdHex: String,
                 ): TtsHistoryPager? = ttsHistoryPagerFor(accountRef, groupIdHex)
+
+                override fun conversationAutoReadFor(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): Boolean = ttsAutoReadInGroup(groupIdHex, accountRef)
             },
         )
     internal val ttsPlaybackTrust get() = readAloud.ttsPlaybackTrust
@@ -865,13 +865,6 @@ class WhiteNoiseAppState private constructor(
     internal val ttsAutoReadPreferences get() = readAloud.ttsAutoReadPreferences
 
     fun isConversationAutoRead(groupIdHex: String): Boolean = readAloud.isConversationAutoRead(groupIdHex)
-
-    fun setTtsAutoReadGlobalDefault(enabled: Boolean) = readAloud.setTtsAutoReadGlobalDefault(enabled)
-
-    fun setConversationAutoReadOverride(
-        groupIdHex: String,
-        override: TtsAutoReadOverride?,
-    ) = readAloud.setConversationAutoReadOverride(groupIdHex, override)
 
     /** Account removal ends any owned speech so its decrypted text stops being spoken. */
     internal fun stopTtsForRemovedAccount(accountRef: String) = readAloud.stopTtsForRemovedAccount(accountRef)
@@ -1011,24 +1004,10 @@ class WhiteNoiseAppState private constructor(
     @Suppress("MaxLineLength")
     internal fun profileAccountRevisionForCompose(accountIdHex: String): ProfileAccountRevision = profiles.profileAccountRevisionForCompose(accountIdHex)
 
-    internal val globalBubbleColors =
-        ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
-            registry = accountScopedCaches,
-            name = "global-bubble-colors",
-            maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
-            observable = true,
-        )
     internal val actionColors =
         ScopedCache<AccountActionColorSlot, MutableState<Long?>>(
             registry = accountScopedCaches,
             name = "action-colors",
-            maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
-            observable = true,
-        )
-    internal val chatBubbleColors =
-        ScopedCache<String, MutableState<Long?>>(
-            registry = accountScopedCaches,
-            name = "chat-bubble-colors",
             maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
             observable = true,
         )
@@ -1044,7 +1023,7 @@ class WhiteNoiseAppState private constructor(
     internal val voiceNotePreferences = VoiceNotePreferences(preferences)
 
     internal val composerToolbarPreference by lazy {
-        ComposerToolbarPreference(preferences, mutationsScope, hostPreferenceCommitMutex)
+        newComposerToolbarPreference()
     }
 
     val languageTag: String get() = settings.languageTag
@@ -1217,10 +1196,7 @@ class WhiteNoiseAppState private constructor(
         get() = ProfilePresentationRevision(profileRevision, contactDetails.contactNicknameRevision)
 
     private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
-    internal val longMessageCollapseState =
-        LongMessageCollapseState(accountScopedCaches, preferences, MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES)
-    internal val wideGroupMessagesState =
-        WideGroupMessagesState(accountScopedCaches, preferences, MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES)
+    internal val scopedSettings = createScopedSettingsStore(preferences, hostPreferenceCommitMutex, appContext)
     internal val hiddenMessageIdsByAccountGroup =
         ScopedCache<String, MutableState<Set<String>>>(
             registry = accountScopedCaches,
@@ -1595,7 +1571,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val notificationAvatarCoordinator by lazy {
         NotificationAvatarCoordinator(
-            appLocked = { appLock.screenVisible },
+            remoteAvatarFetchLocked = { !notificationRemoteAvatarFetchAllowed() },
             shouldPost = { update, engineMuted -> shouldPostNotification(update, engineMuted) },
             canPost = localNotificationPresenter::canPostNotifications,
             senderAvatarUrl = { update -> notificationSenderAvatarUrl(update, ::loadUserProfile) },
@@ -2597,25 +2573,12 @@ class WhiteNoiseAppState private constructor(
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            val activationTarget = resolveStartupActivationTarget()
-            if (activationTarget == null) {
+            val activationTargets = resolveStartupActivationTargets()
+            if (activationTargets.isEmpty()) {
                 completeStartupWithoutAccount()
             } else {
-                val target = activationTarget.account.label
-                firstRunChats.complete(target)
-                val activated =
-                    startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                        // Mount shell on local activation, before profile, push, notification and unread warmup.
-                        setActiveAccount(
-                            label = target,
-                            deferUnreadRefresh = true,
-                            preloadPolicy = activationTarget.preloadPolicy,
-                            awaitPostActivationWork = { completeReceiverGatedStartup() },
-                            onActivated = { phase = AppPhase.Ready },
-                        )
-                    }
-                check(activated || accountSetup.controller != null) {
-                    "startup account activation did not complete"
+                startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
+                    activateStartupAccount(activationTargets, ::completeReceiverGatedStartup)
                 }
             }
             bootstrapCompleted = true
@@ -2962,19 +2925,6 @@ class WhiteNoiseAppState private constructor(
             val requestToken = accountListLifetime.advance()
             val refreshedAccounts = marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccountsWithAppAttachmentPolicy() }
             val setupAccounts = accountSetup.accountsState(refreshedAccounts)
-            val bubbleColorMigrationSucceeded =
-                withContext(Dispatchers.IO) {
-                    LegacyBubbleColorMigration.migrate(
-                        preferences = preferences,
-                        accountRefs = refreshedAccounts.map(AccountSummaryFfi::label),
-                    )
-                }
-            if (bubbleColorMigrationSucceeded) {
-                // A getter may have cached null while bootstrap was still loading
-                // accounts. Re-read migrated slots now so the copied color appears
-                // in this process instead of waiting for a restart.
-                globalBubbleColors.clear()
-            }
             var publishedAccounts = accounts
             val accepted =
                 accountListLifetime.runIfCurrent(requestToken) {
@@ -3099,10 +3049,17 @@ class WhiteNoiseAppState private constructor(
         preloadPolicy: AccountSwitchPreloadPolicy = AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT,
         awaitPostActivationWork: suspend () -> Unit = {},
         expectedSelection: Long? = null,
+        onWipeCleanupBlocked: ((Long) -> Unit)? = null,
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
-            AccountSessionActivationRequest(label, deferUnreadRefresh, shouldActivate, preloadPolicy),
+            AccountSessionActivationRequest(
+                label,
+                deferUnreadRefresh,
+                shouldActivate,
+                preloadPolicy,
+                onWipeCleanupBlocked,
+            ),
             awaitPostActivationWork,
             {
                 phase = AppPhase.Ready
@@ -3166,12 +3123,19 @@ class WhiteNoiseAppState private constructor(
             switchingAccounts: Boolean,
         ): PreparedAccountSessionActivation? {
             val target = accounts.firstOrNull { it.label == request.label }
-            if (!clearWipedDrafts(request.label) || !restoreSignedOutAccountForActivation(target, request)) return null
-            return PreparedAccountSessionActivation(
-                runtimeGeneration,
-                StartupSelfProfilePresentation(revision = null, seeds = emptyList()),
-                snapshot = null,
-            )
+            if (!clearWipedDrafts(request.label, reportFailure = request.onWipeCleanupBlocked == null)) {
+                request.onWipeCleanupBlocked?.invoke(generation)
+                return null
+            }
+            return if (restoreSignedOutAccountForActivation(target, request)) {
+                PreparedAccountSessionActivation(
+                    runtimeGeneration,
+                    StartupSelfProfilePresentation(revision = null, seeds = emptyList()),
+                    snapshot = null,
+                )
+            } else {
+                null
+            }
         }
 
         /** Reads the selected policy's local profile and rows outside the lifetime gate, before publication. */
@@ -4969,6 +4933,7 @@ class WhiteNoiseAppState private constructor(
         val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
+        watchTtsAutoReadChanges()
         if (startPlatformServices) {
             mutationsScope.launch { notificationPreviewSettings.recover() }
             mutationsScope.launch {

@@ -39,6 +39,8 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Test tag of the developer row that copies the member list. */
@@ -284,5 +286,18 @@ private fun GroupIdentifierGroup(
                 clipboard = clipboard,
             )
         }
+    }
+}
+
+/** Runs two independent group-details refresh operations concurrently and awaits both. */
+internal suspend fun runDetailsRefreshesConcurrently(
+    first: suspend () -> Unit,
+    second: suspend () -> Unit,
+) {
+    coroutineScope {
+        val firstJob = async { first() }
+        val secondJob = async { second() }
+        firstJob.await()
+        secondJob.await()
     }
 }

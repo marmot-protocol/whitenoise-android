@@ -2,14 +2,20 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
@@ -32,9 +38,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
+import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import java.text.NumberFormat
 
 // The members roster reads the details screen's state through this holder where it uses it. Mutable state stays a
@@ -252,6 +262,42 @@ internal fun GroupDetailsMembersPage(
                     memberRow(index, visibleMembers[index], visibleMembers.size, roster)
                 }
                 items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
+            }
+        }
+    }
+}
+
+/**
+ * Full roster destination: the Members title over a plain back arrow, with no top-bar actions and no
+ * add-members affordance — adding members belongs to the group info screen alone. The caller retains
+ * its native renderer and controller-owned selection and mutations. The roster is lazy, so opening a
+ * large group composes only the rows on screen; [roster] measures the list as its viewport and outline.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun GroupMembersScreen(
+    onBack: () -> Unit,
+    listState: LazyListState,
+    roster: GroupMemberRosterSurface,
+    feedback: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    SettingsScaffold(title = stringResource(R.string.members), onBack = onBack) {
+        Column(Modifier.fillMaxSize().testTag("chat_info.members_screen")) {
+            feedback()
+            CompositionLocalProvider(LocalSettingsNativeViewport provides roster.viewport) {
+                WhiteNoiseLazyColumn(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(roster.modifier)
+                            .trackWhiteNoiseHeader(listState)
+                            .testTag("chat_info.members_list"),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    content = content,
+                )
             }
         }
     }

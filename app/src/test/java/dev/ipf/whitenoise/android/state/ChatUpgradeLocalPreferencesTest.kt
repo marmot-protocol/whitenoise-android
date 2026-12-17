@@ -10,7 +10,8 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
-import dev.ipf.whitenoise.android.translation.TranslationOverride
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.loadWaveHiDismissal
@@ -36,7 +37,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
-import kotlin.concurrent.thread
 
 /** Verifies all remaining device-local per-chat preferences survive MLS group upgrades (#5402). */
 @RunWith(RobolectricTestRunner::class)
@@ -67,21 +67,23 @@ class ChatUpgradeLocalPreferencesTest {
             assertSeparateStoresMoved(app)
         }
 
+    /** Checks that main-preference and scoped chat choices moved to the successor; the other account keeps its own. */
     private suspend fun assertMainPrefsMoved(app: WhiteNoiseAppState) {
-        assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Mine))
-        assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Other))
-        assertEquals(0xFF112233L, app.chatBubbleColorArgb(head, BubbleSide.Mine))
-        assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
+        assertNull(app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, old)))
         assertEquals(
-            0xFF778899L,
-            BubbleColorPreferences.readChatColor(app.preferences, OTHER_ACCOUNT, old, BubbleSide.Mine),
+            bubbles(0xFF112233L, 0xFF445566L),
+            app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head)),
+        )
+        assertEquals(
+            bubbles(0xFF778899L, 0xFF102030L),
+            app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, OTHER_ACCOUNT, old)),
         )
         assertTrue(app.collapseLongMessagesInGroup(old))
         assertFalse(app.collapseLongMessagesInGroup(head))
-        assertFalse(LongMessageCollapsePreferences.readCollapseLongMessages(app.preferences, OTHER_ACCOUNT, old))
-        assertNull(app.wideGroupMessagesOverrideInGroup(old, ACCOUNT))
-        assertEquals(WideGroupMessagesOverride.ON, app.wideGroupMessagesOverrideInGroup(head, ACCOUNT))
-        assertEquals(WideGroupMessagesOverride.ON, app.wideGroupMessagesOverrideInGroup(old, OTHER_ACCOUNT))
+        assertFalse(app.collapseLongMessagesInGroup(old, OTHER_ACCOUNT))
+        assertNull(app.wideGroupMessagesForChat(old, ACCOUNT).explicitValue)
+        assertEquals(true, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
+        assertEquals(true, app.wideGroupMessagesForChat(old, OTHER_ACCOUNT).explicitValue)
         assertNull(app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, old))
         assertEquals(agentA, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
         assertEquals(agentB, app.agentMessageTargetPreferences.targetPubkeyHex(OTHER_ACCOUNT, old))
@@ -96,17 +98,13 @@ class ChatUpgradeLocalPreferencesTest {
         assertTrue(otherWave.dismissed)
 
         val translation = TranslationPreferences(app.appContext)
-        try {
-            assertEquals(TranslationOverride.INHERIT, translation.override(ACCOUNT, old))
-            assertNull(translation.targetOverride(ACCOUNT, old))
-            assertNull(translation.outgoingTarget(ACCOUNT, old))
-            assertEquals(TranslationOverride.ON, translation.override(ACCOUNT, head))
-            assertEquals("es", translation.targetOverride(ACCOUNT, head))
-            assertEquals("fr", translation.outgoingTarget(ACCOUNT, head))
-            assertEquals(TranslationOverride.ON, translation.override(OTHER_ACCOUNT, old))
-        } finally {
-            translation.close()
-        }
+        assertNull(app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, old)))
+        assertNull(app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, old)))
+        assertNull(translation.outgoingTarget(ACCOUNT, old))
+        assertEquals(true, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head)))
+        assertEquals("es", app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head)))
+        assertEquals("fr", translation.outgoingTarget(ACCOUNT, head))
+        assertEquals(true, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, OTHER_ACCOUNT, old)))
 
         assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
         assertEquals(setOf(hiddenOld), app.hiddenMessageIdsInGroup(ACCOUNT, head))
@@ -120,6 +118,7 @@ class ChatUpgradeLocalPreferencesTest {
         assertTrue(NotificationProfileChat(OTHER_ACCOUNT, old) in workProfile.allowedChats)
     }
 
+    /** Choices already saved on the successor win over the moved ones; hidden messages from both stay hidden. */
     @Test
     fun upgradePreservesNewerHeadChoicesAndUnionsHiddenMessages() =
         runTest {
@@ -128,33 +127,29 @@ class ChatUpgradeLocalPreferencesTest {
             seedAllEightStores(app, ACCOUNT, old, agentA, 0xFF112233L, 0xFF445566L)
 
             // Newer head choices already saved before the late upgrade finishes.
-            BubbleColorPreferences.writeChatColor(app.preferences, ACCOUNT, head, BubbleSide.Mine, 0xFFAA0000L)
-            app.wideGroupMessagesState.updateOverride(ACCOUNT, head, WideGroupMessagesOverride.OFF)
+            app.scopedSettings
+                .set(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head), bubbles(0xFFAA0000L, null))
+                .getOrThrow()
+            app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
+            app.scopedSettings.set(LONG_MESSAGE_COLLAPSE_SETTING, chat(app, ACCOUNT, head), true).getOrThrow()
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT, head, agentB)
-            val translation = TranslationPreferences(app.appContext)
-            try {
-                translation.setOverride(ACCOUNT, head, TranslationOverride.OFF)
-                translation.setTargetOverride(ACCOUNT, head, "de")
-                translation.setOutgoingTarget(ACCOUNT, head, "de")
-            } finally {
-                translation.close()
-            }
+            app.scopedSettings.set(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
+            app.scopedSettings.set(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head), "de").getOrThrow()
+            TranslationPreferences(app.appContext).setOutgoingTarget(ACCOUNT, head, "de")
             assertTrue(app.hideMessageForMe(ACCOUNT, head, hiddenHead))
 
             assertTrue(app.moveChatPreferences(owner, old, head))
 
-            assertEquals(0xFFAA0000L, app.chatBubbleColorArgb(head, BubbleSide.Mine))
-            assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
-            assertEquals(WideGroupMessagesOverride.OFF, app.wideGroupMessagesOverrideInGroup(head, ACCOUNT))
+            assertEquals(
+                bubbles(0xFFAA0000L, null),
+                app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head)),
+            )
+            assertEquals(false, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
+            assertEquals(true, app.longMessageCollapseForChat(head, ACCOUNT).explicitValue)
             assertEquals(agentB, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
-            val checkTranslation = TranslationPreferences(app.appContext)
-            try {
-                assertEquals(TranslationOverride.OFF, checkTranslation.override(ACCOUNT, head))
-                assertEquals("de", checkTranslation.targetOverride(ACCOUNT, head))
-                assertEquals("de", checkTranslation.outgoingTarget(ACCOUNT, head))
-            } finally {
-                checkTranslation.close()
-            }
+            assertEquals(false, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head)))
+            assertEquals("de", app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head)))
+            assertEquals("de", TranslationPreferences(app.appContext).outgoingTarget(ACCOUNT, head))
             // Hidden messages merge as a union so hides from neither old nor head are dropped.
             assertEquals(setOf(hiddenOld, hiddenHead), app.hiddenMessageIdsInGroup(ACCOUNT, head))
         }
@@ -344,47 +339,34 @@ class ChatUpgradeLocalPreferencesTest {
             }
         }
 
+    /**
+     * A legacy chat choice the account has not imported yet is discovered at cold start and moves with the chat, so the
+     * import gives it to the successor. A different account ID bound to the same label keeps its own chat values.
+     */
     @Test
-    fun concurrentSettingsWriteDuringWideGroupMoveNeverLosesNewerSuccessorChoice() {
-        val context = RuntimeEnvironment.getApplication().applicationContext
-        val backing = context.getSharedPreferences("wide-lock-test", Context.MODE_PRIVATE)
-        backing.edit().clear().commit()
-        val oldKey = checkNotNull(WideGroupMessagesPreferences.chatKey(ACCOUNT, old))
-        val newKey = checkNotNull(WideGroupMessagesPreferences.chatKey(ACCOUNT, head))
-        backing.edit().putBoolean(oldKey, true).commit()
+    fun pendingLegacyWideChoiceMovesToSuccessorForTheExactOwner() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            val legacy = { id: String -> "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}$ACCOUNT:$id" }
+            app.preferences
+                .edit()
+                .putBoolean(legacy(old), true)
+                .commit()
+            val reused = SettingScope.Chat(SettingOwner(ACCOUNT, "cc"), old)
+            app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, reused, false).getOrThrow()
+            assertTrue(old in app.chatPreferenceIds(ACCOUNT, emptyList()))
 
-        val moveEnteredCheck = CountDownLatch(1)
-        val allowMoveToProceed = CountDownLatch(1)
-        val wrapped =
-            object : SharedPreferences by backing {
-                override fun contains(key: String?): Boolean {
-                    val present = backing.contains(key)
-                    if (key == newKey) {
-                        moveEnteredCheck.countDown()
-                        assertTrue(allowMoveToProceed.await(5, TimeUnit.SECONDS))
-                    }
-                    return present
-                }
-            }
-        val state = WideGroupMessagesState(ScopedCacheRegistry(), wrapped, maxEntries = 16)
-        val moveThread = thread { state.moveGroup(ACCOUNT, old, head) }
-        assertTrue(moveEnteredCheck.await(5, TimeUnit.SECONDS))
+            assertTrue(app.moveChatPreferences(owner, old, head))
 
-        val writerFinished = CountDownLatch(1)
-        val writeThread =
-            thread {
-                state.updateOverride(ACCOUNT, head, WideGroupMessagesOverride.OFF)
-                writerFinished.countDown()
-            }
-        // Writer must wait on the shared mutation lock instead of racing between contains(newKey) and commit().
-        assertFalse(writerFinished.await(150, TimeUnit.MILLISECONDS))
-        allowMoveToProceed.countDown()
-        moveThread.join(5_000L)
-        writeThread.join(5_000L)
-        assertTrue(writerFinished.await(1, TimeUnit.SECONDS))
-        assertEquals(WideGroupMessagesOverride.OFF, state.overrideFor(ACCOUNT, head))
-        assertEquals(WideGroupMessagesOverride.OFF, WideGroupMessagesPreferences.readOverrideByKey(backing, newKey))
-    }
+            assertFalse(app.preferences.contains(legacy(old)))
+            assertEquals(true, app.preferences.all[legacy(head)])
+            assertEquals(true, app.wideGroupMessagesForChat(head, ACCOUNT).value)
+            app.migrateScopedSettings().getOrThrow()
+            assertNull(app.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, old)))
+            assertEquals(true, app.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, head)))
+            assertEquals(false, app.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, reused))
+        }
 
     @Test
     fun incompleteLegacyHiddenMessageMigrationFailsMoveAndDiscovery() {
@@ -487,6 +469,18 @@ class ChatUpgradeLocalPreferencesTest {
             }
         }
 
+    /** Bubble colours with only the Light pair set to [mine] and [other]. */
+    private fun bubbles(
+        mine: Long?,
+        other: Long?,
+    ) = BubbleColors.THEME.with(BubbleTheme.Light, BubbleColorPair(mine, other))
+
+    private fun chat(
+        app: WhiteNoiseAppState,
+        account: String,
+        groupId: String,
+    ) = SettingScope.Chat(checkNotNull(app.settingOwner(account)), groupId)
+
     private suspend fun seedAllEightStores(
         app: WhiteNoiseAppState,
         account: String,
@@ -495,24 +489,20 @@ class ChatUpgradeLocalPreferencesTest {
         mineColor: Long,
         otherColor: Long,
     ) {
-        BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Mine, mineColor)
-        BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Other, otherColor)
-        app.longMessageCollapseState.updateCollapseLongMessages(account, groupId, false)
-        app.wideGroupMessagesState.updateOverride(account, groupId, WideGroupMessagesOverride.ON)
+        app.scopedSettings
+            .set(BUBBLE_COLORS_SETTING, chat(app, account, groupId), bubbles(mineColor, otherColor))
+            .getOrThrow()
+        app.scopedSettings.set(LONG_MESSAGE_COLLAPSE_SETTING, chat(app, account, groupId), false).getOrThrow()
+        app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, account, groupId), true).getOrThrow()
         app.agentMessageTargetPreferences.updateTarget(account, groupId, agentHex)
         app.appContext
             .getSharedPreferences(WAVE_DISMISSAL_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("${account.length}:$account:$groupId:$waveMsg", true)
             .commit()
-        val translation = TranslationPreferences(app.appContext)
-        try {
-            translation.setOverride(account, groupId, TranslationOverride.ON)
-            translation.setTargetOverride(account, groupId, "es")
-            translation.setOutgoingTarget(account, groupId, "fr")
-        } finally {
-            translation.close()
-        }
+        app.scopedSettings.set(TRANSLATION_ENABLED_SETTING, chat(app, account, groupId), true).getOrThrow()
+        app.scopedSettings.set(TRANSLATION_TARGET_SETTING, chat(app, account, groupId), "es").getOrThrow()
+        TranslationPreferences(app.appContext).setOutgoingTarget(account, groupId, "fr")
         assertTrue(app.hideMessageForMe(account, groupId, hiddenOld))
         val existing =
             app.notificationProfiles.state.value.profiles

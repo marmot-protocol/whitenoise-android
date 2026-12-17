@@ -250,3 +250,6 @@ private fun LayoutCoordinates.fullSettingsMorphBounds(
             .Size(size.width.toFloat(), size.height.toFloat()),
     )
 }
+
+internal fun SettingsRouteEndpoint.bubbleCard(): SurfaceMorphCard =
+    SurfaceMorphCard(bounds, visibleBounds, corners.topLeftCornerRadius.x, fill, outline, strokeWidth)

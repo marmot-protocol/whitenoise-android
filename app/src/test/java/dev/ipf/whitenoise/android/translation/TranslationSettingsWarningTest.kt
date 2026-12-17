@@ -1,18 +1,27 @@
 package dev.ipf.whitenoise.android.translation
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,105 +32,197 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.SettingOwner
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingChatParent
+import dev.ipf.whitenoise.android.state.settingForChat
+import dev.ipf.whitenoise.android.state.updateSettingInChat
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w400dp-h1000dp-mdpi")
 class TranslationSettingsWarningTest {
     @get:Rule val composeRule = createComposeRule()
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val chat = SettingScope.Chat(SettingOwner(ACCOUNT, "aa"), GROUP)
+
+    /** Starts every test from empty scoped and legacy preferences. */
+    @Before
+    fun clearPreferences() {
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        context
+            .getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
 
     /** Automatic translation stays off until switched on beside the provider warning. */
     @Test
     fun automaticTranslationRequiresANewChoiceBesideTheWarning() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(false, "es")
-        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "es")
+        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
         composeRule
             .onNodeWithTag("translation.automatic")
             .assertIsOff()
             .performClick()
-            .assertIsOn()
-        assertTrue(preferences.global().enabled)
-        preferences.close()
+        awaitSaved { state.translationSettings().enabled.explicitValue == true }
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.automatic") and isOn())
     }
 
     /** The chat opt-in shows the same provider warning before enabling automatic translation. */
     @Test
     fun chatOptInAlsoShowsTheProviderWarning() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(false, "en")
-        preferences.setOverride("account", "group", TranslationOverride.OFF)
-        composeRule.setContent {
-            WhiteNoiseTheme { TranslationChatSettingsDialog("account", "group", {}) }
-        }
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "en")
+        state.save(chat, enabled = false)
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.translation_on)).performClick()
-        assertTrue(preferences.effective("account", "group").enabled)
-        preferences.close()
+        composeRule.onNodeWithText(context.getString(R.string.setting_on)).performClick()
+        awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP).enabled }
     }
 
-    /** A chat target saved elsewhere while the dialog is open replaces the shown target, and clearing it inherits. */
+    /**
+     * The privacy warning precedes On even in the compact chat picker at double text size. The choices scroll in a
+     * small viewport there, so this checks order only and the test above covers the save.
+     */
     @Test
-    fun openChatDialogFollowsTargetChangesSavedElsewhere() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(false, "en")
-        preferences.setTargetOverride("account", "group", "fr")
-        composeRule.setContent {
-            WhiteNoiseTheme { TranslationChatSettingsDialog("account", "group", {}) }
-        }
-        composeRule.onNodeWithText("Target language: French").assertIsDisplayed()
-        preferences.setTargetOverride("account", "group", "sk")
-        composeRule.onNodeWithText("Target language: Slovak").assertIsDisplayed()
-        preferences.setTargetOverride("account", "group", null)
-        composeRule.onNodeWithText("Target language: Slovak").assertDoesNotExist()
-        preferences.close()
+    @Config(qualifiers = "en-w320dp-h568dp-mdpi")
+    fun chatPickerShowsTheProviderWarningBeforeOnAtDoubleTextSize() {
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "en")
+        state.save(chat, enabled = false)
+        composeRule.setContent { WhiteNoiseTheme(fontScale = 2f) { ChatPicker(state, TRANSLATION_ENABLED) } }
+        val warning = composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning))
+        val on = composeRule.onNodeWithText(context.getString(R.string.setting_on))
+        warning.assertIsDisplayed()
+        assertTrue(warning.getUnclippedBoundsInRoot().bottom <= on.getUnclippedBoundsInRoot().top)
     }
 
-    /** With an unsupported global target, a chat's pending target choice survives a mode change until chosen. */
+    /** Default names the value it follows, and choosing it clears the chat's own choice. */
     @Test
-    fun pendingChatTargetSurvivesAModeChangeUntilALanguageIsChosen() {
-        context
-            .getSharedPreferences("translation_choices", 0)
-            .edit()
-            .putString("target", "xx")
-            .commit()
-        val preferences = TranslationPreferences(context)
-        composeRule.setContent {
-            WhiteNoiseTheme { TranslationChatSettingsDialog("account", "group", {}) }
-        }
-        composeRule.onNode(isToggleable()).assertIsOn().performClick()
-        composeRule.onNodeWithText("Target language: Choose a language").assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.translation_on)).performClick()
-        assertEquals(TranslationOverride.ON, preferences.override("account", "group"))
-        composeRule.onNodeWithText("Target language: Choose a language").performClick()
+    fun chatDefaultNamesTheInheritedValueAndClearsTheChoice() {
+        val state = appState()
+        state.save(SettingScope.Account(chat.owner), enabled = true, target = "de")
+        state.save(chat, enabled = false)
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
+        val onLabel = context.getString(R.string.setting_on)
+        composeRule.onNodeWithText(context.getString(R.string.setting_default_value, onLabel)).performClick()
+        awaitSaved { state.translationSettings(chat).enabled.explicitValue == null }
+        assertTrue(state.translationChoiceForChat(ACCOUNT, GROUP).enabled)
+    }
+
+    /** The chat's language page pins Default above search, naming the account's language, and marks the chat's own. */
+    @Test
+    fun chatTargetEditorOffersTheInheritedLanguageFirst() {
+        val state = appState()
+        state.save(SettingScope.Account(chat.owner), target = "de")
+        state.save(chat, target = "fr")
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        composeRule.onNodeWithTag("translation.language.fr").assertIsSelected()
+        composeRule
+            .onNodeWithTag("translation.language.default")
+            .assertIsDisplayed()
+            .assert(hasText(context.getString(R.string.setting_default_value, "German")))
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+        awaitSaved { state.translationSettings(chat).target.explicitValue == null }
+        assertEquals("de", state.translationChoiceForChat(ACCOUNT, GROUP).target)
+    }
+
+    /** With no language of its own, the chat's page selects the pinned Default, which stays while search filters. */
+    @Test
+    fun chatTargetEditorSelectsThePinnedDefaultWhenTheChatHasNoLanguage() {
+        val state = appState()
+        state.save(SettingScope.Account(chat.owner), target = "de")
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        composeRule.onNodeWithTag("translation.language.default").assertIsSelected()
+        searchLanguages("Slovak")
+        composeRule.onNodeWithTag("translation.language.de").assertDoesNotExist()
+        composeRule.onNodeWithTag("translation.language.default").assertIsDisplayed().assertIsSelected()
+    }
+
+    /** An inherited source-only language such as Nynorsk pauses translation, so Default asks for a language. */
+    @Test
+    fun chatTargetDefaultAsksForALanguageWhenItInheritsASourceOnlyCode() {
+        storeRaw(SettingScope.Account(chat.owner), "nn")
+        val state = appState()
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        val choose = context.getString(R.string.translation_choose_language)
+        composeRule
+            .onNodeWithTag("translation.language.default")
+            .assert(hasText(context.getString(R.string.setting_default_value, choose)))
+        composeRule.onNode(hasText("Norwegian Nynorsk", substring = true)).assertDoesNotExist()
+    }
+
+    /** A chat whose language left the catalog shows the device screen's recovery beside the engine action. */
+    @Test
+    fun chatSettingsFooterShowsRecoveryAndTheEngineAction() {
+        storeRaw(chat, "zh-Hant")
+        val state = appState()
+        val controller = ConversationController(state, initialGroup = UiOtherFixtures.groupRecord(GROUP, "n-$GROUP"))
+        composeRule.setContent { WhiteNoiseTheme { TranslationChatSettingsFooter(state, controller) } }
+        composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
+        composeRule.onNodeWithTag("translation.engine").assertIsDisplayed()
+        state.save(chat, target = "fr")
+        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
+        composeRule.onNodeWithTag("translation.engine").assertIsDisplayed()
+    }
+
+    /** A chat's unsupported saved target selects no language, and choosing Slovak saves `sk` for that chat only. */
+    @Test
+    fun chatTargetEditorReplacesAnUnsupportedChoiceWithSlovak() {
+        storeRaw(chat, "zh-Hant")
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true, target = "de")
+        assertEquals(TranslationChoice(true, null), state.translationChoiceForChat(ACCOUNT, GROUP))
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        composeRule.onNodeWithTag("translation.language.default").assertIsNotSelected()
         chooseLanguage("Slovak")
-        composeRule.onNodeWithText("Target language: Slovak").assertIsDisplayed()
-        assertEquals("sk", preferences.targetOverride("account", "group"))
-        preferences.close()
+        awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP) == TranslationChoice(true, "sk") }
+        assertEquals(TranslationChoice(true, "de"), state.translationChoiceForChat(ACCOUNT, "cd34"))
     }
 
     /** At double font size the engine route and automatic switch remain reachable by scrolling. */
     @Test
     fun largeTextSettingsCanScrollToTheEngineAndAutomaticControls() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(false, "es")
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "es")
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = 2f) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.size(360.dp, 650.dp)) {
-                        SettingsList { item { TranslationGlobalSettingsContent(preferences) } }
+                        SettingsList { item { TranslationGlobalSettingsContent(state) } }
                     }
                 }
             }
@@ -136,69 +237,42 @@ class TranslationSettingsWarningTest {
             .performScrollTo()
             .assertIsOff()
             .performClick()
-            .assertIsOn()
-        assertTrue(preferences.global().enabled)
-        preferences.close()
+        awaitSaved { state.translationSettings().enabled.value }
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.automatic") and isOn())
     }
 
-    /** The global target picker offers Slovak and saves the engine's own `sk` code. */
+    /** The device target picker offers Slovak and saves the engine's own `sk` code. */
     @Test
     fun globalTargetPickerOffersSlovakAndSavesItsEngineCode() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(true, "es")
-        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
+        val state = appState()
+        state.save(SettingScope.Device, enabled = true, target = "es")
+        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
         globalTarget().assert(hasText("Spanish")).performClick()
         chooseLanguage("Slovak")
-        globalTarget().assert(hasText("Slovak"))
-        assertEquals(TranslationChoice(true, "sk"), preferences.global())
-        preferences.close()
+        awaitSaved { state.translationSettings().choice == TranslationChoice(true, "sk") }
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.target") and hasText("Slovak"))
     }
 
-    /** An unsupported saved global target shows recovery, not English, until a catalog language replaces it. */
+    /** An unsupported saved device target shows recovery, not English, until a catalog language replaces it. */
     @Test
     fun unsupportedGlobalTargetAsksForANewLanguage() {
-        context
-            .getSharedPreferences("translation_choices", 0)
-            .edit()
-            .putString("target", "xx")
-            .commit()
-        val preferences = TranslationPreferences(context)
-        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
+        storeRaw(SettingScope.Device, "xx")
+        val state = appState()
+        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
         composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
         globalTarget().assert(hasText("English").not())
         globalTarget().assert(hasText("Choose a language")).performClick()
         chooseLanguage("Chinese (Traditional)")
-        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
-        assertEquals("zh_hant", preferences.global().target)
-        preferences.close()
-    }
-
-    /** A chat's unsupported saved target needs recovery, and choosing Slovak saves `sk` for that chat only. */
-    @Test
-    fun chatTargetRecoveryReplacesAnUnsupportedOverrideWithSlovak() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(true, "de")
-        context
-            .getSharedPreferences("translation_choices", 0)
-            .edit()
-            .putString("chat:7:account:group:target", "zh-Hant")
-            .commit()
-        composeRule.setContent { WhiteNoiseTheme { TranslationChatSettingsDialog("account", "group", {}) } }
-        composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
-        composeRule.onNodeWithText("Target language: Choose a language").performClick()
-        chooseLanguage("Slovak")
-        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
-        assertEquals(TranslationChoice(true, "sk"), preferences.effective("account", "group"))
-        assertEquals(TranslationChoice(true, "de"), preferences.effective("account", "other"))
-        preferences.close()
+        awaitSaved { state.translationSettings().target.value == "zh_hant" }
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.target_recovery"), present = false)
     }
 
     /** Target pickers omit into-English-only languages and label Chinese and Norwegian variants distinctly. */
     @Test
     fun targetPickerListsOnlyTargetsWithDistinctVariantLabels() {
-        val preferences = TranslationPreferences(context)
-        preferences.setGlobal(false, "en")
-        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
+        val state = appState()
+        state.save(SettingScope.Device, enabled = false, target = "en")
+        composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
         globalTarget().assert(hasText("English")).performClick()
         for (label in listOf("Chinese (Simplified)", "Chinese (Traditional)", "Norwegian", "Norwegian Bokmål")) {
             searchLanguages(label)
@@ -210,7 +284,6 @@ class TranslationSettingsWarningTest {
         }
         searchLanguages("Norwegian Nynorsk")
         composeRule.onNode(languageRow("Norwegian Nynorsk")).assertDoesNotExist()
-        preferences.close()
     }
 
     /** The menu's Translate sends nothing until the shared provider notice is accepted, then never asks again. */
@@ -258,7 +331,6 @@ class TranslationSettingsWarningTest {
         val menuTranslate = actionMenu.substringAfter("onTranslate = {").substringBefore("},\n")
         assertTrue(menuTranslate, "providerNoticeAccepted() == true" in menuTranslate)
         assertTrue(menuTranslate, "translationNoticeOpen.value = true" in menuTranslate)
-        preferences.close()
     }
 
     /** The picker list is lazy, so narrow it with search before addressing a language by label. */
@@ -270,11 +342,77 @@ class TranslationSettingsWarningTest {
     private fun chooseLanguage(label: String) {
         searchLanguages(label)
         composeRule.onNode(languageRow(label)).performClick()
+        composeRule.waitForIdle()
     }
 
     /** Matches a language row, not the search field that echoes the same text. */
     private fun languageRow(label: String) = hasText(label) and !hasSetTextAction()
 
-    /** The global settings target-language link row, whose value names the current target. */
+    /** The device settings target-language link row, whose value names the current target. */
     private fun globalTarget() = composeRule.onNodeWithTag("translation.target")
+
+    /** Saves commit on the IO dispatcher and the UI follows the committed value, so wait for [saved] first. */
+    private fun awaitSaved(saved: () -> Boolean) =
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
+            saved()
+        }
+
+    /** [spec]'s shared picker for chat [GROUP] of [ACCOUNT], open until dismissed, as Chat settings shows it. */
+    @Composable
+    private fun <T : Any> ChatPicker(
+        state: WhiteNoiseAppState,
+        spec: ScopedSettingSpec<T>,
+    ) {
+        var open by remember { mutableStateOf(true) }
+        if (!open) return
+        ScopedSettingPicker(
+            spec,
+            ScopedSettingEditRequest(
+                explicit = state.settingForChat(spec.key, GROUP, ACCOUNT).explicitValue,
+                parent = state.settingChatParent(spec.key, ACCOUNT),
+                onDismiss = { open = false },
+                onSelect = { state.updateSettingInChat(spec.key, GROUP, it, ACCOUNT) },
+            ),
+        )
+    }
+
+    /** Creates the picker state with one loaded account. */
+    private fun appState() =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+            accountIdHexResolver = { "aa" },
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT, "aa")),
+            activeAccountRef = ACCOUNT,
+            profileReader = { null },
+        )
+
+    /** Waits for each setup value to be committed before opening a picker. */
+    private fun WhiteNoiseAppState.save(
+        scope: SettingScope,
+        enabled: Boolean? = null,
+        target: String? = null,
+    ) = runBlocking {
+        enabled?.let { saveSetting(TRANSLATION_ENABLED_SETTING, scope, it).getOrThrow() }
+        target?.let { saveSetting(TRANSLATION_TARGET_SETTING, scope, it).getOrThrow() }
+    }
+
+    /** Stores a target code the pickers can no longer save, as an older version or catalog might have. */
+    private fun storeRaw(
+        scope: SettingScope,
+        target: String,
+    ) {
+        val key = checkNotNull(ScopedPreferenceKey.encode(scope, TRANSLATION_TARGET_SETTING.id))
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, target)
+            .commit()
+    }
+
+    private companion object {
+        const val ACCOUNT = "account-a"
+        const val GROUP = "ab12"
+    }
 }

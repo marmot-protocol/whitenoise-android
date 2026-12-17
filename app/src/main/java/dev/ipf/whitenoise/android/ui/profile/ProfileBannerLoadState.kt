@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -102,3 +104,15 @@ internal fun ProfileBannerImage(state: ProfileBannerLoadState) {
 
 internal const val PROFILE_BANNER_TAG = "profile-banner"
 internal const val PROFILE_BANNER_LOADING_TAG = "profile-banner-loading"
+
+/**
+ * The physical-pixel width a full-width profile banner will actually be drawn at (#2762).
+ *
+ * Every banner surface passes this to the loader so its decode is derived from the rendered box and
+ * the device's density rather than from the avatar cap the surfaces used to share.
+ */
+@Composable
+internal fun profileBannerTargetWidthPx(availableWidth: Dp): Int {
+    val density = LocalDensity.current
+    return with(density) { availableWidth.roundToPx() }
+}

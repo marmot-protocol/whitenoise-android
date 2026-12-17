@@ -5,6 +5,7 @@ import java.util.Locale
 
 /** Canonical role of a hardcoded official White Noise or Marmot Protocol account. */
 enum class OfficialAccountRole {
+    WhiteNoise,
     WhiteNoiseSupport,
     MarmotProtocol,
 }
@@ -17,6 +18,9 @@ enum class OfficialAccountRole {
  * identities in its display name or NIP-05 identifier is flagged as a suspected impersonator.
  */
 object OfficialAccounts {
+    /** Public White Noise profile, separate from the support account and release verification policy. */
+    private const val WHITE_NOISE_NPUB = "npub1whtn0s68y3cs98zysa4nxrfzss5g5snhndv35tk5m2sudsr7ltms48r3ec"
+
     /** Official Marmot Protocol public key (`npub`). */
     const val MARMOT_PROTOCOL_NPUB = "npub1marm0t9qkmv8lq7pe7vdx60ed8fl2d876a2ytk3ade208dlyfweqg5r6m9"
 
@@ -44,6 +48,9 @@ object OfficialAccounts {
 
     private val OFFICIAL_ROLES_BY_HEX: Map<String, OfficialAccountRole> =
         mapOf(
+            requireNotNull(canonicalHexKey(WHITE_NOISE_NPUB)) {
+                "WHITE_NOISE_NPUB must decode to a valid 32-byte public key"
+            } to OfficialAccountRole.WhiteNoise,
             requireNotNull(canonicalHexKey(SupportContact.NPUB)) {
                 "SupportContact.NPUB must decode to a valid 32-byte public key"
             } to OfficialAccountRole.WhiteNoiseSupport,
@@ -53,31 +60,10 @@ object OfficialAccounts {
         )
 
     private val EXACT_BRAND_COMPACT_NAMES =
-        setOf(
-            "whitenoise",
-            "whitenoiseapp",
-            "whitenoisechat",
-            "marmotprotocol",
-            "marmotapp",
-            "marmotchat",
-        )
-
-    private val BRAND_COMPACT_ROOTS =
-        listOf(
-            "marmotprotocol",
-            "whitenoise",
-            "marmot",
-        )
-
-    private val UNAMBIGUOUS_DOMAIN_BRAND_ROOTS =
-        listOf(
-            "whitenoise",
-            "marmotprotocol",
-        )
-
-    private val SECOND_LEVEL_PUBLIC_SUFFIXES =
-        setOf("co", "com", "org", "net", "gov", "edu", "ac")
-
+        setOf("whitenoise", "whitenoiseapp", "whitenoisechat", "marmotprotocol", "marmotapp", "marmotchat")
+    private val BRAND_COMPACT_ROOTS = listOf("marmotprotocol", "whitenoise", "marmot")
+    private val UNAMBIGUOUS_DOMAIN_BRAND_ROOTS = listOf("whitenoise", "marmotprotocol")
+    private val SECOND_LEVEL_PUBLIC_SUFFIXES = setOf("co", "com", "org", "net", "gov", "edu", "ac")
     private val AUTHORITY_TOKENS =
         setOf(
             "support",
@@ -96,7 +82,6 @@ object OfficialAccounts {
             "services",
             "desk",
         )
-
     private val BRAND_NIP05_LOCAL_CLAIMS =
         AUTHORITY_TOKENS + setOf("_", "info", "contact", "hello") + EXACT_BRAND_COMPACT_NAMES
 
@@ -233,13 +218,7 @@ object OfficialAccounts {
         localRaw: String,
         rawDomain: String,
     ): Boolean {
-        val nonTldLabels =
-            extractNonTldDomainLabels(
-                rawDomain = rawDomain,
-                secondLevelSuffixes = SECOND_LEVEL_PUBLIC_SUFFIXES,
-                countryTldLength = COUNTRY_TLD_LENGTH,
-                normalize = ::normalizeForMatching,
-            )
+        val nonTldLabels = extractNonTldDomainLabels(rawDomain)
         if (nonTldLabels.isEmpty()) return false
         val nonTldJoined = nonTldLabels.joinToString(separator = " ")
         val nonTldCompact = nonTldLabels.joinToString(separator = "") { it.replace(" ", "") }
@@ -250,18 +229,32 @@ object OfficialAccounts {
                 containsBrandAndAuthority(tokens, tokens.joinToString(separator = ""))
             }
         val compactVariants = listOf(nonTldCompact, foldCommonLeetDigits(nonTldCompact)).distinct()
-        val (exactBrandDomain, domainCarriesUnambiguousBrand) =
-            matchesNip05DomainPatterns(
-                compactVariants = compactVariants,
-                exactBrandNames = EXACT_BRAND_COMPACT_NAMES,
-                unambiguousRoots = UNAMBIGUOUS_DOMAIN_BRAND_ROOTS,
-            )
-        val localVariants = nip05LocalVariants(localRaw, ::normalizeForMatching, ::foldCommonLeetDigits)
+        // Checks compact domain variants for exact brand domains and embedded unambiguous brand roots.
+        val exactBrandDomain = compactVariants.any { it in EXACT_BRAND_COMPACT_NAMES || it == "marmot" }
+        val domainCarriesUnambiguousBrand =
+            compactVariants.any { compact -> UNAMBIGUOUS_DOMAIN_BRAND_ROOTS.any { it in compact } }
+        // Normalizes a NIP-05 local part (preserving `_`) into raw and leet-folded compact variants.
+        val localClaim = if (localRaw.trim() == "_") "_" else normalizeForMatching(localRaw)?.replace(" ", "")
+        val localVariants = localClaim?.let { listOf(it, foldCommonLeetDigits(it)).distinct() }.orEmpty()
         val localMatchesBrandClaim = localVariants.any { it in BRAND_NIP05_LOCAL_CLAIMS }
         val localIsAuthority = localVariants.any { it in AUTHORITY_TOKENS || splitsIntoAuthorityTokens(it) }
         return domainHasBrandAuthority ||
             (exactBrandDomain && localMatchesBrandClaim) ||
             (domainCarriesUnambiguousBrand && localIsAuthority)
+    }
+
+    /** Splits [rawDomain] into normalized non-TLD labels, dropping one- or two-part public suffixes. */
+    private fun extractNonTldDomainLabels(rawDomain: String): List<String> {
+        val domainLabels = rawDomain.split('.').mapNotNull(::normalizeForMatching).filter { it.isNotEmpty() }
+        val hasTwoPartSuffix =
+            domainLabels.size >= 3 &&
+                domainLabels.last().length == COUNTRY_TLD_LENGTH &&
+                domainLabels[domainLabels.lastIndex - 1] in SECOND_LEVEL_PUBLIC_SUFFIXES
+        return when {
+            hasTwoPartSuffix -> domainLabels.dropLast(2)
+            domainLabels.size >= 2 -> domainLabels.dropLast(1)
+            else -> emptyList()
+        }
     }
 
     /** Matches a brand token paired with an authority token, or a compound token with exact authority affixes. */
@@ -327,60 +320,20 @@ object OfficialAccounts {
             }
         return NON_ALNUM_SEPARATOR_REGEX.replace(folded, " ").trim().takeIf { it.isNotEmpty() }
     }
+}
 
-    /** Maps common numeric leet substitutions (`0`, `1`, `3`, `5`) to their Latin letter counterparts. */
-    private fun foldCommonLeetDigits(value: String): String =
-        buildString(value.length) {
-            for (ch in value) {
-                append(
-                    when (ch) {
-                        '0' -> 'o'
-                        '1' -> 'i'
-                        '3' -> 'e'
-                        '5' -> 's'
-                        else -> ch
-                    },
-                )
-            }
+/** Maps common numeric leet substitutions (`0`, `1`, `3`, `5`) to their Latin letter counterparts. */
+private fun foldCommonLeetDigits(value: String): String =
+    buildString(value.length) {
+        for (ch in value) {
+            append(
+                when (ch) {
+                    '0' -> 'o'
+                    '1' -> 'i'
+                    '3' -> 'e'
+                    '5' -> 's'
+                    else -> ch
+                },
+            )
         }
-}
-
-/** Splits [rawDomain] into normalized non-TLD labels, dropping one- or two-part public suffixes. */
-private fun extractNonTldDomainLabels(
-    rawDomain: String,
-    secondLevelSuffixes: Set<String>,
-    countryTldLength: Int,
-    normalize: (String?) -> String?,
-): List<String> {
-    val domainLabels = rawDomain.split('.').mapNotNull(normalize).filter { it.isNotEmpty() }
-    val hasTwoPartSuffix =
-        domainLabels.size >= 3 &&
-            domainLabels.last().length == countryTldLength &&
-            domainLabels[domainLabels.lastIndex - 1] in secondLevelSuffixes
-    return when {
-        hasTwoPartSuffix -> domainLabels.dropLast(2)
-        domainLabels.size >= 2 -> domainLabels.dropLast(1)
-        else -> emptyList()
     }
-}
-
-/** Normalizes a NIP-05 local part (preserving `_`) into raw and leet-folded compact variants. */
-private fun nip05LocalVariants(
-    localRaw: String,
-    normalize: (String?) -> String?,
-    foldLeet: (String) -> String,
-): List<String> {
-    val localClaim = if (localRaw.trim() == "_") "_" else normalize(localRaw)?.replace(" ", "")
-    return localClaim?.let { listOf(it, foldLeet(it)).distinct() }.orEmpty()
-}
-
-/** Checks compact domain variants for exact brand domains and embedded unambiguous brand roots. */
-private fun matchesNip05DomainPatterns(
-    compactVariants: List<String>,
-    exactBrandNames: Set<String>,
-    unambiguousRoots: List<String>,
-): Pair<Boolean, Boolean> {
-    val exactBrandDomain = compactVariants.any { it in exactBrandNames || it == "marmot" }
-    val domainCarriesBrand = compactVariants.any { compact -> unambiguousRoots.any { it in compact } }
-    return exactBrandDomain to domainCarriesBrand
-}

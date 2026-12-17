@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -43,7 +42,6 @@ import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.exportActiveAccountNsec
 import dev.ipf.whitenoise.android.state.exportEncryptedSecretKeyBackup
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
@@ -60,98 +58,12 @@ internal const val WIPE_ENGINE_FFI_AVAILABLE = true
 
 internal const val WIPE_ACTION_TAG = "wipe-action"
 
-/** The key the copy glyph last acknowledged; it shows a check for two seconds. */
-internal enum class CopiedProfileKey { Public, Private, Encrypted }
-
-/** Explicit user-selected delivery of an account-bound native export. */
-internal enum class KeyExportDestination { File, Preview, Share }
-
 /** Timing and geometry the prototype fixes for Profile Keys. */
 private object ProfileKeysDefaults {
     const val MASK = "••••••••••••••••••••••••••••••••"
     const val FILE_STEM_LENGTH = 16
     val ValueRowMinHeight = 64.dp
     val ValueRowEndInset = 4.dp
-    val IconSize = 24.dp
-}
-
-/** Transient screen state; everything sensitive clears on stop and on dispose. */
-internal class ProfileKeysUiState(
-    private val fileExport: KeyFileExport = KeyFileExport(),
-) {
-    var privateKey by mutableStateOf<String?>(null)
-    var revealRequested by mutableStateOf(false)
-    var copiedKey by mutableStateOf<CopiedProfileKey?>(null)
-    var encryptedBackup by mutableStateOf<PendingKeyExport?>(null)
-    var shareErrorDialog by mutableStateOf(false)
-    var nativeExportError by mutableStateOf<Int?>(null)
-    var passwordDialog by mutableStateOf(false)
-    var rawExportDialog by mutableStateOf(false)
-    var rawKeyConsent = Any()
-    var exportBusy by mutableStateOf(false)
-    var exportScreenLockRequired by mutableStateOf(false)
-    var wipeSheet by mutableStateOf(false)
-    var wipeConfirm by mutableStateOf(false)
-    var wipeConfirmInput by mutableStateOf("")
-    val exportOperation = ProfileKeyOperation()
-    val copyOperation = ProfileKeyOperation()
-    val revealOperation = ProfileKeyOperation()
-    val password = TextFieldState()
-    val confirmation = TextFieldState()
-
-    /** Hides the revealed key. */
-    fun hidePrivateKey() {
-        revealOperation.cancel()
-        revealRequested = false
-        privateKey = null
-    }
-
-    /** Invalidates native work immediately while the inert confirmation finishes its exit. */
-    fun cancelExportPreparation() {
-        rawKeyConsent = Any()
-        exportOperation.cancel()
-        exportBusy = false
-        exportScreenLockRequired = false
-        clearPasswords()
-    }
-
-    /** Removes the confirmation after exit, or immediately when its sensitive owner is lost. */
-    fun cancelExport() {
-        cancelExportPreparation()
-        rawExportDialog = false
-        passwordDialog = false
-        encryptedBackup = null
-    }
-
-    /** True when no export is being prepared, picked or written. */
-    val exportIdle: Boolean
-        get() = !exportBusy && fileExport.idle
-
-    /**
-     * Prevents delayed export preparation, clipboard writes and reveals after backgrounding or leaving
-     * this account.
-     */
-    fun stopSensitiveOperations() {
-        cancelExport()
-        copyOperation.cancel()
-        hidePrivateKey()
-        copiedKey = null
-    }
-
-    /** Clears both export password fields. */
-    fun clearPasswords() {
-        password.edit { replace(0, length, "") }
-        confirmation.edit { replace(0, length, "") }
-    }
-
-    /** Closes the export dialogs and hides the key; used before handing off to the file picker and on stop. */
-    fun hideSensitive() {
-        hidePrivateKey()
-        rawExportDialog = false
-        passwordDialog = false
-        encryptedBackup = null
-        clearPasswords()
-    }
 }
 
 /** Presents account-bound key operations whose results are discarded after dismissal or lifecycle invalidation. */
@@ -411,12 +323,7 @@ private fun ProfileKeysList(
                         valueModifier =
                             Modifier
                                 .testTag("profile_keys.public_key_value")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.public_key),
-                                        stringResource(R.string.explanation_account_keys_public_key),
-                                    ),
-                                ),
+                                .explainOnLongPress(R.string.public_key, R.string.explanation_account_keys_public_key),
                         fullPublicKey = true,
                     ) {
                         val copied = ui.copiedKey == CopiedProfileKey.Public
@@ -425,10 +332,8 @@ private fun ProfileKeysList(
                             onClick = onCopyPublic,
                             modifier =
                                 Modifier.explainOnLongPress(
-                                    Explanation(
-                                        copyPublicLabel,
-                                        stringResource(R.string.explanation_organize_keys_copy_public),
-                                    ),
+                                    copyPublicLabel,
+                                    R.string.explanation_organize_keys_copy_public,
                                 ),
                         ) {
                             Icon(
@@ -463,18 +368,13 @@ private fun ProfileKeysList(
                     row("private_key") { context ->
                         PrivateKeyValueRow(context, ui.privateKey, revealed, onToggleReveal)
                     }
-                    row("copy_private_key") { context ->
-                        val copied = ui.copiedKey == CopiedProfileKey.Private
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.copy_private_key),
-                            explanation = stringResource(R.string.explanation_account_keys_copy_private),
-                            onClick = onCopyPrivate,
-                            leading = {
-                                SettingsLeadingIcon(copyGlyph(copied))
-                            },
-                        )
-                    }
+                    actionRow(
+                        "copy_private_key",
+                        R.string.copy_private_key,
+                        onCopyPrivate,
+                        copyGlyph(ui.copiedKey == CopiedProfileKey.Private),
+                        R.string.explanation_account_keys_copy_private,
+                    )
                 }
             }
             item(key = "search.AccountKeys.9") {
@@ -486,27 +386,23 @@ private fun ProfileKeysList(
             item(key = "search.AccountKeys.10") { SettingsSection(stringResource(R.string.export)) }
             item(key = "search.AccountKeys.11") {
                 SettingsGroup {
-                    row("export_encrypted") { context ->
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.export_encrypted_private_key),
-                            explanation = stringResource(R.string.explanation_account_keys_export_encrypted),
-                            onClick = onExportEncrypted,
-                            enabled = exportsEnabled,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_lock) },
-                        )
-                    }
-                    row("export_raw") { context ->
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.export_nsec),
-                            explanation = stringResource(R.string.explanation_account_keys_export_raw),
-                            onClick = onExportRaw,
-                            modifier = Modifier.testTag("profile_keys.export_raw"),
-                            enabled = exportsEnabled,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_download) },
-                        )
-                    }
+                    actionRow(
+                        "export_encrypted",
+                        R.string.export_encrypted_private_key,
+                        onExportEncrypted,
+                        R.drawable.ic_lock,
+                        R.string.explanation_account_keys_export_encrypted,
+                        enabled = exportsEnabled,
+                    )
+                    actionRow(
+                        "export_raw",
+                        R.string.export_nsec,
+                        onExportRaw,
+                        R.drawable.ic_download,
+                        R.string.explanation_account_keys_export_raw,
+                        modifier = Modifier.testTag("profile_keys.export_raw"),
+                        enabled = exportsEnabled,
+                    )
                 }
             }
         }
@@ -530,19 +426,15 @@ private fun ProfileKeysList(
         if (showWipe) {
             item(key = "search.AccountKeys.14") {
                 SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Section)) {
-                    row("wipe") { context ->
-                        SettingsAction(
-                            context = context,
-                            title = stringResource(R.string.sign_out_and_wipe),
-                            explanation = stringResource(R.string.explanation_account_keys_wipe),
-                            onClick = onWipe,
-                            modifier = Modifier.testTag(WIPE_ACTION_TAG),
-                            destructive = true,
-                            leading = {
-                                SettingsLeadingIcon(R.drawable.ic_delete, tint = MaterialTheme.colorScheme.error)
-                            },
-                        )
-                    }
+                    actionRow(
+                        "wipe",
+                        R.string.sign_out_and_wipe,
+                        onWipe,
+                        R.drawable.ic_delete,
+                        R.string.explanation_account_keys_wipe,
+                        modifier = Modifier.testTag(WIPE_ACTION_TAG),
+                        destructive = true,
+                    )
                 }
             }
         }
@@ -567,20 +459,17 @@ private fun PrivateKeyValueRow(
         valueModifier =
             Modifier
                 .testTag("profile_keys.private_key_value")
-                .explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.private_key),
-                        stringResource(R.string.explanation_account_keys_private_key),
-                    ),
-                ).clearAndSetSemantics { contentDescription = stateDescription },
+                .explainOnLongPress(R.string.private_key, R.string.explanation_account_keys_private_key)
+                .clearAndSetSemantics {
+                    contentDescription =
+                        stateDescription
+                },
     ) {
         val revealLabel = stringResource(if (revealed) R.string.hide_private_key else R.string.show_private_key)
         IconButton(
             onClick = onToggleReveal,
             modifier =
-                Modifier.explainOnLongPress(
-                    Explanation(revealLabel, stringResource(R.string.explanation_account_keys_reveal)),
-                ),
+                Modifier.explainOnLongPress(revealLabel, R.string.explanation_account_keys_reveal),
         ) {
             Icon(
                 painter = painterResource(if (revealed) R.drawable.ic_visibility_off else R.drawable.ic_visibility),

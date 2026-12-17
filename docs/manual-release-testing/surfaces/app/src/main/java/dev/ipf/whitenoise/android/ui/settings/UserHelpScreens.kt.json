@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnTourPages(",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -17,7 +17,7 @@
         "anchor": "fun LearnWhiteNoiseRoute(",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -27,7 +27,7 @@
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-103"
+          "SET-121"
         ]
       }
     ],
@@ -37,7 +37,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "R.string.learn_close_tour",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {

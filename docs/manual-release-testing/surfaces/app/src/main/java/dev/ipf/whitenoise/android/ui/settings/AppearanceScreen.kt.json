@@ -21,6 +21,15 @@
           "SET-002",
           "SET-006"
         ]
+      },
+      {
+        "surface": "BubbleColorsDeviceLink",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
+        "anchor": "fun BubbleColorsDeviceLink(",
+        "test_ids": [
+          "SET-005",
+          "SET-108"
+        ]
       }
     ],
     "settings_controls": [

@@ -933,7 +933,8 @@
     <string name="sole_admin_transfer_hint">你是唯一的管理员。请先转让管理员才能退出或卸任。</string>
     <string name="sole_admin_leave_blocked_title">请先转让管理员</string>
     <string name="sole_admin_leave_blocked_message">你是该群组的唯一管理员。退出前请先把管理员转让给其他成员。</string>
-    <string name="transfer_admin_picker_subtitle">选择一名成员设为管理员。你将立即卸任。</string>
+    <string name="transfer_admin_picker_title">选择管理员</string>
+    <string name="transfer_admin_picker_subtitle">确认后，你将卸任管理员。</string>
     <string name="transfer_admin_no_candidates">没有其他成员可以转让管理员。</string>
     <string name="toast_couldnt_load_mls_state">无法加载 MLS 状态</string>
     <string name="toast_couldnt_load_push_debug_info">无法加载推送送达信息</string>
@@ -1617,7 +1618,7 @@
     <string name="vibration_pattern_custom_in_android_settings">已在 Android 设置中自定义</string>
     <string name="vibration_pattern_android_override">%1$s · Android 设置</string>
     <string name="chat_muted_badge">已静音</string>
-    <string name="collapse_long_messages_subtitle">在此聊天中显示长消息的预览。</string>
+    <string name="collapse_long_messages_subtitle">显示长消息的预览。</string>
     <string name="search_members">搜索成员</string>
     <string name="member_list_sort_and_filter">排序和筛选</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1688,6 +1689,8 @@
     <string name="notification_channel_account_security_global_description">未知登录和安全警告的 Android 提醒方式</string>
 
     <string name="chat_bubble_colors">聊天气泡颜色</string>
+    <string name="bubble_colors_theme">主题颜色</string>
+    <string name="bubble_colors_custom">自定义颜色</string>
     <string name="custom_emoji">自定义表情</string>
     <string name="emoji_sets_title">表情包</string>
     <string name="emoji_sets_account_required">选择个人资料以浏览和安装表情包。</string>
@@ -1760,12 +1763,9 @@
     <string name="color_hex">十六进制颜色</string>
     <string name="color_hex_error">请输入六位十六进制数字，例如 #1D4ED8。</string>
     <string name="action_color_detail">%1$s主题的操作强调色。背景和表面保持中性。</string>
-    <string name="chat_bubble_colors_global_detail">%1$s主题的默认消息颜色。</string>
-    <string name="chat_bubble_colors_chat_detail">在所有主题中覆盖此聊天。重置后使用%1$s默认值。</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的默认轮廓颜色。气泡内部保持纯黑。</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">在所有主题中覆盖此聊天：AMOLED 用于轮廓，浅色和深色用于填充。重置后使用 AMOLED 账户默认值。</string>
+    <string name="chat_bubble_colors_global_detail">%1$s主题的消息颜色。</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的轮廓颜色。气泡内部保持纯黑。</string>
     <string name="more_options">更多选项</string>
-    <string name="reset_to_global_colors">重置为全局颜色</string>
 
     <string name="tts_warning_title">外部文字转语音引擎</string>
     <string name="tts_warning_message">所选文字转语音引擎是独立应用，可能会将解密后的消息文本发送到其开发者的服务器。若要在本机朗读，请从 F-Droid 或 Zapstore 安装 RHVoice 或 eSpeak NG，并在设置中选择。</string>
@@ -1832,11 +1832,7 @@
     <string name="tts_bar_history_error">无法加载更多消息。再次点按可重试。</string>
     <string name="tts_auto_read_title">朗读消息</string>
     <string name="tts_auto_read_default_global_title">默认朗读消息</string>
-    <string name="tts_auto_read_default_global_subtitle">打开聊天时朗读未读消息，除非该聊天另有设置</string>
-    <string name="tts_auto_read_use_default_off">使用默认（关）</string>
-    <string name="tts_auto_read_use_default_on">使用默认（开）</string>
-    <string name="tts_auto_read_override_on">开</string>
-    <string name="tts_auto_read_override_off">关</string>
+    <string name="tts_auto_read_default_global_subtitle">打开聊天时朗读未读消息。</string>
     <string name="tts_settings_rate_system">系统（跟随设备设置）</string>
     <string name="speech_discovering">正在检查语音引擎…</string>
     <string name="speech_no_engine">没有可用的语音引擎。</string>
@@ -2920,11 +2916,6 @@
     <string name="explanation_privacy_data_low_data_mode">通过暂停自动下载媒体、将发送的照片、语音和拍摄视频质量限制为低、关闭后台头像预加载并延后自动应用更新检查来减少流量消耗。关闭后会恢复你保存的下载与画质设置。</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">聊天设置</string>
-    <string name="chat_reading_and_language">阅读与语言</string>
-    <string name="chat_reading_default">默认</string>
-    <string name="chat_reading_collapse_on">已折叠长消息</string>
-    <string name="chat_reading_translate_on">自动翻译：开</string>
-    <string name="chat_reading_translate_off">自动翻译：关</string>
     <string name="group_management_title">群组管理</string>
     <string name="group_policy_section">群组策略</string>
     <string name="group_policy_admin_only_hint">只有管理员可以更改群组策略。</string>

@@ -81,17 +81,12 @@ object HostSafety {
         // fe80::/10), site-local (RFC-1918, fec0::/10), and the wildcard
         // (0.0.0.0, ::). They miss CGNAT (100.64/10) and unique-local
         // fc00::/7, so fall through to the byte classifier for those.
-        if (address.isBlockedByPlatformClassification()) {
-            return true
-        }
+        if (address.isBlockedByPlatformClassification()) return true
         return when (address) {
             is Inet4Address -> isPrivateIpv4(toUnsignedOctets(address.address))
             is Inet6Address -> {
-                val bytes = address.address
-                val groups = hextets(bytes)
-                ipv4MappedFromGroups(groups)?.let { embedded ->
-                    return isPrivateIpv4(embedded)
-                }
+                val groups = hextets(address.address)
+                ipv4MappedFromGroups(groups)?.let { return isPrivateIpv4(it) }
                 // Match Marmot's canonical public-unicast predicate for every
                 // DNS answer before a hostname can cross the native boundary.
                 isPrivateIpv6Groups(groups)

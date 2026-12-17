@@ -18,33 +18,21 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
-import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
-import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
 import dev.ipf.whitenoise.android.share.activeAccountInvite
 import dev.ipf.whitenoise.android.share.shareAppInvite
-import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.createProfileChatGroup
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
-import dev.ipf.whitenoise.android.state.groupCreateFailureCopyable
-import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.startProfileChatErrorDetail
-import dev.ipf.whitenoise.android.state.startProfileChatErrorTitle
-import dev.ipf.whitenoise.android.state.startProfileChatFailureDetail
-import dev.ipf.whitenoise.android.state.startProfileChatFailureIsMissingSetup
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -55,158 +43,7 @@ import dev.ipf.whitenoise.android.ui.settings.AiAgentsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
 
-internal enum class NewGroupCreateStage {
-    Creating,
-}
-
 private enum class NewChatStep { NewMessage, NewGroup }
-
-/**
- * MDK created the canonical group but could not load its local chat row yet.
- * The id is safe to retain for a targeted read retry; creating again would
- * create a duplicate conversation.
- */
-internal fun createdGroupIdAfterProjectionUnavailable(error: Throwable): String? =
-    when (error) {
-        is MarmotKitException.CreatedGroupProjectionUnavailable -> error.groupIdHex
-        is MarmotKitException.CreatedGroupMemberReportUnavailable -> error.groupIdHex
-        else -> null
-    }?.takeIf { it.isNotBlank() }
-
-private fun startChatFailureReport(error: Throwable): String? =
-    if (groupCreateFailureCopyable(error)) {
-        privacySafeErrorPresentation("START_PROFILE_CHAT", error).report
-    } else {
-        null
-    }
-
-internal sealed interface StartChatAttemptResult {
-    data class Open(
-        val item: ChatListItem,
-        val newlyCreated: Boolean = true,
-    ) : StartChatAttemptResult
-
-    data class Failed(
-        val error: StartChatErrorUiState,
-    ) : StartChatAttemptResult
-}
-
-internal fun startChatErrorUiState(
-    npub: String,
-    progressHex: String,
-    error: Throwable,
-    recipientName: String?,
-    invitationRecipientName: (String) -> String? = { recipientName },
-    displayName: (String) -> String,
-): StartChatErrorUiState {
-    val invitation = startProfileChatFailureIsMissingSetup(error)
-    return StartChatErrorUiState(
-        npub = npub,
-        progressHex = progressHex,
-        detail = startProfileChatErrorDetail(error, displayName, recipientName),
-        diagnosticReport = startChatFailureReport(error),
-        recipientName = recipientName,
-        invitation = invitation,
-        missingInbox = error is MarmotKitException.MissingMemberInboxRoute,
-        title = startProfileChatErrorTitle(error, invitationRecipientName),
-    )
-}
-
-/**
- * Shared direct-chat create/retry state machine used by every profile entry
- * point. Keeping creation and the targeted authoritative read together is
- * important: a successful MLS create must retry by group id rather than
- * creating a second direct chat when projection is merely delayed (#1729).
- */
-@Suppress("TooGenericExceptionCaught", "LongParameterList")
-internal suspend fun attemptStartProfileChat(
-    npub: String,
-    progressHex: String,
-    recipientName: String?,
-    retryGroupIdHex: String? = null,
-    createGroup: suspend (String) -> String,
-    loadCreatedChatListItem: suspend (String) -> ChatListItem,
-    displayName: (String) -> String,
-    markCreateOpenStage: (String) -> Unit = {},
-    abandonCreateOpenTiming: (String) -> Unit = {},
-    diagnosticAttempt: DmCreationAttempt? = null,
-    invitationRecipientName: (String) -> String? = { recipientName },
-): StartChatAttemptResult {
-    val groupIdHex: String =
-        try {
-            retryGroupIdHex
-                ?: run {
-                    diagnosticAttempt?.record(DmCreationPhase.CREATE, DmCreationOutcome.START)
-                    markCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_START)
-                    createGroup(npub).also {
-                        diagnosticAttempt?.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
-                        markCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_RETURN)
-                    }
-                }
-        } catch (error: Throwable) {
-            val committedGroupId = createdGroupIdAfterProjectionUnavailable(error)
-            if (committedGroupId == null) diagnosticAttempt?.failed(DmCreationPhase.CREATE, error)
-            if (error is kotlinx.coroutines.CancellationException) {
-                abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
-                throw error
-            }
-            committedGroupId?.also {
-                diagnosticAttempt?.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
-                diagnosticAttempt?.failed(DmCreationPhase.PROJECTION, error)
-                markCreateOpenStage(ChatCreateOpenTiming.STAGE_MDK_CREATE_RETURN)
-            } ?: run {
-                abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CREATE_FAILED)
-                return StartChatAttemptResult.Failed(
-                    startChatErrorUiState(
-                        npub = npub,
-                        progressHex = progressHex,
-                        error = error,
-                        recipientName = recipientName,
-                        invitationRecipientName = invitationRecipientName,
-                        displayName = displayName,
-                    ),
-                )
-            }
-        }
-    return try {
-        runCatchingCancellable {
-            diagnosticAttempt?.record(DmCreationPhase.PROJECTION, DmCreationOutcome.START)
-            StartChatAttemptResult
-                .Open(
-                    loadCreatedChatListItem(groupIdHex),
-                ).also { diagnosticAttempt?.record(DmCreationPhase.PROJECTION, DmCreationOutcome.SUCCESS) }
-        }.getOrElse { error ->
-            diagnosticAttempt?.failed(DmCreationPhase.PROJECTION, error)
-            abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
-            StartChatAttemptResult.Failed(
-                projectionFailureUi(npub, progressHex, recipientName, groupIdHex, error, displayName),
-            )
-        }
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        diagnosticAttempt?.failed(DmCreationPhase.PROJECTION, cancelled)
-        abandonCreateOpenTiming(ChatCreateOpenTiming.STAGE_CANCELLED)
-        throw cancelled
-    }
-}
-
-/** Retains the committed group for read-only retry while preserving the existing failure UI. */
-private fun projectionFailureUi(
-    npub: String,
-    progressHex: String,
-    recipientName: String?,
-    groupIdHex: String,
-    error: Throwable,
-    displayName: (String) -> String,
-): StartChatErrorUiState =
-    StartChatErrorUiState(
-        npub = npub,
-        progressHex = progressHex,
-        detail = startProfileChatFailureDetail(error, displayName),
-        diagnosticReport = startChatFailureReport(error),
-        recipientName = recipientName,
-        title = AppText.Resource(R.string.couldnt_load_chats),
-        retryGroupIdHex = groupIdHex,
-    )
 
 /** Direct group launches return to Chats on Back, including after recreation. */
 @Composable
@@ -264,16 +101,14 @@ internal fun NewGroupFlow(
     onCreateSubmitted: () -> Long = { 0L },
     onCreateFlowSuperseded: () -> Unit = {},
     initialMembers: List<RecipientSearch.Candidate> = emptyList(),
-) {
-    NewGroupCreationFlow(
-        appState = appState,
-        onCreateCompletedOpen = onCreateCompletedOpen,
-        onClose = onClose,
-        onCreateSubmitted = onCreateSubmitted,
-        onCreateFlowSuperseded = onCreateFlowSuperseded,
-        initialMembers = initialMembers,
-    )
-}
+) = NewGroupCreationFlow(
+    appState,
+    onCreateCompletedOpen,
+    onClose,
+    onCreateSubmitted,
+    onCreateFlowSuperseded,
+    initialMembers,
+)
 
 /** Owns recipient presentation state per active account while native mutations retain their owner. */
 @Suppress("FunctionNaming") // Framework naming for the account-owned composable wrapper.

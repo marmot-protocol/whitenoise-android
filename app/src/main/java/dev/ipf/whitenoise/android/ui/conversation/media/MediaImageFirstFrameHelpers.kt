@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.media.Thumbhash
+import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -29,6 +30,7 @@ import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailWarmKey
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
+import dev.ipf.whitenoise.android.state.foregroundAutomaticAttachmentPolicy
 import dev.ipf.whitenoise.android.state.hasDisplayAttachmentOriginal
 import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -149,19 +151,28 @@ internal fun computeImageMaterializationPolicy(
 ): ImageMaterializationPolicy {
     val cancelledByReader =
         target.controller.automaticAttachmentDownloadSuppressed(target.messageIdHex, target.attachmentIndex)
-    val autoAllowed =
-        !target.isSeededPreview &&
-            target.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image) &&
-            !cancelledByReader
+    val accountRef = target.controller.boundAccountRef ?: target.appState.activeAccountRef
+    val livePolicy = accountRef?.let(target.appState::foregroundAutomaticAttachmentPolicy)
+    val policyHold = livePolicy?.hold(MediaAutoDownloadType.Image)
+    val liveImageAllowed =
+        if (livePolicy != null) {
+            policyHold == null
+        } else {
+            target.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
+        }
+    val autoAllowed = !target.isSeededPreview && liveImageAllowed && !cancelledByReader
+    val effectivePaused =
+        automaticDownloadsPaused ||
+            (policyHold != null && policyHold != AutomaticAttachmentHold.Disabled)
     val automaticNetworkAllowed =
         !target.isSeededPreview &&
-            shouldMaterializeAttachmentAutomatically(mine, autoAllowed, automaticDownloadsPaused)
+            shouldMaterializeAttachmentAutomatically(mine, autoAllowed, effectivePaused)
     val policyAllowsMaterialization =
         !target.isSeededPreview &&
             shouldMaterializeAttachmentAutomatically(
                 mine = mine,
                 mediaAutoDownloadAllowed = autoAllowed,
-                automaticDownloadsPaused = automaticDownloadsPaused,
+                automaticDownloadsPaused = effectivePaused,
                 hasCachedAttachment = cachedPlaintextOnEntry,
                 hasRetainedPlaintext = retainedPlaintextOnEntry,
             )

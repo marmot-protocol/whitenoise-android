@@ -164,6 +164,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 accounts = listOf(account()),
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDraftDelete),
+                appLockPersistenceDispatcher = Dispatchers.Unconfined,
             )
         val calls = LifecycleCalls()
         val marmot =

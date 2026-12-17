@@ -72,6 +72,17 @@
           "SET-072",
           "SET-102"
         ]
+      },
+      {
+        "surface": "SettingsRichRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistory.kt",
+        "anchor": "fun SettingsRichRow(",
+        "test_ids": [
+          "SET-001",
+          "SET-018",
+          "ACC-016",
+          "SET-072"
+        ]
       }
     ]
   },

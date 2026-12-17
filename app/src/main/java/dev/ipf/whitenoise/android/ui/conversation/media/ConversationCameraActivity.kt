@@ -35,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -46,6 +49,7 @@ import dev.ipf.whitenoise.android.state.ChatScreenshotPreferences
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
 import dev.ipf.whitenoise.android.ui.common.retainSecureFlag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
@@ -79,6 +83,7 @@ class ConversationCameraActivity : ComponentActivity() {
             return
         }
         cameraAdmitted = !shouldBlockForAppLock(requireForegroundAdmission = true)
+        observeAppLockAdmission()
         setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 if (cameraAdmitted) {
@@ -108,6 +113,26 @@ class ConversationCameraActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyCameraWindowSecurity()
+        reconcileAppLockAdmission()
+    }
+
+    /** Reconciles camera admission when an off-main App Lock foreground evaluation settles while resumed. */
+    private fun observeAppLockAdmission() {
+        val appLock = (application as? WhiteNoiseApplication)?.initializedAppState()?.appLock ?: return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                appLock.admissionRevision.collect { reconcileAppLockAdmission() }
+            }
+        }
+    }
+
+    /** Keeps the preview hidden while App Lock evaluates off-main, then admits or finishes once settled. */
+    private fun reconcileAppLockAdmission() {
+        val appLock = (application as? WhiteNoiseApplication)?.initializedAppState()?.appLock
+        if (!isNotificationDeviceLocked(this) && appLock?.evaluationPending == true) {
+            cameraAdmitted = false
+            return
+        }
         if (shouldBlockForAppLock(requireForegroundAdmission = true)) {
             cameraAdmitted = false
             finish()

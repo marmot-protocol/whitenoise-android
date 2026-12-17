@@ -1,24 +1,35 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HeaderShortcut
+import dev.ipf.whitenoise.android.state.ResolvedSetting
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -100,6 +111,91 @@ class ChatHeaderSettingsScreenTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(listOf(HeaderShortcut.ReadAloud), toggled)
+    }
+
+    /** The account and chat editors offer the same list: Read aloud needs a speech engine unless already checked. */
+    @Test fun editorsOfferReadAloudLikeTheDevicePage() {
+        val withoutReadAloud = HeaderShortcut.entries - HeaderShortcut.ReadAloud
+        assertEquals(HeaderShortcut.entries, offeredHeaderShortcuts(emptyList(), readAloudAvailable = true))
+        val searchOnly = listOf(HeaderShortcut.Search)
+        assertEquals(withoutReadAloud, offeredHeaderShortcuts(searchOnly, readAloudAvailable = false))
+        assertEquals(
+            HeaderShortcut.entries,
+            offeredHeaderShortcuts(listOf(HeaderShortcut.ReadAloud), readAloudAvailable = false),
+        )
+    }
+
+    /** Closing a reopened dialog cannot undo the previous save when its value arrives during the visit. */
+    @Test fun dismissingAnUntouchedEditorKeepsTheNewlyCommittedShortcuts() {
+        var saved by mutableStateOf(listOf(HeaderShortcut.Search))
+        val edits = mutableListOf<List<HeaderShortcut>?>()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        rule.setUiOtherContent {
+            HeaderShortcutsEditor.Editor(
+                ScopedSettingEditRequest(
+                    explicit = saved,
+                    parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                    onDismiss = {},
+                    onSelect = { edits += it },
+                ),
+            )
+        }
+
+        rule.runOnIdle { saved = listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute) }
+        rule.onNodeWithTag("chatHeader.mute").assertIsOn()
+        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+        rule.runOnIdle { assertEquals(emptyList<List<HeaderShortcut>?>(), edits) }
+    }
+
+    /** Two toggles delivered in one frame both contribute to the saved shortcut order. */
+    @Test fun rapidEditorTogglesKeepBothChoices() {
+        val edits = mutableListOf<List<HeaderShortcut>?>()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        rule.setUiOtherContent {
+            HeaderShortcutsEditor.Editor(
+                ScopedSettingEditRequest(
+                    explicit = null,
+                    parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                    onDismiss = {},
+                    onSelect = { edits += it },
+                ),
+            )
+        }
+        val search = rule.onNodeWithTag("chatHeader.search").fetchSemanticsNode().config[SemanticsActions.OnClick]
+        val mute = rule.onNodeWithTag("chatHeader.mute").fetchSemanticsNode().config[SemanticsActions.OnClick]
+        rule.runOnIdle {
+            checkNotNull(search.action).invoke()
+            checkNotNull(mute.action).invoke()
+        }
+        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+
+        rule.runOnIdle { assertEquals(listOf(listOf(HeaderShortcut.Search, HeaderShortcut.MuteUnmute)), edits) }
+    }
+
+    /** Toggles made before the Activity is recreated are still saved when the restored dialog closes. */
+    @Test fun editsSurviveActivityRecreation() {
+        val edits = mutableListOf<List<HeaderShortcut>?>()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            WhiteNoiseTheme {
+                HeaderShortcutsEditor.Editor(
+                    ScopedSettingEditRequest(
+                        explicit = listOf(HeaderShortcut.Search),
+                        parent = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null),
+                        onDismiss = {},
+                        onSelect = { edits += it },
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithTag("chatHeader.search").performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("chatHeader.search").assertIsOff()
+        rule.onNodeWithText(context.getString(R.string.done)).performClick()
+
+        rule.runOnIdle { assertEquals(listOf(emptyList<HeaderShortcut>()), edits) }
     }
 
     /** Mounts the stateless screen under controlled theme, direction, text scale and chosen shortcuts. */

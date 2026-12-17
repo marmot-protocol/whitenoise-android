@@ -21,8 +21,8 @@ class ChatDepartureSuccessorTest {
             val answer =
                 async(start = CoroutineStart.UNDISPATCHED) { chooseDepartureSuccessor(ui, target, listOf(first)) }
             assertSame(first, ui.selected)
-            checkNotNull(ui.decision).answer.complete(first)
-            assertSame(first, answer.await())
+            checkNotNull(ui.decision).answer.complete(DepartureChoice.Selected(first))
+            assertSame(first, (answer.await() as DepartureChoice.Selected).member)
             assertNull(ui.decision)
         }
 

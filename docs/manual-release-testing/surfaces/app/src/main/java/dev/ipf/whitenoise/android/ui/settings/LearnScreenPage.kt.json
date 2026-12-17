@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnArtwork(",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnHeroLayout(",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnRowIcon(",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -33,7 +33,7 @@
         "anchor": "fun LearnRowLine(",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "anchor": "fun LearnScreenBody(",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -52,7 +52,7 @@
         "test_ids": [
           "SET-071",
           "ONB-032",
-          "SET-103"
+          "SET-121"
         ]
       }
     ],
@@ -63,7 +63,7 @@
         "anchor": "R.string.chats",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -89,7 +89,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.gestures_title",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -105,7 +105,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_open_link_failed",
         "test_ids": [
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -122,7 +122,7 @@
         "anchor": "R.string.learn_try_it",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       },
       {
@@ -131,7 +131,7 @@
         "anchor": "R.string.settings",
         "test_ids": [
           "SET-071",
-          "SET-103"
+          "SET-121"
         ]
       }
     ]

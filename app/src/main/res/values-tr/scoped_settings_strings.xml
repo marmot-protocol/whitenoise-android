@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Sohbet varsayılanları</string>
+    <string name="scoped_setting_save_failed">Ayar kaydedilemedi. Tekrar dene.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">%1$d sohbette özelleştirildi</item>
+        <item quantity="other">%1$d sohbette özelleştirildi</item>
+    </plurals>
+    <string name="setting_on">Açık</string>
+    <string name="setting_off">Kapalı</string>
+    <string name="setting_default_value">Varsayılan · %1$s</string>
+    <string name="setting_from_device">Cihazdan</string>
+    <string name="setting_from_account">Hesaptan</string>
+    <string name="setting_this_chat">Bu sohbet</string>
+</resources>
