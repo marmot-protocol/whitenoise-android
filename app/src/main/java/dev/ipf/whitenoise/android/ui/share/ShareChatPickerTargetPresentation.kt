@@ -13,10 +13,13 @@ internal data class ShareChatPickerTargetPresentation(
     val item: ChatListItem,
     val title: String,
     private val names: List<String>,
-    private val keys: List<String>,
+    private val accountKeys: List<String>,
 ) {
-    /** Use the same name comparison and key threshold as Forward and settings. */
-    fun matches(query: PickerQuery): Boolean = names.any(query::matchesName) || keys.any(query::matchesKey)
+    /** A pasted npub can identify a DM before its key label loads. Group IDs are never account keys. */
+    fun matches(query: PickerQuery): Boolean =
+        names.any(query::matchesName) ||
+            query.matchesKey(item.group.groupIdHex) ||
+            accountKeys.any(query::matchesAccount)
 }
 
 /** An unnamed pair can borrow a visible title and avatar even when the engine classifies it as a group. */
@@ -76,8 +79,6 @@ internal fun shareTargetPresentation(
         item = item,
         title = title,
         names = humanSearchValues,
-        keys =
-            (listOf(item.group.groupIdHex) + searchableAccounts.flatMap { it.identity })
-                .distinct(),
+        accountKeys = searchableAccounts.flatMap { it.identity }.distinct(),
     )
 }

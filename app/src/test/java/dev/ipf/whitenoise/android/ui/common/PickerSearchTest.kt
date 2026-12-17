@@ -90,6 +90,32 @@ class PickerSearchTest {
         assertEquals(fallback, entityPickerRows(fallback, PickerQuery(npub.take(8))))
     }
 
+    /** Share initially has the peer ID alone while the display key loads off the main thread. */
+    @Test fun pastedNpubMatchesAnUncachedPeerButNeverAnIdenticalGroupId() {
+        val id = "d".repeat(64)
+        val dm =
+            ChatListItem(
+                group = group(id),
+                latest = null,
+                otherMemberAccount = hex,
+                memberCount = 2,
+                memberSnapshot = null,
+                projection = chatRow(id),
+            )
+        val aliases = mapOf(hex to ShareAccountAliases("Maya", listOf("Maya"), listOf(hex)))
+        val query = PickerQuery(npub)
+        assertTrue(shareTargetPresentation(dm, aliases, GroupTitleCopy.Default).matches(query))
+
+        val room =
+            dm.copy(
+                group = group(hex),
+                projection = chatRow(hex).copy(conversationKind = ChatConversationKindFfi.GROUP),
+            )
+        val target = shareTargetPresentation(room, aliases, GroupTitleCopy.Default)
+        assertFalse(target.matches(query))
+        assertTrue(target.matches(PickerQuery(hex)))
+    }
+
     /** A two-person group can retain a peer presentation without becoming a searchable DM. */
     @Test fun projectedGroupDoesNotIndexItsMembersOrAStaleDirectChatPeer() {
         val owner = "c".repeat(64)
