@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
+import dev.ipf.whitenoise.android.ui.common.rememberThemeBackdrop
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.time.LocalDate
 import java.time.ZoneId
@@ -259,6 +260,7 @@ private fun GlobalAttachmentGrid(
             ),
         horizontalArrangement = Arrangement.spacedBy(LibraryGridGap),
         verticalArrangement = Arrangement.spacedBy(LibraryGridGap),
+        backdrop = rememberThemeBackdrop(),
     ) {
         sections.forEachIndexed { index, section ->
             stickyHeader(key = "section-$index-${section.key}", contentType = "section") {

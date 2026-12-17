@@ -32,9 +32,8 @@ class AnimatedGroupAvatarTest {
 
     private val owner = TestOwner()
 
-    /** Stop playback while Compose is still running so group demand cannot block later inline GIF tests. */
-    @After
-    fun releaseGroupPlayback() {
+    /** Let pending avatar decodes release their place before the Compose test clock shuts down. */
+    @After fun releaseAvatarPlayback() {
         composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
         composeRule.waitUntil {
             groupAvatarAnimationPermits.availablePermits == MAX_PLAYING_GROUP_AVATARS &&
@@ -42,7 +41,6 @@ class AnimatedGroupAvatarTest {
         }
     }
 
-    /** Mount one more source than the limit and background the owner before unmounting to isolate lifecycle cleanup. */
     @Test fun visibleGroupSourcesAreBoundedAndBackgroundReleasesAllSlots() {
         var reads = 0
         var mounted by mutableStateOf(true)
@@ -72,7 +70,6 @@ class AnimatedGroupAvatarTest {
         composeRule.runOnIdle { mounted = false }
     }
 
-    /** A decoder failure must free the source permit without retrying the same visible avatar in a loop. */
     @Test fun failedDecoderReleasesItsSlotAndLeavesStaticFallback() {
         var reads = 0
         composeRule.setContent {
@@ -96,7 +93,6 @@ class AnimatedGroupAvatarTest {
         assertEquals(1, reads)
     }
 
-    /** A valid GIF header alone must not consume the shared animation decoder for a static image. */
     @Test fun singleFrameGifNeverOpensAnAnimationSession() {
         var reads = 0
         var decodes = 0
@@ -129,7 +125,6 @@ class AnimatedGroupAvatarTest {
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
-    /** Reduced motion should skip even the encoded byte read while the host is resumed. */
     @Test fun reducedMotionNeverReadsGroupBytes() {
         var reads = 0
         composeRule.setContent {
@@ -151,7 +146,6 @@ class AnimatedGroupAvatarTest {
         assertEquals(MAX_PLAYING_GROUP_AVATARS, groupAvatarAnimationPermits.availablePermits)
     }
 
-    /** The review header should request the animation even when a static group image is already available. */
     @Test fun groupActionReviewRetainsTheGroupPlaybackPolicy() {
         var reads = 0
         composeRule.setContent {
@@ -175,7 +169,6 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    /** Exercise a group rendered by the shared person row with both a thumbnail and an animation source. */
     @Test fun contactRowsForwardGroupAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
@@ -199,7 +192,6 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    /** Verify the compact profile strip resolves a visible group’s animation alongside its static thumbnail. */
     @Test fun profileSharedGroupStripForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {
@@ -226,7 +218,6 @@ class AnimatedGroupAvatarTest {
         composeRule.waitUntil { reads == 1 }
     }
 
-    /** Cover the full groups-in-common view separately because it renders its own list rows. */
     @Test fun profileSharedGroupListForwardsAnimationAdmission() {
         var reads = 0
         composeRule.setContent {

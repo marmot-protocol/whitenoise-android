@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 
@@ -116,18 +117,26 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
     )
 }
 
-/** Shows the model choice a prompt to these recipients would wait on, with its recovery actions. */
+/** Reads the live draft text only while at least one agent model change is tracked. */
+private fun trackedDraftText(
+    progress: AgentRequestProgress,
+    textState: ComposerTextState,
+): String = if (progress.trackedModelAgents.isNotEmpty()) textState.valueState.value.text else ""
+
+/** Shows the model choice a prompt to these recipients would wait on, reading the draft inside this status scope. */
 @Composable
 @Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
 internal fun ComposerAgentModelStatus(
     controller: ConversationController,
-    mentionedAgents: Set<String>,
+    target: TargetAgent?,
+    textState: ComposerTextState,
     sessions: Map<String, AgentSelectorRead>,
     canFollowUp: Boolean,
 ) {
     if (controller.editingMessageId != null) return
     val progress = rememberAgentRequestProgress(controller)
-    val recipients = controller.modelChangesForPrompt(progress, mentionedAgents)
+    val mentionedAgents = rememberComposerModelMentions(controller, target, trackedDraftText(progress, textState))
+    val recipients = controller.modelChangesForPrompt(progress, mentionedAgents.orEmpty())
     val singleRecipientCanFollowUp = canFollowUp && recipients.size == 1
     val selected =
         recipients.firstOrNull {

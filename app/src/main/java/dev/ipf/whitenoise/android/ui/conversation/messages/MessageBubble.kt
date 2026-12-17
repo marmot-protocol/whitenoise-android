@@ -126,10 +126,8 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDeta
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
 import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberLocalReactionMotion
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
-import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
-import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
+import dev.ipf.whitenoise.android.ui.conversation.replies.TimelineReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyQuoteAccessibilityText
-import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.isBareLocationShare
 import dev.ipf.whitenoise.android.ui.conversation.share.isContactShareCaption
@@ -1676,39 +1674,14 @@ internal fun MessageBubble(
                                 ),
                             propagateMinConstraints = true,
                         ) {
-                            ReplyPreviewCard(
+                            TimelineReplyPreviewCard(
+                                preview = preview,
+                                mine = mine,
                                 appState = appState,
                                 receivedEmoji = replyReceivedEmoji,
-                                senderTitle =
-                                    if (preview.originalUnavailable) {
-                                        ""
-                                    } else {
-                                        senderTitleForReply(preview.sender, appState)
-                                    },
-                                isOwn =
-                                    if (preview.originalUnavailable) {
-                                        mine
-                                    } else {
-                                        isOwnReplySender(preview.sender, appState)
-                                    },
-                                body = preview.body,
-                                mediaKind = preview.mediaKind,
-                                mediaFileName = preview.mediaFileName,
-                                mediaType = preview.mediaType,
-                                originalUnavailable = preview.originalUnavailable,
-                                warning = preview.warning,
                                 onClick = {
                                     if (!textSelectionMode) onReplyPreviewClick(item)
                                 },
-                                onDismiss = null,
-                                // Fill the content width: in the text bubble the
-                                // column is sized to its widest child (IntrinsicSize.Max
-                                // below) so the quote matches the bubble instead of
-                                // hugging its own text; above a media card it lines up
-                                // with the media width. A short quote + short reply
-                                // still keeps a narrow bubble because the widest child
-                                // is then small.
-                                fillWidth = true,
                                 mentionDisplayName =
                                     remember(appState, appState.profileRevisionForCompose) {
                                         { bech32: String -> appState.mentionDisplayName(bech32) }

@@ -297,30 +297,33 @@ class VideoAttachmentCacheStateTest {
 
     /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
     @Test fun cachedPosterSkipsPosterFrameExtraction() {
-        val source = mainSource("ui/conversation/media/MediaVideo.kt")
-        val bubbleStart = source.indexOf("internal fun MediaVideoBubble(")
-        val bubbleEnd = source.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
+        val bubbleSource = mainSource("ui/conversation/media/MediaVideo.kt")
+        val bubbleStart = bubbleSource.indexOf("internal fun MediaVideoBubble(")
+        val bubbleEnd = bubbleSource.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
         check(bubbleStart >= 0 && bubbleEnd > bubbleStart) {
             "Could not locate MediaVideoBubble boundaries in MediaVideo.kt; update this regression test"
         }
-        val bubble = source.substring(bubbleStart, bubbleEnd)
-        val needsPoster = bubble.indexOf("val needsPoster = posterBitmap == null")
-        val posterExtraction = bubble.indexOf("withContext(Dispatchers.IO)", startIndex = needsPoster)
+        val bubble = bubbleSource.substring(bubbleStart, bubbleEnd)
         assertTrue(
-            "MediaVideoBubble must decide whether it needs a poster before leaving the Compose thread",
+            "MediaVideoBubble must load posters through the shared bucket-aware rememberVideoTileLoadState",
+            "rememberVideoTileLoadState(" in bubble,
+        )
+        val posterProbe = mainSource("ui/conversation/media/ReceivedVideoPoster.kt")
+        val needsPoster = posterProbe.indexOf("val needsPoster = state.needsPosterFor(requestedMaxEdgePx)")
+        val posterExtraction = posterProbe.indexOf("withContext(Dispatchers.IO)", startIndex = needsPoster)
+        assertTrue(
+            "ReceivedVideoPoster must decide whether it needs a poster before leaving the Compose thread",
             needsPoster >= 0 && posterExtraction > needsPoster,
         )
         assertTrue(
-            "the video bubble passes its cached-poster decision to the probe",
-            Regex("""probeVideoPoster\(\s*f,\s*needsPoster,\s*domain\)""").containsMatchIn(bubble),
+            "the video poster effect passes its cached-poster decision and bucket size to the probe",
+            Regex("""probeVideoPoster\(\s*file,\s*needsPoster,\s*domain,\s*requestedMaxEdgePx\)""")
+                .containsMatchIn(posterProbe),
         )
-        val posterProbe = mainSource("ui/conversation/media/ReceivedVideoPoster.kt")
         assertTrue(
-            "the probe forwards the same decision to the isolated decoder while reading duration",
-            Regex(
-                """IsolatedMediaDecoder\.probe\(\s*file,\s*MediaPipeline\.THUMBNAIL_MAX_EDGE_PX,""" +
-                    """\s*needsPoster,\s*domain\)""",
-            ).containsMatchIn(posterProbe),
+            "the probe forwards the same decision and bucket size to the isolated decoder while reading duration",
+            Regex("""IsolatedMediaDecoder\.probe\(\s*file,\s*maxEdgePx,\s*needsPoster,\s*domain\)""")
+                .containsMatchIn(posterProbe),
         )
     }
 

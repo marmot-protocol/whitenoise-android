@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.account
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -47,6 +50,31 @@ class ProfileHeaderScrollTest {
         }
         composeRule.runOnIdle {
             assertTrue(behavior.state.contentOffset < 0f)
+            count = 0
+        }
+        composeRule.runOnIdle { assertEquals(0f, behavior.state.contentOffset, 0f) }
+    }
+
+    /** The restored media grid reports its actual position before any gesture. */
+    @Test fun restoredGridTracksTheLimitAndResetsWhenItsItemsDisappear() {
+        var count by mutableStateOf(30)
+        lateinit var behavior: TopAppBarScrollBehavior
+        composeRule.setUiOtherContent {
+            behavior = TopAppBarDefaults.pinnedScrollBehavior()
+            behavior.state.heightOffsetLimit = -64f
+            CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
+                val grid = rememberLazyGridState(initialFirstVisibleItemIndex = 6)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.height(180.dp).trackWhiteNoiseHeader(grid),
+                    state = grid,
+                ) {
+                    items(count) { Text("Tile $it", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(-64f, behavior.state.contentOffset, 0f)
             count = 0
         }
         composeRule.runOnIdle { assertEquals(0f, behavior.state.contentOffset, 0f) }

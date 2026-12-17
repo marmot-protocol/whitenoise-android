@@ -707,6 +707,7 @@ class WhiteNoiseAppState private constructor(
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
         attachmentPermissionRefresh.invalidateRuntime(null)
+        maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
     }
 
     private val bootstrapRuntime = BootstrapRuntimeCoordinator<AppMarmotRuntime>(nativeContext = Dispatchers.IO)
@@ -906,7 +907,7 @@ class WhiteNoiseAppState private constructor(
     var retainedAccountReactivationRef by mutableStateOf<String?>(null)
         private set
 
-    private val accountInventory = AccountInventory(initialAccounts)
+    private val accountInventory = AccountInventory(initialAccounts) { syncMaintenanceAccounts(it) }
     internal val retentionWakes = RetentionWakeSchedule(appContext)
     internal val peerKeyChanges = PeerKeyChanges()
     internal val authoritativeAccounts = accountInventory.authoritativeAccounts
@@ -1595,6 +1596,9 @@ class WhiteNoiseAppState private constructor(
             activation = AccountSessionActivation(),
         )
     }
+    internal val maintenanceLifecycle =
+        newMaintenanceLifecycle(marmotIoDispatcher, initialMarmotRuntime, initialAccounts)
+
     internal val pushWakeRecovery: PushWakeRecoveryController =
         PushWakeRecoveryController(
             pushTokenStore = pushTokenStore,
@@ -1603,50 +1607,7 @@ class WhiteNoiseAppState private constructor(
             schedulePushWakeRecovery = schedulePushWakeRecovery,
             notificationScope = notificationScope,
             catchUpWindow = localNotificationPresenter.catchUpWindow,
-            host =
-                object : PushWakeRecoveryHost {
-                    override val activeAccountRef get() = this@WhiteNoiseAppState.activeAccountRef
-                    override val runtimeGeneration get() = this@WhiteNoiseAppState.runtimeGeneration
-                    override val phase get() = this@WhiteNoiseAppState.phase
-                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
-                    override val bootstrapCompleted get() = this@WhiteNoiseAppState.bootstrapCompleted
-                    override val networkNotificationRecoverySuppressed
-                        get() = this@WhiteNoiseAppState.networkNotificationRecoverySuppressed
-                    override val validatedConnectivityRecoveryGeneration
-                        get() = network.validatedConnectivityRecoveryGenerationMutable.value
-                    override val networkRecoveryActive get() = notificationNetworkRecovery.isActive()
-
-                    @Suppress("MaxLineLength")
-                    override fun captureNetworkGeneration(): Long = network.connectivitySignalOwner.captureNetworkGeneration()
-
-                    @Suppress("MaxLineLength")
-                    override fun isNetworkGenerationCurrent(generation: Long): Boolean = network.connectivitySignalOwner.isNetworkGenerationCurrent(generation)
-
-                    override fun recordStartupRelayCatchUpReady() = performanceTrace.recordStartupRelayCatchUpReady()
-
-                    override suspend fun <T> marmotTransfer(
-                        traceSection: String,
-                        block: suspend MarmotInterface.() -> T,
-                    ): T = this@WhiteNoiseAppState.marmotTransfer(traceSection, block)
-
-                    @Suppress("MaxLineLength")
-                    override fun notificationRuntimeRecoveryGeneration(): Long = this@WhiteNoiseAppState.notificationRuntimeRecoveryGeneration()
-
-                    override fun notificationRuntimeRecoveryAllowed(generation: Long): Boolean =
-                        this@WhiteNoiseAppState.notificationRuntimeRecoveryAllowed(generation)
-
-                    override suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(): Boolean =
-                        this@WhiteNoiseAppState.ensureNotificationRuntimeStartedAndAwaitPushDrain()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun ensureNotificationRuntimeStarted(): Boolean = this@WhiteNoiseAppState.ensureNotificationRuntimeStarted()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun syncNativePushRegistrationIfEnabled(): Boolean = this@WhiteNoiseAppState.syncNativePushRegistrationIfEnabled()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun isNativePushAlreadySyncedForCurrentToken(token: String) = notificationDelivery.isAlreadySyncedForCurrentToken(token)
-                },
+            host = pushWakeRecoveryHost { notificationNetworkRecovery.isActive() },
         )
 
     /** Native identity commands and lifecycle transitions share the account-session owner. */
@@ -1716,6 +1677,7 @@ class WhiteNoiseAppState private constructor(
     /** Publishes shared visibility to the platform write guard, visible reads and dictation diagnostics. */
     private fun publishNotificationSuppression(next: NotificationSuppression) {
         suppression = next
+        maintenanceLifecycle.setAppInForeground(next.inForeground)
         conversationReadVisibilityState.value = next
         dictationDiagnosticLifecycle.originVisibility({ conversationDictation }) {
             isConversationDictationOriginVisible(it.accountRef, it.groupIdHex)
@@ -2198,6 +2160,7 @@ class WhiteNoiseAppState private constructor(
             ),
         )
         runtimeGeneration = state.runtimeGeneration
+        notifyMaintenanceRuntimeGenerationChanged(state.runtimeGeneration)
     }
 
     /** Fences runtime recovery and drains account subscriptions before the destructive engine wipe. */
@@ -2750,6 +2713,7 @@ class WhiteNoiseAppState private constructor(
             afterAuditRuntimeStart(runtime.marmot)
             runtime.marmot.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
             runtimeMirrors.attention.start(this, runtime.marmot)
+            notifyMaintenanceRuntimeStarted(runtime.marmot)
         }
     }
 
@@ -2792,40 +2756,40 @@ class WhiteNoiseAppState private constructor(
 
     /** Re-establishes receiver readiness within the reconnect budget before admitting native catch-up. */
     private suspend fun ensureNotificationReceiverForNetworkReconnect(): Boolean {
-        if (!bootstrapCompleted) bootstrap()
-        if (!bootstrapCompleted || networkNotificationRecoverySuppressed) return false
-        localNotificationPresenter.ensureChannels()
-        refreshLocalNotificationPermission()
-        val receiverReady =
-            awaitNotificationReceiverForStartupWithin(
-                timeoutMillis =
-                    minOf(
-                        notificationReceiverTimeoutMillis(),
-                        NOTIFICATION_NETWORK_RECOVERY_RECEIVER_TIMEOUT_MILLIS,
-                    ),
-            )
-        if (receiverReady && !networkNotificationRecoverySuppressed) {
-            if (accounts.isEmpty()) refreshAccounts()
-            if (!networkNotificationRecoverySuppressed && notificationReceiverActive.value) {
-                refreshLocalNotificationSettings()
-                pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+        val lease = maintenanceLifecycle.acquireWakeLease()
+        try {
+            if (!bootstrapCompleted) bootstrap()
+            if (!bootstrapCompleted || networkNotificationRecoverySuppressed) return false
+            localNotificationPresenter.ensureChannels()
+            refreshLocalNotificationPermission()
+            val receiverReady =
+                awaitNotificationReceiverForStartupWithin(
+                    timeoutMillis =
+                        minOf(
+                            notificationReceiverTimeoutMillis(),
+                            NOTIFICATION_NETWORK_RECOVERY_RECEIVER_TIMEOUT_MILLIS,
+                        ),
+                )
+            if (receiverReady && !networkNotificationRecoverySuppressed) {
+                if (accounts.isEmpty()) refreshAccounts()
+                if (!networkNotificationRecoverySuppressed && notificationReceiverActive.value) {
+                    refreshLocalNotificationSettings()
+                    pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+                }
             }
+            return receiverReady &&
+                !networkNotificationRecoverySuppressed &&
+                notificationReceiverActive.value &&
+                notificationJob.isActive()
+        } finally {
+            maintenanceLifecycle.releaseWakeLease(lease)
         }
-        return receiverReady &&
-            !networkNotificationRecoverySuppressed &&
-            notificationReceiverActive.value &&
-            notificationJob.isActive()
     }
 
     /** Starts push catch-up with the drain waiter armed before the runtime can emit an update. */
+    @Suppress("MaxLineLength")
     suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMs: Long = NOTIFICATION_PUSH_DRAIN_TIMEOUT_MILLIS): Boolean =
-        awaitNotificationPushDrain(
-            sequenceBeforeStart = notificationDrainSequence.get(),
-            notificationDrainSignals = notificationDrainSignals,
-            timeoutMs = timeoutMs,
-            startRuntime = ::ensureNotificationRuntimeStarted,
-            keepConnected = { backgroundConnectionEnabled },
-        )
+        ensureNotificationPushDrainImpl(timeoutMs)
 
     private val profileSignUp =
         AppProfileSignUp(
@@ -4420,21 +4384,20 @@ class WhiteNoiseAppState private constructor(
         appStateDebug { "default notification permission prompt launched" }
     }
 
+    /** Records the one-time notification-enable attempt asynchronously so Main never blocks on disk fsync. */
     fun markDefaultNotificationsEnableAttempted() {
         defaultNotificationPermissionPromptInFlight = false
         if (defaultNotificationsEnableAttempted) return
         defaultNotificationsEnableAttempted = true
-        preferences.edit().putBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, true).commit()
+        preferences.edit().putBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, true).apply()
         appStateDebug { "default notifications enable attempted" }
     }
 
+    /** Records that the one-time disappearing-messages tooltip has been shown without blocking Main. */
     fun markDisappearingTooltipShown() {
         if (disappearingTooltipShown) return
         disappearingTooltipShown = true
-        // commit() (not apply()) so the flag is on disk before we return — the
-        // mark-before-show ordering means an apply()'s async write losing a
-        // process-death race would re-arm the one-time tooltip on next launch.
-        preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).commit()
+        preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).apply()
     }
 
     /**

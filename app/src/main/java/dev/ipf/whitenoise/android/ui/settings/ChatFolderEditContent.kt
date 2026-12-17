@@ -32,7 +32,6 @@ import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -54,8 +53,7 @@ internal fun ChatFolderEditContent(
     onUnreadMentionsOnlyChange: (Boolean) -> Unit,
     onDirectChatsOnlyChange: (Boolean) -> Unit,
     onPinnedOnlyChange: (Boolean) -> Unit,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onRulesChange: (SmartFolderFilter.Group) -> Unit,
     onShowWhenEmptyChange: (Boolean) -> Unit = {},
     onSortChange: (ChatFolderSort) -> Unit = {},
@@ -83,7 +81,6 @@ internal fun ChatFolderEditContent(
             SmartFolderRulePanel(
                 state = SmartFolderPanelState(state.advancedRules, state.smartRoot, state.hasSimpleRules()),
                 people = people,
-                resolveKey = resolveKey,
                 onChange = onRulesChange,
                 onIncludeAll = { onIncludeAllChange(true) },
             ) {

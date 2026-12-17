@@ -40,18 +40,24 @@ internal fun pendingVideoPosterFrame(
     return PendingVideoPosterFrame(result?.poster, result?.durationMs ?: 0L)
 }
 
-/** Owns a poster until the pending tile can accept it, including cancellation at dispatcher handoff. */
+/** Owns a poster decoded at [maxEdgePx] until the pending tile can accept it, including cancellation at handoff. */
 internal suspend fun decodePendingVideoPosterBitmap(
     bytes: ByteArray,
-    extract: (ByteArray) -> Bitmap? = ::extractPendingVideoPosterBitmap,
+    maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+    extract: (ByteArray) -> Bitmap? = { extractPendingVideoPosterBitmap(it, maxEdgePx) },
 ): Bitmap? =
     dev.ipf.whitenoise.android.media.decodeOwnedMedia(
         decode = { extract(bytes) },
         discard = { it.recycle() },
     )
 
-private fun extractPendingVideoPosterBitmap(bytes: ByteArray): Bitmap? =
+/** Extracts a single scaled poster frame from queued upload [bytes]. */
+private fun extractPendingVideoPosterBitmap(
+    bytes: ByteArray,
+    maxEdgePx: Int,
+): Bitmap? =
     pendingVideoPosterFrame(
         bytes,
         extractPoster = true,
+        maxEdgePx = maxEdgePx,
     ).bitmap
