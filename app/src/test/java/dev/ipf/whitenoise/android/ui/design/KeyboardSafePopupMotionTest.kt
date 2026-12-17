@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,6 +35,7 @@ class KeyboardSafePopupMotionTest {
         val ownsBack = mutableStateOf(true)
         var registered = false
         var mounted = false
+        var compositions = 0
         rule.setContent {
             KeyboardSafePopup(
                 expanded = true,
@@ -44,8 +46,9 @@ class KeyboardSafePopupMotionTest {
                     val unregister: () -> Unit = { registered = false }
                     unregister
                 },
-                ownsBack = ownsBack.value,
+                ownsBack = { ownsBack.value },
             ) {
+                SideEffect { compositions++ }
                 DisposableEffect(Unit) {
                     mounted = true
                     onDispose { mounted = false }
@@ -53,11 +56,14 @@ class KeyboardSafePopupMotionTest {
                 Box(Modifier.size(100.dp))
             }
         }
+        val beforeHandoff =
+            rule.runOnIdle {
+                assertEquals(true, registered)
+                ownsBack.value = false
+                compositions
+            }
         rule.runOnIdle {
-            assertEquals(true, registered)
-            ownsBack.value = false
-        }
-        rule.runOnIdle {
+            assertEquals("Back ownership alone must not recompose the menu", beforeHandoff, compositions)
             assertEquals(true, mounted)
             assertEquals(false, registered)
         }

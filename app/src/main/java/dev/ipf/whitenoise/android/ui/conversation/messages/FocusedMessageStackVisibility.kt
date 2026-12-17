@@ -45,7 +45,7 @@ internal fun menuKeyboardVisible(lift: FocusedMessageLift): Boolean {
     val showing by remember(ime, density) {
         derivedStateOf(structuralEqualityPolicy()) { ime.getBottom(density) > 0 }
     }
-    return !lift.handoffPending && !lift.handedOff && showing
+    return !lift.handoffStarted && showing
 }
 
 /** A refused keyboard hide cannot strand an invisible, inaccessible menu. */
@@ -82,7 +82,7 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
 internal fun focusedStackDrawable(
     stackVisible: Boolean,
     lift: FocusedMessageLift,
-): Boolean = (stackVisible || lift.handoffPending || lift.handedOff) && lift.ready
+): Boolean = (stackVisible || lift.handoffStarted) && lift.ready
 
 /**
  * Hides or reveals the lifted stack without changing its layout geometry. The stack's first visible draw is an open
@@ -185,7 +185,7 @@ internal fun Modifier.focusedChromeMotion(
     val editMotion = LocalComposerEditMotion.current
     return graphicsLayer {
         val handedOff = lift.handedOff
-        val leaving = handedOff || lift.handoffPending
+        val leaving = lift.handoffStarted
         val travelAlpha = if (leaving) editMotion?.popupChromeAlpha() ?: 0f else 1f
         val chromePresence =
             if (leaving) {

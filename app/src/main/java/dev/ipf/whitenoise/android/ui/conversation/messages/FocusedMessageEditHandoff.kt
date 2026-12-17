@@ -136,7 +136,7 @@ internal fun rememberFocusedEditHandoff(
         val flight = editMotion?.flight
         if (editMotion != null && flight != null) {
             flight.fromPopup = true
-            lift.handoffPending = true
+            lift.handoffStarted = true
             editMotion.attachHandoffScrim(scrimColor)
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 // A slow first editor layout can otherwise consume the entire fade between two popup draws.

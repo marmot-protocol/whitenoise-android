@@ -124,7 +124,7 @@ class ComposerEditStartCoverageTest {
                 .toPixelMap()[8, 8]
                 .red
         assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA, brightness(), 0.02f)
-        composeRule.runOnIdle { lift.handoffPending = true }
+        composeRule.runOnIdle { lift.handoffStarted = true }
         assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA, brightness(), 0.02f)
         composeRule.runOnIdle { presence.value = 0.5f }
         assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA * 0.5f, brightness(), 0.02f)
@@ -245,7 +245,7 @@ class ComposerEditStartCoverageTest {
         runBlocking {
             val lift = FocusedMessageLift(source = null, motionEnabled = true)
             lift.present()
-            lift.handoffPending = true
+            lift.handoffStarted = true
             val frame = BubbleFrameHandoff()
             val view =
                 object : View(ApplicationProvider.getApplicationContext()) {
@@ -269,6 +269,8 @@ class ComposerEditStartCoverageTest {
             assertTrue(frame.isReleased)
             waiting.join()
             assertTrue(lift.handedOff)
+            assertTrue(lift.handoffStarted)
+            assertTrue(focusedStackDrawable(stackVisible = false, lift = lift))
             assertTrue(lift.shouldSkipPreviewDraw(200f, 60f))
         }
 

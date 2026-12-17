@@ -196,7 +196,7 @@ internal fun FocusedMessageActions(
         expanded = true,
         onDismissRequest = onDismiss,
         consumeBack = showingAllActions::collapseFullActionSet,
-        ownsBack = !lift.handoffPending && !lift.handedOff,
+        ownsBack = { !lift.handoffStarted },
         popupPositionProvider = FocusedMessageOverlayFrameProvider,
         animateWindowContent = false,
         scrimModifier = focusedMessageScrim(lift),
@@ -248,7 +248,7 @@ internal fun FocusedMessageActions(
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = focusedStackDrawable(stackVisible, lift)
-            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff && !lift.handoffPending
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handoffStarted
             Column(
                 modifier =
                     Modifier
@@ -561,7 +561,7 @@ internal fun rememberFocusedMessagePopupMotion(
             onDismiss()
         },
         presentationReady = lift.motionStarted,
-        dismissEnabled = { !lift.handoffPending && !lift.handedOff },
+        dismissEnabled = { !lift.handoffStarted },
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
     )

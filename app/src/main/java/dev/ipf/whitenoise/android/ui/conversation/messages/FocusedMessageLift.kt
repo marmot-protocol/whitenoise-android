@@ -96,16 +96,16 @@ internal class FocusedMessageLift(
     /** The commands can fade on tap while the popup still owns the message picture. */
     val editControlsAlpha = Animatable(1f)
 
-    /** Retire input immediately while the popup still owns the picture. */
-    var handoffPending by mutableStateOf(false)
+    /** Retire input once on tap. Only drawing should observe the later change in picture ownership. */
+    var handoffStarted by mutableStateOf(false)
     var handedOff by mutableStateOf(false)
         private set
     private var landingPictureCleared by mutableStateOf(false)
 
     /** Hands the lifted bubble over to an overlay (e.g. edit flight) without returning it to the transcript. */
     fun handoffToOverlay() {
+        handoffStarted = true
         handedOff = true
-        handoffPending = false
         source?.routeDrawingToOverlay(false)
     }
 
