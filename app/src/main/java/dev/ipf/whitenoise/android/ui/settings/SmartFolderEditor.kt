@@ -91,8 +91,7 @@ internal fun SmartFolderFilter.nodeCount(): Int =
 @Composable
 internal fun SmartFolderEditor(
     root: SmartFolderFilter.Group,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onChange: (SmartFolderFilter.Group) -> Unit,
     presets: @Composable () -> Unit = {},
 ) {
@@ -103,7 +102,7 @@ internal fun SmartFolderEditor(
         root,
         emptyList(),
         root,
-        people,
+        people.rows,
         onChange,
         presets = presets,
         onEdit = { path, add ->
@@ -114,7 +113,6 @@ internal fun SmartFolderEditor(
         val path = token.split(',').filter(String::isNotEmpty).map(String::toInt)
         SmartFolderAddFilter(
             people,
-            resolveKey,
             onDismiss = { adding = null },
             onDone = { condition ->
                 val group = root.nodeAt(path) as? SmartFolderFilter.Group
@@ -131,7 +129,6 @@ internal fun SmartFolderEditor(
                 SmartFolderConditionDialog(
                     initial,
                     people,
-                    resolveKey,
                     onDismiss = { editing = null },
                     onRemove = {
                         onChange(root.updateAt(path, null))
@@ -258,14 +255,13 @@ internal fun conditionSummary(
 ) // Transient form state and property controls share one dialog lifetime.
 internal fun SmartFolderConditionDialog(
     initial: SmartFolderFilter.Condition,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)?,
     onDone: (SmartFolderFilter.Condition) -> Unit,
 ) {
     if (initial.field == FolderField.PARTICIPANTS) {
-        SmartFolderPeopleConditionPage(initial, people, resolveKey, onDismiss, onRemove, onDone)
+        SmartFolderPeopleConditionPage(initial, people, onDismiss, onRemove, onDone)
         return
     }
     val field = initial.field

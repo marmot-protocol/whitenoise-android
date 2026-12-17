@@ -51,7 +51,6 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.pickerPeerIds
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
@@ -214,7 +213,7 @@ private fun rememberShareChatPickerPresentations(
             currentTargets
                 .filter { target ->
                     target.projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
-                        pickerPeerIds(target, pickerState.selectedAccountIdHex).isEmpty()
+                        shareProfileIds(target, pickerState.selectedAccountIdHex).isEmpty()
                 }.map { it.group.groupIdHex }
         }
     LaunchedEffect(pickerState.selectedAccountRef, unresolvedDirectGroupIds) {
@@ -223,7 +222,7 @@ private fun rememberShareChatPickerPresentations(
     val targetAccountIds =
         remember(currentTargets, pickerState.selectedAccountIdHex) {
             currentTargets
-                .flatMap { pickerPeerIds(it, pickerState.selectedAccountIdHex) }
+                .flatMap { shareProfileIds(it, pickerState.selectedAccountIdHex) }
                 .distinct()
         }
     LaunchedEffect(appState, targetAccountIds) {
@@ -238,7 +237,7 @@ private fun rememberShareChatPickerPresentations(
     return currentTargets.map { item ->
         key(item.group.groupIdHex) {
             val accountAliases =
-                pickerPeerIds(item, pickerState.selectedAccountIdHex)
+                shareProfileIds(item, pickerState.selectedAccountIdHex)
                     .mapNotNull { accountIdHex ->
                         aliasesByAccount[accountIdHex]?.let { accountIdHex to it }
                     }.toMap()

@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -32,8 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 /** Picking and configuring a new filter never changes the draft until the user saves it. */
 @Composable
 internal fun SmartFolderAddFilter(
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onDismiss: () -> Unit,
     onDone: (SmartFolderFilter.Condition) -> Unit,
     firstFilter: Boolean = false,
@@ -64,7 +62,6 @@ internal fun SmartFolderAddFilter(
             SmartFolderConditionDialog(
                 initial = SmartFolderFilter.Condition(selected, defaultFolderMode(selected)),
                 people = people,
-                resolveKey = resolveKey,
                 onDismiss = onDismiss,
                 onRemove = null,
                 onDone = onDone,

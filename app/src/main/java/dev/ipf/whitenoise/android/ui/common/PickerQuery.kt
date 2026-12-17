@@ -24,8 +24,9 @@ internal class PickerQuery(
     val empty = needle.isEmpty()
     private val npub = needle.length >= GROUP_ID_SEARCH_MIN_LENGTH && needle.startsWith("npub1")
     private val hex = if (npub) canonicalNpubHex(needle) else null
-    val needsEncodedKeys = npub && hex == null
     private val identity = npub || looksLikeGroupIdNeedle(needle)
+
+    val needsEncodedKeys = identity && hex == null
 
     /** A blank query keeps every displayed row. */
     fun matchesName(value: String): Boolean = value.contains(needle, ignoreCase = true)
@@ -88,22 +89,33 @@ internal fun rememberChatAliasMatches(
             targets.associate { it.group.groupIdHex to pickerPeerIds(it, ownerHex) }
         }
     val ids = remember(peers) { peers.values.flatten().distinct() }
+    val matching = rememberMatchingAccounts(appState, owner, ids, query)
+    return remember(peers, query, matching) {
+        peers.filter { (group, accounts) -> query.matchesKey(group) || accounts.any(matching::contains) }.keys
+    }
+}
+
+/** People and direct chats use the same account-scoped aliases, including saved keys outside the chat list. */
+@Composable
+private fun rememberMatchingAccounts(
+    appState: WhiteNoiseAppState,
+    owner: String?,
+    ids: List<String>,
+    query: PickerQuery,
+): Set<String> {
+    if (query.empty || ids.isEmpty()) return emptySet()
     val names =
         remember(appState, owner, ids, appState.profileRevisionForCompose) {
             ids.associateWith { appState.pickerNames(owner, it) }
         }
     val keys = appState.rememberPickerKeys(owner, ids, query.needsEncodedKeys)
-    return remember(peers, names, query, keys) {
-        peers
-            .filter { (group, accounts) ->
-                query.matchesKey(group) ||
-                    accounts.any { hex ->
-                        val npub = if (query.needsEncodedKeys) keys[hex] ?: appState.profiles.cachedNpub(hex) else null
-                        query.matchesAccount(hex) ||
-                            names[hex].orEmpty().any(query::matchesName) ||
-                            npub?.let(query::matchesKey) == true
-                    }
-            }.keys
+    return remember(names, query, keys) {
+        ids.filterTo(hashSetOf()) { hex ->
+            val npub = if (query.needsEncodedKeys) keys[hex] ?: appState.profiles.cachedNpub(hex) else null
+            query.matchesAccount(hex) ||
+                names[hex].orEmpty().any(query::matchesName) ||
+                npub?.let(query::matchesKey) == true
+        }
     }
 }
 
@@ -155,15 +167,17 @@ internal fun rememberEntityPickerRows(
     appState: WhiteNoiseAppState?,
 ): List<WhiteNoisePickerItem> {
     val search = remember(query) { PickerQuery(query) }
-    val matches =
-        if (appState == null || search.empty) {
-            emptySet()
-        } else {
-            val chats = remember(items) { items.mapNotNull { it.chat } }
-            val ownerHex = appState.activeAccount?.accountIdHex
-            rememberChatAliasMatches(appState, chats, appState.activeAccountRef, ownerHex, search)
-        }
-    return remember(items, search, onlyIds, matches) { entityPickerRows(items, search, onlyIds, matches) }
+    if (appState == null || search.empty) {
+        return remember(items, search, onlyIds) { entityPickerRows(items, search, onlyIds) }
+    }
+    val chats = remember(items) { items.mapNotNull { it.chat } }
+    val ids = remember(items) { items.mapNotNull { it.officialAccount } }
+    val owner = appState.activeAccountRef
+    val matches = rememberChatAliasMatches(appState, chats, owner, appState.activeAccount?.accountIdHex, search)
+    val people = rememberMatchingAccounts(appState, owner, ids, search)
+    return remember(items, search, onlyIds, matches, people) {
+        entityPickerRows(items, search, onlyIds, matches, people)
+    }
 }
 
 /** An avatar seed can be a folder ID. Only a person has a searchable public key. */
@@ -172,6 +186,7 @@ internal fun entityPickerRows(
     search: PickerQuery,
     onlyIds: Set<String>? = null,
     matchingChats: Set<String> = emptySet(),
+    matchingPeople: Set<String> = emptySet(),
 ): List<WhiteNoisePickerItem> =
     items.filter { row ->
         if (onlyIds != null && row.id !in onlyIds) return@filter false
@@ -179,7 +194,8 @@ internal fun entityPickerRows(
             row.chat != null ->
                 search.matchesChatTitle(row.chat, row.title) || row.chat.group.groupIdHex in matchingChats
             row.officialAccount != null ->
-                search.matchesPersonTitle(row.title, row.officialAccount) ||
+                row.officialAccount in matchingPeople ||
+                    search.matchesPersonTitle(row.title, row.officialAccount) ||
                     search.matchesAccount(row.officialAccount) ||
                     row.searchNpub?.let(search::matchesKey) == true
             else -> search.matchesName(row.title)

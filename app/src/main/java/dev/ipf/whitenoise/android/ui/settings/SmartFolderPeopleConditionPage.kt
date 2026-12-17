@@ -29,7 +29,6 @@ import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -39,8 +38,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.entityPickerRows
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberEntityPickerRows
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
@@ -58,8 +57,7 @@ internal const val SMART_FOLDER_PEOPLE_PAGE_TAG = "folder.peoplePage"
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
 internal fun SmartFolderPeopleConditionPage(
     initial: SmartFolderFilter.Condition,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)?,
     onDone: (SmartFolderFilter.Condition) -> Unit,
@@ -77,8 +75,8 @@ internal fun SmartFolderPeopleConditionPage(
     val condition = SmartFolderFilter.Condition(FolderField.PARTICIPANTS, mode, keys.toSet(), not)
     val valid = SmartFolderCodec.valid(SmartFolderFilter.Group(children = listOf(condition)))
     val changed = condition != initial
-    val rows = remember(people, keys) { peopleConditionRows(people, keys) }
-    val visible = remember(rows, query) { entityPickerRows(rows, PickerQuery(query)) }
+    val rows = remember(people.rows, keys) { peopleConditionRows(people.rows, keys) }
+    val visible = rememberEntityPickerRows(rows, query, null, people.appState)
     val title = stringResource(fieldLabel(FolderField.PARTICIPANTS))
     MeasuredPlaybackDialog(
         origin = null,
@@ -182,7 +180,7 @@ internal fun SmartFolderPeopleConditionPage(
                                     val input = publicKey.text.toString()
                                     scope.launch {
                                         val hex =
-                                            withContext(Dispatchers.IO) { resolveKey(input) }
+                                            withContext(Dispatchers.IO) { people.resolveKey(input) }
                                                 ?.lowercase(java.util.Locale.ROOT)
                                         invalidKey = !isPubkeyHex(hex)
                                         // People picked while the key resolved may have reached the limit meanwhile.

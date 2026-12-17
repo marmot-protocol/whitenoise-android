@@ -403,6 +403,7 @@ private fun AllowedPeoplePicker(
         onDone = onClose,
         searchTag = "notification-profile.peopleSearch",
         rowTagPrefix = "notification-profile.person",
+        appState = appState,
     )
 }
 

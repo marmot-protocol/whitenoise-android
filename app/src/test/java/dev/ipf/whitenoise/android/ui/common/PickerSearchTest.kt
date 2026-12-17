@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.ui.settings.peopleConditionRows
 import dev.ipf.whitenoise.android.ui.settings.withSavedPeople
+import dev.ipf.whitenoise.android.ui.share.ShareAccountAliases
 import dev.ipf.whitenoise.android.ui.share.chatRow
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
+import dev.ipf.whitenoise.android.ui.share.shareProfileIds
+import dev.ipf.whitenoise.android.ui.share.shareTargetPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +74,17 @@ class PickerSearchTest {
         val group = dm.copy(projection = chatRow(id).copy(conversationKind = ChatConversationKindFfi.GROUP))
         assertEquals(listOf(hex), pickerPeerIds(dm, owner))
         assertTrue(pickerPeerIds(group, owner).isEmpty())
+        val alias = ShareAccountAliases("Maya", listOf("Maya", "orchard"), listOf(hex, npub))
+        val aliases = mapOf(hex to alias)
+        val before = shareTargetPresentation(dm, aliases, GroupTitleCopy.Default)
+        val after = shareTargetPresentation(group, aliases, GroupTitleCopy.Default)
+        assertEquals(listOf(hex), shareProfileIds(group, owner))
+        assertEquals("Maya", after.title)
+        assertTrue("orchard" in before.foldedHumanSearchValues)
+        assertEquals(listOf("maya"), after.foldedHumanSearchValues)
+        assertEquals(listOf(id), after.foldedIdentitySearchValues)
+        val named = group.copy(group = group.group.copy(name = "Team"))
+        assertTrue(shareProfileIds(named, owner).isEmpty())
         assertFalse(PickerQuery("npub1").matchesChatTitle(dm, "npub142424...4qamrcaj"))
         assertTrue(PickerQuery("npub1").matchesChatTitle(group, "npub1 club"))
     }

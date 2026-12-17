@@ -403,8 +403,7 @@ private fun ChatFolderEditSession(
             if (it) groupsOnly = false
         },
         onPinnedOnlyChange = { pinnedOnly = it },
-        people = memberRows,
-        resolveKey = { input -> appState.accountIdHex(input).takeIf { canMutate() } },
+        people = FolderPeople(memberRows, appState) { input -> appState.accountIdHex(input).takeIf { canMutate() } },
         onRulesChange = { tree -> if (canMutate()) smartPayload = SmartFolderCodec.encode(tree) },
         onArchivedOnlyChange = { archivedOnly = it },
         onOpenManualChats = { picker = FolderPicker.Chats },

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
@@ -11,15 +12,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.ui.AvatarLoaderResetRule
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import dev.ipf.whitenoise.android.ui.common.PickerQuery
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.common.rememberChatAliasMatches
+import dev.ipf.whitenoise.android.ui.common.rememberEntityPickerRows
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberForwardSearch
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditScreen
+import dev.ipf.whitenoise.android.ui.settings.peopleConditionRows
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsPeople
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
@@ -30,6 +39,8 @@ import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
 import dev.ipf.whitenoise.android.ui.share.profile
+import dev.ipf.whitenoise.android.ui.share.rememberShareAccountAliases
+import dev.ipf.whitenoise.android.ui.share.shareTargetPresentation
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,9 +131,80 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag("sheet.surface")
             .captureRoboImage("src/test/snapshots/picker_notification_people_amoled.png")
-        composeRule.onNodeWithTag("notification-profile.peopleSearch").performTextInput(PEER_A)
+        val search = composeRule.onNodeWithTag("notification-profile.peopleSearch")
+        search.performTextInput(PEER_A)
         maya.assertIsOn()
         composeRule.onNodeWithTag("notification-profile.person.$PEER_B").assertDoesNotExist()
+        try {
+            composeRule.runOnIdle { state.setContactNickname(PEER_A, "Orchard") }
+            search.performTextReplacement("Maya")
+            composeRule.awaitTextDisplayed("Orchard")
+            maya.assertIsOn()
+            composeRule.onNodeWithTag("notification-profile.person.$PEER_B").assertDoesNotExist()
+        } finally {
+            composeRule.runOnIdle { state.setContactNickname(PEER_A, "") }
+        }
+    }
+
+    /** The same fragment matches a DM, its contact, and a saved contact no longer in the list. */
+    @Test fun encodedKeyFragmentsAgreeAcrossChatAndPeoplePickers() {
+        val hex = "a".repeat(64)
+        val npub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
+        val state = appStateWithDirectChats(GROUP_A to hex)
+        state.profiles.npubs.put(hex, npub)
+        val query = mutableStateOf("42424242")
+        val known = mutableStateOf(listOf(WhiteNoisePickerItem.person(hex, "Maya", searchNpub = npub)))
+        var matches = emptyList<Boolean>()
+        composeRule.setContent {
+            val chat = state.chatListItems.single()
+            val aliases = rememberShareAccountAliases(state, ACCOUNT_REF, listOf(hex))
+            val share = shareTargetPresentation(chat, aliases, GroupTitleCopy.Default)
+            val filter = PickerQuery(query.value)
+            val forward = rememberForwardSearch(state, listOf(chat to "Maya"), ACCOUNT_REF, ACCOUNT_HEX, query.value)
+            val choices = listOf(WhiteNoisePickerItem(GROUP_A, "Maya", chat = chat))
+            val saved = peopleConditionRows(known.value, listOf(hex))
+            matches =
+                listOf(
+                    filter.matchesFolded(share.foldedHumanSearchValues, share.foldedIdentitySearchValues),
+                    forward.singleOrNull()?.first == chat,
+                    rememberEntityPickerRows(choices, query.value, null, state).singleOrNull()?.id == GROUP_A,
+                    rememberEntityPickerRows(saved, query.value, setOf(hex), state).singleOrNull()?.id == hex,
+                )
+        }
+        composeRule.runOnIdle {
+            assertEquals(List(4) { true }, matches)
+            known.value = emptyList()
+            query.value = npub.take(8)
+        }
+        composeRule.runOnIdle {
+            assertEquals(List(4) { true }, matches)
+            query.value = "npub1"
+        }
+        composeRule.runOnIdle { assertEquals(List(4) { false }, matches) }
+    }
+
+    /** A cold block list must suppress remote photos before the row can start a request. */
+    @Test fun unresolvedBlockListSuppressesThePublishedPhoto() {
+        val photo = "https://example.com/cold.jpg"
+        val state =
+            appStateWithDirectChats(
+                GROUP_A to PEER_A,
+                profiles = mutableMapOf(PEER_A to profile("Maya").copy(picture = photo)),
+            )
+        composeRule.runOnUiThread {
+            CoroutineScope(Dispatchers.Main.immediate).launch { state.refreshProfile(PEER_A) }
+        }
+        composeRule.waitUntil(5_000) { state.avatarUrl(PEER_A) == photo }
+        var allowed: String? = null
+        composeRule.setContent {
+            val row = rememberSettingsPeople(state).single()
+            allowed = allowedAvatarSource(row.avatarUrl, row.allowRemoteAvatarFetch)
+        }
+        composeRule.runOnIdle {
+            assertEquals(photo, allowed)
+            state.runtimeMirrors.blocks.stop()
+        }
+        composeRule.runOnIdle { assertEquals(null, allowed) }
     }
 
     /** Two sending accounts can know the same peer by different private names. */
@@ -137,20 +219,30 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
         state.setContactNickname(PEER_A, "Orchard")
         try {
             var personal = emptySet<String>()
-            var work = emptySet<String>()
+            val work = mutableStateOf(false)
+            var found = emptyList<String>()
             var self = emptySet<String>()
             composeRule.setContent {
                 val rows = state.chatListItems
                 val name = PickerQuery("orchard")
                 personal = rememberChatAliasMatches(state, rows, ACCOUNT_REF, ACCOUNT_HEX, name)
-                work = rememberChatAliasMatches(state, rows, other, otherHex, name)
+                found =
+                    rememberForwardSearch(
+                        state,
+                        rows.map { it to "Maya" },
+                        if (work.value) other else ACCOUNT_REF,
+                        if (work.value) otherHex else ACCOUNT_HEX,
+                        "orchard",
+                    ).map { it.first.id }
                 self = rememberChatAliasMatches(state, rows, ACCOUNT_REF, ACCOUNT_HEX, PickerQuery(ACCOUNT_HEX))
             }
             composeRule.runOnIdle {
                 assertEquals(setOf(GROUP_A), personal)
-                assertEquals(emptySet<String>(), work)
+                assertEquals(listOf(GROUP_A), found)
+                work.value = true
                 assertEquals(emptySet<String>(), self)
             }
+            composeRule.runOnIdle { assertEquals(emptyList<String>(), found) }
         } finally {
             state.setContactNickname(PEER_A, "")
         }

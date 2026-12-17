@@ -431,8 +431,7 @@ class SmartFolderEditorTest {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         SmartFolderRulePanel(
                             SmartFolderPanelState(true, tree),
-                            emptyList(),
-                            { null },
+                            FolderPeople(emptyList()) { null },
                             onChange = {
                                 payload =
                                     dev.ipf.whitenoise.android.state.SmartFolderCodec
@@ -484,8 +483,7 @@ class SmartFolderEditorTest {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         SmartFolderRulePanel(
                             SmartFolderPanelState(false, null, true),
-                            emptyList(),
-                            { null },
+                            FolderPeople(emptyList()) { null },
                             onChange = { changes++ },
                             legacyControls = {},
                         )
@@ -519,8 +517,7 @@ class SmartFolderEditorTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     SmartFolderRulePanel(
                         SmartFolderPanelState(unreadable || state.value != null, state.value, legacy),
-                        emptyList(),
-                        { null },
+                        FolderPeople(emptyList()) { null },
                         onChange = { state.value = it },
                         legacyControls = {},
                     )
@@ -540,10 +537,7 @@ class SmartFolderEditorTest {
             Surface {
                 SmartFolderEditor(
                     state.value,
-                    listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
-                    resolveKey = {
-                        null
-                    },
+                    FolderPeople(listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent"))) { null },
                     onChange = {
                         state.value =
                             it

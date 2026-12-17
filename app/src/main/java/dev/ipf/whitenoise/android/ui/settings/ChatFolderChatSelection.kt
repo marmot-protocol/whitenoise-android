@@ -75,7 +75,8 @@ internal fun ChatFolderChatSelection(
             },
         items =
             when (mode) {
-                FolderPicker.People -> rows.people
+                FolderPicker.People ->
+                    remember(rows.people, selection.people) { peopleConditionRows(rows.people, selection.people.toList()) }
                 FolderPicker.Preview -> rows.preview
                 FolderPicker.Chats -> rows.chats
                 FolderPicker.Excluded -> rows.excluded

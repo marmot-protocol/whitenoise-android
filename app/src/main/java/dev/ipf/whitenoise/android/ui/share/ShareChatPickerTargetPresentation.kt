@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.ui.common.pickerPeerIds
 
 /** One share target with its resolved title and the folded values search matches against. */
 internal data class ShareChatPickerTargetPresentation(
@@ -14,6 +15,22 @@ internal data class ShareChatPickerTargetPresentation(
     val foldedHumanSearchValues: List<String>,
     val foldedIdentitySearchValues: List<String>,
 )
+
+/** An unnamed pair can borrow a visible title and avatar even when the engine classifies it as a group. */
+internal fun shareProfileIds(
+    item: ChatListItem,
+    ownerHex: String?,
+): List<String> {
+    if (item.isDm()) return pickerPeerIds(item, ownerHex)
+    return listOfNotNull(
+        GroupProjector.avatarAccount(
+            item.group,
+            item.presentationOtherMemberAccount,
+            item.presentationMemberCount,
+            ownerHex ?: item.ownerAccountIdHex,
+        ),
+    )
+}
 
 /** Resolves a target's visible title and its human and identity search values from the owner's aliases. */
 internal fun shareTargetPresentation(
@@ -46,8 +63,10 @@ internal fun shareTargetPresentation(
                 title == groupTitleCopy.groupOfPeople(item.presentationMemberCount) ||
                 accountAliases.values.any { aliases -> title in aliases.human }
         }
+    // A group can match its visible title, never the other member's private aliases or public key.
+    val searchableAccounts = if (item.isDm()) accountAliases.values else emptyList()
     val humanSearchValues =
-        (listOfNotNull(searchableTitle) + accountAliases.values.flatMap { it.human })
+        (listOfNotNull(searchableTitle) + searchableAccounts.flatMap { it.human })
             .mapNotNull(ProfileSanitizer::displayName)
             .distinct()
     return ShareChatPickerTargetPresentation(
@@ -55,7 +74,7 @@ internal fun shareTargetPresentation(
         title = title,
         foldedHumanSearchValues = humanSearchValues.map(::localeInvariantFold),
         foldedIdentitySearchValues =
-            (listOf(item.group.groupIdHex) + accountAliases.values.flatMap { it.identity })
+            (listOf(item.group.groupIdHex) + searchableAccounts.flatMap { it.identity })
                 .map(::localeInvariantFold)
                 .distinct(),
     )
