@@ -3,7 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,13 +41,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationScrim
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.util.lerp as lerpFloat
 
-internal const val COMPOSER_EDIT_MOTION_MILLIS = 160
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 internal const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 internal const val EDIT_COMPOSER_REVEAL_START = 0.56f
@@ -56,8 +56,6 @@ internal const val EDIT_SHELL_FADE_START = 0.68f
 internal const val EDIT_SHELL_FADE_INTERVAL = 0.32f
 private const val EDIT_SURFACE_MIN_SCALE = 0.82f
 private const val EDIT_SURFACE_MAX_SCALE = 1.18f
-internal const val EDIT_TEXT_REFLOW_PROGRESS = 0.55f
-internal const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 320L
 
 internal val LocalComposerEditMotion = staticCompositionLocalOf<ComposerEditMotion?> { null }
 internal val LocalComposerEditPreviewCapture = staticCompositionLocalOf<ComposerEditPreviewCapture?> { null }
@@ -280,7 +278,7 @@ internal class ComposerEditMotion {
         val active = flight
         if (active == null || !enabled) return
         val (readMetrics, imeState) = rememberFlightImeState(active, presentedImeBottom)
-        val progress = remember(active) { Animatable(0f) }
+        val progress = remember(active) { AnimationState(0f) }
         leaseFlightBackdrop(active, progress, imeState, sendMotion, readMetrics)
         launchFlightAnimation(active, progress, imeState, readMetrics)
         val view = LocalView.current
@@ -339,15 +337,17 @@ internal class ComposerEditMotion {
     @Composable
     private fun launchFlightAnimation(
         active: ComposerEditFlight,
-        progress: Animatable<Float, AnimationVector1D>,
+        progress: AnimationState<Float, AnimationVector1D>,
         imeState: EditFlightImeState,
         readMetrics: () -> EditImeMetrics,
     ) {
         LaunchedEffect(active) {
             try {
-                if (active.fromPopup) active.preview.awaitEditStart(imeState, progress, readMetrics)
-                if (runUnifiedEditFlight(progress, imeState, readMetrics)) {
-                    awaitEditLandingDraw(readMetrics) { lastRenderedGeometry }
+                withTransitionClock {
+                    if (active.fromPopup) active.preview.awaitEditStart(imeState, progress, readMetrics)
+                    if (runUnifiedEditFlight(progress, imeState, readMetrics)) {
+                        awaitEditLandingDraw(readMetrics) { lastRenderedGeometry }
+                    }
                 }
             } finally {
                 if (flight === active) clear()
@@ -360,7 +360,7 @@ internal class ComposerEditMotion {
     @Suppress("LongParameterList")
     private fun leaseFlightBackdrop(
         active: ComposerEditFlight,
-        progress: Animatable<Float, AnimationVector1D>,
+        progress: AnimationState<Float, AnimationVector1D>,
         imeState: EditFlightImeState,
         sendMotion: ComposerSendMotion,
         readMetrics: () -> EditImeMetrics,
@@ -372,14 +372,14 @@ internal class ComposerEditMotion {
             }
         val hasScrim = active.scrimColor.alpha > 0f
         DisposableEffect(active, progress, imeState, backdrop, hasScrim, sendMotion) {
-            progressState = progress.asState()
+            progressState = progress
             activeImeState = imeState
             activeSendMotion = sendMotion
             activeMetricsReader = readMetrics
             if (surfaceAnchor?.isAttached == true) imeState.updateComposerPlacement(readMetrics())
             if (backdrop != null && hasScrim) backdrop.owner = backdropPresence
             onDispose {
-                if (progressState == progress.asState()) progressState = null
+                if (progressState == progress) progressState = null
                 if (activeImeState === imeState) activeImeState = null
                 if (activeSendMotion === sendMotion) activeSendMotion = null
                 if (activeMetricsReader === readMetrics) activeMetricsReader = null

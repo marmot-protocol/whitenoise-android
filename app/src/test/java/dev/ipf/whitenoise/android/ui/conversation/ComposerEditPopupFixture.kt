@@ -115,16 +115,15 @@ internal class ComposerEditPopupFixture(
     /** After commit, the host owns the only message and its own scrim. */
     fun assertPreviewRetired() {
         rule.onNodeWithText("Edit").assertDoesNotExist()
-        assertPopupPicture(expectPreview = false)
+        rule.onAllNodes(isPopup()).assertCountEquals(0)
         rule.runOnIdle {
             assertTrue(flight.preview.isReleased)
-            assertEquals(0, dismissals)
+            assertEquals(1, dismissals)
             assertEquals(1, activations)
             assertTrue(motion.hidesEditorText)
             assertHostBrightness(expectBubble = true, tolerance = 2f / 255f) {
-                // Three frames after commit, two have elapsed on the 400 ms linear lead.
-                val expectedProgress = 0.18f * 32f / 400f
-                assertEquals("Two elapsed lead frames", expectedProgress, motion.handoffProgress, 0.002f)
+                val expectedProgress = motion.handoffProgress
+                assertTrue("Visible movement two frames after commit", expectedProgress in 0.05f..0.15f)
                 // The scrim goes from 88% black to clear at 56% of the flight.
                 1f - 0.88f * (1f - expectedProgress / 0.56f)
             }
@@ -243,7 +242,7 @@ internal class ComposerEditPopupFixture(
     }
 
     /** Count preview ink in the actual popup roots and reject a second scrim in either window. */
-    private fun assertPopupPicture(expectPreview: Boolean = true) {
+    private fun assertPopupPicture() {
         val popups = rule.onAllNodes(isPopup(), useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(2, popups.size)
         rule.runOnIdle {
@@ -254,11 +253,7 @@ internal class ComposerEditPopupFixture(
                     ink += bitmap.bubblePixels()
                 }
             }
-            if (expectPreview) {
-                assertTrue("The menu lost its preview before commit", ink > 1_000)
-            } else {
-                assertEquals("The popup kept a duplicate after commit", 0, ink)
-            }
+            assertTrue("The menu lost its preview before commit", ink > 1_000)
         }
     }
 

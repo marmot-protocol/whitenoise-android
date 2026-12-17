@@ -2,6 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,9 +31,11 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditPreviewCaptur
 import dev.ipf.whitenoise.android.ui.conversation.resolveEditParagraphDirection
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+private const val EDIT_CONTROLS_EXIT_MILLIS = 96
 private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
 private val FallbackBubbleVerticalInset = 8.dp
@@ -133,11 +137,18 @@ internal fun rememberFocusedEditHandoff(
             flight.fromPopup = true
             lift.handoffPending = true
             editMotion.attachHandoffScrim(scrimColor)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                lift.editControlsAlpha.animateTo(0f, tween(EDIT_CONTROLS_EXIT_MILLIS, easing = LinearOutSlowInEasing))
+            }
             scope.launch {
                 flight.preview.awaitRelease()
                 lift.handoffToOverlay()
-                // Keep the inert controls beside the replacement until its travel clears them.
-                snapshotFlow { editMotion.flight !== flight || editMotion.popupChromeAlpha() <= 0f }.first { it }
+                // Retire this window as soon as both the picture and its commands have cleared.
+                snapshotFlow {
+                    editMotion.flight !== flight ||
+                        lift.editControlsAlpha.value <= 0f ||
+                        editMotion.popupChromeAlpha() <= 0f
+                }.first { it }
                 dismiss.value()
             }
         } else {

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -244,7 +243,7 @@ internal fun FocusedMessageActions(
                     topInsetPx = topInsetPx,
                     previewCenterInStackPx = previewCenterInStackPx,
                 )
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val imeVisible = menuKeyboardVisible(lift)
             focusedMessageImeDismissEffect(imeVisible, onDismiss)
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)

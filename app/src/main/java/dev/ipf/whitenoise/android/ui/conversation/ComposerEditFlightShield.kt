@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -17,7 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 @Composable
 internal fun rememberEditFlightShielding(
     flight: ComposerEditFlight,
-    progress: Animatable<Float, AnimationVector1D>,
+    progress: AnimationState<Float, AnimationVector1D>,
 ): Boolean {
     val shielding by remember(flight) {
         derivedStateOf {

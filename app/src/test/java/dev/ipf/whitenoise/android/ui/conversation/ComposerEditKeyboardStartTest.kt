@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
@@ -23,7 +23,7 @@ class ComposerEditKeyboardStartTest {
     @get:Rule val rule = createComposeRule()
     private val metrics = mutableStateOf(EditImeMetrics(0, 0, 24, null))
     private val picture = BubbleFrameHandoff()
-    private val progress = Animatable(0f)
+    private val progress = AnimationState(0f)
     private var started = false
 
     /** Drive the two independent signals under the same test clock. */
@@ -58,7 +58,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(208)
         assertFalse(started)
-        assertTrue("The cold lead remains bounded while Android measures the dock", progress.value in 0.001f..0.2f)
+        assertTrue("The cold lead remains bounded while Android measures the dock", progress.value in 0.22f..0.4f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -76,7 +76,7 @@ class ComposerEditKeyboardStartTest {
         assertEquals("A lost commit cannot introduce a lead", 0f, progress.value, 0f)
     }
 
-    /** A height held behind the menu must not start a flight ahead of the returning keyboard. */
+    /** A held keyboard lets width change as soon as the picture commits. Height waits for the real destination. */
     @Test
     fun heldDockWaitsForANewTargetAfterCommit() {
         metrics.value = metrics.value.copy(heldImeBottomPx = 838)
@@ -85,7 +85,7 @@ class ComposerEditKeyboardStartTest {
         picture.release()
         rule.mainClock.advanceTimeBy(96)
         assertFalse(started)
-        assertEquals("A held dock has no cold lead", 0f, progress.value, 0f)
+        assertTrue("Held progress after commit: ${progress.value}", progress.value in 0.1f..0.3f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)

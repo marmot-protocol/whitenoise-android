@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
-import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -49,12 +49,16 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.ceil
 
+internal const val COMPOSER_EDIT_MOTION_MILLIS = 144
+internal const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 320L
+internal const val EDIT_TEXT_REFLOW_PROGRESS = 0.55f
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 
 // Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
 internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
-private const val EDIT_COLD_LEAD_END = 0.18f
+private const val EDIT_LEAD_END = 0.40f
+private val EditLead = CubicBezierEasing(0.12f, 0.42f, 0.53f, 0.83f)
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
@@ -166,7 +170,7 @@ internal class EditFlightImeState(
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
-    /** Horizontal progress when vertical travel begins, or null while the cold dock is unknown. */
+    /** Horizontal progress when vertical travel begins, or null while the dock is unknown. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
 
     private var aligned by mutableStateOf(!imeCoupled)
@@ -293,12 +297,12 @@ internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REV
 
 /**
  * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
- * Once the cold replacement commits, widen the message while the same progress clears its controls.
+ * Once the replacement commits, widen immediately, even when the menu still holds an old keyboard height.
  * The vertical flight waits for real geometry or the timeout, and the draw still clears the live edge.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,
-    progress: Animatable<Float, AnimationVector1D>,
+    progress: AnimationState<Float, AnimationVector1D>,
     readMetrics: () -> EditImeMetrics,
 ) = coroutineScope {
     val keyboard =
@@ -311,19 +315,17 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
         }
     awaitRelease()
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val canLead = readMetrics().heldImeBottomPx == null && scaledEditFlightDuration(scale) != null
+    val canLead = scaledEditFlightDuration(scale) != null
     if (!isReleased || !keyboard.isActive || !canLead) {
         keyboard.join()
         return@coroutineScope
     }
     state.landingStartProgress = null
     val lead =
-        launch {
-            withTransitionClock {
-                // The wait budget is wall time, so duration scaling must not make the lead end early.
-                val leadMillis = (EDIT_IME_START_BUDGET_MILLIS / scale).toInt().coerceAtLeast(1)
-                progress.animateTo(EDIT_COLD_LEAD_END, tween(leadMillis, easing = LinearEasing))
-            }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            // The wait budget is wall time. Leave enough distance for the measured landing.
+            val leadMillis = (EDIT_IME_START_BUDGET_MILLIS / scale).toInt().coerceAtLeast(1)
+            progress.animateTo(EDIT_LEAD_END, tween(leadMillis, easing = EditLead))
         }
     keyboard.join()
     lead.cancelAndJoin()
@@ -332,7 +334,7 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
 
 /** The popup, text and shell share one short flight. The editor takes input throughout settlement. */
 internal suspend fun runUnifiedEditFlight(
-    progress: Animatable<Float, AnimationVector1D>,
+    progress: AnimationState<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
     readMetrics: () -> EditImeMetrics,
 ): Boolean {
@@ -356,9 +358,13 @@ internal suspend fun runUnifiedEditFlight(
             }
         try {
             withTimeoutOrNull(deadline) {
-                withTransitionClock {
-                    progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
-                }
+                // Continue from the lead's last display tick. Restarting at time zero repeats
+                // the last horizontal frame just as the keyboard starts moving.
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide),
+                    sequentialAnimation = true,
+                )
             }
             if (imeState.imeCoupled && !imeState.isProjectionAligned(readMetrics())) {
                 withTimeoutOrNull(scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)) {

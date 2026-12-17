@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.view.View
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -155,7 +155,7 @@ class ComposerEditStartCoverageTest {
         }
     }
 
-    /** The popup keeps its picture through commit and its commands move with the replacement after commit. */
+    /** The popup retains its picture through commit even after the controls have faded. */
     @Test
     fun editPopupWaitsForTheReplacementDrawBeforeGivingUpItsPicture() {
         val ime = mutableStateOf(EditImeMetrics(0, 0, 24, null))
@@ -176,7 +176,7 @@ class ComposerEditStartCoverageTest {
         assertTrue(popup.motion.popupChromeAlpha() in 0f..<1f)
         var previous = popup.motion.handoffProgress
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeTargetBottomPx = 220) }
-        repeat(5) {
+        repeat(4) {
             composeRule.mainClock.advanceTimeBy(32)
             val progress = popup.motion.handoffProgress
             assertTrue("Stalled after the keyboard target arrived at $previous", progress > previous)
@@ -280,7 +280,7 @@ class ComposerEditStartCoverageTest {
     fun backDuringSettleKeepsThePinnedDockUntilTheLiveInsetCatchesUp() {
         val rising = EditImeMetrics(44, 220, 0, null)
         val ime = mutableStateOf(rising)
-        val progress = Animatable(0f)
+        val progress = AnimationState(0f)
         val state = EditFlightImeState(imeCoupled = true)
         var finished = false
         composeRule.mainClock.autoAdvance = false
@@ -310,7 +310,7 @@ class ComposerEditStartCoverageTest {
     @Test
     fun coldKeyboardSnappingToDockKeepsTheBubbleAboveTheLiveEdge() {
         val ime = mutableStateOf(EditImeMetrics(0, 0, 0, null))
-        val progress = Animatable(0f)
+        val progress = AnimationState(0f)
         val state = EditFlightImeState(imeCoupled = true)
         val start = Rect(36f, 440f, 340f, 530f)
         val dock = Rect(8f, 314f, 352f, 410f)
@@ -418,7 +418,10 @@ class ComposerEditStartCoverageTest {
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = live.translate(0f, -220f)
-        repeat(5) {
+        composeRule.onRoot().captureToImage()
+        assertTrue("The first dock frame must not repeat the last width", frames.last().progress > previous)
+        previous = frames.last().progress
+        repeat(4) {
             composeRule.mainClock.advanceTimeBy(32)
             composeRule.onRoot().captureToImage()
             val frame = frames.last()
@@ -482,7 +485,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** A held dock fixes the background, but the new target sets the endpoint before motion starts. */
+    /** The bubble can widen against a held dock. Only the returning keyboard can set its vertical destination. */
     @Test
     fun heldDockStartsWithTheReturningKeyboardAndTracksItsTallerTarget() {
         val send = ComposerSendMotion()
@@ -503,8 +506,12 @@ class ComposerEditStartCoverageTest {
         }
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
-        assertEquals(source.frameBoundsOnScreen, frames.last().bounds)
-        assertEquals(1f, motion.popupChromeAlpha(), 0f)
+        val departure = frames.last()
+        val start = source.frameBoundsOnScreen
+        assertTrue("Widen while the held keyboard wakes", departure.bounds.width > start.width + 1f)
+        assertEquals(start.top, departure.bounds.top, 0.5f)
+        assertEquals(start.bottom, departure.bounds.bottom, 0.5f)
+        assertTrue(motion.popupChromeAlpha() in 0f..<1f)
         val held = checkNotNull(send.sourceEditor?.screenBounds()).top
         assertEquals(held, frames.last().textTarget.top, 0.5f)
         composeRule.publishEditMotionState { target.intValue = 340 }
@@ -514,7 +521,9 @@ class ComposerEditStartCoverageTest {
         assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
         val targetSurface = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -120f)
         val p = frames.last().progress
-        assertEquals(editFlightBounds(source.frameBoundsOnScreen, targetSurface, p, p), frames.last().bounds)
+        val travel = (p - departure.progress) / (1f - departure.progress)
+        assertTrue("Keep moving from the last width", travel in 0.01f..<1f)
+        assertEquals(editFlightBounds(start, targetSurface, p, travel), frames.last().bounds)
         composeRule.mainClock.advanceTimeBy(96)
         composeRule.onRoot().captureToImage()
         assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)

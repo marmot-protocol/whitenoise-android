@@ -1,10 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +18,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -30,6 +36,17 @@ private const val FOCUSED_CHROME_INITIAL_SCALE = 0.94f
 private const val FOCUSED_CHROME_PIVOT_START = 0.15f
 private const val FOCUSED_CHROME_PIVOT_END = 0.85f
 private val EditChromePartingDistance = 10.dp
+
+/** During Edit the host owns the returning keyboard. Keep the retained popup independent of its frames. */
+@Composable
+internal fun menuKeyboardVisible(lift: FocusedMessageLift): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val showing by remember(ime, density) {
+        derivedStateOf(structuralEqualityPolicy()) { ime.getBottom(density) > 0 }
+    }
+    return !lift.handoffPending && !lift.handedOff && showing
+}
 
 /** A refused keyboard hide cannot strand an invisible, inaccessible menu. */
 @Composable
@@ -168,21 +185,27 @@ internal fun Modifier.focusedChromeMotion(
     val editMotion = LocalComposerEditMotion.current
     return graphicsLayer {
         val handedOff = lift.handedOff
+        val leaving = handedOff || lift.handoffPending
+        val travelAlpha = if (leaving) editMotion?.popupChromeAlpha() ?: 0f else 1f
         val chromePresence =
-            if (handedOff || lift.handoffPending) {
-                editMotion?.popupChromeAlpha() ?: 0f
+            if (leaving) {
+                minOf(travelAlpha, lift.editControlsAlpha.value)
             } else {
                 presence.value.coerceIn(0f, 1f)
             }
+        if (chromePresence <= 0f) {
+            alpha = 0f
+            return@graphicsLayer
+        }
         val delta =
             if (handedOff) {
                 val preview = lift.target
-                val flight = editMotion?.popupFlightBounds(editChromeVerticalProgress(chromePresence))
+                val flight = editMotion?.popupFlightBounds(editChromeVerticalProgress(travelAlpha))
                 if (preview == null || flight == null) {
                     alpha = 0f
                     return@graphicsLayer
                 }
-                val parting = (1f - chromePresence) * EditChromePartingDistance.toPx()
+                val parting = (1f - travelAlpha) * EditChromePartingDistance.toPx()
                 preview.editChromeEdgeOffset(flight, mine, aboveBubble, direction, parting)
             } else {
                 // A pending edit fades its controls next to the retained preview. Reusing the

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -91,6 +92,9 @@ internal class FocusedMessageLift(
 
     var clearLandingPicture by mutableStateOf(false)
         private set
+
+    /** The commands can fade on tap while the popup still owns the message picture. */
+    val editControlsAlpha = Animatable(1f)
 
     /** Retire input immediately while the popup still owns the picture. */
     var handoffPending by mutableStateOf(false)

@@ -52,7 +52,7 @@
         ]
       },
       {
-        "surface": "The committed Edit bubble widens while a cold keyboard destination is pending",
+        "surface": "The committed Edit bubble widens while a cold or returning keyboard reports its height",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
         "anchor": "active.preview.awaitEditStart(",
         "test_ids": [

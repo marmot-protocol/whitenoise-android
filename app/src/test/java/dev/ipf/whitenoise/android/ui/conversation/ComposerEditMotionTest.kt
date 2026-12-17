@@ -76,7 +76,7 @@ class ComposerEditMotionTest {
         )
 
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(140)
+        composeRule.mainClock.advanceTimeBy(COMPOSER_EDIT_MOTION_MILLIS * 3L / 4)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         val mid = observed.lastOrNull()

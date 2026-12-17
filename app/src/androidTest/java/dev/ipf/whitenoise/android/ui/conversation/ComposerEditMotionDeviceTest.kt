@@ -167,6 +167,23 @@ class ComposerEditMotionDeviceTest {
     @Test
     fun editMessageGlidesBubbleAndTextIntoComposerSmoothly() = exerciseEdit(reducedMotion = false)
 
+    /** Exercise a line wrap change with a held keyboard and a separate draft to restore. */
+    @Test
+    fun editWrappedMessageWithKeyboardInitiallyOpen() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val editLabel = instrumentation.targetContext.getString(R.string.edit)
+        val controller = renderConversation()
+        try {
+            scenario.scenario.traceMotionFrames("edit") { mark ->
+                editWithKeyboardInitiallyOpen(device, editLabel, mark, WRAPPED_MESSAGE)
+            }
+            reportDraws()
+        } finally {
+            scenario.scenario.onActivity { controller.onCleared() }
+        }
+    }
+
     /** Use the app's reduced-motion preference with the real system keyboard still animating. */
     @Test
     fun reducedMotionEditRestoresTheDraftWithBothKeyboardStates() = exerciseEdit(reducedMotion = true)
@@ -211,6 +228,7 @@ class ComposerEditMotionDeviceTest {
         device: UiDevice,
         editLabel: String,
         mark: (String) -> Unit,
+        message: String = "The bookshop opens at ten.",
     ) {
         val editor = device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG))
         mark("show_ime")
@@ -221,7 +239,7 @@ class ComposerEditMotionDeviceTest {
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         mark("menu_open")
-        val edit = device.openMessageMenu("The bookshop opens", editLabel)
+        val edit = device.openMessageMenu(message, editLabel)
         assertTrue("the message menu should hide the warm keyboard", waitForIme(visible = false))
         SystemClock.sleep(MENU_HOLD_MS)
 
@@ -229,7 +247,7 @@ class ComposerEditMotionDeviceTest {
         SystemClock.sleep(FLIGHT_OBSERVATION_MS)
         device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
         assertTrue("keyboard should return on the second edit handoff", waitForIme(visible = true))
-        device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("The bookshop opens at ten."))
+        device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text(message))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         device.cancelEdit("cancel_open", mark)
@@ -406,8 +424,7 @@ class ComposerEditMotionDeviceTest {
             timelineRecord(
                 "2".repeat(64),
                 200uL,
-                "Meet me at the bookshop across from the station at ten. " +
-                    "We can pick up something for lunch on the walk to the park.",
+                WRAPPED_MESSAGE,
             ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
             timelineRecord(
                 "3".repeat(64),
@@ -417,6 +434,9 @@ class ComposerEditMotionDeviceTest {
         )
 
     private companion object {
+        const val WRAPPED_MESSAGE =
+            "Meet me at the bookshop across from the station at ten. " +
+                "We can pick up something for lunch on the walk to the park."
         const val TIMEOUT_MS = 5_000L
         const val MENU_HOLD_MS = 550L
         const val FLIGHT_OBSERVATION_MS = 650L
