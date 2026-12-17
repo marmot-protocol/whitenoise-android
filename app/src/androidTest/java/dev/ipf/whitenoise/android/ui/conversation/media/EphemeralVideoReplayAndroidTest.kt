@@ -20,6 +20,7 @@ import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -178,7 +179,7 @@ class EphemeralVideoReplayAndroidTest {
     private fun MountedOriginAndViewerHost(resolver: VideoViewerFileResolver) {
         val sessionState =
             rememberConversationMediaViewerSessionState(
-                ConversationMediaViewerOwner(ACCOUNT_REF, GROUP_ID, runtimeGeneration = 1),
+                ConversationMediaViewerOwner(ACCOUNT_REF, GROUP_ID, runtimeGeneration = appState.runtimeGeneration),
             ).also { viewerSessionState = it }
         Box(Modifier.fillMaxSize()) {
             MediaVideoBubble(
@@ -276,9 +277,20 @@ class EphemeralVideoReplayAndroidTest {
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(NoOpDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "",
+            accountIdHexResolver = { SENDER_ID },
+            accounts =
+                listOf(
+                    AccountSummaryFfi(
+                        label = ACCOUNT_REF,
+                        accountIdHex = SENDER_ID,
+                        localSigning = true,
+                        externalSigning = false,
+                        signedOut = false,
+                        running = true,
+                        unlinked = false,
+                    ),
+                ),
+            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun videoReference() =

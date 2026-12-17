@@ -82,6 +82,12 @@ internal object AttachmentCachePublication {
         sourceEpoch: ULong,
     ): String = "$messageIdHex#$attachmentIndex#$sourceEpoch"
 
+    /** Captures the current playback background-sweep generation before slow pre-publication hops. */
+    fun currentPlaybackBackgroundGeneration(): Long = playbackBackgroundLifetime.capture()
+
+    /** True when no playback background sweep has advanced past [generation]. */
+    fun isPlaybackBackgroundCurrent(generation: Long): Boolean = playbackBackgroundLifetime.isCurrent(generation)
+
     /** Advances the background playback sweep fence so in-flight ephemeral publications cannot land late. */
     fun fencePlaybackBackgroundPublications() {
         playbackBackgroundLifetime.advance()
@@ -89,12 +95,13 @@ internal object AttachmentCachePublication {
 
     /**
      * Capture a publication permit before any retained/controller plaintext load.
-     * Returns null when the stripe is mid-invalidation.
+     * Returns null when the stripe is mid-invalidation or [expectedPlaybackBackgroundGeneration] was superseded.
      */
     fun capturePermit(
         attachmentKey: String,
         ciphertextSha256: String? = null,
         fenceOnPlaybackBackground: Boolean = false,
+        expectedPlaybackBackgroundGeneration: Long? = null,
     ): Permit? {
         if (wipesInProgress > 0) return null
         val stripe = stripeFor(attachmentKey)
@@ -104,12 +111,16 @@ internal object AttachmentCachePublication {
             synchronized(this) {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
+                val bgGen = playbackBackgroundLifetime.capture()
+                if (expectedPlaybackBackgroundGeneration != null && bgGen != expectedPlaybackBackgroundGeneration) {
+                    return null
+                }
                 return Permit(
                     wipeGeneration = wipeLifetime.capture(),
                     stripeGeneration = stripe.lifetime.capture(),
                     messageGeneration = messageFence.capture(),
                     ciphertextSha256 = ciphertextSha256,
-                    playbackBackgroundGeneration = playbackBackgroundLifetime.capture(),
+                    playbackBackgroundGeneration = bgGen,
                     fencedByPlaybackBackground = fenceOnPlaybackBackground,
                 )
             }

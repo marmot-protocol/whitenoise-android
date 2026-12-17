@@ -287,12 +287,7 @@ object VoicePlaybackController {
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
             _state.value =
-                _state.value.copy(
-                    key = key,
-                    isPlaying = true,
-                    durationMs = activePlayer.duration,
-                    source = source,
-                )
+                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
@@ -327,9 +322,10 @@ object VoicePlaybackController {
                 _state.value = PlaybackState()
                 return PlaybackStartResult.PrepareFailed
             }
-        if (!playbackRequests.isCurrent(playGeneration)) {
+        if (!playbackRequests.isCurrent(playGeneration) || ephemeralHold.isRevoked(file)) {
             noisyListener.disarm()
             mp.runCatching { release() }
+            if (_state.value.sessionId == sessionId) _state.value = PlaybackState()
             return PlaybackStartResult.Superseded
         }
         // Serialize adapter callbacks with Main-owned controller state; the exact

@@ -53,6 +53,7 @@ internal fun ConversationVoiceAutoplayChainEffect(
                                 attachmentIndex = idx,
                                 reference = ref,
                                 mine = mine,
+                                allowWhileBackgrounded = true,
                             )
                         }.getOrNull() ?: return@launch
                     val source =

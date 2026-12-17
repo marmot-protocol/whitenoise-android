@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.state.shouldStopVoicePlaybackOnRemoval
 import dev.ipf.whitenoise.android.ui.conversation.media.HoldCacheFileWhileComposed
 import dev.ipf.whitenoise.android.ui.conversation.media.RetireEphemeralPlaybackFileOnDispose
+import dev.ipf.whitenoise.android.ui.conversation.media.SingleFlight
 import dev.ipf.whitenoise.android.ui.conversation.media.acquireLivePlaybackHold
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVoiceAttachmentFile
@@ -83,6 +84,7 @@ class EphemeralPlaybackHardeningTest {
     @After
     fun tearDown() {
         AttachmentCachePublication.commitAwaiterForTests = null
+        setEphemeralPlaybackAppBackgrounded(false)
         VoicePlaybackController.stop()
         restoreDefaultVoicePlayerFactory()
         sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
@@ -133,36 +135,40 @@ class EphemeralPlaybackHardeningTest {
         runTest {
             val ref = reference("video/mp4", sourceEpoch = 2uL)
             val entered = CompletableDeferred<Unit>()
+            val secondJoined = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-
-            val first =
-                launch(Dispatchers.Default) {
-                    materializeVideoAttachment(context, "shared-waiters", 0, ref) {
-                        entered.complete(Unit)
-                        release.await()
-                        byteArrayOf(9, 8, 7, 6)
+            val singleFlight = videoMaterializationsForTests()
+            singleFlight.onWaiterJoinedForTests = { _, _ -> secondJoined.complete(Unit) }
+            try {
+                val first =
+                    launch(Dispatchers.Default) {
+                        materializeVideoAttachment(context, "shared-waiters", 0, ref) {
+                            entered.complete(Unit)
+                            release.await()
+                            byteArrayOf(9, 8, 7, 6)
+                        }
                     }
-                }
-            entered.await()
-            val second =
-                async(Dispatchers.Default) {
-                    materializeVideoAttachment(context, "shared-waiters", 0, ref) {
-                        error("sibling waiter must coalesce with the active single-flight")
+                entered.await()
+                val second =
+                    async(Dispatchers.Default) {
+                        materializeVideoAttachment(context, "shared-waiters", 0, ref) {
+                            error("sibling waiter must coalesce with the active single-flight")
+                        }
                     }
-                }
-            // Wait briefly so the second caller joins the active flight before cancelling the owner.
-            val joinedDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100L)
-            while (System.nanoTime() < joinedDeadline) Thread.yield()
-            first.cancel()
-            release.complete(Unit)
+                secondJoined.await()
+                first.cancel()
+                release.complete(Unit)
 
-            val adopted = second.await()
-            deferredDeletes.drain()
-            assertTrue("active sibling waiter must retain the published file", adopted.exists())
-            assertEquals(adopted, cachedVideoAttachmentFile(context, "shared-waiters", 0, ref))
-            EphemeralPlaybackStore.retireIfTracked(adopted)
-            deferredDeletes.drain()
-            assertFalse(adopted.exists())
+                val adopted = second.await()
+                deferredDeletes.drain()
+                assertTrue("active sibling waiter must retain the published file", adopted.exists())
+                assertEquals(adopted, cachedVideoAttachmentFile(context, "shared-waiters", 0, ref))
+                EphemeralPlaybackStore.retireIfTracked(adopted)
+                deferredDeletes.drain()
+                assertFalse(adopted.exists())
+            } finally {
+                singleFlight.onWaiterJoinedForTests = null
+            }
         }
 
     /** Background sweep while waiting for source bytes fences and rejects the late publication. */
@@ -247,9 +253,8 @@ class EphemeralPlaybackHardeningTest {
                 VoicePlaybackController.PlaybackStartResult.Started,
                 VoicePlaybackController.play("$messageId#0#5", voiceFile, source = source),
             )
-            VoicePlaybackController.pause()
 
-            // Leaving the chat and backgrounding both retire the file while the paused player still holds it.
+            // Leaving the chat and backgrounding both retire the file while active background playback holds it.
             assertTrue(EphemeralPlaybackStore.retireIfTracked(voiceFile))
             sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
             deferredDeletes.drain()
@@ -257,7 +262,7 @@ class EphemeralPlaybackHardeningTest {
                 "retired file must leave reusable lookup immediately",
                 cachedVoiceAttachmentFile(context, messageId, 0, ref),
             )
-            assertTrue("paused player hold keeps the file until expiry stops it", voiceFile.exists())
+            assertTrue("active playback hold keeps the file until expiry stops it", voiceFile.exists())
 
             // Closed-conversation retention sweep supplies ONLY the expired ciphertext hash.
             val purged = purgeMessagePlaybackPlaintext(context.cacheDir, emptySet(), setOf(hash))
@@ -540,6 +545,13 @@ class EphemeralPlaybackHardeningTest {
     private fun restoreDefaultVoicePlayerFactory() {
         val field = VoicePlaybackController::class.java.getDeclaredField("playerFactory").apply { isAccessible = true }
         field.set(VoicePlaybackController, dev.ipf.whitenoise.android.audio.RawVoicePlaybackPlayer.Factory)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun videoMaterializationsForTests(): SingleFlight<String, *> {
+        val clazz = Class.forName("dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoCacheKt")
+        val field = clazz.getDeclaredField("videoMaterializations").apply { isAccessible = true }
+        return field.get(null) as SingleFlight<String, *>
     }
 
     private class QueuedExecutor : Executor {

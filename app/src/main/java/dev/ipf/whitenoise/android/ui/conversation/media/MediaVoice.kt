@@ -861,6 +861,7 @@ private fun voiceTimeText(
  * the still-retained source bytes from the pending-attachments list while
  * the Blossom upload is in flight.
  */
+@Suppress("LongParameterList")
 internal suspend fun materializeVoiceAttachment(
     context: android.content.Context,
     controller: ConversationController,
@@ -876,6 +877,7 @@ internal suspend fun materializeVoiceAttachment(
             accountRef = controller.boundAccountRef,
             runtimeGeneration = controller.appState.runtimeGeneration,
         ),
+    allowWhileBackgrounded: Boolean = false,
 ): java.io.File =
     materializeVoiceAttachmentSource(
         context = context,
@@ -883,13 +885,11 @@ internal suspend fun materializeVoiceAttachment(
         attachmentIndex = attachmentIndex,
         reference = reference,
         materializationOwner = materializationOwner,
+        allowWhileBackgrounded = allowWhileBackgrounded,
         resolveSource = {
             val retained =
                 if (mine) {
-                    controller
-                        .pendingAttachmentsList(messageIdHex)
-                        .getOrNull(attachmentIndex)
-                        ?.inMemoryBytes
+                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
                 } else {
                     null
                 }
@@ -903,21 +903,23 @@ internal suspend fun materializeVoiceAttachment(
  * Replacement owners reuse a live file, but resolve independently after a preceding owner fails.
  */
 @VisibleForTesting
+@Suppress("LongParameterList")
 internal suspend fun materializeVoiceAttachmentSource(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     materializationOwner: Any? = null,
+    allowWhileBackgrounded: Boolean = false,
+    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
+    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
+    val flightKey = VoiceMaterializationFlightKey(slot.coordinationKey, materializationOwner)
     return voiceMaterializations
-        .run(
-            key = VoiceMaterializationFlightKey(slot.coordinationKey, materializationOwner),
-            onAbandoned = ::retireAbandonedEphemeralMaterialization,
-        ) {
+        .run(flightKey, ::retireAbandonedEphemeralMaterialization) {
             voiceMaterializationPathLocks.withLock(slot.coordinationKey) {
                 val existing = withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
                 if (existing != null) {
@@ -925,11 +927,14 @@ internal suspend fun materializeVoiceAttachmentSource(
                 } else {
                     val published =
                         publishEphemeralPlaybackSource(
-                            slot = slot,
-                            attachmentKey = attachmentKey,
-                            ciphertextSha256 = reference.ciphertextSha256,
-                            previewMediaType = "audio/*",
-                            loadSource = resolveSource,
+                            slot,
+                            attachmentKey,
+                            reference.ciphertextSha256,
+                            "audio/*",
+                            expectedStoreBgGen,
+                            expectedPubBgGen,
+                            allowWhileBackgrounded,
+                            resolveSource,
                         )
                     EphemeralMaterializationResult(published, newlyPublished = true)
                 }

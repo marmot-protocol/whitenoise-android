@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -140,10 +142,17 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     }
 }
 
+/** Releases any paused voice player so its ephemeral plaintext does not linger in the background. */
+internal fun stopPausedVoicePlayback() {
+    val state = VoicePlaybackController.state.value
+    if (state.key != null && !state.isPlaying) VoicePlaybackController.stop()
+}
+
 /** Flushes drafts, reaps aged `shared_media/` copies, and sweeps ephemeral playback files on app background. */
 internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
-    // Fence in-flight playback publications synchronously before the async IO sweep runs so late commits fail closed.
+    // Fence in-flight playback publications and stop paused players synchronously before the async IO sweep runs.
     fenceEphemeralPlaybackBackgroundPublications(appContext.cacheDir)
+    stopPausedVoicePlayback()
     mutationsScope.launch {
         draftWriter.flush()
         withContext(Dispatchers.IO) {

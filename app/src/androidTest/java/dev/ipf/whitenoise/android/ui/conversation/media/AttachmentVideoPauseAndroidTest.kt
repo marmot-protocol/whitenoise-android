@@ -102,35 +102,43 @@ class AttachmentVideoPauseAndroidTest {
         }
     }
 
-    /** Home stops active playback; returning keeps both the stop and a pre-existing user pause. */
+    /** Home retires the ephemeral file and stops playback; returning rematerializes paused at the saved position. */
     @Test
     fun homeReturnRetainsPositionAndNeverResumesPlayingOrUserPausedVideo() {
         val player = openPlayingVideo()
+        onMain { everRequestedPlayback = false }
         assertTrue(device.pressHome())
         awaitStopped(player)
         val stoppedAt = onMain { player.currentPosition }
         returnToViewer()
-        assertPausedAt(player, stoppedAt)
+        val resumed = awaitReplacementPausedAt(previous = player, expectedMs = stoppedAt)
+        assertPausedAt(resumed, stoppedAt)
 
-        onMain { player.seekTo(USER_SEEK_MS) }
+        onMain {
+            everRequestedPlayback = false
+            resumed.seekTo(USER_SEEK_MS)
+        }
+        awaitPausedSeek(resumed, USER_SEEK_MS)
         assertTrue(device.pressHome())
-        awaitStopped(player)
+        awaitStopped(resumed)
         returnToViewer()
-        awaitPausedSeek(player, USER_SEEK_MS)
-        assertPausedAt(player, USER_SEEK_MS)
-        onMain { player.play() }
-        await("explicit user play") { onMain { player.isPlaying } }
+        val reopened = awaitReplacementPausedAt(previous = resumed, expectedMs = USER_SEEK_MS)
+        assertPausedAt(reopened, USER_SEEK_MS)
+        onMain { reopened.play() }
+        await("explicit user play") { onMain { reopened.isPlaying } }
     }
 
-    /** Screen off reaches STOP, and unlock returns to the same silent player and position. */
+    /** Screen off retires the ephemeral file and pauses; unlock rematerializes paused at the saved position. */
     @Test
     fun screenLockAndUnlockKeepTheMountedVideoPaused() {
         val player = openPlayingVideo()
+        onMain { everRequestedPlayback = false }
         device.sleep()
         awaitStopped(player)
         val stoppedAt = onMain { player.currentPosition }
         returnToViewer()
-        assertPausedAt(player, stoppedAt)
+        val resumed = awaitReplacementPausedAt(previous = player, expectedMs = stoppedAt)
+        assertPausedAt(resumed, stoppedAt)
     }
 
     /** Delivers Android's protected disconnect/reconnect broadcasts to Media3's real registered receiver. */
@@ -297,6 +305,29 @@ class AttachmentVideoPauseAndroidTest {
         )
         await("retained activity to resume") { onMain { activity.lifecycle.currentState == Lifecycle.State.RESUMED } }
         composeRule.waitForIdle()
+    }
+
+    /** Waits for an ON_STOP-retired ephemeral clip to rematerialize paused at [expectedMs] without brief autoplay. */
+    private fun awaitReplacementPausedAt(
+        previous: Player,
+        expectedMs: Long,
+    ): Player {
+        fixture.awaitCondition("a fresh player after ephemeral ON_STOP retirement") {
+            fixture.currentPlayer() !== previous
+        }
+        fixture.awaitFirstFrame()
+        val replacement = fixture.currentPlayer()
+        assertNotSame(previous, replacement)
+        await("restored paused position ${expectedMs}ms on replacement player") {
+            onMain {
+                assertNull("restored seek failed", replacement.playerError)
+                assertFalse("foreground return briefly requested playback", everRequestedPlayback)
+                replacement.playbackState == Player.STATE_READY &&
+                    !replacement.playWhenReady &&
+                    abs(replacement.currentPosition - expectedMs) <= POSITION_TOLERANCE_MS
+            }
+        }
+        return replacement
     }
 
     /** The position commits when the isolated decoder returns the requested paused frame. */

@@ -1,7 +1,14 @@
 package dev.ipf.whitenoise.android.media
 
 import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
+
+/**
+ * Thrown when an ephemeral playback publication is fenced because the app entered the background. Callers treat this
+ * as a deferred retry on the next foreground start rather than a persistent attachment download failure.
+ */
+internal class EphemeralPlaybackBackgroundFencedException : IOException("playback fenced by backgrounding")
 
 private const val RANDOM_TOKEN_BYTES = 16
 private const val NIBBLE_SHIFT = 4
@@ -80,7 +87,9 @@ internal object EphemeralPlaybackStore {
     private val pendingEntries = HashSet<EphemeralPlaybackEntry>()
     private val liveByPath = HashMap<String, EphemeralPlaybackEntry>()
     private val retiredPurgeIdentities = HashMap<String, EphemeralPlaybackEntry>()
+    private val purgedByRemovalPaths = HashSet<String>()
     private var backgroundGeneration = 0L
+    private var appBackgrounded = false
 
     /** Allocates a fresh metadata-free CSPRNG playback file path inside `cacheRoot/directoryName`. */
     fun allocateFile(
@@ -117,12 +126,50 @@ internal object EphemeralPlaybackStore {
         }
     }
 
-    /** Tracks an in-flight ephemeral publication before commit so a concurrent purge or sweep can fence and reap it. */
+    /** Current background fence generation; callers capture before slow source/reference hops. */
+    fun currentBackgroundGeneration(): Long = synchronized(lock) { backgroundGeneration }
+
+    /**
+     * Tracks app backgrounded state. Entering background advances the sweep generation and drops pending publications;
+     * returning to foreground re-enables new foreground publications.
+     */
+    fun setAppBackgrounded(
+        backgrounded: Boolean,
+        cacheRoot: File? = null,
+    ) {
+        val dirs =
+            cacheRoot?.let { root ->
+                PlaybackPlaintextDirectories.mapTo(HashSet()) { File(root, it).absolutePath }
+            }
+        synchronized(lock) {
+            appBackgrounded = backgrounded
+            if (backgrounded) {
+                backgroundGeneration++
+                dropPendingLocked(dirs)
+            }
+        }
+    }
+
+    /** True when [file] was explicitly revoked by a disappearing-message or delete-for-everyone purge. */
+    fun isPurgedByRemoval(file: File): Boolean = synchronized(lock) { purgedByRemovalPaths.contains(file.absolutePath) }
+
+    /**
+     * Tracks an in-flight ephemeral publication before commit so a concurrent purge or sweep can fence and reap it.
+     * Throws [EphemeralPlaybackBackgroundFencedException] when the app is backgrounded (unless
+     * [allowWhileBackgrounded]) or [expectedBackgroundGeneration] has already been superseded by a background sweep.
+     */
     fun beginPublication(
         slot: EphemeralPlaybackSlot,
         file: File = allocateFile(slot.cacheRoot, slot.directoryName),
+        expectedBackgroundGeneration: Long? = null,
+        allowWhileBackgrounded: Boolean = false,
     ): EphemeralPlaybackEntry =
         synchronized(lock) {
+            val blockedByBg = !allowWhileBackgrounded && appBackgrounded
+            val staleGen = expectedBackgroundGeneration != null && expectedBackgroundGeneration != backgroundGeneration
+            if (blockedByBg || staleGen) {
+                throw EphemeralPlaybackBackgroundFencedException()
+            }
             val entry =
                 EphemeralPlaybackEntry(
                     key = slot.key,
@@ -196,11 +243,15 @@ internal object EphemeralPlaybackStore {
             }
         synchronized(lock) {
             backgroundGeneration++
-            val fenced = pendingEntries.filter { entry -> dirs == null || entry.key.directoryPath in dirs }
-            fenced.forEach { entry ->
-                pendingEntries.remove(entry)
-                if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
-            }
+            dropPendingLocked(dirs)
+        }
+    }
+
+    private fun dropPendingLocked(dirs: Set<String>?) {
+        val fenced = pendingEntries.filter { entry -> dirs == null || entry.key.directoryPath in dirs }
+        fenced.forEach { entry ->
+            pendingEntries.remove(entry)
+            if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
         }
     }
 
@@ -304,6 +355,7 @@ internal object EphemeralPlaybackStore {
                 if (committedByKey[live.key] === live) committedByKey.remove(live.key)
             }
             retiredPurgeIdentities.remove(path)
+            purgedByRemovalPaths.remove(path)
         }
     }
 
@@ -317,6 +369,7 @@ internal object EphemeralPlaybackStore {
                 if (committedByKey[live.key] === live) committedByKey.remove(live.key)
             }
             val retired = retiredPurgeIdentities.remove(path)
+            purgedByRemovalPaths.remove(path)
             live != null || retired != null
         }
 
@@ -328,9 +381,11 @@ internal object EphemeralPlaybackStore {
                 liveByPath.remove(entry.file.absolutePath)
                 pendingEntries.remove(entry)
                 if (committedByKey[entry.key] === entry) committedByKey.remove(entry.key)
+                purgedByRemovalPaths.remove(entry.file.absolutePath)
             }
             retiredPurgeIdentities.values.filter { it.key.directoryPath in dirs }.forEach { entry ->
                 retiredPurgeIdentities.remove(entry.file.absolutePath)
+                purgedByRemovalPaths.remove(entry.file.absolutePath)
             }
         }
     }
@@ -363,7 +418,9 @@ internal object EphemeralPlaybackStore {
                     retiredPurgeIdentities[path] = entry
                 }
                 val foundRetired = retiredPurgeIdentities.values.filter(matches)
-                (foundLive + foundRetired).distinctBy { it.file.absolutePath }
+                (foundLive + foundRetired).distinctBy { it.file.absolutePath }.also { all ->
+                    all.forEach { purgedByRemovalPaths += it.file.absolutePath }
+                }
             }
         matched.forEach { entry -> runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry.file) } }
         return matched.mapTo(HashSet()) { it.metadata }

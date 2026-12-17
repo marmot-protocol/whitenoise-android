@@ -6,7 +6,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -87,7 +86,7 @@ internal fun MediaVideoBubble(
     val epoch = reference.sourceEpoch
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(messageIdHex, attachmentIndex, reference.dim)
     val playbackRecoveryJob = remember(pillKey, epoch, reference.mediaType) { mutableStateOf<Job?>(null) }
-    DisposableEffect(playbackRecoveryJob) { onDispose { playbackRecoveryJob.value?.cancel() } }
+    cancelJobOnStopOrDisposeEffect(playbackRecoveryJob)
     val cacheAvailability =
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
     var localFile by cacheAvailability.file

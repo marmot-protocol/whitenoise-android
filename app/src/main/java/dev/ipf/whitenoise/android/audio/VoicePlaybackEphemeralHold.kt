@@ -16,9 +16,9 @@ internal class VoicePlaybackEphemeralHold {
     private var activeFile: File? = null
 
     /**
-     * Atomically holds an ephemeral [file] across preparation so a player never starts without a cache hold even if
-     * retirement or deferred deletion races playback start. Retires the held file unless adopted by a new player,
-     * preserving any pre-existing active file when [block] merely resumes or refuses focus on it.
+     * Atomically holds an ephemeral [file] across validation and preparation inside one `try/finally` so cancellation
+     * during IO validation can never leak a hold. Refuses files revoked by message removal/expiry, and retires any
+     * unadopted incoming file whose path differs from the active player's file (even on [Resumed] or [FocusDenied]).
      */
     suspend fun withPreparedFile(
         file: File,
@@ -27,23 +27,12 @@ internal class VoicePlaybackEphemeralHold {
     ): VoicePlaybackController.PlaybackStartResult {
         val isEphemeral = isEphemeralPlaybackFileName(file.name)
         val held = acquireForPreparation(file, isEphemeral)
-        val missingEphemeral =
-            when {
-                isEphemeral && held == null -> true
-                held != null && !withContext(Dispatchers.IO) { AttachmentPlaintextCache.isHeldFilePresent(held) } -> {
-                    releaseAndRetire(held)
-                    true
-                }
-                else -> false
-            }
-        return if (missingEphemeral) {
-            VoicePlaybackController.PlaybackStartResult.PrepareFailed
-        } else {
-            runWithPreparedHold(held, hasActivePlayer, block)
-        }
+        if (isEphemeral && held == null) return VoicePlaybackController.PlaybackStartResult.PrepareFailed
+        return runWithPreparedHold(file, held, hasActivePlayer, block)
     }
 
     private suspend fun runWithPreparedHold(
+        file: File,
         held: File?,
         hasActivePlayer: () -> Boolean,
         block: suspend () -> VoicePlaybackController.PlaybackStartResult,
@@ -51,12 +40,13 @@ internal class VoicePlaybackEphemeralHold {
         var adopted = false
         var keepExisting = false
         return try {
-            block().also { result ->
+            val blockedResult = preStartRejection(file, held)
+            blockedResult ?: block().also { result ->
                 val started = result == VoicePlaybackController.PlaybackStartResult.Started
                 if (held != null && started && hasActivePlayer()) {
                     activeFile = held
                     adopted = true
-                } else if (shouldPreserveExistingHold(result)) {
+                } else if (shouldPreserveExistingHold(result, held)) {
                     keepExisting = true
                 }
             }
@@ -67,9 +57,31 @@ internal class VoicePlaybackEphemeralHold {
         }
     }
 
-    private fun shouldPreserveExistingHold(result: VoicePlaybackController.PlaybackStartResult): Boolean =
-        result == VoicePlaybackController.PlaybackStartResult.Resumed ||
-            (result == VoicePlaybackController.PlaybackStartResult.FocusDenied && activeFile != null)
+    private suspend fun preStartRejection(
+        file: File,
+        held: File?,
+    ): VoicePlaybackController.PlaybackStartResult? =
+        when {
+            EphemeralPlaybackStore.isPurgedByRemoval(file) -> VoicePlaybackController.PlaybackStartResult.Superseded
+            held != null && !withContext(Dispatchers.IO) { AttachmentPlaintextCache.isHeldFilePresent(held) } ->
+                VoicePlaybackController.PlaybackStartResult.PrepareFailed
+            EphemeralPlaybackStore.isPurgedByRemoval(file) -> VoicePlaybackController.PlaybackStartResult.Superseded
+            else -> null
+        }
+
+    private fun shouldPreserveExistingHold(
+        result: VoicePlaybackController.PlaybackStartResult,
+        held: File?,
+    ): Boolean {
+        val sameAsActive = held != null && held.absolutePath == activeFile?.absolutePath
+        val preservedOutcome =
+            result == VoicePlaybackController.PlaybackStartResult.Resumed ||
+                (result == VoicePlaybackController.PlaybackStartResult.FocusDenied && activeFile != null)
+        return sameAsActive && preservedOutcome
+    }
+
+    /** True when [file] was revoked by message removal/expiry and must never start playing. */
+    fun isRevoked(file: File): Boolean = EphemeralPlaybackStore.isPurgedByRemoval(file)
 
     /** Releases the active player's hold and schedules immediate off-main deletion of its ephemeral playback file. */
     fun releaseActive() {

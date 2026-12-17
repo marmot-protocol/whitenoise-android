@@ -148,6 +148,10 @@ internal suspend fun <T> withMaterializedVideoFile(
     mine: Boolean,
     use: suspend (VideoExport) -> T,
 ): T {
+    val messageFence = AttachmentCachePublication.captureMessageFence()
+    val isCurrent: (String?) -> Boolean = { sha ->
+        AttachmentCachePublication.isMessageFenceCurrent(messageFence, messageIdHex, sha)
+    }
     // Authorship alone also covers other linked devices. Only Android's own pending and upload
     // caches can supply bytes that predate a native verdict.
     val localUpload =
@@ -181,6 +185,7 @@ internal suspend fun <T> withMaterializedVideoFile(
                         AttachmentDownloadPriority.Interactive,
                     )
             },
+            isMessageCurrent = { isCurrent(resolvedReference.ciphertextSha256) },
             use = use,
         )
     }
@@ -194,6 +199,7 @@ internal suspend fun <T> withMaterializedVideoFile(
             controller.automaticAttachmentHoldForMessage(messageIdHex, includeTrustedSenderPolicy = false) == null
         },
         acquire = { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) },
+        isMessageCurrent = { isCurrent(reference.ciphertextSha256) },
         use = use,
     )
 }
@@ -332,6 +338,8 @@ internal suspend fun materializeVideoAttachment(
     mine: Boolean,
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     senderPubkeyHex: String? = null,
+    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
+    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
 ): java.io.File {
     val resolvedReference =
         authoritativeVisualMediaReference(reference, mine) {
@@ -342,6 +350,8 @@ internal suspend fun materializeVideoAttachment(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = resolvedReference,
+        expectedStoreBgGen = expectedStoreBgGen,
+        expectedPubBgGen = expectedPubBgGen,
         resolveSource = {
             val retained =
                 if (mine) {
@@ -363,11 +373,14 @@ internal suspend fun materializeVideoAttachment(
 
 /** Publishes a closeable video source into a randomized ephemeral file and reuses a live in-session file. */
 @VisibleForTesting
+@Suppress("LongParameterList")
 internal suspend fun materializeVideoAttachmentSource(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
+    expectedStoreBgGen: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
+    expectedPubBgGen: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
@@ -387,6 +400,8 @@ internal suspend fun materializeVideoAttachmentSource(
                         attachmentKey = attachmentKey,
                         ciphertextSha256 = reference.ciphertextSha256,
                         previewMediaType = "video/*",
+                        expectedStoreBackgroundGeneration = expectedStoreBgGen,
+                        expectedPublicationBackgroundGeneration = expectedPubBgGen,
                         loadSource = resolveSource,
                     )
                 EphemeralMaterializationResult(published, newlyPublished = true)
@@ -447,14 +462,9 @@ internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
 ): java.io.File {
-    clearVideoAttachmentCacheAfterPlaybackFailure(
-        context = context,
-        controller = controller,
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        reference = reference,
-        mine = mine,
-    )
+    val bgStoreGen = EphemeralPlaybackStore.currentBackgroundGeneration()
+    val bgPubGen = AttachmentCachePublication.currentPlaybackBackgroundGeneration()
+    clearVideoAttachmentCacheAfterPlaybackFailure(context, controller, messageIdHex, attachmentIndex, reference, mine)
     return materializeVideoAttachment(
         context = context,
         controller = controller,
@@ -462,6 +472,8 @@ internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
         attachmentIndex = attachmentIndex,
         reference = reference,
         mine = mine,
+        expectedStoreBgGen = bgStoreGen,
+        expectedPubBgGen = bgPubGen,
     )
 }
 

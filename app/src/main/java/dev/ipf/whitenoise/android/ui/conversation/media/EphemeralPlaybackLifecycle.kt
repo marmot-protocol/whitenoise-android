@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.runtime.Composable
@@ -5,13 +7,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackBackgroundFencedException
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
@@ -76,31 +84,54 @@ internal fun RetireEphemeralPlaybackFileOnDispose(fileState: State<File?>) {
 /**
  * Publishes one closeable playback source to a freshly allocated CSPRNG filename tracked in [EphemeralPlaybackStore].
  * Any failure, cancellation, background sweep, or concurrent message purge aborts the pending entry and schedules
- * off-main deletion.
+ * off-main deletion. Throws [EphemeralPlaybackBackgroundFencedException] when rejected specifically by backgrounding.
  */
+@Suppress("LongParameterList")
 internal suspend fun publishEphemeralPlaybackSource(
     slot: EphemeralPlaybackSlot,
     attachmentKey: String,
     ciphertextSha256: String?,
     previewMediaType: String,
+    expectedStoreBackgroundGeneration: Long = EphemeralPlaybackStore.currentBackgroundGeneration(),
+    expectedPublicationBackgroundGeneration: Long = AttachmentCachePublication.currentPlaybackBackgroundGeneration(),
+    allowWhileBackgrounded: Boolean = false,
     loadSource: suspend () -> AttachmentPlaintext,
 ): File {
-    val entry = EphemeralPlaybackStore.beginPublication(slot)
+    val entry =
+        EphemeralPlaybackStore.beginPublication(
+            slot = slot,
+            expectedBackgroundGeneration = expectedStoreBackgroundGeneration.takeUnless { allowWhileBackgrounded },
+            allowWhileBackgrounded = allowWhileBackgrounded,
+        )
     var committed = false
     return try {
         val permit =
             AttachmentCachePublication.capturePermit(
                 attachmentKey = attachmentKey,
                 ciphertextSha256 = ciphertextSha256,
-                fenceOnPlaybackBackground = true,
-            ) ?: throw IOException("stale playback attachment publication")
+                fenceOnPlaybackBackground = !allowWhileBackgrounded,
+                expectedPlaybackBackgroundGeneration =
+                    expectedPublicationBackgroundGeneration.takeUnless { allowWhileBackgrounded },
+            ) ?: throw staleOrBackgroundFencedException(
+                allowWhileBackgrounded,
+                expectedStoreBackgroundGeneration,
+                expectedPublicationBackgroundGeneration,
+                "stale playback attachment publication",
+            )
         withContext(Dispatchers.IO) {
             loadSource().use { source ->
                 source.requirePreview(previewMediaType)
                 val published =
                     AttachmentCachePublication.publishSourceWithPermit(attachmentKey, entry.file, source, permit) &&
                         EphemeralPlaybackStore.commitPublication(entry)
-                if (!published) throw IOException("attachment cache publication aborted")
+                if (!published) {
+                    throw staleOrBackgroundFencedException(
+                        allowWhileBackgrounded,
+                        expectedStoreBackgroundGeneration,
+                        expectedPublicationBackgroundGeneration,
+                        "attachment cache publication aborted",
+                    )
+                }
                 committed = true
                 source.verification?.let { VerifiedDocument(entry.file, it) } ?: entry.file
             }
@@ -108,6 +139,21 @@ internal suspend fun publishEphemeralPlaybackSource(
     } finally {
         if (!committed) EphemeralPlaybackStore.abortPublication(entry)
     }
+}
+
+private fun staleOrBackgroundFencedException(
+    allowWhileBackgrounded: Boolean,
+    expectedStoreBgGen: Long,
+    expectedPubBgGen: Long,
+    fallbackMessage: String,
+): IOException {
+    val fenced =
+        !allowWhileBackgrounded &&
+            (
+                !AttachmentCachePublication.isPlaybackBackgroundCurrent(expectedPubBgGen) ||
+                    EphemeralPlaybackStore.currentBackgroundGeneration() != expectedStoreBgGen
+            )
+    return if (fenced) EphemeralPlaybackBackgroundFencedException() else IOException(fallbackMessage)
 }
 
 /**
@@ -203,13 +249,23 @@ internal fun voiceAutoMaterializationEffect(
     onSucceeded: () -> Unit,
     onFailed: (Throwable) -> Unit,
 ) {
-    val lifecycleStarted =
-        LocalLifecycleOwner.current.lifecycle
-            .currentStateAsState()
-            .value
-            .isAtLeast(Lifecycle.State.STARTED)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleStarted = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+    var fencedByBackground by remember(pillKey, epoch) { mutableStateOf(false) }
+    var foregroundRetryToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle, pillKey, epoch) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START && fencedByBackground) {
+                    fencedByBackground = false
+                    foregroundRetryToken++
+                }
+            }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val intent = intentState.value
-    LaunchedEffect(pillKey, epoch, intent, reloadToken, runtime, lifecycleStarted) {
+    LaunchedEffect(pillKey, epoch, intent, reloadToken, runtime, lifecycleStarted, foregroundRetryToken) {
         if (!lifecycleStarted || localFileState.value != null || !intent.shouldMaterialize) return@LaunchedEffect
         if (!request.mine && request.reference.sourceEpoch == 0uL) return@LaunchedEffect
         val instant =
@@ -222,10 +278,13 @@ internal fun voiceAutoMaterializationEffect(
                 EphemeralPlaybackStore.retireIfUnadopted(file)
                 currentCoroutineContext().ensureActive()
             }
+            fencedByBackground = false
             localFileState.value = file
             onSucceeded()
         } catch (cancelled: CancellationException) {
             intentState.value = intentState.value.afterProducerCancellation(cancelled)
+        } catch (_: EphemeralPlaybackBackgroundFencedException) {
+            fencedByBackground = true
         } catch (
             @Suppress("TooGenericExceptionCaught") cause: Throwable,
         ) {
@@ -272,9 +331,9 @@ internal fun hasTranscriptAudioSource(
 ): Boolean = file != null || locallyAvailable
 
 /**
- * Acquires a transcription-specific audio lease: reuses [file] only when it is still live and present on disk,
- * otherwise rematerializes locally available audio via [rematerialize] and retires the transcription-created copy in
- * `finally` whether recognition succeeds, fails, or is cancelled.
+ * Acquires a transcription-specific audio lease inside one `try/finally` so cancellation during IO validation can
+ * never leak a hold: reuses [file] only when live and present on disk, otherwise rematerializes locally available
+ * audio via [rematerialize] and retires the transcription-created copy in `finally` on completion, failure, or cancel.
  */
 internal suspend fun <T> withTranscriptionAudioLease(
     file: File?,
@@ -283,41 +342,42 @@ internal suspend fun <T> withTranscriptionAudioLease(
 ): T {
     var held: File? = null
     var ownedByTranscription = false
-    if (file != null) {
-        val candidate = acquireLivePlaybackHold(file)
-        if (candidate != null) {
-            val valid =
-                withContext(Dispatchers.IO) {
-                    AttachmentPlaintextCache.isHeldFilePresent(candidate) &&
-                        validatedAttachmentCacheFile(candidate) != null
-                }
-            if (valid) {
+    return try {
+        if (file != null) {
+            val candidate = acquireLivePlaybackHold(file)
+            if (candidate != null) {
                 held = candidate
-            } else {
-                releaseCacheFileInUse(candidate)
-            }
-        }
-    }
-    try {
-        if (held == null && rematerialize != null) {
-            val rematerialized = rematerialize()
-            if (rematerialized != null) {
-                val candidate = acquireLivePlaybackHold(rematerialized) ?: rematerialized.also(::holdCacheFileInUse)
                 val valid =
                     withContext(Dispatchers.IO) {
                         AttachmentPlaintextCache.isHeldFilePresent(candidate) &&
                             validatedAttachmentCacheFile(candidate) != null
                     }
-                if (valid) {
-                    held = candidate
-                    ownedByTranscription = true
-                } else {
+                if (!valid) {
+                    held = null
+                    releaseCacheFileInUse(candidate)
+                }
+            }
+        }
+        if (held == null && rematerialize != null) {
+            val rematerialized = rematerialize()
+            if (rematerialized != null) {
+                val candidate = acquireLivePlaybackHold(rematerialized) ?: rematerialized.also(::holdCacheFileInUse)
+                ownedByTranscription = true
+                held = candidate
+                val valid =
+                    withContext(Dispatchers.IO) {
+                        AttachmentPlaintextCache.isHeldFilePresent(candidate) &&
+                            validatedAttachmentCacheFile(candidate) != null
+                    }
+                if (!valid) {
+                    held = null
+                    ownedByTranscription = false
                     EphemeralPlaybackStore.retireIfTracked(candidate)
                     releaseCacheFileInUse(candidate)
                 }
             }
         }
-        return block(held)
+        block(held)
     } finally {
         held?.let { leased ->
             if (ownedByTranscription) EphemeralPlaybackStore.retireIfTracked(leased)

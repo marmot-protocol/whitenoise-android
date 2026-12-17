@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -23,6 +24,10 @@ internal class SingleFlight<K, V> {
 
     private val lock = Any()
     private val inFlight = mutableMapOf<K, Flight<V>>()
+
+    @VisibleForTesting
+    @Volatile
+    internal var onWaiterJoinedForTests: ((K, Int) -> Unit)? = null
 
     /**
      * Joins or starts the flight for [key], invoking [onAbandoned] if all callers cancel before adopting the result.
@@ -48,14 +53,18 @@ internal class SingleFlight<K, V> {
         }
     }
 
-    private fun joinFlight(key: K): Pair<Flight<V>, Boolean> =
-        synchronized(lock) {
-            val existing = inFlight[key]?.takeIf { !it.completed && it.deferred.isActive }
-            val owner = existing == null
-            val target = existing ?: Flight<V>().also { inFlight[key] = it }
-            target.unsettledCallers++
-            target to owner
-        }
+    private fun joinFlight(key: K): Pair<Flight<V>, Boolean> {
+        val (target, owner, count) =
+            synchronized(lock) {
+                val existing = inFlight[key]?.takeIf { !it.completed && it.deferred.isActive }
+                val isOwner = existing == null
+                val flight = existing ?: Flight<V>().also { inFlight[key] = it }
+                flight.unsettledCallers++
+                Triple(flight, isOwner, flight.unsettledCallers)
+            }
+        if (!owner) onWaiterJoinedForTests?.invoke(key, count)
+        return target to owner
+    }
 
     private suspend fun awaitFlight(
         flight: Flight<V>,

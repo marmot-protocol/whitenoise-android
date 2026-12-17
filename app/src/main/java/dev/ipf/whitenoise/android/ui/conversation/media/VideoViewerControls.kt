@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+@file:Suppress("FunctionNaming", "TooManyFunctions") // Jetpack Compose functions use UpperCamelCase.
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
@@ -111,6 +111,7 @@ private const val SEEK_INACTIVE_TRACK_ALPHA = 0.38f
  * has audio focus, so a refused focus keeps the notice. Save and Share stay in the chrome (#4902).
  */
 @Composable
+@Suppress("LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun VideoViewerSurface(
     player: Player,
@@ -118,6 +119,7 @@ internal fun VideoViewerSurface(
     onControlsVisibleChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onReplayEnded: (() -> Unit)? = null,
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val latestOnControlsVisibleChange by rememberUpdatedState(onControlsVisibleChange)
@@ -161,6 +163,7 @@ internal fun VideoViewerSurface(
             visible = controlsVisible && !playback.failed,
             onScrubbingChange = { scrubbing = it },
             onReplayEnded = onReplayEnded,
+            onSeekAfterRetire = onSeekAfterRetire,
             modifier = Modifier.matchParentSize(),
         )
         if (playback.failed) VideoViewerPlaybackFailure(player::play, Modifier.align(Alignment.Center))
@@ -230,6 +233,7 @@ private fun VideoViewerTapLayer(
 
 /** The fading controls: a centred play/pause and the seek row just above the viewer's bottom actions. */
 @Composable
+@Suppress("LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun VideoViewerPlaybackControls(
     player: Player,
@@ -237,6 +241,7 @@ private fun VideoViewerPlaybackControls(
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onReplayEnded: (() -> Unit)? = null,
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -266,6 +271,7 @@ private fun VideoViewerPlaybackControls(
                             inactiveTrackColor = onChrome.copy(alpha = SEEK_INACTIVE_TRACK_ALPHA),
                         ),
                     onScrubbingChange = onScrubbingChange,
+                    onSeekAfterRetire = onSeekAfterRetire,
                 )
             }
         }
@@ -325,7 +331,7 @@ private fun VideoViewerPlayPauseButton(
  * [onScrubbingChange]. With [showTimes] it is flanked by elapsed and total time; an unknown duration disables it.
  */
 @Composable
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun VideoSeekSlider(
     player: Player,
@@ -334,6 +340,7 @@ internal fun VideoSeekSlider(
     showTimes: Boolean = false,
     colors: SliderColors = SliderDefaults.colors(),
     onScrubbingChange: (Boolean) -> Unit = {},
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
     var duration by remember(player) { mutableLongStateOf(player.duration.takeIf { it > 0L } ?: 0L) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
@@ -341,6 +348,7 @@ internal fun VideoSeekSlider(
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var scrub by remember(player) { mutableStateOf<Float?>(null) }
     val latestOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
+    val latestOnSeekAfterRetire by rememberUpdatedState(onSeekAfterRetire)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun syncPlayerState() {
@@ -389,10 +397,7 @@ internal fun VideoSeekSlider(
                 scrub = it
             },
             onValueChangeFinished = {
-                scrub?.let {
-                    player.seekTo((it * duration).toLong())
-                    position = player.currentPosition.coerceAtLeast(0L)
-                }
+                scrub?.let { position = commitVideoSeek(player, (it * duration).toLong(), latestOnSeekAfterRetire) }
                 scrub = null
                 latestOnScrubbingChange(false)
             },
@@ -413,6 +418,20 @@ internal fun VideoSeekSlider(
         VideoSeekRecovery(player, failedSeek)
         if (showTimes) VideoSeekWithTimes(elapsed, duration, slider) else slider(Modifier.fillMaxWidth())
     }
+}
+
+/** Routes a finished scrub either to [onSeekAfterRetire] (rematerializing a retired file) or straight to [player]. */
+private fun commitVideoSeek(
+    player: Player,
+    targetMs: Long,
+    onSeekAfterRetire: ((Long) -> Unit)?,
+): Long {
+    if (onSeekAfterRetire != null) {
+        onSeekAfterRetire(targetMs)
+        return targetMs
+    }
+    player.seekTo(targetMs)
+    return player.currentPosition.coerceAtLeast(0L)
 }
 
 /** The attachment viewer shows both times alongside its scrubber. */

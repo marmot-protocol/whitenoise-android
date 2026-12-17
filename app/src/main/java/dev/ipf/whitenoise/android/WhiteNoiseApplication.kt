@@ -11,9 +11,9 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
-import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.stopPausedVoicePlayback
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
@@ -158,8 +159,11 @@ open class WhiteNoiseApplication :
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onChanged = { activity, foreground ->
+                if (!activity.isChangingConfigurations) {
+                    setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
+                }
                 if (!foreground && !activity.isChangingConfigurations) {
-                    fenceEphemeralPlaybackBackgroundPublications(cacheDir)
+                    stopPausedVoicePlayback()
                     dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
                         .trim(hidden = true)
                     if (initializedAppState() == null) {
