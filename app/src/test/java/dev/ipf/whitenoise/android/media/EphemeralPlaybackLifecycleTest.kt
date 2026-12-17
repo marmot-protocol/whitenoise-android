@@ -265,6 +265,41 @@ class EphemeralPlaybackLifecycleTest {
             assertTrue("video_attachments must be empty after startup sweep", videoDir.listFiles().orEmpty().isEmpty())
         }
 
+    /** Startup sweep deletes 0ms-old untracked files while preserving current-process tracked and held files. */
+    @Test
+    fun startupSweepDeletesImmediatePreLaunchUntrackedFilesWhilePreservingLiveProcessFiles() =
+        runTest {
+            val voiceDir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
+            val videoDir = File(context.cacheDir, MediaCacheDirs.VIDEO).apply { mkdirs() }
+            // Plant untracked pre-launch files at mtime == now (0ms old) before startup generation rolls.
+            val immediateUntrackedVoice = File(voiceDir, "ephemeral-0ms-voice.bin").apply { writeBytes(byteArrayOf(1)) }
+            val immediateUntrackedVideo = File(videoDir, "ephemeral-0ms-video.bin").apply { writeBytes(byteArrayOf(2)) }
+
+            val startupGeneration = EphemeralPlaybackStore.beginStartupSweepGeneration()
+
+            // Files created by the current process (tracked at generation > startupGeneration or held) must survive.
+            val liveRef = ephemeralTestReference("video/mp4", sourceEpoch = 9uL)
+            val liveTrackedVideo =
+                materializeVideoAttachment(context, "live-after-startup", 0, liveRef) { byteArrayOf(3, 4, 5) }
+            val heldTemp = File(voiceDir, "ephemeral-held-temp.bin").apply { writeBytes(byteArrayOf(6)) }
+            AttachmentPlaintextCache.protectPublicationFile(heldTemp)
+            try {
+                sweepEphemeralPlaybackPlaintext(
+                    cacheRoot = context.cacheDir,
+                    maxGeneration = startupGeneration,
+                    fencePending = false,
+                )
+                assertFalse("0ms pre-launch untracked voice file must be deleted", immediateUntrackedVoice.exists())
+                assertFalse("0ms pre-launch untracked video file must be deleted", immediateUntrackedVideo.exists())
+                assertTrue("current-process tracked file must survive startup sweep", liveTrackedVideo.exists())
+                assertTrue("current-process held file must survive startup sweep", heldTemp.exists())
+            } finally {
+                AttachmentPlaintextCache.unprotectPublicationFile(heldTemp)
+                heldTemp.delete()
+                EphemeralPlaybackStore.retireIfTracked(liveTrackedVideo)
+            }
+        }
+
     /** A message purge racing an in-flight ephemeral publication rejects commit and deletes the file. */
     @Test
     fun concurrentPurgeRejectsInFlightEphemeralPublicationCommit() {

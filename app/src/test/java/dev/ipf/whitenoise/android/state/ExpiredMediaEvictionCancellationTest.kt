@@ -503,17 +503,25 @@ class ExpiredMediaEvictionCancellationTest {
         failureKind = null,
     )
 
+    /** Creates one legacy playback fixture after any process-startup sweep on [cacheDir] has settled. */
     private fun playbackCopy(
         cacheDir: File,
         directory: String,
         messageId: String,
         extension: String,
         hash: String,
-    ): File =
-        File(File(cacheDir, directory), playbackPlaintextFileName(messageId, 0, 1uL, extension, hash)).apply {
+    ): File {
+        if (cacheDir == context.cacheDir) {
+            runBlocking {
+                (context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                    ?.awaitStartupPlaybackSweepForTests()
+            }
+        }
+        return File(File(cacheDir, directory), playbackPlaintextFileName(messageId, 0, 1uL, extension, hash)).apply {
             parentFile?.mkdirs()
             writeBytes(byteArrayOf(1))
         }
+    }
 
     private fun reference(ciphertextSha256: String = HASH) =
         MediaAttachmentReferenceFfi(

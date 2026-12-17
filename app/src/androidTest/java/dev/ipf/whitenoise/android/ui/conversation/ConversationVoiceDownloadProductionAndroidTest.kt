@@ -350,7 +350,18 @@ class ConversationVoiceDownloadProductionAndroidTest {
                 )
             reconstructedFixture = rebuilt
             rebuilt.awaitLoaded()
-            val cacheControl = InstrumentedVoiceControl(voiceId, materializationAttemptCount = 0)
+            // Leaving the conversation retired the ephemeral playback copy; seed retained local audio so the
+            // rebuilt owner rematerializes locally once without requesting a network download.
+            rebuilt.appState.cacheMediaPlaintext(
+                mediaCacheKey(
+                    requireNotNull(rebuilt.controller.boundAccountRef),
+                    rebuilt.chat.group.groupIdHex,
+                    voiceId,
+                    0,
+                ),
+                DEVICE_MINIMAL_AUDIO_BYTES.copyOf(),
+            )
+            val cacheControl = InstrumentedVoiceControl(voiceId, materializationAttemptCount = 1)
             val cacheRuntime = InstrumentedVoiceRuntime(mapOf(voiceId to cacheControl))
             reconstructedRuntime = cacheRuntime
             val restoredHolder =
@@ -411,6 +422,8 @@ class ConversationVoiceDownloadProductionAndroidTest {
             )
             cacheEvidence.clearWrites()
             val cacheCheckpoint = cacheEvidence.checkpoint()
+            cacheControl.awaitMaterializationStart(composeRule, attempt = 0)
+            cacheControl.succeedMaterialization(0)
             cacheControl.awaitHydrationStart(composeRule)
             assertVoiceActionTarget(voiceId, R.string.voice_message_play)
             cacheControl.completeHydration()
@@ -418,7 +431,11 @@ class ConversationVoiceDownloadProductionAndroidTest {
 
             cacheEvidence.assertViewportStayedFixed(composeRule, cacheAnchor, cacheCheckpoint)
             assertEquals(emptyList<ConversationScrollWriteEvidence>(), cacheEvidence.writes)
-            assertEquals(0, cacheControl.materializationAttempts)
+            assertEquals(1, cacheControl.materializationAttempts)
+            assertFalse(
+                "re-entry from retained audio must not request a network download",
+                rebuilt.controller.hasAttachmentDownloadIntent(voiceId, 0),
+            )
             assertEquals(
                 rebuilt.records.map(TimelineMessageRecordFfi::messageIdHex),
                 rebuilt.controller.timeline.map { it.record.messageIdHex },
