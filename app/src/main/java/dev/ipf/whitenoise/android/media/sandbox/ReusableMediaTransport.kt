@@ -345,6 +345,7 @@ internal class ReusableMediaTransport(
         return connected
     }
 
+    /** Copies the decoded pixels; this transport has no operation ticket to recheck. */
     private fun copyPixels(
         result: Bundle,
         output: SharedMemory,

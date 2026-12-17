@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,5 +55,15 @@ class ReusableSvgPayloadTest {
         } finally {
             check(file.delete())
         }
+    }
+
+    /** Pins the transport to the serializer that the test above exercises. */
+    @Test
+    fun reusableTransportSendsTheSharedDecodeBundle() {
+        val exchange = mainSource("media/sandbox/ReusableMediaTransport.kt").functionBody("exchange")
+        assertTrue(
+            "the request path must send the shared decode bundle",
+            "MediaDecodeReply.decodeRequestBundle(context, input, output, request)" in exchange,
+        )
     }
 }

@@ -26,6 +26,7 @@ class VoicePlaybackAudioFocusPolicyCoverageTest {
         assertFalse("transient focus changes must not abandon the held request", "abandonFocus()" in listener)
     }
 
+    /** Transient pause resumes later, ducking falls back to that pause, and gain restores volume. */
     @Test
     fun transientPauseDuckAndGainPathsPreserveTheirIntent() {
         val source = voicePlaybackSource().readText()
