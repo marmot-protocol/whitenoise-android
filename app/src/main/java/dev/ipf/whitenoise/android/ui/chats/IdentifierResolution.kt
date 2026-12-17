@@ -49,10 +49,11 @@ internal sealed interface IdentifierResolution {
 internal fun rememberChatListIdentifierResolution(
     trimmedQuery: String,
     appState: WhiteNoiseAppState,
+    browsingAttachments: Boolean,
 ): State<IdentifierResolution> {
     val resolution = remember { mutableStateOf<IdentifierResolution>(IdentifierResolution.None) }
-    LaunchedEffect(trimmedQuery) {
-        when (val id = ChatListIdentifierSearch.classify(trimmedQuery)) {
+    LaunchedEffect(trimmedQuery, browsingAttachments) {
+        when (val id = ChatListIdentifierSearch.classify(trimmedQuery, allowBareDomain = !browsingAttachments)) {
             null -> resolution.value = IdentifierResolution.None
             is ChatListIdentifierSearch.Identifier.Npub -> {
                 // accountIdHex validates the bech32 key (rejecting a checksum

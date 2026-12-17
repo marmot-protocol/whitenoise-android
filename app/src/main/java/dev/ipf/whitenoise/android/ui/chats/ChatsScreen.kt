@@ -610,7 +610,7 @@ internal fun ChatsScreen(
             scopeFailed = browsingAttachments && scopeFailed,
             onRetryScope = completeScopeState.retry,
         )
-    val identifierResolution by rememberChatListIdentifierResolution(trimmedQuery, appState)
+    val identifierResolution by rememberChatListIdentifierResolution(trimmedQuery, appState, browsingAttachments)
     // The quick switcher can retain this frame across an account flip, so the viewport is keyed to
     // the account, runtime and list that produced it. Within one account the owner is unchanged,
     // so opening a conversation and coming back still restores where the reader was.
