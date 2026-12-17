@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberReconnectChallenge
 import dev.ipf.whitenoise.android.amber.Nip55
-import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.core.nostr.NostrEventVerifier
 import kotlinx.coroutines.CancellationException
@@ -94,22 +93,36 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
     },
     verifyChallengeEvent: (NostrEvent) -> Boolean = NostrEventVerifier::verifies,
 ) {
+    /** Cancels reconnect once this setup mount or its owning runtime has been replaced. */
     fun requireMount() {
-        if (!isMountCurrent() || marmot() !== runtime) throw CancellationException("Setup mount was replaced")
+        if (!isMountCurrent() || marmotOrNull() !== runtime) throw CancellationException("Setup mount was replaced")
     }
     requireMount()
-    if (remoteSigners.session(runtime, account) == null && remoteSigners.status(account) != null) {
+    val rememberedRemote = withContext(Dispatchers.IO) { isRememberedRemoteSignerAccount(account) }
+    val needsRemoteResume =
+        remoteSigners.session(runtime, account) == null &&
+            (remoteSigners.status(account) != null || rememberedRemote)
+    if (needsRemoteResume) {
         resumeRemoteSigner(runtime, accountRefFor(account), account)
     }
     requireMount()
     val session = remoteSigners.session(runtime, account)
     // An unresolved remote-signer account never falls back to Amber, which would replace its signer.
-    check(session != null || remoteSigners.status(account) == null) { "Remote signer session is unavailable" }
+    check(session != null || (remoteSigners.status(account) == null && !rememberedRemote)) {
+        "Remote signer session is unavailable"
+    }
     if (session != null) {
         withAccountLifetime {
             requireMount()
-            session.connect()
+            withContext(Dispatchers.IO) {
+                try {
+                    session.connect()
+                } finally {
+                    remoteSigners.refresh()
+                }
+            }
         }
+        if (marmotOrNull() === runtime) watchRemoteSigners()
     } else {
         reconnectAmberSetupSigner(
             runtime = runtime,
@@ -395,32 +408,6 @@ internal suspend fun WhiteNoiseAppState.resumeRemoteSigner(
     )
 
 /**
- * Creates or reopens the account behind a verified, Ready remote-signer session on [runtime], the runtime that
- * created it, then activates it like any imported identity. MDK persists the session's credentials; Android keeps
- * only the in-memory handle.
- */
-internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
-    session: Nip46SessionFfi,
-    runtime: MarmotInterface,
-) {
-    val epoch = runtimeGeneration
-    val selection = accountSession.handoff.capture()
-    val summary =
-        withAccountLifetime {
-            val current = marmot() === runtime && accountSession.handoff.isCurrent(selection)
-            check(current) { "Remote signer owner was replaced" }
-            withContext(Dispatchers.IO) {
-                runtime.nip46Login(session, whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
-            }
-        }
-    rememberRemoteSignerAccount(summary.accountIdHex, remote = true)
-    // A runtime replaced while login ran owns its own handles; this session belongs to the old one.
-    if (marmotOrNull() === runtime) remoteSigners.adopt(runtime, summary.accountIdHex, session)
-    watchRemoteSigners()
-    activateImportedIdentity(summary, runtime, epoch, selection)
-}
-
-/**
  * Attaches a freshly paired session from [runtime] to existing account [accountIdHex]. The previous pairing is
  * detached first, as MDK requires before a replacement; the account and its history stay. If attaching then fails,
  * the account shows that it needs pairing again instead of offering recovery on the detached session.
@@ -468,6 +455,14 @@ internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> =
     preferences
         .getStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, null)
         .orEmpty()
+
+/** Whether [accountIdHex] is recorded as a remote-signer account on this device (case-insensitive). */
+internal fun WhiteNoiseAppState.isRememberedRemoteSignerAccount(accountIdHex: String): Boolean {
+    val normalized = accountIdHex.trim().lowercase(java.util.Locale.ROOT)
+    return rememberedRemoteSignerAccounts().any {
+        it.trim().lowercase(java.util.Locale.ROOT) == normalized
+    }
+}
 
 /** Records whether [accountIdHex] signs with a remote signer; Amber sign-in clears the record durably. */
 internal fun WhiteNoiseAppState.rememberRemoteSignerAccount(

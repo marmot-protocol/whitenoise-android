@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding.remotesigner
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.TextRange
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46StateFfi
 import dev.ipf.marmotkit.Nip46StatusFfi
@@ -241,6 +242,30 @@ class RemoteSignerPairingTest {
             assertEquals(listOf(BUNKER), host.spentLinks)
             flow.dispose()
             assertFalse("a session that may belong to the account is never cancelled", session.cancelled)
+        }
+
+    /** Typed MDK handoff failures keep their specific RemoteSignerFailure and leave the session uncancelled. */
+    @Test fun typedOnboardingHandoffFailuresMapToSpecificRemoteSignerFailures() =
+        runTest {
+            val cases =
+                listOf(
+                    MarmotKitException.AccountUnlinked(ACCOUNT) to RemoteSignerFailure.Unlinked,
+                    MarmotKitException.ExternalSignerMismatch() to RemoteSignerFailure.WrongAccount,
+                    MarmotKitException.Nip46(Nip46ErrorFfi.Storage()) to RemoteSignerFailure.NotSaved,
+                )
+            for ((error, expected) in cases) {
+                val session = FakeRemoteSignerSession()
+                val host = FakeRemoteSignerHost(session).apply { finishError = error }
+                val flow = pairing(host)
+                flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+                runCurrent()
+                flow.approve()
+                runCurrent()
+                session.connectReply.complete(ACCOUNT)
+                runCurrent()
+                assertEquals(RemoteSignerStep.Failed(expected), flow.step)
+                assertFalse("a session handed off to MDK is never cancelled on failure", session.cancelled)
+            }
         }
 
     @Test fun interruptedHandoffAsksForAFreshLinkInsteadOfStayingBusy() =

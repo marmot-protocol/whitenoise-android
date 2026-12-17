@@ -229,7 +229,17 @@
           "ONB-018",
           "ONB-019",
           "ONB-021",
-          "ONB-023"
+          "ONB-023",
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "SetupSurfaceBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
+        "anchor": "fun SetupSurfaceBody(",
+        "test_ids": [
+          "ONB-017",
+          "ONB-027"
         ]
       },
       {

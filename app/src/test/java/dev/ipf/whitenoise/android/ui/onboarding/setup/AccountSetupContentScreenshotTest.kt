@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.ui.FeatureShotTheme
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Test
@@ -129,6 +130,34 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
 
     /** Captures the busy preflight state with the current decision and checklist visible. */
     @Test fun progress() = capture("progress", AccountSetupState(snapshot = setupSnapshot(), busy = true))
+
+    /** Keeps the HTTPS browser approval prompt and button reachable while remote signing is in flight. */
+    @Test fun remoteSignerApprovalBusy() =
+        capture(
+            "remote_signer_approval_busy",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
+
+    /** Keeps the in-flight HTTPS browser approval controls readable in AMOLED. */
+    @Test fun remoteSignerApprovalBusyAmoled() =
+        capture(
+            "remote_signer_approval_busy_amoled",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            theme = FeatureShotTheme.AMOLED,
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
+
+    /** Keeps the in-flight HTTPS browser approval controls reachable in dark RTL at 200% font scale. */
+    @Test fun remoteSignerApprovalBusyDarkRtlLarge() =
+        capture(
+            "remote_signer_approval_busy_dark_rtl_large",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            theme = FeatureShotTheme.DARK,
+            rtl = true,
+            fontScale = 2f,
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
 
     @Test fun profileInput() = capture("profile", AccountSetupState(snapshot = setupSnapshot()))
 
@@ -453,6 +482,7 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
+    /** Captures a deterministic AccountSetupContent screenshot for [name]. */
     private fun capture(
         name: String,
         state: AccountSetupState,
@@ -460,6 +490,7 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
         fontScale: Float = 1f,
         removeFirstRelay: Boolean = false,
+        signerApproval: RemoteSignerApprovalPrompt? = null,
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setFeatureShotContent(
@@ -468,7 +499,19 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
             fontScale = fontScale,
             rtl = rtl,
         ) {
-            AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
+            AccountSetupContent(
+                state,
+                {},
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                { "Quiet Otter" },
+                signerApproval = signerApproval,
+            )
         }
         composeRule.mainClock.autoAdvance = true
         if (removeFirstRelay) composeRule.onNodeWithTag("setup.relay.remove.0").performScrollTo().performClick()
