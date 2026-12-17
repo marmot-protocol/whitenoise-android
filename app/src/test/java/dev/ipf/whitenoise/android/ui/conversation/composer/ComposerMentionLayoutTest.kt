@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -331,6 +332,8 @@ class ComposerMentionLayoutTest {
         observed = TextFieldValue("Hi ", TextRange(3))
         composeRule.setContent {
             CompositionLocalProvider(
+                // Capture the focused editor independently of how long suggestions took to load.
+                LocalCursorBlinkEnabled provides false,
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {

@@ -892,6 +892,14 @@ internal fun ComposerPill(
     val toolbarExtraHeight = if (toolbar != null) (toolbarPlan?.extraHeight ?: 0f).dp else 0.dp
     val extraControlsHeight = (if (topOnSeparateRow) 48.dp else 0.dp) + toolbarExtraHeight
     val reservedTrailingWidth = primaryTrailingWidth + if (topOnSeparateRow) 0.dp else draftTopWidth
+    val actionRoom = navigationSurfaceWidth - leadingControlsWidth - rightConfiguredWidth - reservedTrailingWidth
+    // Dictation can scroll. Reserve the full edit Cancel target before measuring its viewport.
+    val dictationLimit =
+        if (sendAccessoryContent != null && dictationControls != null) {
+            minOf(availableDictationWidth, (actionRoom - ComposerActionRowHeight).coerceAtLeast(0.dp))
+        } else {
+            availableDictationWidth
+        }
     SideEffect { onToolbarSlotPitch(toolbarSlotPitch) }
     SideEffect { onExtraControlsHeightChanged(extraControlsHeight) }
     SideEffect { if (accessoryContent == null) onAccessoryHeightChanged(0.dp) }
@@ -1746,7 +1754,7 @@ internal fun ComposerPill(
                                             val maximum =
                                                 minOf(
                                                     dictationControlsWidth.roundToPx(),
-                                                    availableDictationWidth.roundToPx(),
+                                                    dictationLimit.roundToPx(),
                                                     constraints.maxWidth,
                                                 )
                                             val child =
@@ -1786,20 +1794,11 @@ internal fun ComposerPill(
                                 if (sendAccessoryContent != null && inputContentVisible) {
                                     Box(
                                         Modifier.layout { measurable, constraints ->
-                                            // Stays clear of both toolbar sides; the label ellipsizes first.
-                                            val available =
-                                                (
-                                                    navigationSurfaceWidth - leadingControlsWidth -
-                                                        rightConfiguredWidth - reservedTrailingWidth -
-                                                        dictationControlWidthState.value
-                                                ).coerceAtLeast(0.dp).roundToPx()
+                                            val occupied = minOf(dictationControlWidthState.value, dictationLimit)
+                                            val available = (actionRoom - occupied).coerceAtLeast(0.dp).roundToPx()
+                                            val width = minOf(constraints.maxWidth, available)
                                             val child =
-                                                measurable.measure(
-                                                    constraints.copy(
-                                                        minWidth = 0,
-                                                        maxWidth = minOf(constraints.maxWidth, available),
-                                                    ),
-                                                )
+                                                measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
                                             layout(child.width, child.height) { child.placeRelative(0, 0) }
                                         },
                                     ) { sendAccessoryContent() }

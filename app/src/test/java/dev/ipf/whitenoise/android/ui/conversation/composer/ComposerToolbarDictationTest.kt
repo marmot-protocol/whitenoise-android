@@ -82,6 +82,33 @@ class ComposerToolbarDictationTest {
         composerImePaneHeightMemory.clear()
     }
 
+    /** Edit Cancel needs its own touch target even while dictation replaces Send. */
+    @Test fun narrowRtlEditCancelClearsDictation() = assertEditCancelClear(280, 100, LayoutDirection.Rtl)
+
+    /** Narrow expanded toolbars still need separate edit and dictation outcomes. */
+    @Test fun narrowEditCancelClearsDictation() = assertEditCancelClear(200, 600, LayoutDirection.Ltr)
+
+    /** Check semantic bounds and touch bounds on the real composer with an active recognition session. */
+    private fun assertEditCancelClear(
+        width: Int,
+        height: Int,
+        direction: LayoutDirection,
+    ) {
+        val style = RowStyle(direction = direction, fontScale = 2f, width = width, edit = "An edit ".repeat(20))
+        val controller = renderDictating(listOf(ComposerShortcut.Camera), height, style)
+        try {
+            val cancel = composeRule.onNodeWithTag(COMPOSER_EDIT_CANCEL_TAG).assertIsDisplayed().fetchSemanticsNode()
+            val actions = composeRule.onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG).fetchSemanticsNode()
+            val target = cancel.touchBoundsInRoot
+            val controls = actions.boundsInRoot
+            assertTrue("Cancel keeps a full target: $target", target.width >= 48f && target.height >= 48f)
+            assertTrue("dictation remains reachable: $controls", controls.width >= 48f)
+            assertFalse("Cancel $target overlaps dictation $controls", target.overlaps(controls))
+        } finally {
+            controller.cancel()
+        }
+    }
+
     /** A tall row keeps every mandatory dictation outcome reachable beside the full optional toolbar. */
     @Test fun activeControlsSurviveManyActionsAndARemovedLauncher() = assertActiveControls(360)
 
@@ -320,6 +347,7 @@ class ComposerToolbarDictationTest {
         val direction: LayoutDirection = LayoutDirection.Ltr,
         val fontScale: Float = 1f,
         val width: Int = 420,
+        val edit: String? = null,
     )
 
     /** Renders the composer [height] dp tall in [style] while dictating, re-presenting the draft on completion. */
@@ -354,6 +382,8 @@ class ComposerToolbarDictationTest {
                                 onSend = { _, _ -> },
                                 onCaptureFromCamera = { cameraCalls++ },
                                 initialDraft = initial,
+                                editingMessageId = style.edit?.let { "message" },
+                                editingInitialText = style.edit,
                                 onDraftChange =
                                     conversationDictationDraftWriter(
                                         controller,
