@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
@@ -455,7 +456,7 @@ internal object PerformanceDiagnostics {
     @Synchronized
     fun bind(context: Context) {
         if (fileStore != null) return
-        val store = PerformanceDiagnosticFileStore(File(context.filesDir, "diagnostics"))
+        val store = PerformanceDiagnosticFileStore(File(context.filesDir, PERFORMANCE_DIAGNOSTICS_DIRECTORY))
         fileStore = store
         if (emitter.status().active) {
             store.reset()
@@ -478,12 +479,19 @@ internal object PerformanceDiagnostics {
     /** Returns a flushed file snapshot, including an active session, for the manual ZIP export. */
     fun storedLogForExport(): ByteArray? = fileStore?.readForExport()
 
-    /** Removes the stored performance session when the user clears diagnostic logs. */
-    fun clearStoredLog(): Boolean =
+    /** Removes the stored performance session, and removes `filesDir/diagnostics` when [wipeFilesDir] is set. */
+    fun clearStoredLog(wipeFilesDir: File? = null): Boolean =
         synchronized(emitter) {
-            val removed = fileStore?.delete() ?: false
+            val removedStore =
+                if (wipeFilesDir != null) {
+                    fileStore?.wipeDirectory() ?: false
+                } else {
+                    fileStore?.delete() ?: false
+                }
             emitter.output.clear()
-            removed
+            val removedDir =
+                wipeFilesDir?.let { deleteDirectorySafely(File(it, PERFORMANCE_DIAGNOSTICS_DIRECTORY)) } ?: false
+            removedStore || removedDir
         }
 
     /** Indicates whether a local diagnostic session currently accepts events. */
@@ -535,4 +543,5 @@ internal object PerformanceDiagnostics {
     }
 
     private const val LOG_TAG = "WNPerf"
+    private const val PERFORMANCE_DIAGNOSTICS_DIRECTORY = "diagnostics"
 }

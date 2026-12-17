@@ -414,6 +414,66 @@ class SafeHttpsGetTest {
     // ---- SNI / Host / certificate verification keep the original hostname.
 
     @Test
+    fun pinnedConnectionSetsGenericDefaultUserAgentAndRestoresHost() {
+        val address = InetAddress.getByName("203.0.113.7")
+        val connection =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/.well-known/nostr.json?name=alice"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("Accept" to "application/json"),
+                ),
+            )
+
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, connection.getRequestProperty("User-Agent"))
+        assertEquals("Mozilla/5.0", connection.getRequestProperty("User-Agent"))
+        assertFalse(connection.getRequestProperty("User-Agent").orEmpty().contains("Dalvik", ignoreCase = true))
+        assertFalse(connection.getRequestProperty("User-Agent").orEmpty().contains("WhiteNoise", ignoreCase = true))
+        assertEquals("application/json", connection.getRequestProperty("Accept"))
+
+        // OpenJDK drops restricted Host headers on real HttpURLConnection instances; verify header ordering directly.
+        val recorded = fakeConnection(URL("https://203.0.113.7/.well-known/nostr.json"))
+        recorded.applyPinnedRequestHeaders(
+            host = "example.com",
+            requestHeaders = mapOf("Accept" to "application/json", "Host" to "attacker.invalid", "host" to "evil"),
+        )
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, recorded.recordedHeaders["User-Agent"])
+        assertEquals("application/json", recorded.recordedHeaders["Accept"])
+        assertEquals("example.com", recorded.recordedHeaders["Host"])
+        assertFalse("host" in recorded.recordedHeaders)
+    }
+
+    @Test
+    fun pinnedConnectionReplacesBlankUserAgentAndPreservesExplicitHeader() {
+        val address = InetAddress.getByName("203.0.113.7")
+        val blankOverride =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/path"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("user-agent" to "   "),
+                ),
+            )
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, blankOverride.getRequestProperty("User-Agent"))
+
+        val explicitOverride =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/path"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("user-agent" to "CustomAgent/1.0"),
+                ),
+            )
+        assertEquals("CustomAgent/1.0", explicitOverride.getRequestProperty("User-Agent"))
+    }
+
+    @Test
     fun pinnedUrlSwapsAuthorityForTheIpLiteralKeepingPathAndQuery() {
         // getByName on a literal is a parse, never a DNS query.
         val address = InetAddress.getByName("203.0.113.7")
@@ -685,6 +745,14 @@ class SafeHttpsGetTest {
     ) : HttpURLConnection(url) {
         var disconnected = false
         var inputStreamReads = 0
+        val recordedHeaders = linkedMapOf<String, String>()
+
+        override fun setRequestProperty(
+            key: String?,
+            value: String?,
+        ) {
+            if (key != null && value != null) recordedHeaders[key] = value
+        }
 
         override fun connect() = Unit
 

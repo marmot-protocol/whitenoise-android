@@ -17,7 +17,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/core/AvatarImageLoader.kt" to 760,
         "dev/ipf/whitenoise/android/core/IdentityFormatter.kt" to 622,
         "dev/ipf/whitenoise/android/core/MessageProjector.kt" to 730,
-        "dev/ipf/whitenoise/android/core/SafeHttpsGet.kt" to 722,
+        "dev/ipf/whitenoise/android/core/SafeHttpsGet.kt" to 695,
         "dev/ipf/whitenoise/android/media/DiskByteCache.kt" to 1236,
         "dev/ipf/whitenoise/android/media/MediaPipeline.kt" to 1404,
         "dev/ipf/whitenoise/android/media/editor/MessageDraftRepository.kt" to 618,

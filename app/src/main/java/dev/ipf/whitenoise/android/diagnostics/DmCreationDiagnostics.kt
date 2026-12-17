@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticRecorder
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticStore
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -234,6 +235,20 @@ internal object DmCreationDiagnostics {
             recorder?.clear() ?: false
         }
 
+    /**
+     * Retires pending frame tickets, drains queued writes, and deletes `noBackupFilesDir/dm-create-diagnostics`
+     * from disk, including when no recorder is attached in this process (#5398).
+     */
+    fun wipe(noBackupFilesDir: File): Boolean {
+        val clearedRecorder =
+            synchronized(pendingFrames) {
+                pendingFrames.clear()
+                recorder?.wipe() ?: false
+            }
+        val clearedDir = deleteDirectorySafely(File(noBackupFilesDir, DM_CREATION_DIAGNOSTICS_DIRECTORY))
+        return clearedRecorder || clearedDir
+    }
+
     /** A bounded navigation ticket correlates only the matching first frame, without serializing identities. */
     fun awaitFrame(
         account: String,
@@ -309,6 +324,7 @@ internal object DmCreationDiagnostics {
     )
 
     private val BUILD_TOKEN = Regex("[A-Za-z0-9._-]{1,80}")
+    private const val DM_CREATION_DIAGNOSTICS_DIRECTORY = "dm-create-diagnostics"
     private const val MAX_PENDING_FRAMES = 8
     private const val FRAME_TTL_MS = 30_000L
 }

@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
+import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.removeAccount
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
@@ -45,6 +51,8 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)
+    val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
+    val wipingLastAccount = accounts.none { !departing.label(it.label) }
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification routing") {
             val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
@@ -52,12 +60,14 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         }
         attemptResidueCleanup("attachment work") { cancelAccountAttachmentWork(appContext, wipedRef) }
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
-        val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
         attemptResidueCleanup("kept unlinked account") { removeKeptUnlinkedAccounts(departing) }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
-        attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
+        attemptResidueCleanup("diagnostic export") { clearAuditAndDictationLogShares(appContext.cacheDir) }
+        if (wipingLastAccount) {
+            clearLastAccountDeviceResidue(appContext)
+        }
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
         attemptResidueCleanup("finished work") {
             WorkManager
@@ -110,8 +120,20 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
             attemptResidueCleanup("notification routing retention") {
                 accountListLifetime.runIfCurrent(accountListToken) { conversationNotificationRouting.forgetAll() }
             }
+            attemptResidueCleanup("notification emoji retention") {
+                accountListLifetime.runIfCurrent(accountListToken) { clearNotificationEmojiArtwork(appContext) }
+            }
         }
     }
+}
+
+/** Clears device-wide diagnostics and cached notification emoji artwork once the last account is wiped (#5398). */
+private fun WhiteNoiseAppState.clearLastAccountDeviceResidue(context: Context) {
+    attemptResidueCleanup("dictation diagnostics") { DictationDiagnostics.wipe(context.noBackupFilesDir) }
+    attemptResidueCleanup("dm-creation diagnostics") { DmCreationDiagnostics.wipe(context.noBackupFilesDir) }
+    attemptResidueCleanup("performance diagnostics") { PerformanceDiagnostics.clearStoredLog(context.filesDir) }
+    attemptResidueCleanup("startup diagnostics") { StartupDiagnostics.clear(context) }
+    attemptResidueCleanup("notification emoji") { clearNotificationEmojiArtwork(context) }
 }
 
 private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: String) {

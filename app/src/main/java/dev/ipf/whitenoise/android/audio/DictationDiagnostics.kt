@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutionException
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
+private const val DICTATION_DIAGNOSTICS_DIRECTORY = "dictation-diagnostics"
 
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {
@@ -54,6 +56,16 @@ internal object DictationDiagnostics {
     fun snapshot(): Map<String, ByteArray> = recorder?.snapshot().orEmpty()
 
     fun clear(): Boolean = recorder?.clear() ?: false
+
+    /**
+     * Drains queued dictation diagnostic writes and deletes `noBackupFilesDir/dictation-diagnostics` from disk,
+     * including when no recorder is attached in this process (#5398).
+     */
+    fun wipe(noBackupFilesDir: File): Boolean {
+        val clearedRecorder = recorder?.wipe() ?: false
+        val clearedDir = deleteDirectorySafely(File(noBackupFilesDir, DICTATION_DIAGNOSTICS_DIRECTORY))
+        return clearedRecorder || clearedDir
+    }
 }
 
 internal class DictationDiagnosticRecorder(
@@ -141,6 +153,23 @@ internal class DictationDiagnosticRecorder(
                 }
             }
         return clearing.get(barrierTimeoutSeconds, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Invalidates queued writes, waits for the writer barrier, and removes the diagnostic directory on disk (#5398).
+     */
+    fun wipe(): Boolean {
+        val wiping =
+            synchronized(this) {
+                epoch.incrementAndGet()
+                executor.submit<Boolean> {
+                    val removed = store.wipeDirectory()
+                    dropped.set(0)
+                    filtered.set(0)
+                    removed
+                }
+            }
+        return wiping.get(barrierTimeoutSeconds, TimeUnit.SECONDS)
     }
 
     override fun close() {
