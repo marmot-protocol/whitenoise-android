@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -175,10 +176,12 @@ private fun PendingVisualBubble(
                 // the timeline. Source aspect ratio comes from the
                 // attachment's own `dim` (set at pick time).
                 val attachment = pendingAttachments.firstOrNull()
-                val preview = rememberPendingVisualPreview(attachment)
                 val ratio = aspectRatioFromDim(attachment?.dim)
+                val decodeRequest = remember(attachment) { ThumbnailDecodeRequest(ratio) }
+                val preview = rememberPendingVisualPreview(attachment, decodeRequest)
                 Box(
-                    imageBubbleSizing(ratio, sourceShortSideFromDim(attachment?.dim)),
+                    imageBubbleSizing(ratio, sourceShortSideFromDim(attachment?.dim))
+                        .onSizeChanged(decodeRequest::onSizeChanged),
                     contentAlignment = Alignment.Center,
                 ) {
                     preview?.let {
@@ -314,8 +317,9 @@ private fun PendingGridTile(
     overflowCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val preview = rememberPendingVisualPreview(attachment)
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    val decodeRequest = remember(attachment) { ThumbnailDecodeRequest(aspectRatioFromDim(attachment.dim)) }
+    val preview = rememberPendingVisualPreview(attachment, decodeRequest)
+    Box(modifier = modifier.onSizeChanged(decodeRequest::onSizeChanged), contentAlignment = Alignment.Center) {
         preview?.let {
             Image(
                 bitmap = it,
@@ -358,29 +362,38 @@ private fun PendingGridTile(
  * or when the bytes carry nothing this surface can draw.
  */
 @Composable
-private fun rememberPendingVisualPreview(attachment: PendingAttachment?): ImageBitmap? {
+private fun rememberPendingVisualPreview(
+    attachment: PendingAttachment?,
+    decodeRequest: ThumbnailDecodeRequest,
+): ImageBitmap? {
     val bytes = attachment?.inMemoryBytes
     val isVideo = attachment != null && attachment.isPendingVideo
     val domain = attachment?.outgoingDomain ?: dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
-    val bitmapState = remember(bytes, isVideo) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val requestedMaxEdgePx = decodeRequest.maxEdgePx
+    val bitmapState = remember(bytes, isVideo) { mutableStateOf<Bitmap?>(null) }
     var bitmap by bitmapState
     DisposableEffect(bitmapState) { onDispose { bitmapState.value?.recycle() } }
-    LaunchedEffect(bytes, isVideo) {
-        bitmap =
-            if (bytes == null) {
-                null
-            } else {
-                withContext(MediaTrustScope.element(domain)) {
-                    if (isVideo) {
-                        decodePendingVideoPosterBitmap(bytes)
-                    } else {
-                        dev.ipf.whitenoise.android.media.decodeOwnedMedia(
-                            decode = { decodeChatAttachmentStill(bytes, MediaPipeline.THUMBNAIL_MAX_EDGE_PX) },
-                            discard = { it.recycle() },
-                        )
-                    }
+    LaunchedEffect(bytes, isVideo, requestedMaxEdgePx) {
+        if (bytes == null) {
+            bitmap = null
+            return@LaunchedEffect
+        }
+        if (requestedMaxEdgePx <= 0) return@LaunchedEffect
+        val decoded =
+            withContext(MediaTrustScope.element(domain)) {
+                if (isVideo) {
+                    decodePendingVideoPosterBitmap(bytes, maxEdgePx = requestedMaxEdgePx)
+                } else {
+                    dev.ipf.whitenoise.android.media.decodeOwnedMedia(
+                        decode = { decodeChatAttachmentStill(bytes, requestedMaxEdgePx) },
+                        discard = { it.recycle() },
+                    )
                 }
             }
+        if (decoded != null) {
+            decodeRequest.onDecodedSize(decoded.width, decoded.height)
+            bitmap = decoded
+        }
     }
     // Recycle the multi-MB ARGB buffer on key change and dispose instead of
     // leaving it to the GC. Capture the instance so a key change recycles the

@@ -425,8 +425,6 @@ internal fun ComposerBar(
         composerHeightDragState = null
         transitionComposerExpansion(result.first, targetHeightPx = result.second)
     }
-    // Field state is a TextFieldValue so edit-entry positions the caret at the end and switching chats re-hydrates.
-    val textFieldValue by textState.valueState
     val editorEmoji = remember(textState) { mutableStateOf(ComposerEmoji(emptyMap())) }
     val dictationState = dictationController?.state ?: ConversationDictationState.Idle
     val dictationOwnedByComposer =
@@ -468,7 +466,7 @@ internal fun ComposerBar(
                     controller = controllerForDictation,
                     accountRef = accountForDictation,
                     groupIdHex = groupForDictation,
-                    draft = { textFieldValue },
+                    draft = { textState.valueState.value },
                     replyToMessageIdHex = replyingTo?.messageIdHex,
                     translation = {
                         composerTranslation?.dictationTranslation {
@@ -685,7 +683,7 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
-    val modelCheck = composerModelSendCheck(agentModelGate, textState, translation)
+    val modelCheck = remember { ComposerModelSendHolder() }
     val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
@@ -743,7 +741,7 @@ internal fun ComposerBar(
             }
         }
     }
-    modelCheck?.SendReleasedDraft(submit)
+    ComposerModelSendObserver(agentModelGate, textState, translation, modelCheck, submit)
     val submitMessage = { submit(null) }
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
@@ -756,10 +754,6 @@ internal fun ComposerBar(
 
     val repairAndApply: (TextFieldValue, TextFieldValue) -> Unit = { old, next ->
         applyComposerFieldValue(editorEmoji.value.repair(old, next, mentionPickerEnabled))
-    }
-
-    fun deleteFromComposer() {
-        deleteComposerSelectionOrPreviousCodePoint(textFieldValue)?.let { repairAndApply(textFieldValue, it) }
     }
 
     /** Switches the bottom inset to the emoji pane while retaining its measured height for the composer cap. */
@@ -863,7 +857,7 @@ internal fun ComposerBar(
         // Only layout and active transitions need the measured height, which can change on pane frames.
         val resolvedAutomaticHeightPx = {
             val estimate =
-                if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
+                automaticLayoutEstimate?.takeIf { sizingEstimateNeeded && it.first == textState.valueState.value }
             val height =
                 if (estimate != null && estimate != measuredAutomaticLayoutEstimate) {
                     estimate.second
@@ -1353,7 +1347,7 @@ internal fun ComposerBar(
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
-                    modelCheck?.allowed != false &&
+                    modelCheck.allowed &&
                         !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
@@ -1456,7 +1450,8 @@ internal fun ComposerBar(
                             onValueChange = { value ->
                                 finishControlMorph()
                                 if (!isRecordingVoice && voiceReviewClip == null) {
-                                    val applied = composerEmoji.repair(textFieldValue, value, mentionPickerEnabled)
+                                    val applied =
+                                        composerEmoji.repair(textState.valueState.value, value, mentionPickerEnabled)
                                     applyComposerFieldValue(applied)
                                 }
                             },
@@ -1782,9 +1777,9 @@ internal fun ComposerBar(
                         recentEmojis = recentEmojis,
                         onEmojiUsed = onEmojiUsed,
                         onEmojiPicked = { emoji ->
-                            applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
+                            applyComposerFieldValue(insertEmojiAtSelection(textState.valueState.value, emoji))
                         },
-                        onBackspace = { deleteFromComposer() },
+                        onBackspace = { deleteComposerDraft(textState, repairAndApply) },
                         onSearchActiveChange = { draftOverlays.updateEmojiSearch(it, onBottomInputChanged) },
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured

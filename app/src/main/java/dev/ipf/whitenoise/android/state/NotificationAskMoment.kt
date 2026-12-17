@@ -21,6 +21,7 @@ internal class NotificationAskMoment(
     val reached: Boolean
         get() = replyExpected || readySeenBeforeThisProcess
 
+    /** Marks that the user took an action expecting a reply in this process. */
     fun noteReplyExpected() {
         replyExpected = true
     }
@@ -28,7 +29,7 @@ internal class NotificationAskMoment(
     /** Records that this install reached a ready account, so the next process start is a moment to ask. */
     fun noteReady() {
         if (preferences.getBoolean(FIRST_READY_SEEN_KEY, false)) return
-        preferences.edit().putBoolean(FIRST_READY_SEEN_KEY, true).commit()
+        preferences.edit().putBoolean(FIRST_READY_SEEN_KEY, true).apply()
     }
 
     companion object {

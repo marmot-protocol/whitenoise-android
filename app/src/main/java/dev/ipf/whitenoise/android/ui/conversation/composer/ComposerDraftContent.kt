@@ -18,6 +18,15 @@ import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 import dev.ipf.whitenoise.android.ui.navigation.composerFabContent
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 
+/** Deletes the active selection or preceding code point from [textState] and applies the repaired draft. */
+internal fun deleteComposerDraft(
+    textState: ComposerTextState,
+    repairAndApply: (TextFieldValue, TextFieldValue) -> Unit,
+) {
+    val current = textState.valueState.value
+    deleteComposerSelectionOrPreviousCodePoint(current)?.let { repairAndApply(current, it) }
+}
+
 /** Keeps typing, caret movement and shortcode repair in the editor's restart scope. */
 @Composable
 @Suppress("FunctionNaming")
