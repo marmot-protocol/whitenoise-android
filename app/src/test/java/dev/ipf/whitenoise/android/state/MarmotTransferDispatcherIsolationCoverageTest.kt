@@ -211,8 +211,9 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                         context: CoroutineContext,
                         block: Runnable,
                     ) {
+                        val queuedWhileOccupied = occupied.count == 0L
                         transferDelegate.dispatch(context, block)
-                        if (occupied.count == 0L) queuedDispatches.countDown()
+                        if (queuedWhileOccupied) queuedDispatches.countDown()
                     }
                 }
             val state =

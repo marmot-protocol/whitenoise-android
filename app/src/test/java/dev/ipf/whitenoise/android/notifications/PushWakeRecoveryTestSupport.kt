@@ -243,8 +243,9 @@ internal fun countingTransferDispatcher(
             context: CoroutineContext,
             block: Runnable,
         ) {
+            val queuedWhileOccupied = occupied.count == 0L
             delegate.dispatch(context, block)
-            if (occupied.count == 0L) queued.countDown()
+            if (queuedWhileOccupied) queued.countDown()
         }
     }
 }
