@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
@@ -28,5 +29,7 @@ internal fun AnimatedDatePickerDialog(
             confirmButton(surface)
         },
         dismissButton = { dismissButton(surface) },
-    ) { content() }
+    ) {
+        CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) { content() }
+    }
 }

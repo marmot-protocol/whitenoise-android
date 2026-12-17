@@ -217,6 +217,7 @@ private fun AttachmentCollectionItemList(
                 .fillMaxWidth()
                 .heightIn(max = ITEM_LIST_MAX_HEIGHT)
                 .testTag("conversation.attachment.collection.items"),
+        backdrop = null,
     ) {
         itemsIndexed(operation.items, key = { _, item -> item.id }) { index, item ->
             val name = collectionItemName(item, index + 1)

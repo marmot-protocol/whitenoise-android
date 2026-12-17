@@ -21,10 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /** A column viewport with the common edge treatment, retaining the caller's scroll and overscroll policy. */
 @Composable
+@Suppress("LongParameterList")
 internal fun Modifier.fadingVerticalScroll(
     state: ScrollState = rememberScrollState(),
     enabled: Boolean = true,
@@ -32,8 +34,9 @@ internal fun Modifier.fadingVerticalScroll(
     reverseScrolling: Boolean = false,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     fadeEnabled: Boolean = true,
+    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
 ): Modifier =
-    scrollEdgeFade(state, reverseScrolling, fadeEnabled)
+    scrollEdgeFade(state, reverseScrolling, fadeEnabled, backdrop = backdrop)
         .verticalScroll(state, overscrollEffect, enabled, flingBehavior, reverseScrolling)
 
 /** Standard lazy list with fades applied to scrolling content rather than the screen's fixed chrome. */
@@ -49,10 +52,11 @@ internal fun WhiteNoiseLazyColumn(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
+    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(
-        modifier = modifier.scrollEdgeFade(state, reverseLayout),
+        modifier = modifier.scrollEdgeFade(state, reverseLayout, backdrop = backdrop),
         state = state,
         contentPadding = contentPadding,
         reverseLayout = reverseLayout,
@@ -79,11 +83,12 @@ internal fun WhiteNoiseLazyVerticalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
+    backdrop: (() -> Color)? = LocalScrollEdgeFadeBackdrop.current,
     content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(
         columns = columns,
-        modifier = modifier.scrollEdgeFade(state, reverseLayout),
+        modifier = modifier.scrollEdgeFade(state, reverseLayout, backdrop = backdrop),
         state = state,
         contentPadding = contentPadding,
         reverseLayout = reverseLayout,

@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -28,8 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FileUploadProgress
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -51,7 +48,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Stable semantics identity for a visual-video affordance in production Compose tests. */
 internal fun videoAttachmentOpenTestTag(
@@ -200,7 +196,7 @@ internal fun MediaVideoBubble(
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = ConversationMediaTileShape,
-        modifier = modifier.then(imageBubbleSizing(bubbleAspectRatio, sourceShortSideFromDim(reference.dim))),
+        modifier = modifier.videoBubbleSizing(load, bubbleAspectRatio, reference.dim),
     ) {
         Box(contentAlignment = Alignment.Center) {
             VideoPosterBackdrop(state.posterBitmap, load.thumbhashImage, messageIdHex, attachmentIndex, epoch)
@@ -323,12 +319,14 @@ private data class VideoTileAvailability(
 /** Epoch-scoped mutable Compose state owned by [rememberVideoTileLoadState]. */
 internal class VideoTileState(
     initialPoster: ImageBitmap?,
+    initialPosterMaxEdgePx: Int = 0,
 ) {
     val materializationLock = Mutex()
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var storageFailed by mutableStateOf(false)
     var posterBitmap by mutableStateOf(initialPoster)
+    var posterMaxEdgePx by mutableIntStateOf(initialPosterMaxEdgePx)
     var durationMs by mutableLongStateOf(0L)
     var reloadToken by mutableIntStateOf(0)
 
@@ -338,8 +336,10 @@ internal class VideoTileState(
         failed = true
     }
 
+    /** Clears the displayed poster and cached duration so a subsequent reload probes cleanly. */
     fun clearPoster() {
         posterBitmap = null
+        posterMaxEdgePx = 0
         durationMs = 0L
     }
 }
@@ -348,6 +348,7 @@ internal class VideoTileState(
 @Suppress("LongParameterList")
 internal class VideoTileLoadState(
     val state: VideoTileState,
+    val decodeRequest: ThumbnailDecodeRequest,
     private val intentState: MutableState<AttachmentMaterializationIntent>,
     val retainedPlaintextOnEntry: Boolean,
     val sendingFromStagedFile: Boolean,
@@ -399,10 +400,7 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val retainedPendingVideoBytes = pending?.takeIf { it.isPendingVideo }?.inMemoryBytes
     val retainedPlaintextOnEntry = pending?.inMemoryBytes != null
     val sendingFromStagedFile = pending?.isFileBacked == true
-    val state =
-        remember(pillKey, epoch) {
-            VideoTileState(controller.thumbnailFor(messageIdHex, attachmentIndex)?.asImageBitmap())
-        }
+    val (decodeRequest, state) = rememberVideoPosterState(binding)
     val probesReady =
         (binding.cacheAvailability.resolved.value && localAvailability.resolved.value) ||
             localFile != null ||
@@ -422,9 +420,10 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     // Offer Download only once both host/MDK probes answered and the intent absorbed the policy they produced.
     val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
     videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry)
-    videoPosterEffects(binding, state, localFile, retainedPendingVideoBytes)
+    videoPosterEffects(binding, state, decodeRequest, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
         state = state,
+        decodeRequest = decodeRequest,
         intentState = intentState,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
         sendingFromStagedFile = sendingFromStagedFile,
@@ -546,50 +545,6 @@ private fun videoMaterializationEffect(
                 }
         }
         state.loading = false
-    }
-}
-
-/** Projects pending in-memory bytes and materialized files into cached poster bitmaps and durations. */
-@Composable
-private fun videoPosterEffects(
-    binding: VideoTileBinding,
-    state: VideoTileState,
-    localFile: File?,
-    retainedPendingVideoBytes: ByteArray?,
-) {
-    LaunchedEffect(binding.pillKey, retainedPendingVideoBytes) {
-        val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
-        if (state.posterBitmap != null && state.durationMs > 0L) return@LaunchedEffect
-        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, state.posterBitmap == null) }
-        if (frame.durationMs > 0L) state.durationMs = frame.durationMs
-        val bitmap = frame.bitmap
-        if (bitmap != null && state.posterBitmap == null) {
-            binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bitmap)
-            state.posterBitmap = bitmap.asImageBitmap()
-        }
-    }
-    LaunchedEffect(localFile) {
-        val f = localFile ?: return@LaunchedEffect
-        // Poster may already be seeded from cache after a sourceEpoch upgrade; still read duration without decoding.
-        val posterBitmap = state.posterBitmap
-        if (posterBitmap != null && state.durationMs > 0L) return@LaunchedEffect
-        val needsPoster = posterBitmap == null
-        val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
-        val (bm, dur) =
-            withContext(Dispatchers.IO) {
-                holdCacheFileInUse(f)
-                try {
-                    val probed = probeVideoPoster(f, needsPoster, domain)
-                    probed?.poster to (probed?.durationMs ?: 0L)
-                } finally {
-                    releaseCacheFileInUse(f)
-                }
-            }
-        if (dur > 0L) state.durationMs = dur
-        if (bm != null && state.posterBitmap == null) {
-            binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bm)
-            state.posterBitmap = bm.asImageBitmap()
-        }
     }
 }
 

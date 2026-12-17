@@ -5,6 +5,7 @@
 
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,9 +80,16 @@ internal const val FULL_SCREEN_LOADING_MESSAGE_TEST_TAG = "full-screen-loading-m
 internal const val STARTUP_LOADING_TEST_TAG = "startup-loading"
 internal const val WARM_RESUME_USEFUL_SURFACE_TEST_TAG = "warm-resume-useful-surface"
 
-/** Marks a rendered, interactive destination rather than the shell's possibly blank root. */
+/**
+ * Marks a rendered, interactive destination rather than the shell's possibly blank root, and notifies
+ * Android's [androidx.activity.FullyDrawnReporter] once [reportDrawnReady] holds on the first drawn frame.
+ */
 @Composable
-internal fun WarmResumeUsefulSurface(content: @Composable () -> Unit) {
+internal fun WarmResumeUsefulSurface(
+    reportDrawnReady: () -> Boolean = { true },
+    content: @Composable () -> Unit,
+) {
+    ReportDrawnWhen(reportDrawnReady)
     Box(Modifier.fillMaxSize().testTag(WARM_RESUME_USEFUL_SURFACE_TEST_TAG)) {
         content()
     }

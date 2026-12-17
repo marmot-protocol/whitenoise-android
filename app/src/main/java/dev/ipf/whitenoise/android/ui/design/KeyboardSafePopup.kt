@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
 
 // focusable = false keeps the soft keyboard up while this overlay is open.
@@ -197,7 +199,7 @@ internal fun KeyboardSafePopup(
             Box(
                 (if (animateWindowContent) surface.modifier(bottomAnchored) else Modifier)
                     .then(if (guardContentInput) surface.inputModifier() else Modifier),
-            ) { content(surface) }
+            ) { CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) { content(surface) } }
         }
     }
 }

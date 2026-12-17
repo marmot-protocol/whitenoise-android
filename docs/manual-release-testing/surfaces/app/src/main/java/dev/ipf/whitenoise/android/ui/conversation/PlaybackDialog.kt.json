@@ -8,7 +8,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PlaybackDialog.kt",
         "anchor": "fun PlaybackDialog(",
         "test_ids": [
-          "MED-028"
+          "MED-028",
+          "SCR-003"
+        ]
+      },
+      {
+        "surface": "PlaybackDialogBackdropScope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PlaybackDialog.kt",
+        "anchor": "fun PlaybackDialogBackdropScope(",
+        "test_ids": [
+          "MED-028",
+          "SCR-003"
         ]
       }
     ]

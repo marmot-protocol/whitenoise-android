@@ -104,7 +104,7 @@ internal fun ContactPrivateDetailsFrame(
                         Modifier
                             .weight(1f, fill = false)
                             .testTag("private_details.form")
-                            .fadingVerticalScroll(rememberScrollState()),
+                            .fadingVerticalScroll(rememberScrollState(), backdrop = null),
                         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
                     ) {
                         Text(

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.LocalScrollEdgeFadeBackdrop
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.KeptAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -180,24 +182,26 @@ private fun KeptMessageCard(
                 .onSizeChanged { cardSize = it }
                 .testTag(KEPT_MESSAGE_CARD_TAG),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .pointerInput(toggle) { detectTapGestures(onLongPress = { toggle() }) }
-                    .semantics {
-                        onLongClick(toggleLabel) {
-                            toggle()
-                            true
-                        }
-                    },
-        ) {
-            KeptMessageCardColumn(
-                state = state,
-                placement = placement,
-                display = display,
-                drag = Modifier.keptMessageDragHandle(placement, maxX, availableHeight, maxY),
-                content = content,
-            )
+        CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) {
+            Box(
+                modifier =
+                    Modifier
+                        .pointerInput(toggle) { detectTapGestures(onLongPress = { toggle() }) }
+                        .semantics {
+                            onLongClick(toggleLabel) {
+                                toggle()
+                                true
+                            }
+                        },
+            ) {
+                KeptMessageCardColumn(
+                    state = state,
+                    placement = placement,
+                    display = display,
+                    drag = Modifier.keptMessageDragHandle(placement, maxX, availableHeight, maxY),
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -323,7 +327,7 @@ private fun KeptMessageBody(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .then(if (expanded) Modifier.fadingVerticalScroll(rememberScrollState()) else Modifier)
+                .then(if (expanded) Modifier.fadingVerticalScroll(rememberScrollState(), backdrop = null) else Modifier)
                 .testTag(KEPT_MESSAGE_PREVIEW_TAG),
     ) {
         if (expanded) {

@@ -60,7 +60,10 @@ fun WhiteNoiseModalBottomSheet(
     val scheme = MaterialTheme.colorScheme
     // The sheet owns input from its first composition, before its window takes focus (#4005).
     HardwareShortcutBlocker()
-    CompositionLocalProvider(LocalWhiteNoiseTextFieldContainerColor provides scheme.surfaceContainerLowest) {
+    CompositionLocalProvider(
+        LocalWhiteNoiseTextFieldContainerColor provides scheme.surfaceContainerLowest,
+        LocalScrollEdgeFadeBackdrop provides null,
+    ) {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier.exposePerformanceTestTags().testTag("sheet.surface"),

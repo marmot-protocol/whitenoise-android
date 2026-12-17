@@ -4421,21 +4421,20 @@ class WhiteNoiseAppState private constructor(
         appStateDebug { "default notification permission prompt launched" }
     }
 
+    /** Records the one-time notification-enable attempt asynchronously so Main never blocks on disk fsync. */
     fun markDefaultNotificationsEnableAttempted() {
         defaultNotificationPermissionPromptInFlight = false
         if (defaultNotificationsEnableAttempted) return
         defaultNotificationsEnableAttempted = true
-        preferences.edit().putBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, true).commit()
+        preferences.edit().putBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, true).apply()
         appStateDebug { "default notifications enable attempted" }
     }
 
+    /** Records that the one-time disappearing-messages tooltip has been shown without blocking Main. */
     fun markDisappearingTooltipShown() {
         if (disappearingTooltipShown) return
         disappearingTooltipShown = true
-        // commit() (not apply()) so the flag is on disk before we return — the
-        // mark-before-show ordering means an apply()'s async write losing a
-        // process-death race would re-arm the one-time tooltip on next launch.
-        preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).commit()
+        preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).apply()
     }
 
     /**

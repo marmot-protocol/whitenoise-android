@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.ipf.whitenoise.android.ui.medialibrary
 
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,17 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoGridTile
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
+/** Distinct slot kinds in [MediaTileGrid] so Compose reuses compositions cleanly by row and media type. */
+internal enum class SharedMediaGridContentType {
+    MonthHeader,
+    PhotoTile,
+    VideoTile,
+}
+
+/** Resolves the [SharedMediaGridContentType] for one media tile. */
+internal fun sharedMediaGridContentType(tile: SharedMediaTile): SharedMediaGridContentType =
+    if (tile.isVideo) SharedMediaGridContentType.VideoTile else SharedMediaGridContentType.PhotoTile
+
 /** Month-sectioned grid of visual tiles; each section emits one header item followed by its tiles. */
 @Suppress("FunctionNaming")
 @Composable
@@ -58,14 +71,22 @@ internal fun MediaTileGrid(
         modifier = Modifier.fillMaxSize().trackSharedContentHeader(gridState).testTag("shared.media.grid"),
     ) {
         sections.forEach { section ->
-            item(key = "header-${section.sectionKey}", span = { GridItemSpan(maxLineSpan) }) {
+            item(
+                key = "header-${section.sectionKey}",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = SharedMediaGridContentType.MonthHeader,
+            ) {
                 Text(
                     monthLabel(section.monthKey),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(16.dp).semantics { heading() },
                 )
             }
-            gridItems(section.items, key = { "${it.messageIdHex}#${it.attachmentIndex}" }) { tile ->
+            gridItems(
+                section.items,
+                key = { "${it.messageIdHex}#${it.attachmentIndex}" },
+                contentType = ::sharedMediaGridContentType,
+            ) { tile ->
                 Box(Modifier.aspectRatio(1f).settingsCardMorph()) { tileContent(tile) }
             }
         }

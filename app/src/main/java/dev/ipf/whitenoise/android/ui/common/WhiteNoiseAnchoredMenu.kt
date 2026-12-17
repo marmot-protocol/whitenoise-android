@@ -18,6 +18,7 @@ import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -99,12 +100,14 @@ internal fun WhiteNoiseAnchoredMenu(
             modifier = modifier,
             shadowElevation = MenuDefaults.ShadowElevation,
         ) {
-            Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
-                items.forEachIndexed { index, item ->
-                    AnchoredMenuItem(item, index, items.size) {
-                        val admitted = canRunAction()
-                        onDismissRequest()
-                        if (admitted) item.onClick()
+            CompositionLocalProvider(LocalScrollEdgeFadeBackdrop provides null) {
+                Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
+                    items.forEachIndexed { index, item ->
+                        AnchoredMenuItem(item, index, items.size) {
+                            val admitted = canRunAction()
+                            onDismissRequest()
+                            if (admitted) item.onClick()
+                        }
                     }
                 }
             }
