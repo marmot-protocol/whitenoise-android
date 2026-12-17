@@ -1,0 +1,80 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.PeerPqKeyAlertSourceFfi
+import dev.ipf.whitenoise.android.state.observedPeerKey
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** The invitation belongs to this group even when the person whose key changed is not the inviter. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class InviteKeyCheckTest : ShotsComposeTest() {
+    /** Only the last confirmation releases Accept. A profile alert or another group's Welcome cannot hold it. */
+    @Test
+    fun checksOnlyLeavesInThePendingGroup() {
+        val commit = observedPeerKey()
+        val welcome =
+            commit.copy(
+                source = PeerPqKeyAlertSourceFfi.WELCOME,
+                accountIdHex = "e".repeat(64),
+                observedPqKeyHashHex = null,
+            )
+        val unrelated =
+            listOf(
+                welcome.copy(groupIdHex = "another"),
+                commit.copy(groupIdHex = null, source = PeerPqKeyAlertSourceFfi.KEY_PACKAGE),
+            )
+        val id = requireNotNull(commit.groupIdHex)
+        assertEquals(InviteKeyCheck.BLOCKED, (unrelated + welcome + commit).inviteKeyCheck(id))
+        assertEquals(InviteKeyCheck.BLOCKED, (unrelated + commit).inviteKeyCheck(id))
+        assertEquals(InviteKeyCheck.BLOCKED, (unrelated + welcome).inviteKeyCheck(id))
+        assertEquals(InviteKeyCheck.CLEAR, unrelated.inviteKeyCheck(id))
+    }
+
+    /** Failed reads can be retried. Review never joins on the recipient's behalf. */
+    @Test
+    fun onlyAcceptWaitsForConfirmation() {
+        val check = mutableStateOf(InviteKeyCheck.CHECKING)
+        var accepted = 0
+        var declined = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                InvitationActions(
+                    inviterName = "Sam",
+                    mutationInFlight = false,
+                    keyCheck = check.value,
+                    retryKeys = { check.value = InviteKeyCheck.BLOCKED },
+                    onAccept = { accepted++ },
+                    onDecline = { declined++ },
+                    modifier = Modifier.testTag("invite"),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+        composeRule.runOnIdle { check.value = InviteKeyCheck.FAILED }
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+        composeRule.onNodeWithText("Retry checking keys").performClick()
+        composeRule.onNodeWithText("Review the key change before joining.").assertIsDisplayed()
+        composeRule.onNodeWithText("Accept").assertIsNotEnabled()
+        composeRule.onNodeWithTag("invite").captureRoboImage("src/test/snapshots/invite_key_blocked.png")
+        composeRule.onNodeWithText("Decline").assertIsEnabled().performClick()
+        composeRule.runOnIdle { check.value = InviteKeyCheck.CLEAR }
+        composeRule.onNodeWithText("Review the key change before joining.").assertDoesNotExist()
+        assertEquals(1, declined)
+        assertEquals(0, accepted)
+        composeRule.onNodeWithText("Accept").assertIsEnabled().performClick()
+        assertEquals(1, accepted)
+    }
+}

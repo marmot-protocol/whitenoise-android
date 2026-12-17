@@ -48,6 +48,7 @@ internal fun List<PeerPqKeyAlertFfi>.noticeFor(
         }
     val alert =
         matching.firstOrNull { it.source == PeerPqKeyAlertSourceFfi.WELCOME }
+            ?: matching.firstOrNull { group != null && it.groupIdHex == group }
             ?: matching.firstOrNull() ?: return null
     return noticeForAlert(alert)
 }

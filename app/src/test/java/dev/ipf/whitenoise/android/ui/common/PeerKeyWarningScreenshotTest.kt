@@ -29,6 +29,7 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
     @Test
     fun changedFingerprint() {
         render(PeerKeyNotice(observedPeerKey(), false))
+        composeRule.onNodeWithText("Ada", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
         composeRule.onNodeWithText("Review").performClick()
         composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
@@ -48,8 +49,18 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
         assertTrue(decisions.isEmpty())
     }
 
+    /** A missing profile must never attribute an alert to the inviter or interpolate an empty identity. */
+    @Test
+    fun unnamedPeerKeepsGenericTitle() {
+        render(PeerKeyNotice(observedPeerKey(), false), "   ")
+        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
+    }
+
     /** Use the production card with a deterministic disposable identity. */
-    private fun render(notice: PeerKeyNotice) {
+    private fun render(
+        notice: PeerKeyNotice,
+        name: String = "Ada",
+    ) {
         composeRule.setContent {
             ShotsTheme(darkTheme = notice.held) {
                 CompositionLocalProvider(
@@ -57,7 +68,7 @@ class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
                     LocalDensity provides Density(LocalDensity.current.density, if (notice.held) 1.5f else 1f),
                 ) {
                     Surface {
-                        PeerKeyCard(notice, "npub1" + "a".repeat(58), busy = false, failed = false) { decisions += it }
+                        PeerKeyCard(notice, "npub1" + "a".repeat(58), false, false, name) { decisions += it }
                     }
                 }
             }

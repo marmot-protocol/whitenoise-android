@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.PeerKeyDecision
 import dev.ipf.whitenoise.android.state.PeerKeyNotice
 import dev.ipf.whitenoise.android.state.PeerKeyOwner
@@ -78,7 +79,10 @@ private fun PeerKeyObserver(
     }
     key(current) {
         var decisionFailed by remember { mutableStateOf(false) }
-        PeerKeyCard(current.first, current.second, busy, readFailed || decisionFailed) { decision ->
+        val peerId = current.first.alert.accountIdHex
+        LaunchedEffect(peerId) { appState.profiles.ensureProfileMaterialized(peerId) }
+        val name = appState.contactDisplayNameCachedOrNull(owner.label, peerId)
+        PeerKeyCard(current.first, current.second, busy, readFailed || decisionFailed, name) { decision ->
             if (!busy && current == presentation) {
                 busy = true
                 scope.launch {
@@ -95,6 +99,20 @@ private fun PeerKeyObserver(
     }
 }
 
+/** Treat a local nickname or cached profile as a display hint only. Isolate its direction from the warning. */
+@Composable
+private fun peerKeyTitle(
+    missing: Boolean,
+    contactName: String?,
+): String {
+    val name =
+        ProfileSanitizer.displayName(contactName)
+            ?: return stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
+    val format = if (missing) R.string.peer_key_missing_named else R.string.peer_key_changed_named
+    val message = stringResource(format, "\u2068$name\u2069")
+    return "\u2068$message\u2069"
+}
+
 /** Keep hiding a notice separate from accepting a changed or absent proof. */
 @Suppress("FunctionNaming")
 @Composable
@@ -103,11 +121,12 @@ internal fun PeerKeyCard(
     npub: String,
     busy: Boolean,
     failed: Boolean,
+    contactName: String? = null,
     decide: (PeerKeyDecision) -> Unit,
 ) {
     var choice by remember(notice) { mutableStateOf<PeerKeyDecision?>(null) }
     val missing = notice.alert.observedPqKeyHashHex == null
-    val title = stringResource(if (missing) R.string.peer_key_missing else R.string.peer_key_changed)
+    val title = peerKeyTitle(missing, contactName)
     WhiteNoiseCallout(
         modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).testTag("peer.key.warning"),
         title = title,
