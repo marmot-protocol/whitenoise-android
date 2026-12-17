@@ -1317,7 +1317,7 @@ internal fun ComposerBar(
                                 transitionComposerExpansion(ComposerExpansionState())
                             }
                         },
-                        apply = ::applyComposerFieldValue,
+                        apply = { applyComposerFieldValue(it) },
                     )
                 val commandsActive = remember(agentCommandState) { { agentCommandState.listOpen } }
                 val plusOffers =
