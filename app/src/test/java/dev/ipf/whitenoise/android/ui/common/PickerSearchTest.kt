@@ -23,6 +23,18 @@ class PickerSearchTest {
     private val alice = WhiteNoisePickerItem.person(hex, "Alice", searchNpub = npub)
     private val other = WhiteNoisePickerItem.person("b".repeat(64), "Alice")
 
+    /** Lowercasing İ adds a combining dot, which must not hide an exact match in a raw title. */
+    @Test fun dottedCapitalIMatchesBothRawAndFoldedTitles() {
+        val query = PickerQuery(" İpek ")
+        val chat =
+            ChatListItem(group(hex), latest = null, otherMemberAccount = null, memberCount = 3, memberSnapshot = null)
+        val row = WhiteNoisePickerItem(hex, "İpek", chat = chat)
+        val person = alice.copy(title = "İpek")
+        assertTrue(query.matchesChatTitle(chat, "İpek"))
+        assertEquals(listOf(row, person), entityPickerRows(listOf(row, person, other), query))
+        assertTrue(query.matchesFolded(listOf("i\u0307pek"), emptyList()))
+    }
+
     /** A shared display name or avatar seed cannot identify a person. */
     @Test fun keyMatchesOnlyItsPersonEvenWithDuplicateNamesAndAnIdenticalFolderSeed() {
         val rows = listOf(alice, other, WhiteNoisePickerItem(hex, "Family"))

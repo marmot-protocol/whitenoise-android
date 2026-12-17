@@ -20,7 +20,9 @@ import kotlinx.coroutines.withContext
 internal class PickerQuery(
     query: String,
 ) {
-    private val needle = localeInvariantFold(query.trim())
+    // Full lowercasing can expand a single letter such as İ. Compare raw names with the original text.
+    private val trimmed = query.trim()
+    private val needle = localeInvariantFold(trimmed)
     val empty = needle.isEmpty()
     private val npub = needle.length >= GROUP_ID_SEARCH_MIN_LENGTH && needle.startsWith("npub1")
     private val hex = if (npub) canonicalNpubHex(needle) else null
@@ -29,7 +31,7 @@ internal class PickerQuery(
     val needsEncodedKeys = identity && hex == null
 
     /** A blank query keeps every displayed row. */
-    fun matchesName(value: String): Boolean = value.contains(needle, ignoreCase = true)
+    fun matchesName(value: String): Boolean = value.contains(trimmed, ignoreCase = true)
 
     /** A key used as a fallback title still needs an identity query. */
     fun matchesPersonTitle(
