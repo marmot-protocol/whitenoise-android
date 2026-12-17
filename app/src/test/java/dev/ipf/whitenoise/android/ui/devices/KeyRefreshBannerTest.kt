@@ -57,7 +57,7 @@ class KeyRefreshBannerTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Invitation key refresh overdue").assertIsDisplayed()
         val notice = composeRule.onNodeWithTag("devices.key_refresh_notice")
         notice.captureRoboImage("src/test/snapshots/key_refresh_overdue.png")
-        composeRule.onNodeWithText("Open Devices").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Open devices").assertIsDisplayed().performClick()
         assertEquals(1, opened)
     }
 }
