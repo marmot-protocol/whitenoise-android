@@ -169,15 +169,15 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(48)
         popup.assertPreviewRetired()
         val moving = checkNotNull(popup.motion.lastRenderedGeometry)
-        assertTrue("Only the committed replacement starts widening", moving.bounds.width > source.width + 0.5f)
-        assertHorizontalEdges(source, popup.composerBounds(), moving)
-        assertEquals("The top holds until the dock is measured", source.top, moving.bounds.top, 0.5f)
-        assertEquals("The bottom holds until the dock is measured", source.bottom, moving.bounds.bottom, 0.5f)
+        assertEquals("No expansion without a destination", source, moving.bounds)
+        assertTrue("Backdrop responds before the keyboard", moving.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
         assertTrue(popup.motion.popupChromeAlpha() in 0f..<1f)
         var previous = popup.motion.handoffProgress
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeTargetBottomPx = 220) }
         repeat(4) {
             composeRule.mainClock.advanceTimeBy(32)
+            val drawn = checkNotNull(popup.motion.lastRenderedGeometry)
+            assertHorizontalEdges(source, popup.composerBounds(), drawn)
             val progress = popup.motion.handoffProgress
             assertTrue("Stalled after the keyboard target arrived at $previous", progress > previous)
             previous = progress
@@ -348,14 +348,15 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
-    /** A committed Edit moves while the dock is unknown and still lands if no keyboard appears. */
+    /** The tone changes while the destination is unknown, even when no keyboard appears. */
     @Test
-    fun missingKeyboardKeepsEditMovingThenStartsOneBoundedFallback() {
+    fun missingKeyboardChangesToneThenMovesOnceToTheRestingEditor() {
         val send = ComposerSendMotion()
         val editing = mutableStateOf<String?>(null)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = mountEditHost(send, editing, frames)
         val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        send.sourceFill = Color.DarkGray
         motion.imeMetricsProvider = { EditImeMetrics(0, 0, navBottomPx = 0, heldImeBottomPx = null) }
         composeRule.publishEditMotionState {
             editing.value = source.messageIdHex
@@ -368,43 +369,31 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(80)
         composeRule.onRoot().captureToImage()
         val start = source.frameBoundsOnScreen
-        val target = checkNotNull(send.sourceSurface?.screenBounds())
-        var previous = start
-        var previousChrome = 1f
-        val sourceTop = previous.top
-        val sourceBottom = previous.bottom
-        repeat(4) { sample ->
-            val frame = frames.last()
-            val bounds = frame.bounds
-            assertTrue("The leading edge moves at ${80 + sample * 96} ms", bounds.left < previous.left - 1f)
-            assertTrue("The trailing edge moves at ${80 + sample * 96} ms", bounds.right > previous.right)
-            assertHorizontalEdges(start, target, frame)
-            assertEquals(sourceTop, bounds.top, 0.5f)
-            assertEquals(sourceBottom, bounds.bottom, 0.5f)
-            val chrome = motion.popupChromeAlpha()
-            assertTrue("The controls clear with the moving bubble", chrome in 0f..<previousChrome)
-            previous = bounds
-            previousChrome = chrome
-            if (sample < 3) {
-                composeRule.mainClock.advanceTimeBy(96)
+        var lastChrome = 1f
+        var lastFill = source.fill
+        repeat(5) { sample ->
+            if (sample > 0) {
+                composeRule.mainClock.advanceTimeBy(112)
                 composeRule.onRoot().captureToImage()
             }
+            val frame = frames.last()
+            assertEquals("No false start", start, frame.bounds)
+            assertTrue("Surface tone keeps changing", frame.fill != lastFill)
+            assertTrue("Controls keep fading", motion.popupChromeAlpha() in 0f..<lastChrome)
+            assertEquals(0f, motion.composerSurfaceAlpha, 0f)
+            lastChrome = motion.popupChromeAlpha()
+            lastFill = frame.fill
         }
-        assertEquals("No guessed dock at 368 ms", sourceTop, frames.last().bounds.top, 0.5f)
-        assertTrue("The popup hasn't finished before the dock wait ends", motion.popupChromeAlpha() > 0f)
-        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.mainClock.advanceTimeBy(EDIT_COLD_DOCK_LIMIT_MILLIS - 528 + 80)
         composeRule.onRoot().captureToImage()
-        assertEquals("No false landing at 608 ms", sourceTop, frames.last().bounds.top, 0.5f)
-        assertTrue("The cold lead keeps widening", frames.last().bounds.width > previous.width + 1f)
-        composeRule.mainClock.advanceTimeBy(EDIT_COLD_DOCK_LIMIT_MILLIS - 608 + 80)
-        motion.assertDescentInProgress()
-        composeRule.onRoot().captureToImage()
-        assertTrue("The fallback lands toward the real editor", frames.last().bounds.top > sourceTop + 1f)
+        val moving = frames.last()
+        assertTrue(moving.bounds.top > start.top + 1f && moving.bounds.width > start.width + 1f)
+        assertHorizontalEdges(start, checkNotNull(send.sourceSurface?.screenBounds()), moving)
         composeRule.mainClock.advanceTimeBy(400)
         assertFalse("The direct fallback must complete without a keyboard", motion.hidesEditorText)
     }
 
-    /** The rising keyboard sets the vertical destination while the already moving shell continues. */
+    /** Both axes move on the first frame with a known destination. */
     @Test
     fun coldKeyboardDoesNotDelayOrSplitTheFlight() {
         val send = ComposerSendMotion()
@@ -428,19 +417,18 @@ class ComposerEditStartCoverageTest {
         val start = source.frameBoundsOnScreen
         val departure = frames.last()
         val live = checkNotNull(send.sourceSurface?.screenBounds())
-        assertTrue("Widening is already visible", departure.bounds.width > start.width + 1f)
-        assertHorizontalEdges(start, live, departure)
-        assertEquals("The top holds without a dock", start.top, departure.bounds.top, 0.5f)
-        assertEquals("The bottom holds without a dock", start.bottom, departure.bounds.bottom, 0.5f)
-        var previous = departure.progress
+        assertEquals("No width-only prelude", start, departure.bounds)
+        assertTrue("Respond before the keyboard", motion.handoffProgress > 0f)
         var previousTop = departure.bounds.top
         var previousBottom = departure.bounds.bottom
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = live.translate(0f, -220f)
         composeRule.onRoot().captureToImage()
-        assertTrue("The first dock frame must not repeat the last width", frames.last().progress > previous)
-        previous = frames.last().progress
+        val first = frames.last()
+        assertTrue("Move and resize together", first.bounds.width > start.width && first.bounds.top > start.top)
+        assertEquals(lerp(start.bottom, target.bottom, first.progress), first.bounds.bottom, 0.5f)
+        var previous = first.progress
         repeat(4) {
             composeRule.mainClock.advanceTimeBy(32)
             composeRule.onRoot().captureToImage()
@@ -490,8 +478,14 @@ class ComposerEditStartCoverageTest {
         composeRule.publishEditMotionState {
             editing.value = source.messageIdHex
             assertTrue(motion.start(source))
+            checkNotNull(motion.flight).apply {
+                fromPopup = true
+                preview.release()
+            }
         }
         composeRule.mainClock.advanceTimeBy(48)
+        composeRule.onRoot().captureToImage()
+        assertEquals(source.frameBoundsOnScreen, frames.last().bounds)
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeVisible = true) }
         repeat(13) {
             composeRule.mainClock.advanceTimeByFrame()

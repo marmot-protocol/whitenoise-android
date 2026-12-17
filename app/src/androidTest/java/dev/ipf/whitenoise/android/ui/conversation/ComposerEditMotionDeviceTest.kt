@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.ViewCompat
@@ -52,6 +53,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /**
  * Exercises edit flight with the keyboard initially closed and initially open.
@@ -123,6 +125,11 @@ class ComposerEditMotionDeviceTest {
                     "$time:${ime.imeBottomPx}:${ime.imeTargetBottomPx}:${ime.navBottomPx}:$held:${frame.liftPx}"
                 }
             result.putString("motion_edit_insets", insets)
+            val paint =
+                samples.joinToString(",") { (time, frame) ->
+                    "$time:${frame.fill.toArgb()}:${frame.shellAlpha}:${frame.textClip.left}:${frame.textClip.right}"
+                }
+            result.putString("motion_edit_paint", paint)
         }
         InstrumentationRegistry.getInstrumentation().addResults(result)
     }
@@ -166,6 +173,26 @@ class ComposerEditMotionDeviceTest {
     @Test
     fun editMessageGlidesBubbleAndTextIntoComposerSmoothly() = exerciseEdit(reducedMotion = false)
 
+    /** Standard Dark uses a white outgoing bubble, which the AMOLED recording cannot exercise. */
+    @Test
+    fun editWhiteBubbleInDarkTheme() = exerciseEdit(false, EditScene(AppThemeMode.Dark))
+
+    /** Reverse the surface and text tones with the same message and keyboard states. */
+    @Test
+    fun editBlackBubbleInLightTheme() = exerciseEdit(false, EditScene(AppThemeMode.Light))
+
+    /** A narrow source exaggerates any width change before the bubble starts moving. */
+    @Test
+    fun editShortMessageInDarkTheme() = exerciseEdit(false, EditScene(AppThemeMode.Dark, "Hi"))
+
+    /** Follow the trailing text edge through the handoff with an account accent and larger type. */
+    @Test
+    fun editRtlMessageWithAccent() = exerciseEdit(false, EditScene(AppThemeMode.Light, "موعدنا غدًا", accent = 0xFF3355CC, fontScale = 1.25f))
+
+    /** Record the reduced-motion path with a high-contrast outgoing message. */
+    @Test
+    fun editWhiteBubbleWithReducedMotion() = exerciseEdit(true, EditScene(AppThemeMode.Dark))
+
     /** Exercise a line wrap change with a held keyboard and a separate draft to restore. */
     @Test
     fun editWrappedMessageWithKeyboardInitiallyOpen() {
@@ -188,18 +215,21 @@ class ComposerEditMotionDeviceTest {
     fun reducedMotionEditRestoresTheDraftWithBothKeyboardStates() = exerciseEdit(reducedMotion = true)
 
     /** Use identical pointer input and draft assertions for both animation preferences. */
-    private fun exerciseEdit(reducedMotion: Boolean) {
+    private fun exerciseEdit(
+        reducedMotion: Boolean,
+        scene: EditScene = EditScene(),
+    ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         val editLabel = instrumentation.targetContext.getString(R.string.edit)
-        val controller = renderConversation(reducedMotion = reducedMotion)
+        val controller = renderConversation(reducedMotion = reducedMotion, scene = scene)
         try {
             scenario.scenario.traceMotionFrames(if (reducedMotion) "reduced_edit" else "edit") { mark ->
                 assertTrue("keyboard should start closed", waitForIme(visible = false))
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
                 mark("menu_closed")
-                val edit = device.openMessageMenu("Meet me at the bookshop", editLabel)
+                val edit = device.openMessageMenu(scene.message, editLabel)
                 SystemClock.sleep(MENU_HOLD_MS)
 
                 edit.tapAtRelease("edit_closed", mark)
@@ -208,6 +238,14 @@ class ComposerEditMotionDeviceTest {
                 assertTrue("keyboard should open alongside edit handoff", waitForIme(visible = true))
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
+                device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text(scene.message))
+                scenario.scenario.onActivity {
+                    if (reducedMotion) {
+                        assertTrue("Reduced motion drew a flight", samples.isEmpty())
+                    } else {
+                        checkClosedEdit(scene)
+                    }
+                }
                 device.cancelEdit("cancel_closed", mark)
                 mark("hide_ime")
                 device.pressBack()
@@ -216,10 +254,39 @@ class ComposerEditMotionDeviceTest {
 
                 editWithKeyboardInitiallyOpen(device, editLabel, mark)
             }
-            reportDraws()
         } finally {
+            reportDraws()
             scenario.scenario.onActivity { controller.onCleared() }
         }
+    }
+
+    /** Check actual overlay draws before opening the keyboard for the second half of the recording. */
+    private fun checkClosedEdit(scene: EditScene) {
+        val frames = samples.map { it.second }
+        val first = frames.first()
+        assertTrue("Missing the committed preview", first.progress == 0f)
+        if (scene.mode == AppThemeMode.Dark) {
+            assertTrue("Expected a white outgoing bubble", first.fill.red > 0.9f)
+        }
+        val source = first.bounds
+        val moving = frames.first { it.progress > 0f }
+        val waiting = frames.takeWhile { it.progress == 0f }
+        assertTrue("The bubble expanded before travel", waiting.all { it.bounds == source })
+        val landing = frames.last()
+        assertTrue("Editor never landed", landing.progress == 1f)
+        if (scene.mode == AppThemeMode.Dark) {
+            val reveal = frames.filter { it.progress >= EDIT_COMPOSER_REVEAL_START }
+            assertTrue("White fill persisted into reveal", reveal.all { it.fill.red < 0.5f })
+        }
+        if (abs(landing.bounds.bottom - source.bottom) > 8f) {
+            assertTrue("Width changed before vertical travel", abs(moving.bounds.bottom - source.bottom) > 0.01f)
+        }
+        assertTrue(
+            "Edit restarted or dimmed twice",
+            frames.zipWithNext().all { (a, b) ->
+                b.progress >= a.progress && b.scrimAlpha <= a.scrimAlpha
+            },
+        )
     }
 
     /** Exercises the menu's keyboard hold with an unsent draft and then cancels the edit. */
@@ -324,15 +391,23 @@ class ComposerEditMotionDeviceTest {
         return false
     }
 
-    /** Loads the fixture transcript in an AMOLED window on the Android frame clock. */
+    private data class EditScene(
+        val mode: AppThemeMode = AppThemeMode.Amoled,
+        val message: String = WRAPPED_MESSAGE,
+        val accent: Long? = null,
+        val fontScale: Float = 1f,
+    )
+
+    /** Loads the fixture transcript on the Android frame clock with the selected palette. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
     private fun renderConversation(
         startOnList: Boolean = false,
         readAtNewest: Boolean = false,
         reducedMotion: Boolean = false,
+        scene: EditScene = EditScene(),
     ): ConversationController {
-        val records = fixtureRecords()
+        val records = fixtureRecords(scene.message)
         val latest = records.last()
         val anchor = if (readAtNewest) null else savedAnchor(latest.messageIdHex)
         val projection = if (readAtNewest) readProjection(latest) else null
@@ -353,7 +428,7 @@ class ComposerEditMotionDeviceTest {
             )
         scenario.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
-            activity.window.applyPreComposeWindowBackground(AppThemeMode.Amoled, systemDarkTheme = true)
+            activity.window.applyPreComposeWindowBackground(scene.mode, systemDarkTheme = true)
             activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             runBlocking {
                 controller.applyTimelinePage(
@@ -364,7 +439,12 @@ class ComposerEditMotionDeviceTest {
             }
             controller.markAuthoritativeTimelinePublishedForTest()
             activity.setContent {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                WhiteNoiseTheme(
+                    darkTheme = scene.mode.resolveDarkTheme(systemDarkTheme = true),
+                    amoled = scene.mode.isAmoled,
+                    accentColorArgb = scene.accent,
+                    fontScale = scene.fontScale,
+                ) {
                     CompositionLocalProvider(
                         LocalSystemAnimationsEnabled provides if (reducedMotion) false else null,
                         LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
@@ -417,13 +497,13 @@ class ComposerEditMotionDeviceTest {
             anchorMessageIdHex = messageId,
         )
 
-    private fun fixtureRecords() =
+    private fun fixtureRecords(message: String) =
         listOf(
             timelineRecord("1".repeat(64), 100uL, "What time are we meeting on Saturday?"),
             timelineRecord(
                 "2".repeat(64),
                 200uL,
-                WRAPPED_MESSAGE,
+                message,
             ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
             timelineRecord(
                 "3".repeat(64),

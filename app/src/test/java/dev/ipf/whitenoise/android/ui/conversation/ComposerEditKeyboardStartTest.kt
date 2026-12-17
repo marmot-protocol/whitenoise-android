@@ -14,9 +14,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-/** A committed popup can start horizontally while a cold keyboard supplies the vertical destination. */
+/** Surface tone and backdrop respond while the keyboard supplies a destination for both axes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ComposerEditKeyboardStartTest {
@@ -47,8 +48,8 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(48)
         assertFalse(started)
-        assertTrue("The committed picture begins moving before its dock arrives", progress.value > 0f)
-        assertEquals(null, flight.landingStartProgress)
+        assertTrue("Surface transition begins before the dock arrives", progress.value > 0f)
+        assertEquals(0f, flight.travelProgress(progress.value), 0f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 248) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -79,7 +80,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(208)
         assertFalse(started)
-        assertTrue("The cold lead remains bounded while Android measures the dock", progress.value in 0.22f..0.4f)
+        assertTrue("The cold lead remains bounded while Android measures the dock", progress.value in 0.18f..0.35f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -91,10 +92,11 @@ class ComposerEditKeyboardStartTest {
         picture.release()
         start()
         rule.mainClock.advanceTimeBy(400)
-        val widthAtTimeout = progress.value
+        val appearanceAtTimeout = progress.value
         rule.mainClock.advanceTimeBy(192)
         assertFalse(started)
-        assertTrue(progress.value > widthAtTimeout)
+        assertTrue(progress.value > appearanceAtTimeout)
+        assertEquals(0f, flight.travelProgress(progress.value), 0f)
         assertTrue(progress.value < EDIT_COMPOSER_REVEAL_START)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
         rule.mainClock.advanceTimeByFrame()
@@ -215,6 +217,33 @@ class ComposerEditKeyboardStartTest {
             assertEquals(0f, state.effectiveLiftPx(current, 1262f), 0f)
         }
         assertEquals(0f, state.effectiveLiftPx(plain.copy(heldImeBottomPx = 733, imeBottomPx = 733), 1367f), 0f)
+    }
+
+    /** A hidden keyboard can return floating after the popup has committed. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun popupWithFloatingKeyboardNeverReversesOrWidensFirst() {
+        val popup = ComposerEditPopupFixture(rule) { metrics.value }
+        val commit = popup.tapEditAndHoldCommit()
+        rule.mainClock.advanceTimeBy(128)
+        val start = checkNotNull(popup.motion.lastRenderedGeometry).bounds
+        rule.publishEditMotionState { commit.run() }
+        rule.mainClock.advanceTimeBy(96)
+        val end = popup.composerBounds()
+        assertEquals(start, checkNotNull(popup.motion.lastRenderedGeometry).bounds)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeVisible = true) }
+        repeat(4) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            val frame = checkNotNull(popup.motion.lastRenderedGeometry)
+            val bounds = editFlightBounds(start, end, frame.progress, frame.progress)
+            assertEquals(bounds.left, frame.bounds.left, 0.5f)
+            assertEquals(bounds.bottom, frame.bounds.bottom, 0.5f)
+            assertEquals(0f, frame.liftPx, 0f)
+        }
+        rule.mainClock.advanceTimeBy(240)
+        popup.assertClosedOnce()
     }
 
     /** A visible floating keyboard has no docked target. */

@@ -177,12 +177,9 @@ internal class ComposerEditMotion {
     val handoffProgress: Float
         get() = if (flight == null) 1f else (progressState?.value ?: 0f).coerceIn(0f, 1f)
 
-    /**
-     * Draw-layer alpha for the real composer pill while the message bubble morphs into its bounds,
-     * preventing an empty composer rectangle from appearing before the bubble and keyboard align.
-     */
+    /** Reveal the real pill only after the bubble has traveled far enough to cover it. */
     val composerSurfaceAlpha: Float
-        get() = editComposerSurfaceAlpha(handoffProgress)
+        get() = editComposerSurfaceAlpha(activeImeState?.travelProgress(handoffProgress) ?: handoffProgress)
 
     /** Both windows read this frame's projected edges, even when the popup draws first. */
     fun popupFlightBounds(
@@ -198,8 +195,9 @@ internal class ComposerEditMotion {
         val lift = if (metrics != null && state != null) state.effectiveLiftPx(metrics, live.top) else 0f
         val target = live.translate(0f, -lift)
         val vertical = state?.verticalProgress(source, target, live, verticalProgress, metrics) ?: verticalProgress
-        val height = editHeightProgress(source, target, handoffProgress, vertical, flight?.reflowStart)
-        return editFlightBounds(source, target, handoffProgress, vertical, height)
+        val travel = state?.travelProgress(handoffProgress) ?: handoffProgress
+        val height = editHeightProgress(source, target, travel, vertical, flight?.reflowStart)
+        return editFlightBounds(source, target, travel, vertical, height)
     }
 
     /** Computes the live graphics-layer transform keeping composer chrome aligned inside the morphing pill. */
@@ -300,7 +298,7 @@ internal class ComposerEditMotion {
                 surfaceAnchor = surfaceAnchor,
                 sendMotion = sendMotion,
                 editorViewport = editorViewport,
-                progress = progress.value.coerceIn(0f, 1f),
+                handoff = progress.value.coerceIn(0f, 1f),
                 imeState = imeState,
                 metrics = readMetrics(),
                 fallbackColor = fallbackColor,
@@ -404,7 +402,7 @@ private fun DrawScope.drawEditFlightFrame(
     surfaceAnchor: LayoutCoordinates?,
     sendMotion: ComposerSendMotion,
     editorViewport: LayoutCoordinates?,
-    progress: Float,
+    handoff: Float,
     imeState: EditFlightImeState,
     metrics: EditImeMetrics,
     fallbackColor: Color,
@@ -420,7 +418,8 @@ private fun DrawScope.drawEditFlightFrame(
     val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
     val targetViewport = if (liftPx != 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
     val origin = source.frameBoundsOnScreen
-    val vertical = imeState.verticalProgress(origin, targetSurface, resolved.surface, progress, metrics)
+    val progress = imeState.travelProgress(handoff)
+    val vertical = imeState.verticalProgress(origin, targetSurface, resolved.surface, handoff, metrics)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
     val shrinking = targetSurface.height < origin.height
     val reflow = targetCache.reflowStart(source, destLayout, targetEditor, targetViewport, shrinking)
@@ -429,7 +428,9 @@ private fun DrawScope.drawEditFlightFrame(
     val bounds = editFlightBounds(origin, targetSurface, progress, vertical, height)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
-    val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
+    // Meet the editor's palette before exposing the real surface underneath the traveling shell.
+    val tone = 1f - editBackdropPresence(handoff)
+    val fill = lerpColor(source.fill, sendMotion.sourceFill, tone)
     val shellAlpha = editShellAlpha(progress)
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, reflow == null, reflow ?: 1f)
@@ -441,7 +442,7 @@ private fun DrawScope.drawEditFlightFrame(
             targetEditor,
             fill,
             shellAlpha,
-            active.scrimAlpha(progress),
+            active.scrimAlpha(handoff),
             textClip,
             metrics,
             liftPx,
@@ -450,7 +451,7 @@ private fun DrawScope.drawEditFlightFrame(
     translate(-canvasOrigin.x, -canvasOrigin.y) {
         if (shellAlpha > 0f) {
             drawPath(path, fill, alpha = shellAlpha)
-            drawEditBorder(outline, targetCache.borderPath, source, sendMotion, progress, shellAlpha)
+            drawEditBorder(outline, targetCache.borderPath, source, sendMotion, tone, shellAlpha)
         }
         // The native editor and its caret own the first landed frame, even when the IME is late.
         if (progress < 1f) {
@@ -562,8 +563,11 @@ private fun DrawScope.drawEditText(
             .takeOrElse { source.contentColor }
     val targetLayout = destinationLayout ?: source.layout
     val targetColor =
-        targetLayout.layoutInput.style.color
-            .takeOrElse { fallbackColor }
+        destinationLayout
+            ?.layoutInput
+            ?.style
+            ?.color
+            ?.takeOrElse { fallbackColor } ?: fallbackColor
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
     val layout = if (rewrapped) targetLayout else source.layout
     val left = textOrigin.x - if (rightAnchored) layout.size.width else 0

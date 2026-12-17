@@ -59,15 +59,15 @@ internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 // Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
 internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 
-// Keep a committed bubble moving below the reveal threshold for cold keyboards that report late.
+// Keep clearing the backdrop and changing the surface tone until the cold keyboard reports.
 internal const val EDIT_COLD_DOCK_LIMIT_MILLIS = 672L
 private const val EDIT_FIRST_STEP = 0.025f
 private const val EDIT_LEAD_END = 0.40f
-private const val EDIT_COLD_LEAD_END = 0.52f
+private const val EDIT_COLD_LEAD_END = 0.42f
 private val EditColdLead = CubicBezierEasing(0.09f, 0.44f, 0.42f, 0.82f)
 private val EditLead = CubicBezierEasing(0.12f, 0.42f, 0.53f, 0.83f)
 
-// The shell is already moving when the keyboard announces its height. Avoid a second slow
+// The handoff is already underway when Android announces the keyboard height. Avoid a second slow
 // start followed by a steep catch-up over the few frames available during the resize.
 private val EditContinuingGlide = CubicBezierEasing(0.33f, 0.36f, 0.67f, 0.87f)
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
@@ -188,18 +188,20 @@ private fun EditImeMetrics.heldLandingAt(
     }
 }
 
-/**
- * Snapshot-backed projection state for one edit flight. Projects the landing target to the settled
- * docked height while the soft keyboard rises so the bubble, text, and composer controls glide
- * straight into place.
- */
+/** Keep the shell, text and controls on one path as Android changes the editor's live bounds. */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
-    /** Horizontal progress when vertical travel begins, or null while the dock is unknown. */
+    /** The palette and backdrop can change before either axis has a reliable destination. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
+
+    /** Both edges, text, corners and controls use this fraction so the bubble cannot inflate in place. */
+    fun travelProgress(progress: Float): Float {
+        val start = landingStartProgress ?: return 0f
+        return ((progress - start) / (1f - start)).coerceIn(0f, 1f)
+    }
 
     private var aligned by mutableStateOf(!imeCoupled)
 
@@ -260,8 +262,7 @@ internal class EditFlightImeState(
         progress: Float,
         metrics: EditImeMetrics? = null,
     ): Float {
-        val start = landingStartProgress
-        val travel = start?.let { ((progress - it) / (1f - it)).coerceIn(0f, 1f) } ?: 0f
+        val travel = travelProgress(progress)
         if (!imeCoupled || metrics?.usesImeProjection == false) return travel
         // A held composer reserves space before the keyboard appears. Placement can also lag a live resize.
         val gap = metrics?.let { appliedInset(it) - maxOf(it.imeBottomPx, it.navBottomPx) } ?: 0
@@ -337,7 +338,7 @@ private suspend fun BubbleFrameHandoff.awaitEditDock(
 /**
  * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
  * A menu that reserved keyboard space already has a destination for both axes. With no reserved
- * space, only widen until Android supplies the height or the timeout releases the flight.
+ * space, soften the scrim and surface without guessing the direction of travel.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,
@@ -413,7 +414,7 @@ internal suspend fun runUnifiedEditFlight(
         try {
             withTimeoutOrNull(deadline) {
                 // Continue from the lead's last display tick. Restarting at time zero repeats
-                // the last horizontal frame just as the keyboard starts moving.
+                // the last frame just as the keyboard starts moving.
                 progress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(duration, easing = easing),
