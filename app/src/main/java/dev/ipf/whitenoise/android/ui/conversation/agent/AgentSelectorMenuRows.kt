@@ -29,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -134,6 +135,7 @@ internal fun AgentSelectorSummaryRow(
         )
         return
     }
+    val targetLabel = stringResource(R.string.agent_selector_target)
     DropdownMenuItem(
         selected = entry.targeted,
         onClick = onTarget,
@@ -154,6 +156,11 @@ internal fun AgentSelectorSummaryRow(
             rowTag.semantics {
                 role = Role.Checkbox
                 toggleableState = ToggleableState(entry.targeted)
+                // TalkBack says what checking the row does: "double-tap to Mention in my messages".
+                onClick(label = targetLabel) {
+                    onTarget()
+                    true
+                }
             },
     )
 }
