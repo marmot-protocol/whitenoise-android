@@ -1,14 +1,122 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46PermissionsFfi
+import dev.ipf.marmotkit.Nip46SessionFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How often the watcher re-reads MDK's local remote-signer status; the read does no network work. */
 private const val REMOTE_SIGNER_STATUS_INTERVAL_MS = 2_000L
+
+/**
+ * Adopts a verified, Ready remote-signer session on [runtime] into MDK's durable interactive onboarding flow,
+ * falling back to legacy [MarmotInterface.nip46Login] only on MDK's explicit legacy refusal
+ * ([MarmotKitException.OnboardingActionUnavailable]). MDK persists the session's credentials; Android keeps only the
+ * in-memory handle.
+ */
+internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
+    session: Nip46SessionFfi,
+    runtime: MarmotInterface,
+) {
+    val epoch = runtimeGeneration
+    val selection = accountSession.handoff.capture()
+
+    fun requireOwner() {
+        val current =
+            runtimeGeneration == epoch &&
+                marmotOrNull() === runtime &&
+                accountSession.handoff.isCurrent(selection)
+        if (!current) throw CancellationException("Remote signer owner was replaced")
+    }
+    val snapshot = beginRemoteSignerOnboarding(session, runtime, ::requireOwner)
+    if (snapshot != null) {
+        adoptRemoteSignerSession(runtime, snapshot.accountIdHex, session)
+        requireOwner()
+        accountSetup.open(snapshot, runtime, epoch) { accountSession.handoff.isCurrent(selection) }
+        return
+    }
+    val summary = loginRemoteSignerFallback(session, runtime, ::requireOwner)
+    adoptRemoteSignerSession(runtime, summary.accountIdHex, session)
+    activateImportedIdentity(summary, runtime, epoch, selection)
+}
+
+/** Enters MDK's interactive onboarding for [session], returning null only on MDK's explicit legacy refusal. */
+private suspend fun WhiteNoiseAppState.beginRemoteSignerOnboarding(
+    session: Nip46SessionFfi,
+    runtime: MarmotInterface,
+    requireOwner: () -> Unit,
+): OnboardingSnapshotFfi? =
+    try {
+        withAccountLifetime {
+            requireOwner()
+            withContext(Dispatchers.IO) {
+                runtime.beginNip46Onboarding(session, setupOptions())
+            }
+        }
+    } catch (_: MarmotKitException.OnboardingActionUnavailable) {
+        null
+    }
+
+/** Compatibility login for pre-interactive remote-signer accounts after MDK explicitly refuses staged setup. */
+private suspend fun WhiteNoiseAppState.loginRemoteSignerFallback(
+    session: Nip46SessionFfi,
+    runtime: MarmotInterface,
+    requireOwner: () -> Unit,
+): AccountSummaryFfi =
+    withAccountLifetime {
+        requireOwner()
+        withContext(Dispatchers.IO) {
+            runtime.nip46Login(session, whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
+        }
+    }
+
+/** Persists the non-secret remote-signer marker and attaches [session] only while [runtime] is still live. */
+private suspend fun WhiteNoiseAppState.adoptRemoteSignerSession(
+    runtime: MarmotInterface,
+    accountIdHex: String,
+    session: Nip46SessionFfi,
+) {
+    val adopted =
+        withContext(NonCancellable + Dispatchers.IO) {
+            rememberRemoteSignerAccount(accountIdHex, remote = true)
+            // A runtime replaced while login ran owns its own handles; this session belongs to the old one.
+            if (marmotOrNull() === runtime) {
+                remoteSigners.adopt(runtime, accountIdHex, session)
+                HistoryBackupScheduleSignals.invalidate()
+                true
+            } else {
+                false
+            }
+        }
+    if (adopted && marmotOrNull() === runtime) watchRemoteSigners()
+}
+
+/**
+ * Drops any in-memory remote-signer handle for [accountRefOrHex] on [runtime] after MDK's setup cancellation
+ * or recovery erased its local pairing, leaving non-remote accounts untouched.
+ */
+internal fun WhiteNoiseAppState.markRemoteSignerPairingEndedIfPresent(
+    runtime: MarmotInterface,
+    accountRefOrHex: String,
+) {
+    if (marmotOrNull() !== runtime) return
+    val accountIdHex = accounts.firstOrNull { it.label == accountRefOrHex }?.accountIdHex ?: accountRefOrHex
+    if (remoteSigners.status(accountIdHex) != null || remoteSigners.session(runtime, accountIdHex) != null) {
+        remoteSigners.markWithoutSession(runtime, accountIdHex, RemoteSignerHealth.PairingEnded)
+    }
+}
 
 /**
  * Reconnects [accountIdHex]'s signer in the background; the watcher shows the outcome. An account whose session
