@@ -50,16 +50,7 @@ object DiagnosticFormatter {
             is MarmotEventFfi.GroupStateUpdated ->
                 "${tag(event.accountLabel, event.accountIdHex)} group state " +
                     IdentityFormatter.short(event.groupIdHex)
-            is MarmotEventFfi.MessageReceived -> {
-                // Diagnostic entries render live on the Diagnostics screen and
-                // are captured by screen recorders, screenshots, and logcat.
-                // Never embed decrypted message text here — the kind + length
-                // is enough to debug delivery without breaking the e2e
-                // confidentiality contract.
-                val msg = event.received.message
-                val prefix = tag(event.received.accountLabel, event.received.accountIdHex)
-                "$prefix msg from ${identity.publicIdentity(msg.sender)} kind=${msg.kind} len=${msg.plaintext.length}"
-            }
+            is MarmotEventFfi.MessageReceived -> describeMessageReceived(event, identity)
             is MarmotEventFfi.ProjectionUpdated -> {
                 val u = event.update
                 "${tag(u.accountLabel, u.accountIdHex)} projection ${IdentityFormatter.short(u.update.groupIdHex)} " +
@@ -106,6 +97,8 @@ object DiagnosticFormatter {
                 "${tag(event.accountLabel, event.accountIdHex)} compromise warning changed"
             is MarmotEventFfi.DeviceLinkChanged ->
                 "${tag(event.accountLabel, event.accountIdHex)} device link changed"
+            is MarmotEventFfi.DeviceLinkActivityChanged ->
+                "${tag(event.accountLabel, event.accountIdHex)} device link activity changed"
             is MarmotEventFfi.ChatHistoryImportsChanged ->
                 "${tag(event.accountLabel, event.accountIdHex)} chat history imports changed"
             is MarmotEventFfi.RecoveryStatusChanged ->
@@ -360,3 +353,13 @@ private fun isBusy(error: MarmotKitException?): Boolean =
         error is MarmotKitException.AccountSessionBusy ||
         error is MarmotKitException.StorageBusy ||
         error is MarmotKitException.GroupSendQueueFull
+
+/** Formats a received-message diagnostic line with sender, kind, and length only (never plaintext). */
+private fun describeMessageReceived(
+    event: MarmotEventFfi.MessageReceived,
+    identity: DiagnosticIdentityPresentation,
+): String {
+    val msg = event.received.message
+    val prefix = "[${identity.accountLabel(event.received.accountLabel, event.received.accountIdHex)}]"
+    return "$prefix msg from ${identity.publicIdentity(msg.sender)} kind=${msg.kind} len=${msg.plaintext.length}"
+}
