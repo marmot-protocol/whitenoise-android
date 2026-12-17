@@ -100,7 +100,7 @@ private fun friendsOnMarmotPeople(
                         RecipientSearch.Candidate(
                             accountIdHex = hex,
                             displayName = appState.displayName(hex),
-                            npub = appState.npubForDisplay(hex).ifBlank { appState.npub(hex) },
+                            npub = appState.npubForDisplay(hex),
                             isFollowing = true,
                         ),
                     subtitle = appState.shortNpub(hex).takeIf { it.isNotBlank() },

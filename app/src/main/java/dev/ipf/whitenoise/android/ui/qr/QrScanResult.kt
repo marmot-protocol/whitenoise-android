@@ -58,6 +58,64 @@ object QrScanResult {
         }
     }
 
+    /** Off-main suspending variant for interactive QR scans so uncached bech32 payloads never cross FFI on Main. */
+    suspend fun resolveSuspend(
+        raw: String,
+        useCase: QrScanUseCase,
+        accountIdHex: suspend (String) -> String?,
+    ): QrScanOutcome {
+        SensitiveQrUriGuard.classify(raw)?.let { return QrScanOutcome.BlockedSensitivePayload(it) }
+        return when (useCase) {
+            QrScanUseCase.ViewProfile -> resolveViewProfileSuspend(raw, accountIdHex)
+            QrScanUseCase.PickRecipient -> resolvePickRecipientSuspend(raw, accountIdHex)
+        }
+    }
+
+    /** Off-main QR profile-view validation for npub links and nprofile entities. */
+    private suspend fun resolveViewProfileSuspend(
+        raw: String,
+        accountIdHex: suspend (String) -> String?,
+    ): QrScanOutcome =
+        validatedNpubSuspend(raw, accountIdHex)?.let(QrScanOutcome::OpenProfileNpub)
+            ?: validatedNprofileSuspend(raw, accountIdHex)?.let { (nprofile, hex) ->
+                QrScanOutcome.OpenProfileNprofile(nprofile, hex)
+            }
+            ?: QrScanOutcome.Invalid
+
+    /** Off-main QR recipient-picker validation for npub, nprofile, and 64-char hex pubkeys. */
+    private suspend fun resolvePickRecipientSuspend(
+        raw: String,
+        accountIdHex: suspend (String) -> String?,
+    ): QrScanOutcome =
+        validatedNpubSuspend(raw, accountIdHex)?.let(QrScanOutcome::FillRecipientQuery)
+            ?: validatedNprofileSuspend(raw, accountIdHex)?.let { (_, hex) ->
+                QrScanOutcome.FillRecipientQuery(hex)
+            }
+            ?: raw
+                .trim()
+                .takeIf(HEX_PUBKEY::matches)
+                ?.lowercase()
+                ?.let(QrScanOutcome::FillRecipientQuery)
+            ?: QrScanOutcome.Invalid
+
+    /** Validates and lowercases an npub or profile-link QR payload off-main. */
+    private suspend fun validatedNpubSuspend(
+        raw: String,
+        accountIdHex: suspend (String) -> String?,
+    ): String? {
+        val candidate = ProfileLink.parse(raw)?.npub ?: bech32Candidate(raw, "npub1") ?: return null
+        return candidate.takeIf { accountIdHex(candidate) != null }?.lowercase()
+    }
+
+    /** Validates and decodes an nprofile QR payload off-main. */
+    private suspend fun validatedNprofileSuspend(
+        raw: String,
+        accountIdHex: suspend (String) -> String?,
+    ): Pair<String, String>? =
+        bech32Candidate(raw, "nprofile1")?.let { candidate ->
+            accountIdHex(candidate)?.let { hex -> candidate.lowercase() to hex }
+        }
+
     private fun resolveViewProfile(
         raw: String,
         accountIdHex: AccountIdHexResolver,

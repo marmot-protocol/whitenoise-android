@@ -10,6 +10,14 @@
         "test_ids": [
           "NTF-006"
         ]
+      },
+      {
+        "surface": "Cache-only npub and bech32 readers warm off-main without blocking composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt",
+        "anchor": "fun AppProfilePresentations.nostrEntityAccountIdHex(",
+        "test_ids": [
+          "CON-011"
+        ]
       }
     ]
   },

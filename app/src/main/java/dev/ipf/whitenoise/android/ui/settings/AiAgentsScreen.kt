@@ -55,7 +55,7 @@ internal fun AiAgentsScreen(
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     val active = appState.activeAccount
-    val npub = active?.let { appState.npub(it.accountIdHex) }?.takeIf { it.startsWith(NPUB_PREFIX) }
+    val npub = active?.let { appState.npubForDisplay(it.accountIdHex) }?.takeIf { it.startsWith(NPUB_PREFIX) }
     AiAgentsContent(
         npub = npub,
         onBack = onBack,

@@ -175,6 +175,7 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
     if (requestProfileRefresh) {
         requestChatListRosterProfiles(groupIdHex, members, activeAccountIdHex)
     }
+    appState.preWarmNpubs(members.map { it.memberIdHex })
     memberCacheByGroup = memberCacheByGroup + (groupIdHex to members)
     presentationMembersByGroup = presentationMembersByGroup - groupIdHex
     memberFetches.forget(groupIdHex)

@@ -39,6 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -106,6 +107,10 @@ class ChatListFirstRunInviteTest {
                     assertNull(app.pendingProfileNpub)
                     assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
                     chatsActive.value = true
+                }
+                composeRule.waitUntil(5_000) {
+                    ShadowLooper.idleMainLooper()
+                    app.pendingProfileNpub == profile
                 }
                 composeRule.runOnIdle {
                     assertEquals(profile, app.pendingProfileNpub)

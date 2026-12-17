@@ -165,8 +165,8 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     change: suspend () -> T,
 ): T {
     val generation = runtimeGeneration
-    val reviewedMembers = affectedMemberIds.map { profileReferenceAccountIdHex(it) ?: it }
-    val reviewedAdmins = initialAdminIds.map { profileReferenceAccountIdHex(it) ?: it }.toSet()
+    val reviewedMembers = affectedMemberIds.map { resolveReviewedMemberRef(it) }
+    val reviewedAdmins = initialAdminIds.map { resolveReviewedMemberRef(it) }.toSet()
     val wanted = { activeAccountRef == accountRef && runtimeGeneration == generation && stillWanted() }
     return withGroupCommitLockHeld(accountRef, groupIdHex) {
         admitGroupChange(
@@ -210,6 +210,14 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
         )
     }
 }
+
+/** Normalizes a reviewed group-change member reference to lowercase hex off Main when needed. */
+private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: String): String =
+    if (isHexAccountId(reference)) {
+        reference.trim().lowercase()
+    } else {
+        resolveNostrEntityAccountIdHex(reference) ?: reference
+    }
 
 /**
  * Runs [question] while [wanted] holds, rechecking it every [GROUP_CHANGE_RECHECK_MILLIS], and withdraws the question

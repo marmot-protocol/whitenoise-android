@@ -20,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -52,7 +54,9 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 
 /**
  * Check a submitted or scanned contact on the device. Only a valid one reaches [onContact], which creates the
@@ -61,7 +65,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 @Composable
 internal fun FirstRunFindPage(
-    resolve: (String) -> String?,
+    resolve: suspend (String) -> String?,
     onBack: () -> Unit,
     onContact: (String) -> Unit,
     onSearchByName: () -> Unit,
@@ -70,9 +74,13 @@ internal fun FirstRunFindPage(
     },
 ) {
     val contact = rememberTextFieldState()
+    val resolveScope = rememberCoroutineScope()
     // A scan or paste warning can temporarily replace the draft hint, never its validation state.
     var notice by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
+    var pageActive by remember { mutableStateOf(true) }
+    var resolveToken by remember { mutableLongStateOf(0L) }
+    DisposableEffect(Unit) { onDispose { pageActive = false } }
 
     OnboardingPinnedActionPage(
         title = stringResource(R.string.first_run_find_people),
@@ -84,6 +92,7 @@ internal fun FirstRunFindPage(
             scanFailed = notice == R.string.error_not_white_noise_profile_qr,
             onScan = {
                 notice = null
+                resolveToken++
                 scanning = true
             },
             onSearchByName = onSearchByName,
@@ -92,22 +101,31 @@ internal fun FirstRunFindPage(
             state = contact,
             notice = notice,
             onBlocked = { notice = R.string.first_run_contact_blocked },
-            openDraft = { raw ->
+            openDraft = { raw, onInvalid ->
                 notice = null
-                resolve(raw)?.also(onContact) != null
+                val token = ++resolveToken
+                resolveScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    val found = resolve(raw)
+                    if (!pageActive || resolveToken != token) return@launch
+                    if (found != null) onContact(found) else onInvalid()
+                }
             },
         )
     }
 
     if (scanning) {
-        // A dismissed scanner must never commit a contact after the page or scanner has reopened.
-        var active by remember { mutableStateOf(true) }
-        DisposableEffect(Unit) { onDispose { active = false } }
-        scannerContent({ if (active) scanning = false }) { raw ->
-            if (active && scanning) {
+        // Scanner disposal cancels unaccepted callbacks; accepted scans survive via pageActive + resolveToken.
+        var scannerActive by remember { mutableStateOf(true) }
+        DisposableEffect(Unit) { onDispose { scannerActive = false } }
+        scannerContent({ if (scannerActive) scanning = false }) { raw ->
+            if (scannerActive && scanning) {
                 scanning = false
-                val found = resolve(raw)
-                if (found == null) notice = R.string.error_not_white_noise_profile_qr else onContact(found)
+                val token = ++resolveToken
+                resolveScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    val found = resolve(raw)
+                    if (!pageActive || resolveToken != token) return@launch
+                    if (found == null) notice = R.string.error_not_white_noise_profile_qr else onContact(found)
+                }
             }
         }
     }
@@ -163,7 +181,7 @@ private fun FirstRunContactField(
     state: TextFieldState,
     @StringRes notice: Int?,
     onBlocked: () -> Unit,
-    openDraft: (String) -> Boolean,
+    openDraft: (String, onInvalid: () -> Unit) -> Unit,
 ) {
     var rejectedDraft by rememberSaveable(state.text.toString()) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -171,9 +189,11 @@ private fun FirstRunContactField(
     /** Return focus to the input before removing a rejected draft’s submit button. */
     fun submit() {
         val raw = state.text.toString()
-        if (raw.isNotBlank() && !openDraft(raw)) {
-            focus.requestFocus()
-            rejectedDraft = true
+        if (raw.isNotBlank()) {
+            openDraft(raw) {
+                focus.requestFocus()
+                rejectedDraft = true
+            }
         }
     }
 
@@ -272,6 +292,20 @@ internal fun firstRunContact(
     accountIdHex: AccountIdHexResolver,
 ): String? =
     when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, accountIdHex)) {
+        is QrScanOutcome.OpenProfileNpub -> outcome.npub
+        is QrScanOutcome.OpenProfileNprofile -> outcome.nprofile
+        QrScanOutcome.Invalid,
+        is QrScanOutcome.FillRecipientQuery,
+        is QrScanOutcome.BlockedSensitivePayload,
+        -> null
+    }
+
+/** Off-main suspending variant of [firstRunContact] for live user input and QR scans. */
+internal suspend fun firstRunContactSuspend(
+    raw: String,
+    accountIdHex: suspend (String) -> String?,
+): String? =
+    when (val outcome = QrScanResult.resolveSuspend(raw, QrScanUseCase.ViewProfile, accountIdHex)) {
         is QrScanOutcome.OpenProfileNpub -> outcome.npub
         is QrScanOutcome.OpenProfileNprofile -> outcome.nprofile
         QrScanOutcome.Invalid,
