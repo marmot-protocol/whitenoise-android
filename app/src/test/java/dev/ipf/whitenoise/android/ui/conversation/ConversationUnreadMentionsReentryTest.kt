@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /** Exercises the real remembered projection while entry-session state changes with the same chat and controller. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,6 +41,10 @@ class ConversationUnreadMentionsReentryTest {
     @Test
     fun notificationReentryTracksTheCurrentReadPositionAndAnchoring() {
         composeMentions()
+        rule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            projection.messageIds.value == listOf("mention-1", "mention-2")
+        }
         assertMentions("mention-1", "mention-2")
         val previous = session
         rule.runOnIdle { session = EntrySession() }

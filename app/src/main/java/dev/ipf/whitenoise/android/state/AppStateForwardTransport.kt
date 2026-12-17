@@ -58,11 +58,12 @@ internal fun WhiteNoiseAppState.forwardTransport(
 
     // Native calls a publish deadline may stop waiting for. A call is abandoned, not cancelled: when the wait ends it
     // keeps running, and may hold one marmotIo thread until the native call returns. Status reads and admission run
-    // one at a time, so at most one such call is outstanding per message per attempt. Its result is never observed
-    // and writes nothing back. An abandoned admission may still land after the user dismissed the forward, which
-    // matches MDK's outlives-cancellation contract; its client token keeps it from becoming a second message on a
-    // retry. The blocking call itself runs on marmotIo's dispatcher; this scope only owns the detached wait, so it
-    // starts undispatched.
+    // one at a time while holding the destination group's commit lock, so they stay on marmotIo (short local DB and
+    // durable-admission calls taking already-uploaded references) rather than queueing behind multi-MB Blossom
+    // transfers on marmotTransfer. Its result is never observed and writes nothing back. An abandoned admission may
+    // still land after the user dismissed the forward, which matches MDK's outlives-cancellation contract; its client
+    // token keeps it from becoming a second message on a retry. The blocking call itself runs on marmotIo's
+    // dispatcher; this scope only owns the detached wait, so it starts undispatched.
     val nativeCalls = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     return object : ForwardTransport {
@@ -174,7 +175,7 @@ internal fun WhiteNoiseAppState.forwardTransport(
                         progress = { control.processedBytes().toLong() },
                         cancel = control::cancel,
                     ) {
-                        marmotIo { uploadMediaFiles(account, targetGroupIdHex, request, control) }
+                        marmotTransfer { uploadMediaFiles(account, targetGroupIdHex, request, control) }
                             .attachments
                             .map { it.reference }
                     }
@@ -186,7 +187,7 @@ internal fun WhiteNoiseAppState.forwardTransport(
             targetGroupIdHex: String,
             message: PreparedForwardMessage.Media,
         ): List<MediaAttachmentReferenceFfi> =
-            marmotIo {
+            marmotTransfer {
                 uploadMedia(
                     account,
                     targetGroupIdHex,
@@ -293,7 +294,7 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     )
             }
 
-        /** Runs [block] on the native dispatcher outside this coroutine, so cancelling the wait never blocks on it. */
+        /** Runs short status/admission [block] on `marmotIo` outside this coroutine so cancel never blocks on it. */
         private suspend fun <T> detachedNative(block: suspend MarmotInterface.() -> T): T =
             nativeCalls
                 .async { marmotIo(block) }
@@ -360,7 +361,9 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
         ?: retained
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference) }
+                marmotTransfer {
+                    downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference)
+                }
             }.let {
                 it.verification.requireForwardable()
                 ForwardPlaintext(it.plaintext, it.verification)

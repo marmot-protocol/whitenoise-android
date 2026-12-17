@@ -207,7 +207,7 @@ internal fun AccountKeysScreen(
                 showWipe = WIPE_ENGINE_FFI_AVAILABLE && active != null,
                 ui = ui,
                 onCopyPublic = {
-                    if (copier.copy(npub, publicKeyLabel)) ui.copiedKey = CopiedProfileKey.Public
+                    if (npub.isNotBlank() && copier.copy(npub, publicKeyLabel)) ui.copiedKey = CopiedProfileKey.Public
                 },
                 onToggleReveal = {
                     if (ui.revealRequested) {
@@ -326,24 +326,11 @@ private fun ProfileKeysList(
                                 .explainOnLongPress(R.string.public_key, R.string.explanation_account_keys_public_key),
                         fullPublicKey = true,
                     ) {
-                        val copied = ui.copiedKey == CopiedProfileKey.Public
-                        val copyPublicLabel = stringResource(R.string.copy_public_key)
-                        IconButton(
+                        PublicKeyCopyButton(
+                            enabled = npub.isNotBlank(),
+                            copied = ui.copiedKey == CopiedProfileKey.Public,
                             onClick = onCopyPublic,
-                            modifier =
-                                Modifier.explainOnLongPress(
-                                    copyPublicLabel,
-                                    R.string.explanation_organize_keys_copy_public,
-                                ),
-                        ) {
-                            Icon(
-                                painter = painterResource(copyGlyph(copied)),
-                                contentDescription =
-                                    stringResource(
-                                        if (copied) R.string.public_key_copied else R.string.copy_public_key,
-                                    ),
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -525,6 +512,32 @@ private fun ProfileKeyValueRow(
             }
             trailingAction()
         }
+    }
+}
+
+/** Copy button for the account public key row, disabled until the canonical npub has warmed. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PublicKeyCopyButton(
+    enabled: Boolean,
+    copied: Boolean,
+    onClick: () -> Unit,
+) {
+    val copyPublicLabel = stringResource(R.string.copy_public_key)
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier =
+            Modifier.explainOnLongPress(
+                copyPublicLabel,
+                R.string.explanation_organize_keys_copy_public,
+            ),
+    ) {
+        Icon(
+            painter = painterResource(copyGlyph(copied)),
+            contentDescription =
+                stringResource(if (copied) R.string.public_key_copied else R.string.copy_public_key),
+        )
     }
 }
 

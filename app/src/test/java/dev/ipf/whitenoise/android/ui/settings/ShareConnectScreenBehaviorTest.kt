@@ -103,6 +103,13 @@ class ShareConnectScreenBehaviorTest {
         composeRule.runOnIdle { assertEquals(1, scannerCount) }
     }
 
+    /** The visible address and the text that TalkBack reads omit the root marker. */
+    @Test fun identityColumnShowsJustTheRootDomain() {
+        mount(address = "_@example.com")
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("_@example.com").assertDoesNotExist()
+    }
+
     @Test fun identityColumnShowsNameAddressAndCaption() {
         mount()
         composeRule.onNodeWithText("Alice").assertIsDisplayed()
@@ -274,6 +281,7 @@ class ShareConnectScreenBehaviorTest {
 
     /** Mounts the composable under test. */
     private fun mount(
+        address: String = shareConnectFixture.nostrAddress,
         copied: Boolean = false,
         scanInvalid: Boolean = false,
         saving: Boolean = false,
@@ -290,7 +298,7 @@ class ShareConnectScreenBehaviorTest {
             ) {
                 WhiteNoiseTheme(darkTheme = false) {
                     ShareConnectContent(
-                        profile = shareConnectFixture,
+                        profile = shareConnectFixture.copy(nostrAddress = address),
                         qrContent = "marmot://profile/${shareConnectFixture.npub}?from=qr",
                         copied = copied,
                         scanInvalid = scanInvalid,

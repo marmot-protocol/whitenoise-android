@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -124,7 +125,7 @@ internal fun AgentOperationTimelineRow(
             } else {
                 null
             },
-        onSenderClick = { origin -> appState.presentProfile(appState.npub(record.sender), origin = origin) },
+        onSenderClick = { origin -> appState.presentAccountProfileAsync(record.sender, origin = origin) },
         onRequestDelete =
             if (deleteCapability.canDeleteAtAll) {
                 { deleteDialogOpen = true }

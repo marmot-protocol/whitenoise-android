@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -174,6 +175,9 @@ class NewMessageOwnershipTest {
         composeRule.runOnIdle {
             currentDeliver(currentNpub)
             currentDeliver("npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq")
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("new_message.searchField").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(currentNpub, query())
     }

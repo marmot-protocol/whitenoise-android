@@ -23,6 +23,40 @@ class MarmotDispatchersTest {
         assertLaneIsolated(MarmotDispatchers.marmotIo, MarmotDispatchers.MARMOT_IO_PARALLELISM)
     }
 
+    /** Proves a saturated `marmotTransfer` lane respects its cap and never starves plain `Dispatchers.IO`. */
+    @Test
+    fun stalledMarmotTransferCallsCannotStarvePlainIoOrExceedTheLane() {
+        assertLaneIsolated(MarmotDispatchers.marmotTransfer, MarmotDispatchers.MARMOT_TRANSFER_PARALLELISM)
+    }
+
+    /** Proves saturating `marmotTransfer` never head-of-line blocks `marmotIo` and fails fast on regression. */
+    @Test
+    fun stalledMarmotTransferCallsCannotStarveMarmotIo() =
+        runBlocking {
+            val slots = MarmotDispatchers.MARMOT_TRANSFER_PARALLELISM
+            val stall = CountDownLatch(1)
+            val allRunning = CountDownLatch(slots)
+            val stalled =
+                List(slots * 2) {
+                    async(MarmotDispatchers.marmotTransfer) {
+                        allRunning.countDown()
+                        stall.await()
+                    }
+                }
+            val shortRead = CompletableDeferred<String>()
+            val probe = launch(MarmotDispatchers.marmotIo) { shortRead.complete("timeline") }
+            try {
+                assertEquals(true, allRunning.await(5, TimeUnit.SECONDS))
+                assertEquals("timeline", withTimeout(5_000) { shortRead.await() })
+            } finally {
+                stall.countDown()
+                withTimeout(5_000) {
+                    stalled.forEach { it.await() }
+                    probe.join()
+                }
+            }
+        }
+
     @Test
     fun stalledNotificationCallsCannotStarvePlainIoOrExceedTheLane() {
         assertLaneIsolated(MarmotDispatchers.notification, MarmotDispatchers.NOTIFICATION_PARALLELISM)

@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageMenuKeyboardOwner
@@ -237,10 +238,9 @@ internal fun ConversationTimelineItem(
             onWave =
                 if (rows.composerGate == ComposerGate.COMPOSER && canWave()) {
                     wave@{ accountIdHex, onAccepted ->
-                        if (!canWave()) {
-                            return@wave
-                        }
-                        val npub = appState.npubForDisplay(accountIdHex)
+                        if (!canWave()) return@wave
+                        val npub = appState.resolveNpubForDisplay(accountIdHex)
+                        if (!canWave()) return@wave
                         if (npub.isBlank()) {
                             appState.present(R.string.send_failed)
                             return@wave

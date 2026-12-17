@@ -389,7 +389,11 @@ class ComposeHotPathCoverageTest {
             "Snapshot.withoutReadObservation" in mention,
         )
         assertFalse("mention misses must not start a fetch inline", "requestProfile(" in mention)
-        assertTrue("bech32 to hex must go through the bounded memo", "nostrEntityAccountIds.resolve(" in state)
+        assertTrue(
+            "bech32 to hex must go through the cache-only bounded lookup",
+            "nostrEntityAccountIds.lookup(" in state,
+        )
+        assertFalse("profile display readers must never block via runBlocking", "runBlocking" in state)
     }
 
     /** Returns the source text that follows the parameter list of [function]. */

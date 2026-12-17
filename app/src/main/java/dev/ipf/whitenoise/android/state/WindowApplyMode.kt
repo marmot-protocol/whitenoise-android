@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -104,6 +105,7 @@ internal data class PreparedWindowApply(
     val departedIds: Set<String>,
     val authoritativeOrder: Map<String, ULong>,
     val profileIds: Set<String>,
+    val mentionBech32s: Set<String> = emptySet(),
 )
 
 /** Deterministic work counters plus separately measured preparation and main-commit durations. */
@@ -220,12 +222,20 @@ internal fun prepareWindowApply(
             }
         }
 
+    val mentionBech32s =
+        buildSet {
+            rows.forEach { row ->
+                addAll(markdownDocumentProfileReferenceBech32s(row.record.contentTokens))
+            }
+        }
+
     return PreparedWindowApply(
         rows = rows,
         mode = mode,
         departedIds = departedIds,
         authoritativeOrder = authoritativeOrder,
         profileIds = profileIds,
+        mentionBech32s = mentionBech32s,
     )
 }
 

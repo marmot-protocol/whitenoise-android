@@ -185,6 +185,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
     private val marmotIoDispatcher: CoroutineDispatcher,
+    private val marmotTransferDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     internal val notificationReceiverTimeoutMillis: () -> Long,
     private val pushWakeNowMs: () -> Long,
@@ -241,6 +242,7 @@ class WhiteNoiseAppState private constructor(
             notificationSubscriber = ::subscribeToNotifications,
             notificationDispatcher = MarmotDispatchers.notification,
             marmotIoDispatcher = MarmotDispatchers.marmotIo,
+            marmotTransferDispatcher = MarmotDispatchers.marmotTransfer,
             notificationCardCancellationDispatcher = processNotificationCardCancellationDispatcher,
             notificationReceiverTimeoutMillis = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
             pushWakeNowMs = System::currentTimeMillis,
@@ -270,7 +272,7 @@ class WhiteNoiseAppState private constructor(
         activeAccountRef: String?,
         profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
         profileDisplayNameReader: (suspend (String) -> String?)? = null,
-        npubPresentationReader: (suspend (String) -> String?)? = { null },
+        npubPresentationReader: (suspend (String) -> String?)? = DefaultTestNpubPresentationReader,
         profileRefreshRequest: (suspend (String) -> Unit)? = null,
         identityLoginCalls: IdentityLoginCalls? = null,
         marmotAccessObserver: (() -> Unit)? = null,
@@ -279,6 +281,7 @@ class WhiteNoiseAppState private constructor(
         notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription = ::subscribeToNotifications,
         notificationDispatcher: CoroutineDispatcher = MarmotDispatchers.notification,
         marmotIoDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotIo,
+        marmotTransferDispatcher: CoroutineDispatcher = MarmotDispatchers.marmotTransfer,
         notificationCardCancellationDispatcher: CoroutineDispatcher = processNotificationCardCancellationDispatcher,
         notificationReceiverTimeoutMillis: () -> Long = { NOTIFICATION_STARTUP_RECEIVER_TIMEOUT_MILLIS },
         pushWakeNowMs: () -> Long = System::currentTimeMillis,
@@ -307,7 +310,7 @@ class WhiteNoiseAppState private constructor(
         accountIdHexResolver = accountIdHexResolver,
         profileReader = profileReader,
         profileDisplayNameReader = profileDisplayNameReader,
-        npubPresentationReader = npubPresentationReader,
+        npubPresentationReader = resolveDefaultNpubPresentationReader(npubPresentationReader, initialMarmotRuntime),
         profileRefreshRequest = profileRefreshRequest,
         identityLoginCalls = identityLoginCalls,
         marmotAccessObserver = marmotAccessObserver,
@@ -316,6 +319,7 @@ class WhiteNoiseAppState private constructor(
         notificationSubscriber = notificationSubscriber,
         notificationDispatcher = notificationDispatcher,
         marmotIoDispatcher = marmotIoDispatcher,
+        marmotTransferDispatcher = marmotTransferDispatcher,
         notificationCardCancellationDispatcher = notificationCardCancellationDispatcher,
         notificationReceiverTimeoutMillis = notificationReceiverTimeoutMillis,
         pushWakeNowMs = pushWakeNowMs,
@@ -1620,10 +1624,10 @@ class WhiteNoiseAppState private constructor(
 
                     override fun recordStartupRelayCatchUpReady() = performanceTrace.recordStartupRelayCatchUpReady()
 
-                    override suspend fun <T> marmotIo(
+                    override suspend fun <T> marmotTransfer(
                         traceSection: String,
                         block: suspend MarmotInterface.() -> T,
-                    ): T = this@WhiteNoiseAppState.marmotIo(traceSection, block)
+                    ): T = this@WhiteNoiseAppState.marmotTransfer(traceSection, block)
 
                     @Suppress("MaxLineLength")
                     override fun notificationRuntimeRecoveryGeneration(): Long = this@WhiteNoiseAppState.notificationRuntimeRecoveryGeneration()
@@ -2307,31 +2311,26 @@ class WhiteNoiseAppState private constructor(
         chatsController?.resolveExistingDirectChat(targetReference, excludingGroupIdHex, diagnosticAttempt)
             ?: NewMessageDirectChatResolution(item = null, createRequired = false)
 
-    private val marmotBridgeTracer = MarmotBridgeTracer()
+    internal val marmotBridgeTracer = MarmotBridgeTracer()
 
-    suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T =
-        withContext(marmotIoDispatcher) {
-            marmot().block()
-        }
+    /** Runs short local DB, projection, or control-plane FFI work on [marmotIoDispatcher]. */
+    suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = dispatchMarmot(marmotIoDispatcher, block)
 
-    /** Measures one bridge attempt only if it began under the current analytics permission. */
+    /** Measures one short FFI attempt on [marmotIoDispatcher] under the current analytics permission. */
     suspend fun <T> marmotIo(
         traceSection: String,
         block: suspend MarmotInterface.() -> T,
-    ): T {
-        val ticket = diagnostics.observations.ticket()
-        return withContext(marmotIoDispatcher) {
-            val runtime = marmot()
-            marmotBridgeTracer.trace(
-                traceSection,
-                recordTiming = { name, durationMs, outcome ->
-                    diagnostics.observations.record(ticket) {
-                        runtime.recordHostTiming(name, durationMs.toULong(), outcome)
-                    }
-                },
-            ) { runtime.block() }
-        }
-    }
+    ): T = dispatchMarmot(marmotIoDispatcher, traceSection, block)
+
+    /** Runs long-running media transfer or relay catch-up FFI work on [marmotTransferDispatcher]. */
+    @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
+    suspend fun <T> marmotTransfer(block: suspend MarmotInterface.() -> T): T = dispatchMarmot(marmotTransferDispatcher, block)
+
+    /** Measures one transfer or catch-up FFI attempt on [marmotTransferDispatcher] under the analytics permission. */
+    suspend fun <T> marmotTransfer(
+        traceSection: String,
+        block: suspend MarmotInterface.() -> T,
+    ): T = dispatchMarmot(marmotTransferDispatcher, traceSection, block)
 
     /** Memoizes an in-flight attachment download; see [AppAttachmentDownloads.memoizedDownload]. */
     internal fun memoizedDownload(
@@ -4679,10 +4678,7 @@ class WhiteNoiseAppState private constructor(
      * tap must never become an ACTION_VIEW nostr: intent — identity taps stay
      * in the app's own profile sheet. Unresolvable references no-op.
      */
-    fun presentNostrProfile(bech32: String) {
-        val accountIdHex = profiles.nostrEntityAccountIdHex(bech32) ?: return
-        presentProfile(npub(accountIdHex))
-    }
+    fun presentNostrProfile(bech32: String) = presentNostrProfileAsync(bech32)
 
     fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 

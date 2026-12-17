@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
+import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +223,27 @@ internal fun ConversationController.publishTimelinePageBeforeMarkdownHydration(
     return hydratedRecords.takeIf { hydration != null }
 }
 
+/** Requests profiles and pre-warms member/sender npubs and mention account IDs off-main for a prepared window. */
+internal fun ConversationController.warmPreparedWindowIdentities(prepared: PreparedWindowApply) {
+    appState.requestProfiles(prepared.profileIds)
+    appState.preWarmNpubs(prepared.profileIds)
+    appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+}
+
+/** Requests profiles and schedules off-main identity warms for one live upserted timeline row. */
+private fun ConversationController.warmUpsertedRecordIdentities(record: TimelineMessageRecordFfi) {
+    val profileIds =
+        buildList {
+            add(record.sender)
+            record.replyPreview?.sender?.let(::add)
+            record.reactions.userReactions.forEach { add(it.sender) }
+        }
+    appState.requestProfiles(profileIds)
+    appState.preWarmNpubs(profileIds)
+    val mentions = markdownDocumentProfileReferenceBech32s(record.contentTokens)
+    if (mentions.isNotEmpty()) appState.preWarmNostrEntityAccountIds(mentions)
+}
+
 /** Applies live timeline changes and invalidates suspended whole-window refreshes. */
 internal fun ConversationController.applyTimelineChanges(changes: List<TimelineMessageChangeFfi>) {
     timelineWindowGeneration.advance()
@@ -239,9 +261,7 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
                 if (change.trigger.recomputesReactions()) {
                     reactionTargets.add(record.messageIdHex)
                 }
-                appState.requestProfile(record.sender)
-                record.replyPreview?.let { appState.requestProfile(it.sender) }
-                appState.requestProfiles(record.reactions.userReactions.map { it.sender })
+                warmUpsertedRecordIdentities(record)
                 if (record.deleted) {
                     deletedMessageIds = deletedMessageIds - record.messageIdHex
                 }
@@ -274,28 +294,40 @@ internal fun ConversationController.applyTimelineChanges(changes: List<TimelineM
     publishTimelineFromIndexes()
 }
 
+/** Hydrates missing Markdown tokens off-main and pre-warms referenced mention entities before publish. */
 private suspend fun ConversationController.hydrateTimelineMarkdown(records: List<TimelineMessageRecordFfi>): List<TimelineMessageRecordFfi> {
     if (records.none(::needsTimelineMarkdownHydration)) return records
     val parseGate = Semaphore(4)
-    return coroutineScope {
-        records
-            .map { record ->
-                async {
-                    if (!needsTimelineMarkdownHydration(record)) return@async record
-                    val existingDocument =
-                        timelineRecords[record.messageIdHex]
-                            ?.takeIf { existing -> existing.plaintext == record.plaintext }
-                            ?.contentTokens
-                            ?.takeIf { document -> document.blocks.isNotEmpty() }
-                    val document =
-                        existingDocument
-                            ?: parseGate.withPermit {
-                                appState.parseMarkdownOrEmpty(record.plaintext)
-                            }
-                    if (document.blocks.isEmpty()) record else record.withMarkdownTokens(document)
-                }
-            }.awaitAll()
+    val hydrated =
+        coroutineScope {
+            records
+                .map { record ->
+                    async {
+                        if (!needsTimelineMarkdownHydration(record)) return@async record
+                        val existingDocument =
+                            timelineRecords[record.messageIdHex]
+                                ?.takeIf { existing -> existing.plaintext == record.plaintext }
+                                ?.contentTokens
+                                ?.takeIf { document -> document.blocks.isNotEmpty() }
+                        val document =
+                            existingDocument
+                                ?: parseGate.withPermit {
+                                    appState.parseMarkdownOrEmpty(record.plaintext)
+                                }
+                        if (document.blocks.isEmpty()) record else record.withMarkdownTokens(document)
+                    }
+                }.awaitAll()
+        }
+    val mentions =
+        buildSet {
+            hydrated.forEach { record ->
+                addAll(markdownDocumentProfileReferenceBech32s(record.contentTokens))
+            }
+        }
+    if (mentions.isNotEmpty()) {
+        appState.warmNostrEntityAccountIdsBlocking(mentions)
     }
+    return hydrated
 }
 
 private fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {

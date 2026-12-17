@@ -3,14 +3,12 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.agent.addressedToAgent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Warms the targeted agent's npub before dictation dispatch so mounted admission never suspends on cache miss. */
 internal suspend fun warmAgentTargetNpub(controller: ConversationController?) {
     val targetHex = controller?.let { it.appState.currentControllerTargetHex(it) }
     if (controller != null && targetHex != null && controller.appState.profiles.cachedNpub(targetHex) == null) {
-        withContext(Dispatchers.IO) { controller.appState.npubForDisplay(targetHex) }
+        controller.appState.resolveNpubForDisplay(targetHex)
     }
 }
 
@@ -29,7 +27,7 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
         if (cached != null) {
             cached
         } else {
-            val resolved = withContext(Dispatchers.IO) { npubForDisplay(targetHex) }
+            val resolved = resolveNpubForDisplay(targetHex)
             resolved.takeIf { currentControllerTargetHex(controller) == targetHex }
         }
     return addressedToAgent(text, npub)
@@ -152,7 +150,7 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
     val stillAllowed = stillTarget && !runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, storedHex)
     val resolvedNpub =
         if (stillAllowed) {
-            profiles.cachedNpub(storedHex) ?: withContext(Dispatchers.IO) { npubForDisplay(storedHex) }
+            profiles.cachedNpub(storedHex) ?: resolveNpubForDisplay(storedHex)
         } else {
             null
         }

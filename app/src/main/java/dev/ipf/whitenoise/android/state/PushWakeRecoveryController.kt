@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
-import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
@@ -28,41 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-
-/** App-owned state and runtime hooks that push-wake recovery reads without owning. */
-internal interface PushWakeRecoveryHost {
-    val activeAccountRef: String?
-    val runtimeGeneration: Int
-    val phase: AppPhase
-    val appInForeground: Boolean
-    val bootstrapCompleted: Boolean
-    val networkNotificationRecoverySuppressed: Boolean
-    val validatedConnectivityRecoveryGeneration: Long
-    val networkRecoveryActive: Boolean
-
-    fun captureNetworkGeneration(): Long
-
-    fun isNetworkGenerationCurrent(generation: Long): Boolean
-
-    fun recordStartupRelayCatchUpReady()
-
-    suspend fun <T> marmotIo(
-        traceSection: String,
-        block: suspend MarmotInterface.() -> T,
-    ): T
-
-    fun notificationRuntimeRecoveryGeneration(): Long
-
-    fun notificationRuntimeRecoveryAllowed(generation: Long): Boolean
-
-    suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(): Boolean
-
-    suspend fun ensureNotificationRuntimeStarted(): Boolean
-
-    suspend fun syncNativePushRegistrationIfEnabled(): Boolean
-
-    suspend fun isNativePushAlreadySyncedForCurrentToken(token: String): Boolean = false
-}
 
 /**
  * Owns push-wake recovery and shared account catch-up.
@@ -222,13 +186,18 @@ internal class PushWakeRecoveryController(
             }
         }
 
-    /** Runs native catch-up only after admission and settles the same durable reservation. */
+    /** Runs native catch-up only after admission and settles or releases the same durable reservation. */
     private suspend fun performAdmittedAccountCatchUp(
         key: AccountCatchUpKey,
         trigger: PerformanceTrigger,
         claim: PushWakeAttemptClaim?,
     ): Boolean {
-        val nativeSucceeded = instrumentedCatchUpAccounts(trigger)
+        val outcome = instrumentedCatchUpAccounts(key, trigger)
+        if (outcome == AccountCatchUpAttemptOutcome.SkippedBeforeNative) {
+            claim?.let { reserved -> observePushState { pushWakeAttemptBudget().release(reserved) } }
+            return false
+        }
+        val nativeSucceeded = outcome == AccountCatchUpAttemptOutcome.Succeeded
         var settlementSucceeded = nativeSucceeded && isCatchUpKeyCurrent(key)
         if (claim != null) {
             settlementSucceeded =
@@ -274,7 +243,10 @@ internal class PushWakeRecoveryController(
     }
 
     /** Measures only native catch-up work admitted by the single-flight coordinator. */
-    private suspend fun instrumentedCatchUpAccounts(trigger: PerformanceTrigger): Boolean {
+    private suspend fun instrumentedCatchUpAccounts(
+        key: AccountCatchUpKey,
+        trigger: PerformanceTrigger,
+    ): AccountCatchUpAttemptOutcome {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = PerformanceDiagnostics.begin(PerformanceOperation.SYNC_CATCH_UP, trigger)
         PerformanceDiagnostics.record(
@@ -284,29 +256,23 @@ internal class PushWakeRecoveryController(
             result = PerformanceResult.PENDING,
             layer = PerformanceLayer.MDK,
         )
-        val succeeded = RecoveryTrace.catchUp(trigger) { catchUpAccountsBestEffort() }
+        val outcome = RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp { isCatchUpKeyCurrent(key) } }
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         PerformanceDiagnostics.record(
             trace = trace,
             phase =
-                if (succeeded) {
+                if (outcome == AccountCatchUpAttemptOutcome.Succeeded) {
                     PerformancePhase.ACCOUNT_CATCH_UP_RETURNED
                 } else {
                     PerformancePhase.ACCOUNT_CATCH_UP_RETRY
                 },
             elapsedMs = elapsedMs,
             durationMs = elapsedMs,
-            result = if (succeeded) PerformanceResult.SUCCESS else PerformanceResult.FAILURE,
+            result = outcome.performanceResult(),
             layer = PerformanceLayer.MDK,
         )
-        return succeeded
+        return outcome
     }
-
-    private suspend fun catchUpAccountsBestEffort(): Boolean =
-        runCatchingCancellable { host.marmotIo(MarmotTraceSection.CATCH_UP) { catchUpAccounts() } }
-            .onFailure {
-                appStateDebug(it) { "catchUpAccounts failed: ${it.readableMessage()}" }
-            }.isSuccess
 
     /**
      * Best-effort account catch-up when the app returns to the foreground.

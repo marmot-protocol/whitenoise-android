@@ -64,7 +64,7 @@ internal suspend fun admitViewerGroupImageMutation(
                 change.reconcilePrimary &&
                     draft != null &&
                     viewerGroupImageAlreadyCommitted(draft, group.imageHashHex != null) {
-                        appState.marmotIo { downloadGroupBlossomImage(account, groupId) }
+                        appState.marmotTransfer { downloadGroupBlossomImage(account, groupId) }
                     }
             ViewerGroupImageAdmission(change.isActive(), committed, !group.avatarUrl.isNullOrBlank())
         }

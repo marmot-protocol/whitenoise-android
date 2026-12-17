@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.Nip05Address
 
+/** Normalizes optional profile fields without interpreting a stored domain as a new identity claim. */
 internal fun profileEditMetadata(
     displayName: String,
     about: String,
@@ -32,7 +34,11 @@ internal data class ProfileEditDraft(
     val nip05: String = "",
     val lud16: String = "",
 ) {
-    fun metadata(): UserProfileMetadataFfi = profileEditMetadata(displayName, about, picture, banner, nip05, lud16)
+    /** A load establishes its own baseline. Only an edited address can introduce a root claim. */
+    fun metadata(loaded: ProfileEditDraft = this): UserProfileMetadataFfi {
+        val address = if (nip05.trim() == loaded.nip05.trim()) loaded.nip05 else Nip05Address.parse(nip05) ?: nip05
+        return profileEditMetadata(displayName, about, picture, banner, address, lud16)
+    }
 
     fun mergeUntouchedFields(
         loadStartedWith: ProfileEditDraft,

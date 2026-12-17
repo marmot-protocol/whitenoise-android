@@ -3,6 +3,18 @@ package dev.ipf.whitenoise.android.state
 import java.util.concurrent.ConcurrentHashMap
 
 /**
+ * Result of a cache-only lookup in [NostrEntityAccountIdCache], distinguishing a cached null miss
+ * from an absent key.
+ */
+internal sealed interface NostrEntityAccountIdLookup {
+    data class Hit(
+        val accountIdHex: String?,
+    ) : NostrEntityAccountIdLookup
+
+    data object Miss : NostrEntityAccountIdLookup
+}
+
+/**
  * Bounded LRU memo of the pure npub/nprofile bech32 to hex-pubkey conversion.
  *
  * This caches a string-to-string encoding result, not protocol data: the
@@ -17,11 +29,78 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class NostrEntityAccountIdCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    registry: ScopedCacheRegistry? = null,
 ) {
     private val entries =
         object : LinkedHashMap<String, String?>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > maxEntries
         }
+
+    init {
+        registry?.register(
+            object : ScopedCacheRegistration {
+                override val name: String = "nostr-entity-account-ids"
+                override val lock: Any = entries
+
+                /** Clears all cached bech32-to-hex mappings under [entries] during account cache reset. */
+                override fun clearLocked() {
+                    entries.clear()
+                }
+            },
+        )
+    }
+
+    /** Cache-only lookup that never invokes the native decoder on the caller's thread. */
+    fun lookup(key: String): NostrEntityAccountIdLookup =
+        synchronized(entries) {
+            if (entries.containsKey(key)) {
+                NostrEntityAccountIdLookup.Hit(entries[key])
+            } else {
+                NostrEntityAccountIdLookup.Miss
+            }
+        }
+
+    /** Stores [value] for [key], remembering null only when [rememberMisses] is true and never clobbering a hit. */
+    fun put(
+        key: String,
+        value: String?,
+        rememberMisses: Boolean,
+    ) {
+        if (value != null || rememberMisses) {
+            synchronized(entries) {
+                if (value == null && entries[key] != null) return
+                entries[key] = value
+            }
+        }
+    }
+
+    /**
+     * Atomically stores [value] for [key] under [entries] only while [isCurrent] holds, never
+     * overwriting an existing non-null mapping with null. Returns true when [value] is non-null
+     * and replaces a missing or different entry.
+     */
+    fun putIfCurrent(
+        key: String,
+        value: String?,
+        rememberMisses: Boolean,
+        isCurrent: () -> Boolean,
+    ): Boolean =
+        synchronized(entries) {
+            when {
+                !isCurrent() -> false
+                value == null && (!rememberMisses || entries[key] != null) -> false
+                else -> {
+                    val previous = entries[key]
+                    entries[key] = value
+                    value != null && previous != value
+                }
+            }
+        }
+
+    /** Drops every cached bech32-to-hex mapping. */
+    fun clear() {
+        synchronized(entries) { entries.clear() }
+    }
 
     /** Returns the cached hex for [key], or runs [convert] once and keeps its answer. */
     fun resolve(
@@ -34,9 +113,7 @@ internal class NostrEntityAccountIdCache(
         }
         // Convert outside the lock: the binding call must not serialize readers.
         val converted = convert(key)
-        if (converted != null || rememberMisses) {
-            synchronized(entries) { entries[key] = converted }
-        }
+        put(key, converted, rememberMisses)
         return converted
     }
 

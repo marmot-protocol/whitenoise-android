@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -333,20 +334,39 @@ internal class ChatUpgradeProbes(
             probe.retry = true
             return
         }
+        if (!chats.recomputeScope.isActive) return
         probe.reading = true
-        chats.recomputeScope.launch {
-            do {
-                probe.retry = false
-                val result = chats.readChatUpgrade(id)
-                if (pending[id] !== probe) break
-                if (result != null && result.isStitchedSuccessorOf(id)) {
-                    pending.remove(id)
-                    probe.retry = false
-                } else {
-                    probe.hint = result?.successorGroupIdHex ?: probe.hint
+        var entered = false
+        val job =
+            chats.recomputeScope.launch {
+                entered = true
+                try {
+                    do {
+                        probe.retry = false
+                        val result = chats.readChatUpgrade(id)
+                        if (pending[id] !== probe) break
+                        if (result != null && result.isStitchedSuccessorOf(id)) {
+                            pending.remove(id)
+                            probe.retry = false
+                        } else {
+                            probe.hint = result?.successorGroupIdHex ?: probe.hint
+                        }
+                    } while (probe.retry)
+                } finally {
+                    probe.reading = false
+                    val shouldRetry = probe.retry && pending[id] === probe && chats.recomputeScope.isActive
+                    if (!shouldRetry) {
+                        probe.retry = false
+                    } else {
+                        request(id, probe)
+                    }
                 }
-            } while (probe.retry)
-            probe.reading = false
+            }
+        job.invokeOnCompletion {
+            if (!entered) {
+                probe.reading = false
+                probe.retry = false
+            }
         }
     }
 }

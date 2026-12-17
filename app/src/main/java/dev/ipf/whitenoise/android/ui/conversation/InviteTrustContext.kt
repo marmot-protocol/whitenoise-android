@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Immutable
+import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.Nip05Resolver
-import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
 import dev.ipf.whitenoise.android.ui.profile.PersonSharedGroups
@@ -157,7 +157,7 @@ internal fun resolvedSharedGroupCount(sharedGroups: PersonSharedGroups?): Int? =
 /** Validates a raw kind:0 NIP-05 string without asserting domain ownership. */
 internal fun sanitizedInviteNip05(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
-    return trimmed.takeIf { it.isNotEmpty() && ProfileFieldValidation.isAcceptableNip05(it) }
+    return trimmed.takeIf(Nip05Address::isDeclared)
 }
 
 /**
@@ -170,7 +170,7 @@ internal fun resolveInviteNip05FromCacheOnly(
 ): String? = cleanNip05?.let(peekCached)
 
 /**
- * Splits a verified NIP-05 address into a muted prefix (`local@` plus any leading subdomains)
+ * Splits a verified NIP-05 address into a muted prefix (non-root local part and any subdomains)
  * and the emphasized registrable root domain (last two labels, or last three for common
  * two-part country-code suffixes such as `.co.uk`).
  */
@@ -178,8 +178,8 @@ internal fun splitNip05ForEmphasis(nip05: String): Pair<String, String>? {
     val trimmed = nip05.trim()
     val at = trimmed.lastIndexOf('@')
     if (at !in 1 until trimmed.lastIndex) return null
-    val localPrefix = trimmed.substring(0, at + 1)
     val host = trimmed.substring(at + 1)
+    val localPrefix = Nip05Address.forDisplay(trimmed).removeSuffix(host)
     val labels = host.split('.')
     val tld = labels.last().lowercase(Locale.ROOT)
     val secondLevel = labels.getOrNull(labels.lastIndex - 1)?.lowercase(Locale.ROOT)

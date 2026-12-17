@@ -72,6 +72,7 @@ internal class GroupEditGifFixture {
             profileRefreshRequest = {},
             initialMarmotRuntime = AppMarmotRuntime("gif-editor-test", native()),
             marmotIoDispatcher = Dispatchers.IO,
+            marmotTransferDispatcher = Dispatchers.IO,
         )
     val controller = mutableStateOf(newController(firstGroup))
 
