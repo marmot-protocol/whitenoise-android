@@ -15,9 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -150,24 +152,20 @@ class ProfileSheetMessageActionTest {
                 }
             }
         }
-        val atRestHeight =
-            composeRule
-                .onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG)
-                .fetchSemanticsNode()
-                .size
-                .height
+        val footer = composeRule.onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG)
+        val rest = footer.captureToImage().toPixelMap()
+        val x = rest.width / 2
+        assertEquals("No divider at rest", rest[x, 4], rest[x, 0])
         composeRule.runOnIdle { requireNotNull(scrollState).contentOffset = -40f }
         composeRule.waitForIdle()
-        val scrolledHeight =
-            composeRule
-                .onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG)
-                .fetchSemanticsNode()
-                .size
-                .height
-        assertTrue(
-            "AMOLED footer should add divider only after scrolling (rest=$atRestHeight, scrolled=$scrolledHeight)",
-            scrolledHeight > atRestHeight,
-        )
+        val scrolled = footer.captureToImage().toPixelMap()
+        assertEquals("The divider must not resize the viewport", rest.height, scrolled.height)
+        assertTrue("The divider should be visible above the action", scrolled[x, 0] != scrolled[x, 4])
+        composeRule.runOnIdle { requireNotNull(scrollState).contentOffset = 0f }
+        composeRule.waitForIdle()
+        val returned = footer.captureToImage().toPixelMap()
+        assertEquals(rest.height, returned.height)
+        assertEquals("Remove the divider at the top", returned[x, 4], returned[x, 0])
     }
 
     /** AMOLED profile footer uses a dark borderless fill with WCAG-readable content at rest and while busy (#5351). */
