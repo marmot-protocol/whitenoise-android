@@ -89,6 +89,7 @@ class VoiceAttachmentCacheStateTest {
         }
     }
 
+    /** A live materialized voice file is found on entry under a randomized metadata-free name. */
     @Test fun cachedVoiceFileIsFoundOnEntry() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -116,6 +117,7 @@ class VoiceAttachmentCacheStateTest {
             }
         }
 
+    /** Zero-byte ephemeral voice files are treated as uncached and pruned from lookup. */
     @Test fun emptyVoiceFileIsNotTreatedAsCached() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "voice-empty-cache"
@@ -155,6 +157,7 @@ class VoiceAttachmentCacheStateTest {
         )
     }
 
+    /** Prepare failure triggers cache invalidation and clears the seeded voice file. */
     @Test fun playbackPrepareFailureInvalidatesSeededCachedVoiceFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -353,6 +356,7 @@ class VoiceAttachmentCacheStateTest {
                 reference.ciphertextSha256,
             )
 
+        /** Detaches and deletes any seeded ephemeral file for this test slot. */
         fun cleanup() {
             EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
         }

@@ -372,6 +372,7 @@ private fun createVideoViewerPlayer(
         setHandleAudioBecomingNoisy(true)
         addListener(
             object : androidx.media3.common.Player.Listener {
+                /** Forwards player errors with the owning player instance for retired-file recovery. */
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     onError(this@apply, error)
                 }
@@ -399,6 +400,7 @@ private fun VideoViewerPlayerLifecycleEffects(
                     autoplayAllowed.value = playWhenReady
                 }
 
+                /** Latches completion so ended ephemeral playback retires its file immediately. */
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == androidx.media3.common.Player.STATE_ENDED) latestOnPlaybackEnded()
                 }

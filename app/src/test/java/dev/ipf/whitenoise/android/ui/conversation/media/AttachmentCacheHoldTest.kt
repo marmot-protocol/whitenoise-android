@@ -214,6 +214,7 @@ class AttachmentCacheHoldTest {
         composeRule.runOnIdle { assertEquals(resolved, availability.file.value) }
     }
 
+    /** The default cache probe locates a committed ephemeral video file for the active slot. */
     @Test
     fun defaultProbeFindsTheCachedVideoFile() {
         val reference = videoReference(1uL)

@@ -121,6 +121,7 @@ internal fun videoMaterializationEffect(
     }
 }
 
+/** Runs serialized tile video materialization and maps cancellation, background fences, and errors. */
 @Suppress("LongParameterList", "SuspendFunSwallowedCancellation") // Rethrows real cancellation.
 private suspend fun runVideoTileMaterialization(
     context: Context,
@@ -300,6 +301,7 @@ internal fun videoViewerMaterializationEffect(
     }
 }
 
+/** Resolves a viewer video file into a ready, background-fenced, or failed outcome. */
 @Suppress("TooGenericExceptionCaught", "LongParameterList")
 private suspend fun resolveVideoViewerFileOutcome(
     videoFileResolver: VideoViewerFileResolver,

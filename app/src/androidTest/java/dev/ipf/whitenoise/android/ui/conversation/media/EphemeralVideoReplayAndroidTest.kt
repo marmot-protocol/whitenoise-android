@@ -218,6 +218,7 @@ class EphemeralVideoReplayAndroidTest {
         }
     }
 
+    /** Returns a resolver that counts materialization calls and serves [fixtureBytes]. */
     private fun countingResolver(onCall: () -> Unit): VideoViewerFileResolver =
         { context, _, messageId, index, resolvedReference, _, _ ->
             materializeVideoAttachment(context, messageId, index, resolvedReference) {
@@ -226,17 +227,20 @@ class EphemeralVideoReplayAndroidTest {
             }
         }
 
+    /** Clicks the video bubble open affordance for the test attachment. */
     private fun clickVideoOpenTag() {
         composeRule
             .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
             .performClick()
     }
 
+    /** Dismisses the open viewer and waits until [file] is deleted from disk. */
     private fun dismissViewerAndAwaitDeleted(file: java.io.File) {
         composeRule.onNodeWithContentDescription(targetContext.getString(R.string.close)).performClick()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerSessionState.active == null && !file.exists() }
     }
 
+    /** Waits until the local video Play affordance is rendered on the bubble. */
     private fun awaitLocalPlayAffordance() {
         val playLabel = targetContext.getString(R.string.reply_media_video)
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
@@ -244,6 +248,7 @@ class EphemeralVideoReplayAndroidTest {
         }
     }
 
+    /** Waits until the active viewer Media3 player reaches `STATE_READY`. */
     private fun awaitPlayerReady() {
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             var ready = false
@@ -252,10 +257,12 @@ class EphemeralVideoReplayAndroidTest {
         }
     }
 
+    /** Runs [block] synchronously on the instrumentation main thread. */
     private fun runOnMain(block: () -> Unit) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
     }
 
+    /** Decodes and SHA-256-verifies the bundled local MP4 test asset. */
     private fun readVerifiedVideoFixture(): ByteArray {
         val encoded =
             InstrumentationRegistry
@@ -276,6 +283,7 @@ class EphemeralVideoReplayAndroidTest {
         return decoded
     }
 
+    /** Builds a signed-in local app state matching the controller's active account. */
     private fun localAppState(context: Context) =
         WhiteNoiseAppState(
             context = context,
@@ -296,6 +304,7 @@ class EphemeralVideoReplayAndroidTest {
             activeAccountRef = ACCOUNT_REF,
         )
 
+    /** Builds the synthetic encrypted video reference for this test. */
     private fun videoReference() =
         MediaAttachmentReferenceFfi(
             locators = emptyList(),
@@ -310,6 +319,7 @@ class EphemeralVideoReplayAndroidTest {
             thumbhash = null,
         )
 
+    /** Builds the sent timeline row carrying the test video attachment. */
     private fun videoTimelineMessage() =
         TimelineMessage(
             id = "msg:$MESSAGE_ID",
@@ -339,6 +349,7 @@ class EphemeralVideoReplayAndroidTest {
             status = MessageStatus.Sent,
         )
 
+    /** Builds the local encrypted-media-capable group record for this test. */
     private fun mediaGroup() =
         AppGroupRecordFfi(
             groupIdHex = GROUP_ID,
@@ -395,8 +406,10 @@ class EphemeralVideoReplayAndroidTest {
 }
 
 private object NoOpDraftPersistence : DraftPersistence {
+    /** Returns an empty draft map for local UI tests. */
     override fun read(): Map<String, String> = emptyMap()
 
+    /** Ignores draft persistence writes in local UI tests. */
     override fun write(
         key: String,
         value: String?,

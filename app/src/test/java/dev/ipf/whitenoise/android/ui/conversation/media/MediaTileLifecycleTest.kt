@@ -62,6 +62,7 @@ class MediaTileLifecycleTest {
     private lateinit var scenario: ActivityScenario<ComponentActivity>
     private var videoTaps = 0
 
+    /** Seeds disk-cached image and video fixtures and launches the host activity before each test. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()

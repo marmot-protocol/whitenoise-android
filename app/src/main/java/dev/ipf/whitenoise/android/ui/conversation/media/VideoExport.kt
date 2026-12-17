@@ -137,6 +137,7 @@ private suspend fun <T> withExportOnlyVideoTempFile(
     }
 }
 
+/** Wraps [isMessageCurrent] into a throwing publication gate for video exports. */
 private fun removalAssertion(isMessageCurrent: () -> Boolean): () -> Unit =
     {
         if (!isMessageCurrent()) throw IOException("video export aborted: message removed")

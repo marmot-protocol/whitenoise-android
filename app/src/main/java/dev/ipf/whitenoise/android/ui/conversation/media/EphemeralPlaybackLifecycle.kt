@@ -136,6 +136,7 @@ internal suspend fun publishEphemeralPlaybackSource(
     }
 }
 
+/** Returns a background-fenced exception when a background sweep superseded this publication. */
 private fun staleOrBackgroundFencedException(
     allowWhileBackgrounded: Boolean,
     expectedStoreBgGen: Long,

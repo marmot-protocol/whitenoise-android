@@ -8,14 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
-import dev.ipf.whitenoise.android.audio.VoicePlaybackPlayer
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.state.shouldStopVoicePlaybackOnRemoval
 import dev.ipf.whitenoise.android.ui.conversation.media.HoldCacheFileWhileComposed
@@ -50,7 +45,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
-import java.util.ArrayDeque
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -69,24 +63,27 @@ class EphemeralPlaybackHardeningTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var previousExecutor: Executor
-    private val deferredDeletes = QueuedExecutor()
+    private val deferredDeletes = EphemeralTestQueuedExecutor()
 
+    /** Installs a queued deferred-delete executor and resets playback state before each test. */
     @Before
     fun setUp() {
         previousExecutor = AttachmentPlaintextCache.purgeOnReleaseExecutor
         AttachmentPlaintextCache.purgeOnReleaseExecutor = deferredDeletes
+        setEphemeralPlaybackAppBackgrounded(false)
         VoicePlaybackController.attach(context)
         VoicePlaybackController.stop()
         sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
         deferredDeletes.drain()
     }
 
+    /** Clears test hooks, restores the voice player factory, and drains deferred deletions. */
     @After
     fun tearDown() {
         AttachmentCachePublication.commitAwaiterForTests = null
         setEphemeralPlaybackAppBackgrounded(false)
         VoicePlaybackController.stop()
-        restoreDefaultVoicePlayerFactory()
+        restoreDefaultTestVoicePlayerFactory()
         sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
         deferredDeletes.drain()
         EphemeralPlaybackStore.forgetUnder(context.cacheDir)
@@ -96,7 +93,7 @@ class EphemeralPlaybackHardeningTest {
     /** Screen exit during a suspended real video materialization retires the late-committed result immediately. */
     @Test
     fun screenDisposalDuringSuspendedVideoMaterializationLeavesNoPlaintext() {
-        val ref = reference("video/mp4", sourceEpoch = 1uL)
+        val ref = ephemeralTestReference("video/mp4", sourceEpoch = 1uL)
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val settled = CompletableDeferred<Unit>()
@@ -133,7 +130,7 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun singleFlightPreservesActiveSiblingWaiterAndRetiresWhenAllWaitersCancel() =
         runTest {
-            val ref = reference("video/mp4", sourceEpoch = 2uL)
+            val ref = ephemeralTestReference("video/mp4", sourceEpoch = 2uL)
             val entered = CompletableDeferred<Unit>()
             val secondJoined = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -175,7 +172,7 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun backgroundSweepFencesPendingPublicationWaitingOnSource() =
         runTest {
-            val ref = reference("video/mp4", sourceEpoch = 3uL)
+            val ref = ephemeralTestReference("video/mp4", sourceEpoch = 3uL)
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
 
@@ -204,7 +201,7 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun backgroundSweepDuringTempFileStageRejectsRenameAndLeavesNoPlaintext() =
         runTest {
-            val ref = reference("audio/mp4", sourceEpoch = 4uL)
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 4uL)
             val atTempStage = CountDownLatch(1)
             val releaseRename = CountDownLatch(1)
             AttachmentCachePublication.commitAwaiterForTests = {
@@ -240,10 +237,10 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun hashOnlyExpirySweepStopsRetiredHeldVoicePlayer() =
         runTest {
-            installVoicePlayerFactory { _, _ -> FakeVoicePlayer() }
+            installTestVoicePlayerFactory { _, _ -> EphemeralTestFakeVoicePlayer() }
             val hash = "ee".repeat(32)
             val messageId = "expiring-voice-msg"
-            val ref = reference("audio/mp4", sourceEpoch = 5uL, ciphertextSha256 = hash)
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 5uL, ciphertextSha256 = hash)
             val voiceFile =
                 materializeVoiceAttachmentSource(context, messageId, 0, ref) {
                     AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4))
@@ -287,7 +284,7 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun localUploadVideoExportCleansUpUnownedCopyAndPreservesExistingViewerFile() =
         runTest {
-            val ref = reference("video/mp4", sourceEpoch = 0uL)
+            val ref = ephemeralTestReference("video/mp4", sourceEpoch = 0uL)
             val payload = byteArrayOf(10, 20, 30, 40)
             val videoDir = File(context.cacheDir, MediaCacheDirs.VIDEO)
 
@@ -352,9 +349,9 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun viewerSignalsReloadAfterRowDisposalAndBackground() =
         runTest {
-            val ref = reference("video/mp4", sourceEpoch = 6uL)
+            val ref = ephemeralTestReference("video/mp4", sourceEpoch = 6uL)
             val videoFile = materializeVideoAttachment(context, "row-disposed-viewer", 0, ref) { byteArrayOf(1, 2, 3) }
-            val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+            val owner = EphemeralTestLifecycleOwner(Lifecycle.State.RESUMED)
             var showRow by mutableStateOf(true)
             var reloadSignals = 0
 
@@ -390,8 +387,8 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun inactiveOrEndedViewerRetiresEphemeralFileImmediately() =
         runTest {
-            val ref = reference("video/mp4", sourceEpoch = 6uL)
-            val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+            val ref = ephemeralTestReference("video/mp4", sourceEpoch = 6uL)
+            val owner = EphemeralTestLifecycleOwner(Lifecycle.State.RESUMED)
             val endedFile = materializeVideoAttachment(context, "ended-viewer", 0, ref) { byteArrayOf(4, 5, 6) }
             var endedActive by mutableStateOf(true)
             composeRule.setContent {
@@ -414,9 +411,9 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun overlappingTranscriptionCompletionAndReplayWithDeferredDeletionRetainsActiveHold() =
         runTest {
-            val players = mutableListOf<FakeVoicePlayer>()
-            installVoicePlayerFactory { _, _ -> FakeVoicePlayer().also(players::add) }
-            val ref = reference("audio/mp4", sourceEpoch = 7uL)
+            val players = mutableListOf<EphemeralTestFakeVoicePlayer>()
+            installTestVoicePlayerFactory { _, _ -> EphemeralTestFakeVoicePlayer().also(players::add) }
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 7uL)
             val file1 =
                 materializeVoiceAttachmentSource(context, "voice-overlap", 0, ref) {
                     AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3))
@@ -456,9 +453,9 @@ class EphemeralPlaybackHardeningTest {
     @Test
     fun transcriptionAfterVoiceCompletionRematerializesAndRetiresOnFinishAndCancel() =
         runTest {
-            val players = mutableListOf<FakeVoicePlayer>()
-            installVoicePlayerFactory { _, _ -> FakeVoicePlayer().also(players::add) }
-            val ref = reference("audio/mp4", sourceEpoch = 8uL)
+            val players = mutableListOf<EphemeralTestFakeVoicePlayer>()
+            installTestVoicePlayerFactory { _, _ -> EphemeralTestFakeVoicePlayer().also(players::add) }
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 8uL)
             val voiceDir = File(context.cacheDir, MediaCacheDirs.VOICE)
             val playedFile =
                 materializeVoiceAttachmentSource(context, "voice-transcribe", 0, ref) {
@@ -519,112 +516,12 @@ class EphemeralPlaybackHardeningTest {
             assertTrue(voiceDir.listFiles().orEmpty().isEmpty())
         }
 
-    private fun reference(
-        mediaType: String,
-        sourceEpoch: ULong = 1uL,
-        ciphertextSha256: String = "",
-    ): MediaAttachmentReferenceFfi =
-        MediaAttachmentReferenceFfi(
-            locators = emptyList(),
-            ciphertextSha256 = ciphertextSha256,
-            plaintextSha256 = "",
-            nonceHex = "",
-            fileName = "media",
-            mediaType = mediaType,
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = sourceEpoch,
-            dim = null,
-            thumbhash = null,
-        )
-
-    private fun installVoicePlayerFactory(factory: VoicePlaybackPlayer.Factory) {
-        val field = VoicePlaybackController::class.java.getDeclaredField("playerFactory").apply { isAccessible = true }
-        field.set(VoicePlaybackController, factory)
-    }
-
-    private fun restoreDefaultVoicePlayerFactory() {
-        val field = VoicePlaybackController::class.java.getDeclaredField("playerFactory").apply { isAccessible = true }
-        field.set(VoicePlaybackController, dev.ipf.whitenoise.android.audio.RawVoicePlaybackPlayer.Factory)
-    }
-
+    /** Reflects the package-private video `SingleFlight` coordinator for deterministic join hooks. */
     @Suppress("UNCHECKED_CAST")
     private fun videoMaterializationsForTests(): SingleFlight<String, *> {
         val clazz = Class.forName("dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoCacheKt")
         val field = clazz.getDeclaredField("videoMaterializations").apply { isAccessible = true }
         return field.get(null) as SingleFlight<String, *>
-    }
-
-    private class QueuedExecutor : Executor {
-        private val queue = ArrayDeque<Runnable>()
-
-        override fun execute(command: Runnable) {
-            synchronized(queue) { queue.addLast(command) }
-        }
-
-        fun drain() {
-            while (true) {
-                val next = synchronized(queue) { queue.pollFirst() } ?: break
-                next.run()
-            }
-        }
-    }
-
-    private class TestLifecycleOwner(
-        initial: Lifecycle.State,
-    ) : LifecycleOwner {
-        private val registry = LifecycleRegistry(this).apply { currentState = initial }
-        override val lifecycle: Lifecycle get() = registry
-
-        fun moveTo(state: Lifecycle.State) {
-            registry.currentState = state
-        }
-    }
-
-    private class FakeVoicePlayer : VoicePlaybackPlayer {
-        private var playing = false
-        private var onCompletion: ((VoicePlaybackPlayer) -> Unit)? = null
-
-        override val isPlaying: Boolean get() = playing
-        override val duration: Int = 5_000
-        override val currentPosition: Int = 0
-
-        override fun start() {
-            playing = true
-        }
-
-        override fun pause() {
-            playing = false
-        }
-
-        override fun stop() {
-            playing = false
-        }
-
-        override fun release() {
-            playing = false
-        }
-
-        override fun seekTo(positionMs: Int) = Unit
-
-        override fun setSpeed(speed: Float) = Unit
-
-        override fun setVolume(
-            left: Float,
-            right: Float,
-        ) = Unit
-
-        override fun setOnCompletionListener(listener: (VoicePlaybackPlayer) -> Unit) {
-            onCompletion = listener
-        }
-
-        override fun setOnSeekCompleteListener(listener: (VoicePlaybackPlayer) -> Unit) = Unit
-
-        override fun setOnErrorListener(listener: (VoicePlaybackPlayer, Int, Int) -> Boolean) = Unit
-
-        fun complete() {
-            playing = false
-            onCompletion?.invoke(this)
-        }
     }
 
     private companion object {

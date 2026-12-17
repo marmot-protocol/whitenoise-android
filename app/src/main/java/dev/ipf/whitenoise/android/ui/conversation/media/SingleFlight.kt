@@ -53,6 +53,7 @@ internal class SingleFlight<K, V> {
         }
     }
 
+    /** Registers a caller on an active flight for [key] or starts a new flight as owner. */
     private fun joinFlight(key: K): Pair<Flight<V>, Boolean> {
         val (target, owner, count) =
             synchronized(lock) {
@@ -66,6 +67,7 @@ internal class SingleFlight<K, V> {
         return target to owner
     }
 
+    /** Suspends a coalesced waiter until [flight] finishes and settles adoption on exit. */
     private suspend fun awaitFlight(
         flight: Flight<V>,
         settle: (Boolean) -> Unit,
@@ -79,6 +81,7 @@ internal class SingleFlight<K, V> {
             settle(false)
         }
 
+    /** Executes [block] non-cancellably for [flight], publishing or failing all waiters. */
     @Suppress("SuspendFunSwallowedCancellation") // Notifies waiting callers of failure before rethrowing cancellation.
     private suspend fun executeFlight(
         key: K,
@@ -113,6 +116,7 @@ internal class SingleFlight<K, V> {
             settle(false)
         }
 
+    /** Completes [flight] exceptionally and removes it from [inFlight] if not yet completed. */
     private fun failFlightIfIncomplete(
         key: K,
         flight: Flight<V>,
@@ -126,6 +130,7 @@ internal class SingleFlight<K, V> {
         if (shouldFail) flight.deferred.completeExceptionally(throwable)
     }
 
+    /** Records one caller's outcome and invokes [onAbandoned] when all callers cancel unadopted. */
     private fun settleCaller(
         flight: Flight<V>,
         adopted: Boolean,

@@ -268,6 +268,7 @@ internal object EphemeralPlaybackStore {
         }
     }
 
+    /** Drops pending foreground publications under [dirs] while keeping background-allowed entries. */
     private fun dropPendingLocked(dirs: Set<String>?) {
         val fenced =
             pendingEntries.filter { entry ->

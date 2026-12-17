@@ -31,6 +31,7 @@ internal class VoicePlaybackEphemeralHold {
         return runWithPreparedHold(file, held, hasActivePlayer, block)
     }
 
+    /** Runs [block] while protecting [held], retiring any unadopted ephemeral file in `finally`. */
     private suspend fun runWithPreparedHold(
         file: File,
         held: File?,
@@ -57,6 +58,7 @@ internal class VoicePlaybackEphemeralHold {
         }
     }
 
+    /** Rejects preparation before starting if [file] was revoked by removal or swept from disk. */
     private suspend fun preStartRejection(
         file: File,
         held: File?,
@@ -69,6 +71,7 @@ internal class VoicePlaybackEphemeralHold {
             else -> null
         }
 
+    /** Keeps the active player's existing hold when [held] matches it on a resume or denied focus. */
     private fun shouldPreserveExistingHold(
         result: VoicePlaybackController.PlaybackStartResult,
         held: File?,
@@ -93,6 +96,7 @@ internal class VoicePlaybackEphemeralHold {
         releaseAndRetire(file)
     }
 
+    /** Atomically acquires a live or tracked hold on [file] before voice preparation starts. */
     private fun acquireForPreparation(
         file: File,
         isEphemeral: Boolean,
@@ -103,6 +107,7 @@ internal class VoicePlaybackEphemeralHold {
             else -> null
         }
 
+    /** Retires [file] from reusable lookup and schedules deletion on final hold release. */
     private fun releaseAndRetire(file: File) {
         // Retain purge identity until final deletion so closed-conversation expiry sweeps still stop held audio.
         EphemeralPlaybackStore.retireHeldFile(file)

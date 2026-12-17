@@ -94,6 +94,7 @@ class VideoAttachmentCacheStateTest {
             }
         }
 
+    /** A live materialized video file is found on entry under a randomized metadata-free name. */
     @Test fun cachedVideoFileIsFoundOnEntry() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -140,6 +141,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
+    /** Zero-byte ephemeral video files are treated as uncached and pruned from lookup. */
     @Test fun emptyVideoFileIsNotTreatedAsCached() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "video-empty-cache"
@@ -179,6 +181,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
+    /** Playback-failure invalidation deletes the disk copy before evicting cached plaintext. */
     @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_deletesDiskBeforeEvictingPlaintext() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -199,6 +202,7 @@ class VideoAttachmentCacheStateTest {
             assertNull(cachedVideoAttachmentFile(context, messageId, 6, reference))
         }
 
+    /** A failed disk delete still evicts cached plaintext while propagating the IO failure. */
     @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_stillEvictsAndFailsWhenDeleteFails() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -224,6 +228,7 @@ class VideoAttachmentCacheStateTest {
             blocked.deleteRecursively()
         }
 
+    /** Playback-failure invalidation completes eviction even if the caller coroutine cancels. */
     @Test fun invalidateVideoAttachmentCacheAfterPlaybackFailure_completesEvictionWhenParentCoroutineCancelled() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -252,6 +257,7 @@ class VideoAttachmentCacheStateTest {
             assertNull(cachedVideoAttachmentFile(context, messageId, 8, reference))
         }
 
+    /** QuickTime videos materialize under randomized metadata-free ephemeral filenames. */
     @Test fun quicktimeVideoUsesRandomizedEphemeralFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -268,6 +274,7 @@ class VideoAttachmentCacheStateTest {
             }
         }
 
+    /** Distinct source epochs map to separate in-memory ephemeral video slots and files. */
     @Test fun sourceEpochIsPartOfVideoCacheDestinationIdentity() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -334,6 +341,7 @@ class VideoAttachmentCacheStateTest {
         )
     }
 
+    /** Invalidating a stale source epoch leaves a newer epoch's ephemeral video file intact. */
     @Test fun staleEpochInvalidationDoesNotDeleteNewerEpochCacheFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()
@@ -355,6 +363,7 @@ class VideoAttachmentCacheStateTest {
             }
         }
 
+    /** A coalesced waiter waits for active publication instead of adopting a partial file. */
     @Test fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() =
         runTest {
             val context = RuntimeEnvironment.getApplication()

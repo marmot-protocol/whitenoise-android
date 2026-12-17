@@ -400,6 +400,7 @@ class DownloadNeverOpensTest {
         composeRule.onAllNodesWithContentDescription(download).assertCountEquals(0)
     }
 
+    /** A video tile whose local and native assets were evicted downloads again instead of opening. */
     @Test
     fun aVideoTileWhoseFileWasEvictedDownloadsAgainInsteadOfOpening() {
         fixture.verifyVideo()

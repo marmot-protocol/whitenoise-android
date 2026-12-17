@@ -383,6 +383,7 @@ internal suspend fun invalidateVideoAttachmentCacheAfterPlaybackFailure(
     }
 }
 
+/** Detaches and invalidates a failed video playback copy and evicts its cached plaintext. */
 internal suspend fun clearVideoAttachmentCacheAfterPlaybackFailure(
     context: android.content.Context,
     controller: ConversationController,
@@ -413,6 +414,7 @@ internal suspend fun clearVideoAttachmentCacheAfterPlaybackFailure(
     }
 }
 
+/** Invalidates a failed video playback copy and rematerializes a fresh ephemeral copy. */
 internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
     context: android.content.Context,
     controller: ConversationController,
@@ -436,6 +438,7 @@ internal suspend fun rematerializeVideoAttachmentAfterPlaybackFailure(
     )
 }
 
+/** Returns the live ephemeral video file for this attachment slot, or null if not materialized. */
 @VisibleForTesting
 internal fun cachedVideoAttachmentFile(
     context: android.content.Context,
