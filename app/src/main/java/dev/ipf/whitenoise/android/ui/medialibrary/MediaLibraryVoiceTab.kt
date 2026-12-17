@@ -256,10 +256,11 @@ internal fun VoiceLibraryRow(
                     transfer = transfer,
                     controller = controller,
                     row = row,
-                    onStartLoadOrPlay = {
-                        val probedOnDevice = onDevice == true
-                        // Undispatched, loading is marked within this tap, so a second tap cannot start a second
-                        // load before the first one's coroutine is dispatched.
+                    onStartLoadOrPlay = startLoadOrPlay@{
+                        // The first tap marks loading before it suspends, so a tap that lands before the button
+                        // recomposes as disabled is ignored.
+                        if (loading) return@startLoadOrPlay
+                        // Undispatched, so loading is marked within this tap.
                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
                             val nextFile =
                                 loadOrPlayVoiceLibraryClip(
@@ -270,7 +271,7 @@ internal fun VoiceLibraryRow(
                                     pillKey = pillKey,
                                     playbackTitleCopy = playbackTitleCopy,
                                     currentFile = localFile,
-                                    probedOnDevice = probedOnDevice,
+                                    probedOnDevice = onDevice == true,
                                     onLoadingChanged = { loading = it },
                                 )
                             if (nextFile != null) localFile = nextFile
