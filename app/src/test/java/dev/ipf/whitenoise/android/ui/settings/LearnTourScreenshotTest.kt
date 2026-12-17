@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -76,20 +77,31 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
         composeRule.mainClock.advanceTimeBy(600)
     }
 
+    /**
+     * Clicks through semantics so no press ripple is left on the captured screen. Platform ripples run outside the
+     * test clock, so a touch would leave a half-faded highlight that varies between runs.
+     */
+    private fun tap(tag: String) {
+        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    /** Opens the All topics sheet. */
     private fun openScreenList() {
-        composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).performClick()
+        tap(LEARN_TOPICS_BUTTON_TAG)
         composeRule.mainClock.advanceTimeBy(600)
     }
 
+    /** Jumps to [screen] through the All topics sheet. */
     private fun jumpTo(screen: LearnScreen) {
         openScreenList()
         composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(learnTopicRowTag(screen)))
-        composeRule.onNodeWithTag(learnTopicRowTag(screen)).performClick()
+        tap(learnTopicRowTag(screen))
         composeRule.mainClock.advanceTimeBy(600)
     }
 
+    /** Moves to the next screen with the Next button. */
     private fun next() {
-        composeRule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
+        tap(LEARN_NEXT_BUTTON_TAG)
         composeRule.mainClock.advanceTimeBy(600)
     }
 
