@@ -38,6 +38,7 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                 run.return_value.stdout = "OK (1 test)"
                 runner.instrument("adb", "emulator-5554", (4001, 4002), stage, "session", "546573744150")
             command = run.call_args.args[0]
+            self.assertNotIn("fixturePauseFirstResume", command)
             self.assertEqual(["adb", "-s", "emulator-5554"], command[:3])
             self.assertEqual(runner.TEST, command[command.index("class") + 1])
             self.assertEqual(stage, command[command.index("fixtureBackgroundStage") + 1])
@@ -45,6 +46,14 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             self.assertEqual("546573744150", command[command.index("fixtureWifiSsidHex") + 1])
             self.assertTrue(command[-1].startswith("dev.ipf.whitenoise.android.medialatency.test/"))
             self.assertFalse({"uninstall", "install", "clear"} & set(command))
+
+    def test_the_optional_pause_is_only_applied_to_the_resume_process(self):
+        """The first process must download normally until the platform interrupts it."""
+        for stage in runner.STAGES:
+            with mock.patch.object(runner.subprocess, "run") as run:
+                runner.instrument("adb", "emulator-5554", (4001, 4002), stage, "session", "546573744150", True)
+            command = run.call_args.args[0]
+            self.assertEqual(stage == "resume", "fixturePauseFirstResume" in command)
 
     def test_an_unknown_stage_is_refused_before_adb(self):
         """Only the two declared stages can be launched."""
@@ -219,13 +228,13 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             self.wifi.cleanup.assert_called_once()
             self.wifi.reset_mock()
 
-    def test_two_stage_oracle_cannot_pass_failed_wifi_cleanup(self):
-        """A complete two-process ledger still fails if the runner cannot clean its owned Wi-Fi configuration."""
+    def test_two_stage_oracle_requires_requested_pause_and_wifi_cleanup(self):
+        """A routine success fails if a pause was requested or Wi-Fi cleanup failed."""
         from test_background_receipt_checker import MAIN, HELD, RESUMED, ledger
         prefix = "INSTRUMENTATION_STATUS: controlled_attachment_json="
         main = "\n".join(prefix + json.dumps(row) for row in (MAIN, HELD)) + "\nProcess crashed.\n"
         resume = prefix + json.dumps(RESUMED) + "\nOK (1 test)\nINSTRUMENTATION_CODE: -1\n"
-        for cleanup_fails in (False, True):
+        for cleanup_fails, pause in ((False, False), (True, False), (False, True)):
             self.wifi.reset_mock()
             self.wifi.cleanup.side_effect = ValueError("controlled cleanup failure") if cleanup_fails else None
             events = ledger()
@@ -244,7 +253,9 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                     return "30\n"
                 return "arm64-v8a\n"
 
-            with self.subTest(cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as directory, \
+            scope = "full-with-receipt-pause" if pause else "full"
+            with self.subTest(cleanup_fails=cleanup_fails, pause=pause), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.dict(runner.os.environ, FIXTURE_SCOPE=scope), \
                     mock.patch.object(runner, "adb_command", side_effect=adb), \
                     mock.patch.object(runner, "FixtureServer", return_value=server), \
                     mock.patch.object(runner, "FixtureRelay", return_value=relay), \
@@ -252,15 +263,16 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                     mock.patch.object(runner, "release_held_body"), \
                     mock.patch.object(runner.time, "sleep"):
                 output = Path(directory) / "out.json"
-                if cleanup_fails:
+                if cleanup_fails or pause:
                     with self.assertRaises(RuntimeError):
                         runner.run("adb", "emulator-5554", Path(directory), output)
                 else:
                     runner.run("adb", "emulator-5554", Path(directory), output)
                 report = json.loads(output.read_text())
-            self.assertTrue(report["receipt_check"]["passed"])
+            self.assertEqual(instrument.call_args.args[-1], pause)
+            self.assertEqual(report["receipt_check"]["passed"], not pause)
             self.assertTrue(report["instrumentation_passed"])
-            self.assertEqual(report["qualified"], not cleanup_fails)
+            self.assertEqual(report["qualified"], not (cleanup_fails or pause))
             self.assertEqual(report["wifi_cleanup_failed"], cleanup_fails)
             self.assertEqual(instrument.call_count, 2)
             self.wifi.prepare.assert_called_once()

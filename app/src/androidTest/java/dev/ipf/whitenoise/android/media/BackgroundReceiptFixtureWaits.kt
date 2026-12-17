@@ -1,16 +1,30 @@
 package dev.ipf.whitenoise.android.media
 
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RuntimeNetworkClassFfi
 import dev.ipf.whitenoise.android.state.AttachmentDownloadWorker
+import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS
 import dev.ipf.whitenoise.android.state.NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.nativeTarget
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -96,6 +110,17 @@ internal suspend fun <T> awaitWithin(
     }
 }
 
+/** Pin both resumed runs to the original WorkManager request, even if another receipt replaces its unique work. */
+internal fun stoppedWorkId(
+    manager: WorkManager,
+    manifest: JSONObject,
+): UUID {
+    val id = UUID.fromString(manifest.getString("work_id"))
+    val beforeBind = manager.getWorkInfoById(id).get()
+    check(beforeBind?.state == WorkInfo.State.ENQUEUED) { "the stopped work was not waiting before bind" }
+    return id
+}
+
 /**
  * Waits for the stopped owner to succeed in this process, following its own runs rather than a fixed wall time. A run
  * that MDK keeps paused ends in a retry with exponential backoff, so one more run is allowed. The wait fails as soon as
@@ -104,16 +129,20 @@ internal suspend fun <T> awaitWithin(
  */
 internal suspend fun awaitResumedWork(
     manager: WorkManager,
-    name: String,
+    workId: UUID,
+    pause: BackgroundReceiptResumePause?,
+    state: WhiteNoiseAppState,
     onStall: suspend () -> Unit,
 ) {
     val end =
         withTimeoutOrNull(RESUMED_WORK_BOUND_MILLIS) {
-            var current = resumedWorkEnd(manager.getWorkInfosForUniqueWork(name).get())
-            while (current == null) {
-                delay(50L)
-                current = resumedWorkEnd(manager.getWorkInfosForUniqueWork(name).get())
-            }
+            var current: ResumedWorkEnd?
+            do {
+                val work = manager.getWorkInfoById(workId).get()
+                pause?.observe(work, state)
+                current = resumedWorkEnd(work)
+                if (current == null) delay(50L)
+            } while (current == null)
             current
         }
     val failure = if (end == null) WaitFailure.Expired else end.failure ?: return
@@ -132,11 +161,99 @@ private enum class ResumedWorkEnd(
 }
 
 /** Null while the work may still succeed within its allowed runs. */
-private fun resumedWorkEnd(infos: List<WorkInfo>): ResumedWorkEnd? =
+private fun resumedWorkEnd(work: WorkInfo?): ResumedWorkEnd? =
     when {
-        infos.any { it.state == WorkInfo.State.SUCCEEDED } -> ResumedWorkEnd.Succeeded
-        infos.isNotEmpty() && infos.all { it.state.isFinished } -> ResumedWorkEnd.Finished
-        infos.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount >= LAST_RESUMED_RUN_ATTEMPT } ->
+        work?.state == WorkInfo.State.SUCCEEDED -> ResumedWorkEnd.Succeeded
+        work == null || work.state.isFinished -> ResumedWorkEnd.Finished
+        work.state == WorkInfo.State.ENQUEUED && work.runAttemptCount >= LAST_RESUMED_RUN_ATTEMPT ->
             ResumedWorkEnd.RunsExhausted
         else -> null
     }
+
+/** Leave normal runs on the real network, with no extra waits. */
+internal fun resumePauseIfRequested(
+    runtime: MarmotInterface,
+    request: AttachmentTransferRequest,
+    blobPort: Int,
+): BackgroundReceiptResumePause? =
+    if (InstrumentationRegistry.getArguments().getString("fixturePauseFirstResume") == "true") {
+        BackgroundReceiptResumePause(runtime, request, blobPort)
+    } else {
+        null
+    }
+
+/**
+ * Give MDK an offline network for this receiver while Android still admits the stopped file on validated Wi-Fi.
+ * MDK owns every demand and transfer state. Hold through backoff so native work cannot finish ahead of attempt 3.
+ */
+internal class BackgroundReceiptResumePause(
+    private val runtime: MarmotInterface,
+    private val request: AttachmentTransferRequest,
+    private val blobPort: Int,
+) : MarmotInterface by runtime {
+    private val pausedAt = CopyOnWriteArrayList<Long>()
+    private var shortestDemandIntervalMillis: Long? = null
+
+    @Volatile
+    private var released = false
+
+    /** Keep every receiver refresh offline until the worker has retried. */
+    override suspend fun setRuntimeNetworkClass(
+        accountRef: String,
+        generation: String,
+        networkClass: RuntimeNetworkClassFfi,
+    ): Boolean {
+        val network = if (released || accountRef != request.accountRef) networkClass else RuntimeNetworkClassFfi.OFFLINE
+        return runtime.setRuntimeNetworkClass(accountRef, generation, network)
+    }
+
+    /** Time the real PAUSED responses for the exact slot preserved across the restart. */
+    override suspend fun requestAutomaticAttachment(
+        accountRef: String,
+        groupIdHex: String,
+        target: AttachmentLocalTargetFfi,
+    ): AutomaticAttachmentRequestFfi {
+        val result = runtime.requestAutomaticAttachment(accountRef, groupIdHex, target)
+        val sameGroup = accountRef == request.accountRef && groupIdHex == request.groupIdHex
+        if (sameGroup &&
+            target == request.nativeTarget()?.toFfi() &&
+            result.status.state == AttachmentTransferStateFfi.PAUSED
+        ) {
+            pausedAt += SystemClock.elapsedRealtime()
+        }
+        return result
+    }
+
+    /**
+     * Check the time from each PAUSED response to the next demand or retry. This includes admission and scheduling.
+     * Restore the receiver's actual network only on the next run.
+     */
+    suspend fun observe(
+        work: WorkInfo?,
+        state: WhiteNoiseAppState,
+    ) {
+        if (work == null) return
+        val attempt = work.runAttemptCount
+        if (attempt == 2 && work.state == WorkInfo.State.ENQUEUED && shortestDemandIntervalMillis == null) {
+            check(pausedAt.size == ADMISSIONS_PER_RUN) { "the first resumed run did not pause both demands" }
+            val shortest = (pausedAt + SystemClock.elapsedRealtime()).zipWithNext { start, end -> end - start }.min()
+            check(shortest >= NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS) { "the next demand or retry came too soon" }
+            shortestDemandIntervalMillis = shortest
+        }
+        if (attempt == LAST_RESUMED_RUN_ATTEMPT && work.state == WorkInfo.State.RUNNING && !released) {
+            checkNotNull(shortestDemandIntervalMillis) { "the paused worker did not re-enqueue" }
+            HeldAttachmentCancellationProbe.control(blobPort, "/__marker/30")
+            released = true
+            withContext(Dispatchers.Main.immediate) { state.refreshNativeAttachmentPermissions() }
+        }
+        if (work.state == WorkInfo.State.SUCCEEDED) {
+            check(released && attempt == LAST_RESUMED_RUN_ATTEMPT) { "recovery missed the next attempt" }
+            ControlledAttachmentProbe.report(
+                JSONObject()
+                    .put("phase", "background-receipt-pause")
+                    .put("shortest_demand_interval_ms", checkNotNull(shortestDemandIntervalMillis))
+                    .put("success_attempt", attempt),
+            )
+        }
+    }
+}
