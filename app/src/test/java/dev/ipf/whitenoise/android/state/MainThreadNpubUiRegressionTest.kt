@@ -9,12 +9,21 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
+import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationCardContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.isPlainNameQuery
 import dev.ipf.whitenoise.android.ui.chats.newchat.usesRecipientDirectorySearch
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentMessageTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.TargetAgent
+import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
+import dev.ipf.whitenoise.android.ui.conversation.share.sendSharedUsers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -35,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -179,6 +189,76 @@ class MainThreadNpubUiRegressionTest {
         assertTrue(style.user.name?.isNotBlank() == true)
     }
 
+    /** Sharing multiple contacts inserts all pending bubbles in picker order while the first publish blocks. */
+    @Test
+    fun sendSharedUsersInsertsAllPendingBubblesInPickerOrderWhileFirstPublishIsPending() =
+        runMainThreadTest {
+            val runtime =
+                threadAssertingRuntime { hex ->
+                    when (hex) {
+                        PEER_HEX -> PEER_NPUB
+                        SECOND_HEX -> SECOND_NPUB
+                        else -> VIEWER_NPUB
+                    }
+                }
+            val appState = createAppState(runtime)
+            val firstPublishGate = CompletableDeferred<Unit>()
+            val publishedTexts = mutableListOf<String>()
+            val controller = sharedUserTestController(appState, firstPublishGate, publishedTexts)
+            try {
+                val expectedOrder = listOf(formatUserShareText(PEER_NPUB), formatUserShareText(SECOND_NPUB))
+                sendSharedUsers(
+                    appState = appState,
+                    controller = controller,
+                    candidates =
+                        listOf(
+                            RecipientSearch.Candidate(PEER_HEX, "Alice", "", RecipientSearch.Source.InDm),
+                            RecipientSearch.Candidate(SECOND_HEX, "Bob", "", RecipientSearch.Source.InDm),
+                        ),
+                    onReveal = {},
+                )
+                awaitMainSettled { controller.timeline.size == 2 }
+                assertFalse("First publish must still be pending", firstPublishGate.isCompleted)
+                assertEquals(expectedOrder, controller.timeline.map { it.record.plaintext })
+                firstPublishGate.complete(Unit)
+                awaitMainSettled { publishedTexts.size == 2 }
+                assertEquals(expectedOrder, publishedTexts)
+            } finally {
+                firstPublishGate.complete(Unit)
+                controller.onCleared()
+            }
+        }
+
+    /** Creates a conversation controller whose first text publish suspends until [firstPublishGate] completes. */
+    private fun sharedUserTestController(
+        appState: WhiteNoiseAppState,
+        firstPublishGate: CompletableDeferred<Unit>,
+        publishedTexts: MutableList<String>,
+    ): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup =
+                StateRecords.groupRecord(
+                    groupIdHex = GROUP_HEX,
+                    nostrGroupIdHex = "66".repeat(32),
+                    name = "Shared Contacts",
+                    admins = listOf(VIEWER_HEX),
+                    selfMembership = SelfMembershipFfi.MEMBER,
+                ),
+            textPublisher = { _, _, _, text ->
+                publishedTexts += text
+                if (publishedTexts.size == 1) firstPublishGate.await()
+                val index = publishedTexts.size
+                SendSummaryFfi(
+                    published = 1u,
+                    messageIds = listOf("$index".repeat(64).take(64)),
+                    acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
+                    maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+                )
+            },
+            markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+        ).also { it.markAuthoritativeTimelinePublishedForTest() }
+
     /** Builds a [WhiteNoiseAppState] backed by a thread-asserting runtime fixture. */
     private fun createAppState(runtime: MarmotInterface): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -225,6 +305,8 @@ class MainThreadNpubUiRegressionTest {
                 try {
                     withContext(NonCancellable) {
                         createdAppStates.forEach { state ->
+                            state.mutationsScope.coroutineContext.job
+                                .cancelAndJoin()
                             state.profileScope.coroutineContext.job
                                 .cancelAndJoin()
                         }
@@ -241,11 +323,13 @@ class MainThreadNpubUiRegressionTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!condition()) {
             runCurrent()
+            ShadowLooper.idleMainLooper()
             if (condition()) return
             if (System.nanoTime() >= deadline) break
             Thread.sleep(5)
         }
         runCurrent()
+        ShadowLooper.idleMainLooper()
         assertTrue("Condition did not settle within timeout", condition())
     }
 

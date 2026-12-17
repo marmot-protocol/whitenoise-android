@@ -114,12 +114,14 @@ internal fun sendSharedUsers(
             return@launchMutation
         }
         npubs.forEach { npub ->
-            controller.send(
-                formatUserShareText(npub),
-                onAccepted = onReveal,
-                consumeReply = false,
-                allowEdit = false,
-            )
+            appState.launchMutation {
+                controller.send(
+                    formatUserShareText(npub),
+                    onAccepted = onReveal,
+                    consumeReply = false,
+                    allowEdit = false,
+                )
+            }
         }
     }
 }

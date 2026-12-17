@@ -18,11 +18,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationWindowFrame
+import dev.ipf.whitenoise.android.state.NostrEntityAccountIdLookup
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingPage
-import dev.ipf.whitenoise.android.state.isNostrEntityCached
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
+import dev.ipf.whitenoise.android.state.lookupNostrEntityAccountIdForDisplay
 import dev.ipf.whitenoise.android.state.tracedPagingSection
 import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
 import dev.ipf.whitenoise.android.ui.MentionDetectionCache
@@ -410,7 +411,11 @@ private fun detectDocumentSelfMention(
     onColdEntity: () -> Unit,
 ): Boolean =
     documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex) { bech32 ->
-        appState.accountIdHexForMention(bech32).also { resolved ->
-            if (resolved == null && !appState.profiles.isNostrEntityCached(bech32)) onColdEntity()
+        when (val lookup = appState.profiles.lookupNostrEntityAccountIdForDisplay(bech32)) {
+            is NostrEntityAccountIdLookup.Hit -> lookup.accountIdHex
+            NostrEntityAccountIdLookup.Miss -> {
+                onColdEntity()
+                null
+            }
         }
     }

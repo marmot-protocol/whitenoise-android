@@ -268,6 +268,9 @@ internal class ProfileRevisions(
     /** Invalidates every profile-keyed projection after a cache or nickname reset. */
     fun resetAccounts() = accounts.reset()
 
+    /** Posts [block] to the main looper without touching kotlinx [Dispatchers.Main] test hooks. */
+    fun postToMain(block: () -> Unit) = postToMain(Runnable(block))
+
     /** Cross-account cache invalidation: advances the global revision and drops per-account and entity revisions. */
     fun invalidateAll() {
         global += 1

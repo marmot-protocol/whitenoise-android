@@ -639,7 +639,7 @@ class WhiteNoiseAppState private constructor(
     internal var displayThumbnailReconciliationRequested = false
 
     @Volatile
-    internal var marmotRuntime: AppMarmotRuntime? = initialMarmotRuntime
+    private var marmotRuntime: AppMarmotRuntime? = initialMarmotRuntime
 
     /** Questions about overriding MDK's advisory refusals of a group change, shown at app level (#3289). */
     internal val groupChangeConfirmations = GroupChangeConfirmations()

@@ -43,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -368,6 +369,7 @@ class MainThreadNpubCacheCoverageTest {
             "shortNpub",
             "networkDisplayName",
             "mentionDisplayName",
+            "lookupNostrEntityAccountIdForDisplay",
             "nostrEntityAccountIdHex",
             "accountIdHexForMention",
             "profileReferenceAccountIdHex",
@@ -536,11 +538,13 @@ class MainThreadNpubCacheCoverageTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!condition()) {
             runCurrent()
+            ShadowLooper.idleMainLooper()
             if (condition()) return
             if (System.nanoTime() >= deadline) break
             Thread.sleep(5)
         }
         runCurrent()
+        ShadowLooper.idleMainLooper()
         assertTrue("Condition did not settle within timeout", condition())
     }
 

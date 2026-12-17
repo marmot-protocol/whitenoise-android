@@ -118,7 +118,11 @@ internal inline fun resolveTrustedSenderInput(
     val stripped =
         if (trimmed.startsWith("nostr:", ignoreCase = true)) trimmed.drop("nostr:".length).trim() else trimmed
     return stripped.takeIf { it.isNotEmpty() }?.let { candidate ->
-        normalizeTrustedSenderHex(candidate) ?: resolveBech32(candidate)?.let(::normalizeTrustedSenderHex)
+        normalizeTrustedSenderHex(candidate)
+            ?: candidate
+                .takeIf { it.startsWith("npub1", ignoreCase = true) || it.startsWith("nprofile1", ignoreCase = true) }
+                ?.let(resolveBech32)
+                ?.let(::normalizeTrustedSenderHex)
     }
 }
 

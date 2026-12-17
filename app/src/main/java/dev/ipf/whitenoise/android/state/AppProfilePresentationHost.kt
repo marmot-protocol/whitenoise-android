@@ -63,7 +63,7 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
         override fun marmot(): MarmotInterface = state.marmot()
 
         /** True when [state] currently owns an initialized native runtime. */
-        override fun hasMarmotRuntime(): Boolean = state.marmotRuntime != null
+        override fun hasMarmotRuntime(): Boolean = state.marmotOrNull() != null
 
         override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = state.marmotIo(block)
 

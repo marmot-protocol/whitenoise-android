@@ -35,7 +35,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
-import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
+import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -176,7 +176,7 @@ private fun WhiteNoiseAppState.compactSenderKey(
     val cached = profiles.cachedNpub(accountIdHex)
     if (cached != null || !title.trimStart().startsWith(NPUB_PREFIX)) return cached.orEmpty()
     val resolved = remember(this, activeAccountRef, runtimeGeneration, accountIdHex) { mutableStateOf("") }
-    LaunchedEffect(resolved) { resolved.value = profiles.resolveNpubForDisplay(accountIdHex) }
+    LaunchedEffect(resolved) { resolved.value = profiles.readNpubPresentationOffMain(accountIdHex).orEmpty() }
     return resolved.value
 }
 

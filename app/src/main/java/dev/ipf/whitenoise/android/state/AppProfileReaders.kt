@@ -172,22 +172,25 @@ internal fun WhiteNoiseAppState.mentionDisplayNameFor(
 internal fun AppProfilePresentations.mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
 
 /**
+ * Atomic cache-only bech32 (npub/nprofile) → hex lookup for composition and derived readers that
+ * must distinguish a cached permanent miss from a cold miss that just triggered an off-main warm.
+ */
+internal fun AppProfilePresentations.lookupNostrEntityAccountIdForDisplay(bech32: String): NostrEntityAccountIdLookup {
+    val trimmed = bech32.trim()
+    if (trimmed.isEmpty()) return NostrEntityAccountIdLookup.Hit(null)
+    revisions.forEntity(trimmed)
+    return nostrEntityAccountIds.lookup(trimmed).also {
+        if (it is NostrEntityAccountIdLookup.Miss) scheduleNostrEntityAccountIdWarm(trimmed)
+    }
+}
+
+/**
  * Cache-only bech32 (npub/nprofile) → hex pubkey reader for composition and UI display paths.
  * Subscribes to that reference's narrow entity revision and triggers one deduplicated off-main
  * decode on a miss without crossing the FFI or blocking the caller's thread.
  */
-internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): String? {
-    val trimmed = bech32.trim()
-    if (trimmed.isEmpty()) return null
-    revisions.forEntity(trimmed)
-    return when (val cached = nostrEntityAccountIds.lookup(trimmed)) {
-        is NostrEntityAccountIdLookup.Hit -> cached.accountIdHex
-        NostrEntityAccountIdLookup.Miss -> {
-            scheduleNostrEntityAccountIdWarm(trimmed)
-            null
-        }
-    }
-}
+internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): String? =
+    (lookupNostrEntityAccountIdForDisplay(bech32) as? NostrEntityAccountIdLookup.Hit)?.accountIdHex
 
 /**
  * Cache-only bech32 (npub/nprofile) → hex pubkey reader for self-mention detection (#414).

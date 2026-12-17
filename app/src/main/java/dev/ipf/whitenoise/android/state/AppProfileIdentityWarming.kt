@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -325,7 +324,7 @@ private fun AppProfilePresentations.launchSharedNpubWarm(
             completion.complete(resolved)
         }
         if (published) {
-            withContext(Dispatchers.Main.immediate) {
+            revisions.postToMain {
                 bumpWarmedNpubRevisionsOnMain(accountIdHex, resolved, epoch, reverseSeeded)
             }
         }
@@ -388,12 +387,6 @@ internal suspend fun AppProfilePresentations.readNostrEntityAccountIdHexOffMain(
             }
         }
     }.getOrNull()
-
-/** True when [bech32] already has a cached decode (hit or remembered permanent miss) in [nostrEntityAccountIds]. */
-internal fun AppProfilePresentations.isNostrEntityCached(bech32: String): Boolean {
-    val trimmed = bech32.trim()
-    return trimmed.isEmpty() || nostrEntityAccountIds.lookup(trimmed) is NostrEntityAccountIdLookup.Hit
-}
 
 /**
  * Publishes one decoded entity id behind the caller's lifetime fence and bumps [trimmed]'s
@@ -509,7 +502,7 @@ private fun AppProfilePresentations.launchSharedEntityWarm(
             completion.complete(resolved)
         }
         if (published) {
-            withContext(Dispatchers.Main.immediate) {
+            revisions.postToMain {
                 if (profileCacheLifetime.isCurrent(epoch) && identityWarms.takePendingEntityBump(trimmed)) {
                     revisions.bumpEntity(trimmed)
                 }
