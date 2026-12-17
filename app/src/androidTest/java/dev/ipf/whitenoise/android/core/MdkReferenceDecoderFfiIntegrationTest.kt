@@ -19,20 +19,22 @@ import org.junit.runner.RunWith
 @PullRequestDeviceSmoke
 @RunWith(AndroidJUnit4::class)
 class MdkReferenceDecoderFfiIntegrationTest {
+    /** Verifies native IDENTITY, EVENT, and PROSE decoding, hints, and SecretRejected handling. */
     @Test
     fun packagedMarmotKitDecodesIdentityEventAndProseWithHintsAndSecretRejection() {
         MdkReferenceDecoder.clearCacheForTest()
 
         // Identity context: npub, bare hex, rejects nostr:<hex> and nsec.
-        val npubDirect = decodeReference(IDENTITY_NPUB, ReferenceContextFfi.IDENTITY)
+        val npubDirect = decodeReference(ACCOUNT_NPUB, ReferenceContextFfi.IDENTITY)
         assertEquals(ReferenceTargetFfi.Identity(ACCOUNT_ID_HEX), npubDirect.target)
-        assertEquals(ACCOUNT_ID_HEX, MdkReferenceDecoder.decodeIdentityHex(IDENTITY_NPUB))
-        assertEquals(ACCOUNT_ID_HEX, MdkReferenceDecoder.decodeIdentityHex("nostr:$IDENTITY_NPUB"))
+        assertEquals(ACCOUNT_ID_HEX, MdkReferenceDecoder.decodeIdentityHex(ACCOUNT_NPUB))
+        assertEquals(ACCOUNT_ID_HEX, MdkReferenceDecoder.decodeIdentityHex("nostr:$ACCOUNT_NPUB"))
         assertEquals(ACCOUNT_ID_HEX, MdkReferenceDecoder.decodeIdentityHex(ACCOUNT_ID_HEX))
+        assertEquals(IDENTITY_HEX, MdkReferenceDecoder.decodeIdentityHex(IDENTITY_NPUB))
         assertEquals(MdkReferenceDecodeResult.Malformed, MdkReferenceDecoder.decodeIdentity("nostr:$ACCOUNT_ID_HEX"))
         assertEquals(MdkReferenceDecodeResult.Malformed, MdkReferenceDecoder.decodeIdentity(SYNTHETIC_NSEC))
 
-        // Event and Prose contexts: note, nevent with hints, naddr, rejects bare hex in prose & nsec in both.
+        // Event and Prose contexts: note, nevent with hints, rejects bare hex in prose & nsec in both.
         val neventDecoded = MdkReferenceDecoder.decodeEvent(NEVENT) as MdkReferenceDecodeResult.Decoded
         assertEquals(ReferenceTargetFfi.Event(EVENT_ID_HEX), neventDecoded.reference.target)
         assertEquals(listOf(RELAY_HINT), neventDecoded.reference.relayHints)
@@ -52,7 +54,7 @@ class MdkReferenceDecoderFfiIntegrationTest {
             NostrEventReference.Event(eventIdHex = EVENT_ID_HEX),
             NostrEventReferenceDecoder.eventReference(NOTE),
         )
-        assertEquals(MdkReferenceDecodeResult.UnsupportedFamily, MdkReferenceDecoder.decodeEvent(IDENTITY_NPUB))
+        assertEquals(MdkReferenceDecodeResult.UnsupportedFamily, MdkReferenceDecoder.decodeEvent(ACCOUNT_NPUB))
         assertEquals(MdkReferenceDecodeResult.SecretRejected, MdkReferenceDecoder.decodeEvent(SYNTHETIC_NSEC))
         assertEquals(MdkReferenceDecodeResult.SecretRejected, MdkReferenceDecoder.decodeProse(SYNTHETIC_NSEC))
         assertEquals(MdkReferenceDecodeResult.Malformed, MdkReferenceDecoder.decodeProse(EVENT_ID_HEX))
@@ -68,6 +70,7 @@ class MdkReferenceDecoderFfiIntegrationTest {
         )
     }
 
+    /** Verifies all three hardcoded OfficialAccounts hex keys match native MDK decodeReference output. */
     @Test
     fun officialAccountHardcodedHexKeysMatchNativeMarmotKitDecode() {
         val officialNpubs =
@@ -85,10 +88,12 @@ class MdkReferenceDecoderFfiIntegrationTest {
     }
 
     private companion object {
-        // Fixtures pinned by MDK's crates/marmot-uniffi/tests/reference_smoke.kt.
+        // Fixtures pinned by MDK's crates/marmot-uniffi/tests/reference_smoke.kt and commands/reference.rs.
         const val ACCOUNT_ID_HEX = "3bf0c63fcb93463435af6a2e9c8d6b7d8f3f3f3c8e7e7e7e7e7e7e7e7e7e7e7e"
-        const val EVENT_ID_HEX = "0e6d5c4b3a29180f0e6d5c4b3a29180f0e6d5c4b3a29180f0e6d5c4b3a29180f"
+        const val ACCOUNT_NPUB = "npub180cvv07tjdrrgdd0dghfertt0k8n70eu3el8uln70el8uln70elqrtr9jp"
         const val IDENTITY_NPUB = "npub14f8usejl26twx0dhuxjh9cas7keav9vr0v8nvtwtrjqx3vycc76qqh9nsy"
+        const val IDENTITY_HEX = "aa4fc8665f5696e33db7e1a572e3b0f5b3d615837b0f362dcb1c8068b098c7b4"
+        const val EVENT_ID_HEX = "0e6d5c4b3a29180f0e6d5c4b3a29180f0e6d5c4b3a29180f0e6d5c4b3a29180f"
         const val NOTE = "note1pek4cje69yvq7rndt39n52gcpu8x6hzt8g53srcwd4wykw3frq8sw5t3zk"
         const val NEVENT =
             "nevent1qqsqum2ufvazjxq0pek4cje69yvq7rndt39n52gcpu8x6hzt8g53srczyqalp33lewf5vdp44a4za" +

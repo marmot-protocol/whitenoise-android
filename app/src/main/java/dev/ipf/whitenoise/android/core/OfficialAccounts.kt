@@ -341,10 +341,12 @@ private fun foldCommonLeetDigits(value: String): String =
 private const val OFFICIAL_HEX_PUBKEY_LENGTH = 64
 private const val OFFICIAL_NOSTR_URI_PREFIX = "nostr:"
 
+/** True when [value] is a 64-character ASCII hexadecimal public key. */
 private fun isHexPublicKey(value: String): Boolean =
     value.length == OFFICIAL_HEX_PUBKEY_LENGTH &&
         value.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' }
 
+/** Normalizes any case-insensitive `nostr:` prefix on [raw] to lowercase `nostr:` for MDK decoding. */
 private fun normalizeOfficialNostrPrefix(raw: String): String =
     if (raw.startsWith(OFFICIAL_NOSTR_URI_PREFIX, ignoreCase = true)) {
         OFFICIAL_NOSTR_URI_PREFIX + raw.substring(OFFICIAL_NOSTR_URI_PREFIX.length)
@@ -352,6 +354,7 @@ private fun normalizeOfficialNostrPrefix(raw: String): String =
         raw
     }
 
+/** Resolves a single-case official `npub1` against [knownByNpub] without crossing UniFFI. */
 private fun knownOfficialNpubHex(
     bare: String,
     knownByNpub: Map<String, String>,

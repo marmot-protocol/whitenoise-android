@@ -59,9 +59,11 @@ internal sealed interface NostrEventReference {
     }
 }
 
+/** Maps a successful [MdkReferenceDecodeResult] into a [NostrEventReference], or null on rejection/non-event. */
 private fun MdkReferenceDecodeResult.toNostrEventReference(): NostrEventReference? =
     (this as? MdkReferenceDecodeResult.Decoded)?.reference?.toNostrEventReference()
 
+/** Converts an MDK [DecodedReferenceFfi] event or coordinate target into Android's [NostrEventReference]. */
 private fun DecodedReferenceFfi.toNostrEventReference(): NostrEventReference? =
     when (val decoded = target) {
         is ReferenceTargetFfi.Event ->

@@ -53,6 +53,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsMentionPresentation
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.messageContainsOnlyNostrEventReferences
+import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -592,7 +593,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 eventReferences.take(MAX_CARDS_PER_MESSAGE).mapTo(HashSet()) { it.reference.stableId }
             }
         val bodyOnlyRepeatsCards =
-            remember(markdownDocument, representedEventIds) {
+            remember(markdownDocument, representedEventIds, nostrEventRepeatRevision(representedEventIds)) {
                 markdownDocument?.onlyRepeatsRepresentedEventsCached(representedEventIds) == true
             }
         val showMessageTextBody =

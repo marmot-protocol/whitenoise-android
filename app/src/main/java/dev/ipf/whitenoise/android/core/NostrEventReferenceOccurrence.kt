@@ -16,6 +16,7 @@ internal data class NostrEventReferenceOccurrence(
     val authoredReference: String,
 )
 
+/** Collects deduplicated public event references from [document] using [decodeEventReference]. */
 internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
     collectNostrEventReferences(document, NostrEventReferenceDecoder::eventReference)
 
@@ -23,6 +24,7 @@ internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEven
 internal fun nostrEventReferencesCached(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
     collectNostrEventReferences(document, NostrEventReferenceDecoder::cachedEventReference)
 
+/** Walks [document] and collects up to [MAX_EVENT_REFERENCES_PER_MESSAGE] decoded event occurrences. */
 internal fun collectNostrEventReferences(
     document: MarkdownDocumentFfi,
     decodeEventReference: (String) -> NostrEventReference?,
@@ -125,11 +127,13 @@ private class NostrEventReferenceCollector(
 ) {
     val references = LinkedHashMap<String, NostrEventReferenceOccurrence>()
 
+    /** Walks every block in [document] and returns deduplicated event occurrences in appearance order. */
     fun collect(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
         walkBlocks(document.blocks)
         return references.values.toList()
     }
 
+    /** Decodes [raw] and records its first occurrence under its canonical stable ID. */
     private fun add(raw: String) {
         if (references.size >= MAX_EVENT_REFERENCES_PER_MESSAGE) return
         decodeEventReference(raw)?.let { reference ->

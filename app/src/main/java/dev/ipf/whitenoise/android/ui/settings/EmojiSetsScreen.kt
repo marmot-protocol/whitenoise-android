@@ -39,8 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.mayBeEmojiSetAddress
-import dev.ipf.whitenoise.android.core.resolveEmojiSetAddress
+import dev.ipf.whitenoise.android.core.resolveEmojiSetSearchAddress
 import dev.ipf.whitenoise.android.state.EmojiSetNotice
 import dev.ipf.whitenoise.android.state.EmojiSetsBackend
 import dev.ipf.whitenoise.android.state.EmojiSetsController
@@ -128,9 +127,7 @@ internal fun EmojiSetsScreen(
             onBack = back,
             onSearch = { query ->
                 scope.launch {
-                    val address =
-                        query.takeIf { it.startsWith("30030:") }
-                            ?: query.takeIf(::mayBeEmojiSetAddress)?.let { resolveEmojiSetAddress(it) }
+                    val address = resolveEmojiSetSearchAddress(query)
                     when {
                         address == null -> {
                             lastSearch = query.trim().ifBlank { null }
@@ -144,10 +141,7 @@ internal fun EmojiSetsScreen(
             },
             onShow = { set -> if (onOpenPreview != null) onOpenPreview(set.coordinate) else controller.show(set) },
             previewPage = previewCoordinate != null,
-            onRetryPreview =
-                previewCoordinate?.let { coordinate ->
-                    { scope.launch { controller.preview(coordinate) } }
-                },
+            onRetryPreview = previewCoordinate?.let { c -> { scope.launch { controller.preview(c) } } },
             images = images,
             onInstall = { appState.launchMutation { controller.install() } },
             onCancel = controller::cancelInstall,

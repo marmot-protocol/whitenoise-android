@@ -85,6 +85,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
@@ -601,10 +602,9 @@ private fun MarkdownBlockList(
     // line up with the document's per-block blankLinesBefore entries.
     val grouped = remember(visibleBlocks) { groupMarkdownDetailsBlocksWithSource(visibleBlocks) }
     val groups = grouped.groups
-    // A top-level paragraph that only repeats events the cards show is not
-    // drawn at all, so it leaves no empty line or gap (#3317).
+    // Omit top-level paragraphs that only repeat represented event cards (#3317).
     val skipped =
-        remember(groups, ctx.hiddenEventIds, depth) {
+        remember(groups, ctx.hiddenEventIds, depth, nostrEventRepeatRevision(ctx.hiddenEventIds)) {
             groups.map { group -> depth == 0 && group.onlyRepeatsRepresentedEvents(ctx.hiddenEventIds) }
         }
     val lastDrawnIndex = skipped.lastIndexOf(false)
@@ -1218,16 +1218,13 @@ private fun rememberMarkdownInlineText(
     val chatLinkIds = remember(inlines) { markdownInlineChatLinkGroupIds(inlines) }
     val chatLinkTitles = ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
     val timestampRevision = rememberTimestampRevision(remember(inlines) { markdownInlineTimestamps(inlines) })
-    // A leaf that would be left empty keeps its references: only a top-level
-    // paragraph may disappear, a heading, list item or cell stays readable.
+    // Only top-level paragraphs may disappear; non-empty leaves keep their references.
+    val repeatRev = nostrEventRepeatRevision(ctx.hiddenEventIds)
     val hiddenEventIds =
-        remember(inlines, ctx.hiddenEventIds) {
+        remember(inlines, ctx.hiddenEventIds, repeatRev) {
             ctx.hiddenEventIds.takeUnless { inlines.onlyRepeatsRepresentedEventsCached(it) }.orEmpty()
         }
-    // Links must derive from the content color like every other accent:
-    // colorScheme.primary disappears on the outgoing bubble, whose container
-    // IS primary. Underline alone carries the affordance on both surfaces.
-    return remember(inlines, contentColor, ctx, profileNames, chatLinkTitles, timestampRevision) {
+    return remember(inlines, contentColor, ctx, profileNames, chatLinkTitles, timestampRevision, repeatRev) {
         markdownInlinesToAnnotatedString(
             inlines = inlines,
             codeStyle =

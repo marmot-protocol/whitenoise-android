@@ -36,6 +36,7 @@ private val REPLACEABLE_RANGE = 10_000..19_999
  */
 @Suppress("TooManyFunctions") // Test-only stand-in mirroring MDK's three reference contexts.
 internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
+    /** Decodes [reference] under [context], throwing typed [ReferenceDecodeErrorFfi] on rejection. */
     override fun decode(
         reference: String,
         context: ReferenceContextFfi,
@@ -46,6 +47,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
             ReferenceContextFfi.PROSE -> decodeProse(reference)
         }
 
+    /** Decodes bare hex, `npub`, or `nprofile` under `IDENTITY`, folding foreign families to `Malformed`. */
     private fun decodeIdentity(reference: String): DecodedReferenceFfi {
         if (reference.isEmpty() || reference.length > MAX_REFERENCE_BYTES) failMalformed()
         if (isHex64(reference)) {
@@ -65,6 +67,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         }
     }
 
+    /** Decodes a 32-byte `npub` payload into an identity target. */
     private fun decodeNpub(payload: List<Int>): DecodedReferenceFfi {
         if (payload.size != HASH_BYTES) failMalformed()
         return DecodedReferenceFfi(
@@ -75,6 +78,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         )
     }
 
+    /** Decodes a bounded `nprofile` TLV payload preserving relay hints. */
     private fun decodeNprofile(
         token: String,
         payload: List<Int>,
@@ -90,12 +94,14 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         )
     }
 
+    /** Decodes bare/wrapped hex, `note`, `nevent`, or `naddr` under `EVENT`. */
     private fun decodeEvent(raw: String): DecodedReferenceFfi {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed.length > MAX_REFERENCE_BYTES) failMalformed()
         return decodeEventToken(trimmed.removePrefix(NOSTR_PREFIX))
     }
 
+    /** Decodes explicit NIP-19 references under `PROSE`, rejecting bare or wrapped hex as `Malformed`. */
     private fun decodeProse(raw: String): DecodedReferenceFfi {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed.length > MAX_REFERENCE_BYTES) failMalformed()
@@ -110,6 +116,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         throw worstError(left, right)
     }
 
+    /** Dispatches one stripped event-context token across hex and NIP-19 HRPs. */
     @Suppress("CyclomaticComplexMethod")
     private fun decodeEventToken(token: String): DecodedReferenceFfi {
         if (isHex64(token)) {
@@ -150,6 +157,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         }
     }
 
+    /** Decodes an `nevent` TLV payload preserving relay, author, and kind hints. */
     private fun decodeNevent(payload: List<Int>): DecodedReferenceFfi {
         val fields = parseTlv(payload) ?: failMalformed()
         val id = uniqueField(fields, TLV_SPECIAL, HASH_BYTES)?.toHexString() ?: failMalformed()
@@ -171,6 +179,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         )
     }
 
+    /** Decodes an `naddr` TLV payload enforcing MDK's addressable/replaceable kind admission rule. */
     private fun decodeNaddr(payload: List<Int>): DecodedReferenceFfi {
         val fields = parseTlv(payload) ?: failMalformed()
         val identifier = uniqueField(fields, TLV_SPECIAL)?.decodeUtf8() ?: failMalformed()
@@ -189,12 +198,16 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         )
     }
 
+    /** Throws a bounded `Malformed` error. */
     private fun failMalformed(): Nothing = throw ReferenceDecodeErrorFfi.Malformed()
 
+    /** Throws a bounded `UnsupportedFamily` error. */
     private fun failUnsupported(): Nothing = throw ReferenceDecodeErrorFfi.UnsupportedFamily()
 
+    /** Throws a bounded `SecretRejected` error. */
     private fun failSecret(): Nothing = throw ReferenceDecodeErrorFfi.SecretRejected()
 
+    /** Selects the highest-priority rejection reason (`SecretRejected` > `UnsupportedFamily` > `Malformed`). */
     private fun worstError(
         left: ReferenceDecodeErrorFfi,
         right: ReferenceDecodeErrorFfi,
@@ -207,10 +220,12 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
             else -> ReferenceDecodeErrorFfi.Malformed()
         }
 
+    /** True when [value] is a 64-character ASCII hex string. */
     private fun isHex64(value: String): Boolean =
         value.length == HEX_LENGTH &&
             value.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' }
 
+    /** Decodes a Bech32 [token] and regroups its 5-bit payload into 8-bit bytes. */
     private fun decodeBech32Payload(token: String): Pair<String, List<Int>>? =
         NostrBech32Codec.decode(token)?.let { decoded ->
             NostrBech32Codec
@@ -218,6 +233,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
                 ?.let { bytes -> decoded.hrp to bytes }
         }
 
+    /** Parses a NIP-19 TLV byte sequence into field buckets, or null on truncation. */
     private fun parseTlv(payload: List<Int>): Map<Int, List<List<Int>>>? {
         var offset = 0
         var valid = true
@@ -243,23 +259,27 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
         return fields.takeIf { valid }
     }
 
+    /** Returns the single value for [type], optionally requiring exact [size] bytes, or null. */
     private fun uniqueField(
         fields: Map<Int, List<List<Int>>>,
         type: Int,
         size: Int? = null,
     ): List<Int>? = fields[type]?.singleOrNull()?.takeIf { size == null || it.size == size }
 
+    /** True when optional [type] is absent or occurs once with exactly [size] bytes. */
     private fun optionalFieldIsValid(
         fields: Map<Int, List<List<Int>>>,
         type: Int,
         size: Int,
     ): Boolean = fields[type]?.let { values -> values.size == 1 && values.single().size == size } ?: true
 
+    /** Extracts trimmed non-empty UTF-8 relay hints in encoded order. */
     private fun Map<Int, List<List<Int>>>.relayHints(): List<String> =
         this[TLV_RELAY]
             .orEmpty()
             .mapNotNull { it.decodeUtf8()?.trim()?.takeIf(String::isNotEmpty) }
 
+    /** Strictly decodes UTF-8 bytes or returns null on malformed sequences. */
     private fun List<Int>.decodeUtf8(): String? =
         runCatching {
             Charsets.UTF_8
@@ -270,6 +290,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
                 .toString()
         }.getOrNull()
 
+    /** Encodes unsigned byte values as lowercase hex. */
     private fun List<Int>.toHexString(): String =
         buildString(size * 2) {
             for (byte in this@toHexString) {
@@ -278,6 +299,7 @@ internal class JvmTestMdkReferenceBackend : MdkReferenceTestBackend {
             }
         }
 
+    /** Parses a 4-byte big-endian unsigned integer, or null if wrong length. */
     private fun List<Int>.toUIntBigEndian(): UInt? {
         if (size != KIND_BYTES) return null
         var result = 0u

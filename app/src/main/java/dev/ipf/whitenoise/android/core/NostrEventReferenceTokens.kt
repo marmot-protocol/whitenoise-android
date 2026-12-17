@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.ReferenceContextFfi
 import java.net.URI
 
@@ -15,7 +16,7 @@ private val NIP19_EVENT_SEGMENT =
 
 /**
  * Cache-only event reference extraction for Compose/Main paths. Observes narrow revision buckets
- * and schedules bounded off-main warms for every uncached event and repeat token in [document].
+ * and schedules bounded off-main warms for every uncached event and repeat token in [doc].
  */
 internal fun nostrEventReferencesCachedOrScheduleWarm(doc: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
     val references =
@@ -25,6 +26,15 @@ internal fun nostrEventReferencesCachedOrScheduleWarm(doc: MarkdownDocumentFfi):
         MdkReferenceDecoder.decodeCachedOrScheduleWarm(token, ReferenceContextFfi.PROSE)
     }
     return references
+}
+
+/**
+ * Returns a Compose revision token for repeat-hiding memoizations whenever [hiddenEventIds] is
+ * non-empty, so cold aliases (`nevent`/`note`/`naddr`) recompute once their off-main decode settles.
+ */
+internal fun nostrEventRepeatRevision(hiddenEventIds: Set<String>): Int {
+    if (hiddenEventIds.isEmpty()) return 0
+    return MdkReferenceDecoder.observeProseRevision()
 }
 
 /** Collects every raw event-reference token in [document] (cards and repeat wrappers) for off-main warming. */
@@ -55,6 +65,7 @@ internal fun MarkdownDocumentFfi.onlyRepeatsRepresentedEventsCached(represented:
 internal fun List<MarkdownInlineFfi>.withoutRepeatsOfCached(represented: Set<String>): List<MarkdownInlineFfi> =
     withoutRepeatsOf(represented, ::cachedNostrEventStableId)
 
+/** Walks [document] collecting up to [MAX_CANDIDATE_TOKENS_PER_DOCUMENT] card or repeat tokens. */
 private fun collectCandidateEventTokens(
     document: MarkdownDocumentFfi,
     cardsOnly: Boolean,
@@ -68,6 +79,7 @@ private class CandidateEventTokenWalker(
     private val out: MutableSet<String>,
     private val cardsOnly: Boolean,
 ) {
+    /** Traverses [blocks] until the per-document candidate cap is reached. */
     fun walkBlocks(blocks: List<MarkdownBlockFfi>) {
         for (block in blocks) {
             if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
@@ -75,6 +87,7 @@ private class CandidateEventTokenWalker(
         }
     }
 
+    /** Dispatches one prose container block while skipping code and math literals. */
     private fun walkBlock(block: MarkdownBlockFfi) {
         when (block) {
             is MarkdownBlockFfi.Paragraph -> walkInlines(block.inlines)
@@ -96,6 +109,7 @@ private class CandidateEventTokenWalker(
         }
     }
 
+    /** Traverses [inlines] until the per-document candidate cap is reached. */
     private fun walkInlines(inlines: List<MarkdownInlineFfi>) {
         for (inline in inlines) {
             if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
@@ -103,6 +117,7 @@ private class CandidateEventTokenWalker(
         }
     }
 
+    /** Collects candidate event or repeat tokens from one inline node. */
     private fun walkInline(inline: MarkdownInlineFfi) {
         when (inline) {
             is MarkdownInlineFfi.NostrMention -> addEntity(inline.entity.hrp, inline.entity.bech32)
@@ -123,29 +138,34 @@ private class CandidateEventTokenWalker(
         }
     }
 
-    private fun walkImage(image: MarkdownInlineFfi.Image) {
-        if (cardsOnly) image.webDestinationOrNull()?.let(::addHttpTokens)
-        walkInlines(image.alt)
-    }
-
-    private fun walkAutolink(autolink: MarkdownInlineFfi.Autolink) {
-        if (cardsOnly) autolink.webDestinationOrNull()?.let(::addHttpTokens)
-        if (!cardsOnly) addNostrRepeatToken(autolink.url)
-    }
-
+    /** Extracts HTTP card segments, nostr repeat destinations, and child inline tokens from [link]. */
     private fun walkLink(link: MarkdownInlineFfi.Link) {
         if (cardsOnly) link.webDestinationOrNull()?.let(::addHttpTokens)
         if (!cardsOnly) addNostrRepeatToken(link.dest)
         walkInlines(link.children)
     }
 
+    /** Extracts HTTP card segments and nested alt-text tokens from [image]. */
+    private fun walkImage(image: MarkdownInlineFfi.Image) {
+        if (cardsOnly) image.webDestinationOrNull()?.let(::addHttpTokens)
+        walkInlines(image.alt)
+    }
+
+    /** Extracts HTTP card segments or nostr repeat URLs from [autolink]. */
+    private fun walkAutolink(autolink: MarkdownInlineFfi.Autolink) {
+        if (cardsOnly) autolink.webDestinationOrNull()?.let(::addHttpTokens)
+        if (!cardsOnly) addNostrRepeatToken(autolink.url)
+    }
+
+    /** Adds [bech32] when collecting card targets and [hrp] names a public event. */
     private fun addEntity(
-        hrp: dev.ipf.marmotkit.MarkdownNostrHrpFfi,
+        hrp: MarkdownNostrHrpFfi,
         bech32: String,
     ) {
         if (cardsOnly && hrp.isPublicEventHrp()) out += bech32.trim()
     }
 
+    /** Extracts bounded NIP-19 event segments from an HTTP(S) [destination]. */
     private fun addHttpTokens(destination: String) {
         val uri =
             destination
@@ -162,6 +182,7 @@ private class CandidateEventTokenWalker(
         }
     }
 
+    /** Records a bare repeat-candidate token when [raw] begins with a public event prefix. */
     private fun addNostrRepeatToken(raw: String) {
         val bare = stripEventNostrScheme(raw)
         if (EVENT_ENTITY_PREFIX.containsMatchIn(bare) && bare.length <= MAX_HTTP_DESTINATION_LENGTH) {

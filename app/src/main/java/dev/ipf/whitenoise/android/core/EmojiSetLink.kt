@@ -37,6 +37,12 @@ internal suspend fun resolveEmojiSetAddress(input: String): String? =
         reference.takeIf { (resolved as? NostrEventReference.Address)?.kind == EMOJI_SET_KIND }
     }
 
+/** Resolves a `30030:` coordinate or pasted `naddr1` emoji-set search query off the main thread. */
+internal suspend fun resolveEmojiSetSearchAddress(query: String): String? =
+    query.takeIf { it.startsWith("30030:") }
+        ?: query.takeIf(::mayBeEmojiSetAddress)?.let { resolveEmojiSetAddress(it) }
+
+/** Unwraps an optional `nostr:` or `https://` wrapper and returns a bounded `naddr1` candidate, or null. */
 private fun extractEmojiSetCandidate(input: String): String? {
     val text = input.trim()
     val candidate =

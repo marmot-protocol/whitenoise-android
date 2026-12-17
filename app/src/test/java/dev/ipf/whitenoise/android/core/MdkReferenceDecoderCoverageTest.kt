@@ -74,6 +74,7 @@ class MdkReferenceDecoderCoverageTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
+    /** Cancels the coroutine scope and clears the MDK reference memo between tests. */
     @After
     fun tearDown() {
         scope.cancel()
@@ -166,6 +167,68 @@ class MdkReferenceDecoderCoverageTest {
         }
     }
 
+    /**
+     * Regression for cold aliases of an already-cached event card: when `note` is cached (so
+     * `representedEventIds` does not change) and a cold `nevent` alias of the same event settles
+     * off-main, both standalone duplicate paragraphs and inline repeats recompute and hide it.
+     */
+    @Test
+    fun coldAliasOfCachedCardHidesDuplicateParagraphAndInlineRepeatAfterWarm() {
+        val delegate = JvmTestMdkReferenceBackend()
+        val mainViolations = AtomicInteger(0)
+        val note = nip19("note", EVENT_ID_BYTES)
+        val nevent = nip19("nevent", nip19Tlv(0, EVENT_ID_BYTES) + nip19Tlv(2, AUTHOR_BYTES))
+        MdkReferenceDecoder.withBackendForTest({ ref, ctx ->
+            if (Thread.currentThread() === Looper.getMainLooper().thread) {
+                mainViolations.incrementAndGet()
+                throw AssertionError("decodeReference($ctx) invoked synchronously on Main thread")
+            }
+            delegate.decode(ref, ctx)
+        }) {
+            // Warm ONLY the `note` token off-main so the card is already represented on frame 0 while `nevent` is cold.
+            val warmThread = Thread { NostrEventReferenceDecoder.eventReference(note) }.apply { start() }
+            warmThread.join()
+            assertNull(NostrEventReferenceDecoder.cachedEventReference(nevent))
+
+            val document = aliasRepeatDocument(note, nevent)
+            val record =
+                ConversationCoreRecords.received(
+                    "09".repeat(32),
+                    "nostr:$note\n\nnostr:$nevent\n\nSee nostr:$nevent.",
+                    sender = "06".repeat(32),
+                    groupIdHex = "02".repeat(16),
+                    contentTokens = document,
+                )
+            val appState = emptyAppState()
+            val controller = ConversationController(appState, group("02".repeat(16)))
+            val resolver =
+                NostrEventCardResolver(
+                    parentScope = scope,
+                    readCached = { refs -> refs.map { NostrEventCardState.Loaded(EVENT.toCardModel()) } },
+                    refresh = { NostrEventCardState.Loaded(EVENT.toCardModel()) },
+                )
+            try {
+                composeColdBubbleOnly(appState, controller, resolver, record, document)
+                composeRule.waitUntil(WAIT_MILLIS) {
+                    val inlineUpdated =
+                        composeRule.onAllNodesWithText("See.").fetchSemanticsNodes().isNotEmpty()
+                    val neventNodes =
+                        composeRule
+                            .onAllNodesWithText("nevent1", substring = true, useUnmergedTree = true)
+                            .fetchSemanticsNodes()
+                    inlineUpdated && neventNodes.isEmpty()
+                }
+                composeRule.onNodeWithText(SUMMARY).assertIsDisplayed()
+                composeRule.onNodeWithText("See.").assertIsDisplayed()
+                composeRule.onAllNodesWithText("nevent1", substring = true, useUnmergedTree = true).assertCountEquals(0)
+                assertEquals("zero Main-thread UniFFI calls on cold alias warm", 0, mainViolations.get())
+            } finally {
+                resolver.close()
+                controller.onCleared()
+            }
+        }
+    }
+
     /** Verifies structurally that production decoders delegate to MDK and Main-thread UI stays cache-only. */
     @Test
     fun productionDecodersDelegateToMdkAndUiSourcesNeverInvokeSyncDecodeReference() {
@@ -203,6 +266,10 @@ class MdkReferenceDecoderCoverageTest {
         )
         assertFalse("MarkdownRenderer must use cached gap closing", "withoutRepeatsOf(" in markdownRenderer)
         assertTrue("MarkdownRenderer must call withoutRepeatsOfCached", "withoutRepeatsOfCached(" in markdownRenderer)
+        assertTrue(
+            "MarkdownRenderer must observe prose cache revisions for repeat memoization",
+            "nostrEventRepeatRevision(" in markdownRenderer,
+        )
 
         val shareDialog = appModuleSource("$UI_SRC/share/ShareChatPickerDialog.kt")
         assertFalse("ShareChatPickerDialog must not call sync emojiSetAddress", "emojiSetAddress" in shareDialog)
@@ -210,7 +277,10 @@ class MdkReferenceDecoderCoverageTest {
 
         val emojiScreen = appModuleSource("$UI_SRC/settings/EmojiSetsScreen.kt")
         assertFalse("EmojiSetsScreen must not call sync emojiSetAddress", "emojiSetAddress(" in emojiScreen)
-        assertTrue("EmojiSetsScreen must resolve emoji sets off-main", "resolveEmojiSetAddress(" in emojiScreen)
+        assertTrue(
+            "EmojiSetsScreen must resolve emoji sets off-main",
+            "resolveEmojiSetSearchAddress(" in emojiScreen,
+        )
 
         val cardPresentation = appModuleSource("$STATE_SRC/ConversationEventCardPresentation.kt")
         val needsReadBody = cardPresentation.functionBody("needsEventCardRead")
@@ -261,6 +331,7 @@ class MdkReferenceDecoderCoverageTest {
         }
     }
 
+    /** Asserts that throwing [error] from the backend maps to [expected] for `(context, reference)`. */
     private fun assertMappedBackendError(
         error: ReferenceDecodeErrorFfi,
         expected: MdkReferenceDecodeResult,
@@ -272,6 +343,7 @@ class MdkReferenceDecoderCoverageTest {
         }
     }
 
+    /** Verifies OfficialAccounts avoids synchronous FFI on Main across hex, npub, and uncached nprofile. */
     private fun assertOfficialAccountsZeroMainFfi(
         officialNprofile: String,
         mainViolations: AtomicInteger,
@@ -291,6 +363,7 @@ class MdkReferenceDecoderCoverageTest {
         assertEquals("OfficialAccounts on Main must not call backend", 0, backendCalls.get())
     }
 
+    /** Verifies cold bubble and share-sheet emoji-set detection warm off-main and recompose cleanly. */
     private fun assertColdBubbleAndSharePickerWarmOffMain(
         note: String,
         emojiSet: String,
@@ -332,6 +405,57 @@ class MdkReferenceDecoderCoverageTest {
         }
     }
 
+    /** Composes a single message bubble in isolation for cold-alias repeat regression testing. */
+    @Suppress("LongParameterList")
+    private fun composeColdBubbleOnly(
+        appState: WhiteNoiseAppState,
+        controller: ConversationController,
+        resolver: NostrEventCardResolver,
+        record: dev.ipf.marmotkit.AppMessageRecordFfi,
+        document: MarkdownDocumentFfi,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    BubbleBodyFooterAndRetry(
+                        item = TimelineMessage("msg:${record.messageIdHex}", record, MessageStatus.Received),
+                        record = record,
+                        controller = controller,
+                        appState = appState,
+                        eventCardResolver = resolver,
+                        bodyText = record.plaintext,
+                        bodyMarkdownDocument = document,
+                        deleted = false,
+                        persistedFailure = false,
+                        textSelectionMode = false,
+                        customBubbleColorActive = false,
+                        selectableTextLayoutReporter = { _, _, _ -> },
+                        markdownLinkLayoutReporter = { _, _, _, _ -> },
+                        onCopyMarkdownLink = {},
+                        plainTextSelectionModifier = Modifier,
+                        onPlainTextLayout = {},
+                        selectionWrapper = { content -> content() },
+                        collapsible = false,
+                        replyPreviewPresent = false,
+                        hasMedia = false,
+                        bubbleBackgroundColor = Color.White,
+                        bubbleContentColor = Color.Black,
+                        timestampColor = Color.Gray,
+                        showStatus = false,
+                        editedLabel = null,
+                        onEditedClick = null,
+                        footerOnVisualMedia = false,
+                        footerOnPendingVisual = false,
+                        invalidationWarning = null,
+                        mine = false,
+                        onExpand = {},
+                    )
+                }
+            }
+        }
+    }
+
+    /** Composes a cold event-card bubble alongside a cold emoji-set ShareChatPickerFullScreen. */
     @Suppress("LongParameterList")
     private fun composeColdBubbleAndShareSheet(
         appState: WhiteNoiseAppState,
@@ -394,6 +518,33 @@ class MdkReferenceDecoderCoverageTest {
         }
     }
 
+    /** Builds a three-paragraph document pairing a cached [note] with standalone and inline [nevent] aliases. */
+    private fun aliasRepeatDocument(
+        note: String,
+        nevent: String,
+    ): MarkdownDocumentFfi =
+        MarkdownDocumentFfi(
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, note))),
+                    ),
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NEVENT, nevent))),
+                    ),
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(
+                            MarkdownInlineFfi.Text("See "),
+                            MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NEVENT, nevent)),
+                            MarkdownInlineFfi.Text("."),
+                        ),
+                    ),
+                ),
+            truncated = false,
+            blankLinesBefore = byteArrayOf(0, 1, 1),
+        )
+
+    /** Builds a single-paragraph document containing one `nostr:` note entity. */
     private fun noteDocument(note: String): MarkdownDocumentFfi =
         MarkdownDocumentFfi(
             blocks =

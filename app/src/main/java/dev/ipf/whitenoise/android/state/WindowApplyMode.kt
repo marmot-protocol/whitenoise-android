@@ -224,30 +224,17 @@ internal fun prepareWindowApply(
             }
         }
 
-    val mentionBech32s =
-        buildSet {
-            rows.forEach { row ->
-                addAll(markdownDocumentProfileReferenceBech32s(row.record.contentTokens))
-            }
-        }
-
     return PreparedWindowApply(
         rows = rows,
         mode = mode,
         departedIds = departedIds,
         authoritativeOrder = authoritativeOrder,
         profileIds = profileIds,
-        mentionBech32s = mentionBech32s,
-        eventReferenceTokens = collectWindowEventReferenceTokens(rows),
+        mentionBech32s =
+            rows.flatMapTo(linkedSetOf()) { markdownDocumentProfileReferenceBech32s(it.record.contentTokens) },
+        eventReferenceTokens = rows.flatMapTo(linkedSetOf()) { nostrEventReferenceTokens(it.record.contentTokens) },
     )
 }
-
-private fun collectWindowEventReferenceTokens(rows: List<PreparedWindowRow>): Set<String> =
-    buildSet {
-        rows.forEach { row ->
-            addAll(nostrEventReferenceTokens(row.record.contentTokens))
-        }
-    }
 
 /** A page that holds [messageId] again retires its pending removal, without copying the set for every other row. */
 internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {

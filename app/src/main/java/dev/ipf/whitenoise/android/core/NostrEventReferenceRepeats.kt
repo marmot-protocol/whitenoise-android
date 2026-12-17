@@ -17,6 +17,7 @@ internal fun nostrEventStableId(raw: String): String? =
         .eventReference(stripEventNostrScheme(raw))
         ?.stableId
 
+/** Trims [raw] and strips an optional case-insensitive `nostr:` scheme prefix. */
 internal fun stripEventNostrScheme(raw: String): String {
     val trimmed = raw.trim()
     return if (trimmed.startsWith(NOSTR_SCHEME, ignoreCase = true)) trimmed.drop(NOSTR_SCHEME.length) else trimmed

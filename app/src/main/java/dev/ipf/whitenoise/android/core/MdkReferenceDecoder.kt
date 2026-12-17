@@ -43,6 +43,7 @@ internal sealed interface MdkReferenceDecodeResult {
  * native library in production still surfaces [LinkageError] rather than silently degrading.
  */
 internal interface MdkReferenceTestBackend {
+    /** Decodes [reference] under [context] in local host-JVM unit tests. */
     fun decode(
         reference: String,
         context: ReferenceContextFfi,
@@ -76,10 +77,12 @@ internal object MdkReferenceDecoder {
     private val lock = Any()
     private val cache =
         object : LinkedHashMap<ReferenceCacheKey, MdkReferenceDecodeResult>(32, 0.75f, true) {
+            /** Enforces the bounded [MAX_CACHE_ENTRIES] LRU capacity. */
             override fun removeEldestEntry(eldest: ReferenceCacheEntry?): Boolean = size > MAX_CACHE_ENTRIES
         }
     private val inFlight = LinkedHashSet<ReferenceCacheKey>()
     private val revisionBuckets = Array(REVISION_BUCKETS) { mutableIntStateOf(0) }
+    private val proseRevision = mutableIntStateOf(0)
     private val warmGate = Semaphore(WARM_FANOUT)
     private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val generation = AtomicLong(0L)
@@ -198,6 +201,9 @@ internal object MdkReferenceDecoder {
         }
     }
 
+    /** Observes the shared Compose revision bumped whenever any off-main PROSE decode settles. */
+    fun observeProseRevision(): Int = proseRevision.intValue
+
     /** True when executing on the Android Main looper thread. */
     fun isMainThread(): Boolean {
         val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull() ?: return false
@@ -235,6 +241,7 @@ internal object MdkReferenceDecoder {
         }
     }
 
+    /** Claims and runs at most one bounded off-main warm for [key], bumping Compose revisions on completion. */
     private fun scheduleWarmKey(key: ReferenceCacheKey) {
         val expectedGen = generation.get()
         val claimed =
@@ -265,6 +272,7 @@ internal object MdkReferenceDecoder {
         }
     }
 
+    /** Calls the active native or test decoder and maps typed MDK errors without echoing input. */
     private fun invokeBackend(
         reference: String,
         context: ReferenceContextFfi,
@@ -287,17 +295,25 @@ internal object MdkReferenceDecoder {
             MdkReferenceDecodeResult.Malformed
         }
 
+    /** Reads the Compose revision bucket for [key] so callers recompose when [key] settles. */
     private fun observeRevision(key: ReferenceCacheKey): Int = revisionBuckets[bucketIndex(key)].intValue
 
+    /** Advances [key]'s revision bucket (and [proseRevision] for PROSE entries) on the Main looper. */
     private fun bumpRevisionOnMain(key: ReferenceCacheKey) {
         val index = bucketIndex(key)
+        val isProse = key.context == ReferenceContextFfi.PROSE
+        val bump = {
+            revisionBuckets[index].intValue += 1
+            if (isProse) proseRevision.intValue += 1
+        }
         val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
         if (mainLooper != null) {
-            Handler(mainLooper).post { revisionBuckets[index].intValue += 1 }
+            Handler(mainLooper).post(bump)
         } else {
-            revisionBuckets[index].intValue += 1
+            bump()
         }
     }
 
+    /** Maps [key] into one of the fixed [REVISION_BUCKETS] Compose revision slots. */
     private fun bucketIndex(key: ReferenceCacheKey): Int = key.hashCode() and (REVISION_BUCKETS - 1)
 }
