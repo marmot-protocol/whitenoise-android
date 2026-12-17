@@ -1,0 +1,20 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedVideoPoster.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.videoBubbleSizing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedVideoPoster.kt",
+        "anchor": "fun Modifier.videoBubbleSizing(",
+        "test_ids": [
+          "MED-001",
+          "MED-025",
+          "MED-030",
+          "MED-044"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

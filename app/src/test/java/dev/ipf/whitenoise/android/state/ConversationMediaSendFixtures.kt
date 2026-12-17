@@ -124,6 +124,7 @@ private fun mediaSendAppState(
 ) = WhiteNoiseAppState(
     context = ApplicationProvider.getApplicationContext(),
     marmotIoDispatcher = marmotIoDispatcher,
+    marmotTransferDispatcher = marmotIoDispatcher,
     draftStore = DraftStore(NoOpDraftPersistence),
     accountIdHexResolver = { ACCOUNT_ID },
     accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),

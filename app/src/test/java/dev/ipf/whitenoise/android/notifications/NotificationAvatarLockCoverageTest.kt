@@ -167,11 +167,11 @@ class NotificationAvatarLockCoverageTest {
         assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
         assertTrue("passes lock gate into group loader", "::notificationRemoteAvatarFetchAllowed" in encrypted)
         val downloadBlock = encrypted.substringAfter("GroupAvatarImageLoader")
-        val marmotIndex = downloadBlock.indexOf("marmotIo")
+        val marmotIndex = downloadBlock.indexOf("marmotTransfer")
         val recheckIndex = downloadBlock.indexOf("notificationRemoteAvatarFetchAllowed()", marmotIndex)
         val downloadIndex = downloadBlock.indexOf("downloadGroupBlossomImage(")
         assertTrue(
-            "rechecks lock inside marmotIo immediately before downloadGroupBlossomImage",
+            "rechecks lock inside marmotTransfer immediately before downloadGroupBlossomImage",
             recheckIndex in 0 until downloadIndex,
         )
     }

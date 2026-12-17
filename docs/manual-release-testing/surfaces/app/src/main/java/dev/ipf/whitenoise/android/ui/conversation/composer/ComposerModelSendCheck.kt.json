@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-072"
         ]
+      },
+      {
+        "surface": "ComposerModelSendObserver",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerModelSendCheck.kt",
+        "anchor": "fun ComposerModelSendObserver(",
+        "test_ids": [
+          "CON-072"
+        ]
       }
     ]
   },

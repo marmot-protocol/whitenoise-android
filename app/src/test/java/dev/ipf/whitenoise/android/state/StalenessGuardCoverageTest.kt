@@ -569,8 +569,15 @@ class StalenessGuardCoverageTest {
                 return@mapNotNullTo null
             }
             val suspensionIndex =
-                listOf("withContext(", ".await()", "awaitAll()", "delay(", "marmotIo {")
-                    .map(body::indexOf)
+                listOf(
+                    "withContext(",
+                    ".await()",
+                    "awaitAll()",
+                    "delay(",
+                    "marmotIo {",
+                    "marmotTransfer {",
+                    "marmotTransfer(",
+                ).map(body::indexOf)
                     .filter { it >= 0 }
                     .minOrNull()
                     ?: return@mapNotNullTo null

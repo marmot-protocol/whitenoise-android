@@ -59,9 +59,12 @@ class ComposeHotPathCoverageTest {
         )
         assertFalse(
             "the bar must not read the complete field before creating the editor",
-            "val text = textFieldValue.text" in composer,
+            "val text = textFieldValue.text" in composer || "val textFieldValue by textState.valueState" in composer,
         )
-        assertTrue("the dictation callback receives a live field reader", "draft = { textFieldValue }" in composer)
+        assertTrue(
+            "the dictation callback receives a live field reader",
+            "draft = { textState.valueState.value }" in composer,
+        )
         val action = recovery.functionBody("rememberComposerDictationAction")
         val click = action.indexOf("return {")
         assertTrue("dictation reads the field only after a tap", click >= 0 && action.indexOf("draft()") > click)
