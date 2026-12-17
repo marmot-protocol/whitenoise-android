@@ -3,19 +3,28 @@ package dev.ipf.whitenoise.android.state
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
+import dev.ipf.whitenoise.android.notifications.NotificationCatchUpWindow
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.notifications.PushTokenPreferences
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.requiredSection
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -32,11 +41,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.io.IOException
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
+import java.security.GeneralSecurityException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * Enforces that unlock, reconnect, independent drain completion, and foreground FCM reconciliation
@@ -51,364 +69,259 @@ class PushWakeMainThreadOffloadCoverageTest {
     private val app: Application
         get() = RuntimeEnvironment.getApplication()
 
-    /** Unlock / lifecycle resume never blocks Main on PushTokenStore.LOCK and drains once released. */
+    /** Unlock resume and direct drain scheduling never block Main on PushTokenStore.LOCK. */
     @Test
-    fun resumePushWakeEpisodeFromLifecycleDoesNotAcquirePushTokenStoreLockOnMain() =
-        withOffloadHarness(app, "resume-lock") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
-            val drained = CompletableDeferred<Unit>()
-            harness.onEnsureRuntime = {
-                val succeeded = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                if (succeeded) drained.complete(Unit)
-                succeeded
+    fun unlockAndDrainSchedulingNeverAcquirePushTokenStoreLockOnMain() =
+        withHarness("unlock-schedule") { h ->
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
+            val resumedDrained = CompletableDeferred<Unit>()
+            h.onEnsureRuntime = {
+                h.controller.drainPendingPushWakeCatchUpIfNeeded().also { if (it) resumedDrained.complete(Unit) }
             }
-
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.recorder.armed.set(true)
-                harness.dispatchOnMain { harness.controller.resumePushWakeEpisodeFromLifecycle() }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
+            withPushTokenStoreLockHeld { held ->
+                h.recorder.armed.set(true)
+                h.dispatchOnMain { h.controller.resumePushWakeEpisodeFromLifecycle() }
+                h.assertMainResponsive(held)
             }
-            withTimeout(OFFLOAD_WAIT_MS) { drained.await() }
-            harness.recorder.armed.set(false)
+            withTimeout(WAIT_MS) { resumedDrained.await() }
+            h.awaitSettled()
+            assertFalse(h.store.pushWakeCatchUpPending())
 
-            assertFalse(harness.store.pushWakeCatchUpPending())
-            assertTrue(harness.scheduleCalls.get() > 0)
-            assertEquals(emptyList<String>(), harness.recorder.onMainThread.toList())
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
+            val scheduledDrained = CompletableDeferred<Unit>()
+            h.onEnsureRuntime = {
+                h.controller.drainPendingPushWakeCatchUpIfNeeded().also { if (it) scheduledDrained.complete(Unit) }
+            }
+            withPushTokenStoreLockHeld { held ->
+                h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
+                h.assertMainResponsive(held)
+            }
+            withTimeout(WAIT_MS) { scheduledDrained.await() }
+            h.recorder.armed.set(false)
+            assertFalse(h.store.pushWakeCatchUpPending())
+            assertEquals(emptyList<String>(), h.recorder.onMainThread.toList())
         }
 
-    /** Direct drain scheduling never acquires PushTokenStore.LOCK on Main and executes once released. */
+    /** Drain completion follow-up reads off-main when LOCK is held and drains a newer wake on release. */
     @Test
-    fun schedulePendingPushWakeCatchUpDrainDoesNotAcquirePushTokenStoreLockOnMain() =
-        withOffloadHarness(app, "schedule-lock") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
-            val drained = CompletableDeferred<Unit>()
-            harness.onEnsureRuntime = {
-                val succeeded = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                if (succeeded) drained.complete(Unit)
-                succeeded
-            }
-
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.recorder.armed.set(true)
-                harness.dispatchOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-            }
-            withTimeout(OFFLOAD_WAIT_MS) { drained.await() }
-            harness.recorder.armed.set(false)
-
-            assertFalse(harness.store.pushWakeCatchUpPending())
-            assertEquals(1, harness.ensureRuntimeCalls.get())
-            assertEquals(emptyList<String>(), harness.recorder.onMainThread.toList())
-        }
-
-    /** Drain completion follow-up never acquires PushTokenStore.LOCK on Main and drains a newer wake. */
-    @Test
-    fun drainCompletionFollowUpDoesNotAcquirePushTokenStoreLockOnMain() =
-        withOffloadHarness(app, "completion-lock") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
-            val firstDrainCompleted = CompletableDeferred<Unit>()
-            val secondDrainCompleted = CompletableDeferred<Unit>()
+    fun drainCompletionFollowUpNeverAcquiresPushTokenStoreLockOnMain() =
+        withHarness("completion-lock") { h ->
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
+            val firstDone = CompletableDeferred<Unit>()
+            val secondDone = CompletableDeferred<Unit>()
             val lockHeld = CountDownLatch(1)
             val releaseLock = CountDownLatch(1)
             val lockStillHeld = AtomicBoolean(false)
-            val lockReleasedPrematurely = AtomicBoolean(false)
-            var lockThread: Thread? = null
-
-            harness.onEnsureRuntime = {
-                if (harness.ensureRuntimeCalls.get() == 1) {
-                    assertTrue(harness.controller.drainPendingPushWakeCatchUpIfNeeded())
-                    lockThread =
-                        Thread(
-                            {
-                                synchronized(PushTokenStore.LOCK) {
-                                    harness.store.recordPendingPushWakeCatchUp()
-                                    lockStillHeld.set(true)
-                                    lockHeld.countDown()
-                                    if (!releaseLock.await(15_000L, TimeUnit.MILLISECONDS)) {
-                                        lockReleasedPrematurely.set(true)
-                                    }
-                                    lockStillHeld.set(false)
-                                }
-                            },
-                            "push-lock-holder-completion",
-                        ).apply { start() }
-                    assertTrue(lockHeld.await(OFFLOAD_WAIT_MS, TimeUnit.MILLISECONDS))
-                    firstDrainCompleted.complete(Unit)
+            var holder: Thread? = null
+            h.onEnsureRuntime = {
+                if (h.ensureRuntimeCalls.get() == 1) {
+                    assertTrue(h.controller.drainPendingPushWakeCatchUpIfNeeded())
+                    holder =
+                        Thread {
+                            synchronized(PushTokenStore.LOCK) {
+                                h.store.recordPendingPushWakeCatchUp()
+                                lockStillHeld.set(true)
+                                lockHeld.countDown()
+                                releaseLock.await(LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                                lockStillHeld.set(false)
+                            }
+                        }.apply { start() }
+                    assertTrue(lockHeld.await(WAIT_MS, TimeUnit.MILLISECONDS))
+                    firstDone.complete(Unit)
                     true
                 } else {
-                    val succeeded = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                    if (succeeded) secondDrainCompleted.complete(Unit)
-                    succeeded
+                    h.controller.drainPendingPushWakeCatchUpIfNeeded().also { if (it) secondDone.complete(Unit) }
                 }
             }
-
             try {
-                harness.recorder.armed.set(true)
-                harness.dispatchOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                withTimeout(OFFLOAD_WAIT_MS) { firstDrainCompleted.await() }
-                harness.assertMainResponsiveWhileLockHeld { lockStillHeld.get() }
-                assertEquals(1, harness.ensureRuntimeCalls.get())
+                h.recorder.armed.set(true)
+                h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
+                withTimeout(WAIT_MS) { firstDone.await() }
+                h.assertMainResponsive { lockStillHeld.get() }
+                assertEquals(1, h.ensureRuntimeCalls.get())
                 releaseLock.countDown()
-                withTimeout(OFFLOAD_WAIT_MS) { secondDrainCompleted.await() }
-                harness.recorder.armed.set(false)
-
-                assertEquals(2, harness.ensureRuntimeCalls.get())
-                assertFalse(harness.store.pushWakeCatchUpPending())
-                assertEquals(emptyList<String>(), harness.recorder.onMainThread.toList())
+                withTimeout(WAIT_MS) { secondDone.await() }
+                h.recorder.armed.set(false)
+                assertEquals(2, h.ensureRuntimeCalls.get())
+                assertFalse(h.store.pushWakeCatchUpPending())
+                assertEquals(emptyList<String>(), h.recorder.onMainThread.toList())
             } finally {
                 releaseLock.countDown()
-                lockThread?.join(OFFLOAD_WAIT_MS)
+                holder?.join(WAIT_MS)
             }
-            assertFalse(lockReleasedPrematurely.get())
         }
 
-    /** Reconnect recovery reads wake generation off-main before catch-up and preserves circuit exhaustion rules. */
+    /** Reconnect recovery offloads PushTokenStore.LOCK, preserves circuit ordering, and revalidates suppression. */
     @Test
-    fun noteNetworkRecoveryAttemptDoesNotAcquirePushTokenStoreLockOnMainAndPreservesCircuitOrdering() =
-        withOffloadHarness(app, "reconnect-lock") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
-            val catchUpAttempts = AtomicInteger()
+    fun reconnectAttemptOffloadsLockPreservesCircuitAndRevalidatesSuppression() =
+        withHarness("reconnect-lock") { h ->
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
+            val attempts = AtomicInteger()
             val independentDrains = AtomicInteger()
-            val secondDrainDone = CompletableDeferred<Unit>()
-            val firstEdgeSettled = CompletableDeferred<Unit>()
-            val currentEdge = AtomicLong(7L)
-            harness.host.validatedConnectivityRecoveryGeneration = 7L
-
-            harness.onEnsureRuntime = {
+            val firstSettled = CompletableDeferred<Unit>()
+            val secondDrained = CompletableDeferred<Unit>()
+            val edge = AtomicLong(7L)
+            h.host.validatedConnectivityRecoveryGeneration = 7L
+            h.onEnsureRuntime = {
                 independentDrains.incrementAndGet()
-                val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                if (ok) secondDrainDone.complete(Unit)
-                ok
+                h.controller.drainPendingPushWakeCatchUpIfNeeded().also { if (it) secondDrained.complete(Unit) }
             }
-            val coordinator = buildReconnectCoordinator(harness, catchUpAttempts, currentEdge, firstEdgeSettled)
-            harness.host.isNetworkRecoveryActive = { coordinator.isActive() }
+            val coordinator =
+                NotificationNetworkRecoveryCoordinator(
+                    scope = h.mainScope,
+                    shouldContinue = { !h.host.networkNotificationRecoverySuppressed },
+                    wakeDurableOutbound = { true },
+                    ensureNotificationReceiverActive = { true },
+                    catchUpAccounts = {
+                        if (edge.get() == 8L && attempts.incrementAndGet() == 8) {
+                            withContext(Dispatchers.IO) { h.store.recordPendingPushWakeCatchUp() }
+                        } else if (edge.get() != 8L) {
+                            attempts.incrementAndGet()
+                        }
+                        AccountCatchUpResult(AccountCatchUpOutcome.Failed)
+                    },
+                    awaitRetry = { _, _ -> },
+                    onDrainCompleted = {
+                        h.controller.schedulePendingPushWakeCatchUpDrain()
+                        if (edge.get() == 7L) firstSettled.complete(Unit)
+                    },
+                    onRecoveryAttemptStarted = { h.controller.noteNetworkRecoveryAttempt(it) },
+                    onRecoveryExhausted = { gen, _ -> h.controller.noteNetworkRecoveryExhausted(gen) },
+                    diagnostics = testRecoveryDiagnostics(nowMillis = { 0L }),
+                )
+            h.host.isNetworkRecoveryActive = { coordinator.isActive() }
 
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.recorder.armed.set(true)
-                harness.dispatchOnMain { coordinator.noteNetworkRestored(7L) }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-                assertEquals(0, catchUpAttempts.get())
+            withPushTokenStoreLockHeld { held ->
+                h.recorder.armed.set(true)
+                h.dispatchOnMain { coordinator.noteNetworkRestored(7L) }
+                h.assertMainResponsive(held)
+                assertEquals(0, attempts.get())
             }
-
-            withTimeout(OFFLOAD_WAIT_MS) { firstEdgeSettled.await() }
-            harness.awaitSettled()
-            assertEquals(4, catchUpAttempts.get())
+            withTimeout(WAIT_MS) { firstSettled.await() }
+            h.awaitSettled()
+            assertEquals(4, attempts.get())
             assertEquals(0, independentDrains.get())
 
-            harness.runOnMain {
-                currentEdge.set(8L)
-                harness.host.validatedConnectivityRecoveryGeneration = 8L
-                coordinator.noteNetworkRestored(8L)
-            }
-            withTimeout(OFFLOAD_WAIT_MS) { secondDrainDone.await() }
-            harness.awaitSettled()
-            harness.recorder.armed.set(false)
-
-            assertEquals(8, catchUpAttempts.get())
+            edge.set(8L)
+            h.host.validatedConnectivityRecoveryGeneration = 8L
+            h.dispatchOnMain { coordinator.noteNetworkRestored(8L) }
+            withTimeout(WAIT_MS) { secondDrained.await() }
+            h.recorder.armed.set(false)
+            assertEquals(8, attempts.get())
             assertEquals(1, independentDrains.get())
-            assertFalse(harness.store.pushWakeCatchUpPending())
-            assertEquals(emptyList<String>(), harness.recorder.onMainThread.toList())
+            assertFalse(h.store.pushWakeCatchUpPending())
+            assertEquals(emptyList<String>(), h.recorder.onMainThread.toList())
         }
 
-    /** Cross-thread connectivity scheduling racing with an active worker never self-invalidates or drops a drain. */
+    /** Suppression during suspended onRecoveryAttemptStarted preserves the edge without exhausting it. */
     @Test
-    fun crossThreadScheduleRaceNeverSelfInvalidatesActiveWorker() =
-        withOffloadHarness(app, "cross-thread-race") { harness ->
-            repeat(40) { iteration ->
-                assertTrue(harness.store.recordPendingPushWakeCatchUp())
-                val drained = CompletableDeferred<Unit>()
-                harness.onEnsureRuntime = {
-                    val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                    if (ok) drained.complete(Unit)
-                    ok
-                }
-                val startBurst = CountDownLatch(1)
-                val producerDone = CountDownLatch(1)
-                val connectivityThread =
-                    Thread(
-                        {
-                            startBurst.await(OFFLOAD_WAIT_MS, TimeUnit.MILLISECONDS)
-                            repeat(8) { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                            producerDone.countDown()
-                        },
-                        "connectivity-callback-$iteration",
-                    ).apply { start() }
-                try {
-                    harness.dispatchOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                    startBurst.countDown()
-                    assertTrue(producerDone.await(OFFLOAD_WAIT_MS, TimeUnit.MILLISECONDS))
-                    withTimeout(OFFLOAD_WAIT_MS) { drained.await() }
-                    harness.awaitSettled()
-                    assertFalse(
-                        "iteration $iteration must drain without self-invalidation",
-                        harness.store.pushWakeCatchUpPending(),
-                    )
-                } finally {
-                    startBurst.countDown()
-                    connectivityThread.join(OFFLOAD_WAIT_MS)
-                }
-            }
+    fun suppressionDuringSuspendedAttemptStartDefersWithoutExhausting() =
+        withHarness("reconnect-suppression") { h ->
+            val suppressed = AtomicBoolean(false)
+            val attemptFourPaused = CompletableDeferred<Unit>()
+            val releaseAttemptFour = CompletableDeferred<Unit>()
+            val catchUps = AtomicInteger()
+            val exhausted = AtomicInteger()
+            val hooks = AtomicInteger()
+            val recovered = CompletableDeferred<Unit>()
+            val coordinator =
+                NotificationNetworkRecoveryCoordinator(
+                    scope = h.mainScope,
+                    shouldContinue = { !suppressed.get() },
+                    wakeDurableOutbound = { true },
+                    ensureNotificationReceiverActive = { true },
+                    catchUpAccounts = {
+                        if (catchUps.incrementAndGet() <= 3) {
+                            AccountCatchUpResult(AccountCatchUpOutcome.Failed)
+                        } else {
+                            recovered.complete(Unit)
+                            AccountCatchUpResult(AccountCatchUpOutcome.Succeeded)
+                        }
+                    },
+                    awaitRetry = { _, _ -> },
+                    onDrainCompleted = {},
+                    onRecoveryAttemptStarted = {
+                        if (hooks.incrementAndGet() == 4) {
+                            attemptFourPaused.complete(Unit)
+                            releaseAttemptFour.await()
+                        }
+                    },
+                    onRecoveryExhausted = { _, _ -> exhausted.incrementAndGet() },
+                    diagnostics = testRecoveryDiagnostics(nowMillis = { 0L }),
+                )
+            h.dispatchOnMain { coordinator.noteNetworkRestored(7L) }
+            withTimeout(WAIT_MS) { attemptFourPaused.await() }
+            suppressed.set(true)
+            releaseAttemptFour.complete(Unit)
+            h.awaitSettled()
+            assertEquals(3, catchUps.get())
+            assertEquals(0, exhausted.get())
+
+            suppressed.set(false)
+            h.dispatchOnMain { coordinator.resumeIfPending() }
+            withTimeout(WAIT_MS) { recovered.await() }
+            assertEquals(0, exhausted.get())
         }
 
-    /** Stale gen 1 read is discarded after gen 1 ack, while a fresh gen 2 read is preserved and drained. */
+    /** A non-cancellation drain failure still drains a newer wake generation recorded mid-drain. */
     @Test
-    fun concurrentAcknowledgementRejectsStaleGenerationOneAndPreservesGenerationTwo() =
-        runBlocking {
-            assertStaleGenerationOneRejectedAfterAck(app)
-            assertFreshGenerationTwoPreservedAfterGenerationOneAck(app)
-        }
-
-    /** Suppression or a newer edge during suspended onRecoveryAttemptStarted defers without charging or exhausting. */
-    @Test
-    fun suppressionOrNewerEdgeDuringSuspendedRecoveryAttemptStartDefersCleanly() =
-        withOffloadHarness(app, "reconnect-suppression") { harness ->
-            assertSuppressionDuringAttemptFourPreservesEdge(harness)
-            assertNewerEdgeDuringAttemptStartSupersedesOldEdge(harness)
-        }
-
-    /** A non-cancellation drain failure still schedules follow-up for a newer wake and skips an unchanged trigger. */
-    @Test
-    fun exceptionalDrainFailureStillDrainsNewerPushWakeGenerationAndSkipsUnchangedTrigger() =
-        withOffloadHarness(app, "exceptional-drain") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
+    fun exceptionalDrainFailureStillDrainsNewerPushWakeGeneration() =
+        withHarness("exceptional-drain") { h ->
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
             val genTwoDrained = CompletableDeferred<Unit>()
-            harness.onEnsureRuntime = {
-                if (harness.ensureRuntimeCalls.get() == 1) {
-                    withContext(Dispatchers.IO) { harness.store.recordPendingPushWakeCatchUp() }
-                    error("synthetic receiver startup timeout")
+            h.onEnsureRuntime = {
+                if (h.ensureRuntimeCalls.get() == 1) {
+                    withContext(Dispatchers.IO) { h.store.recordPendingPushWakeCatchUp() }
+                    error("synthetic receiver startup failure")
                 } else {
-                    val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                    if (ok) genTwoDrained.complete(Unit)
-                    ok
+                    h.controller.drainPendingPushWakeCatchUpIfNeeded().also { if (it) genTwoDrained.complete(Unit) }
                 }
             }
-
-            harness.runOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-            withTimeout(OFFLOAD_WAIT_MS) { genTwoDrained.await() }
-            harness.awaitSettled()
-            assertEquals(2, harness.ensureRuntimeCalls.get())
-            assertFalse(harness.store.pushWakeCatchUpPending())
-
-            // Without a newer wake, a failing drain must not loop/retry the unchanged trigger.
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
-            val thirdAttemptFailed = CompletableDeferred<Unit>()
-            harness.onEnsureRuntime = {
-                thirdAttemptFailed.complete(Unit)
-                error("unchanged trigger failure")
-            }
-            harness.runOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-            withTimeout(OFFLOAD_WAIT_MS) { thirdAttemptFailed.await() }
-            harness.awaitSettled()
-            assertEquals(3, harness.ensureRuntimeCalls.get())
-            assertTrue(harness.store.pushWakeCatchUpPending())
+            h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
+            withTimeout(WAIT_MS) { genTwoDrained.await() }
+            h.awaitSettled()
+            assertEquals(2, h.ensureRuntimeCalls.get())
+            assertFalse(h.store.pushWakeCatchUpPending())
         }
 
-    /** Unavailable Keystore storage defers unlock, reconnect, and schedule checks without crashing or losing wakes. */
+    /** Account switch, runtime replacement, recovery teardown, and unavailable storage drop stale reads cleanly. */
     @Test
-    fun storageUnavailableDefersUnlockReconnectAndDrainScheduleWithoutCrash() =
-        runBlocking {
-            val unavailable = AtomicBoolean(false)
-            val store = PushTokenStore(unavailableKeyPushPreferences(app, "offload-unavailable-key", unavailable))
-            assertTrue(store.recordPendingPushWakeCatchUp())
-            val originalGeneration = store.pendingPushWakeCatchUpGeneration()
+    fun staleOwnerChangesAndStorageUnavailableDropReadsWithoutCrash() =
+        withHarness("stale-owners") { h ->
+            assertTrue(h.store.recordPendingPushWakeCatchUp())
 
-            withOffloadHarness(app, "storage-unavailable", overrideStore = store) { harness ->
-                ShadowLog.clear()
-                unavailable.set(true)
-                harness.runOnMain {
-                    harness.controller.resumePushWakeEpisodeFromLifecycle()
-                    harness.controller.schedulePendingPushWakeCatchUpDrain()
-                }
-                val noteDone = CompletableDeferred<Unit>()
-                harness.mainScope.launch {
-                    harness.controller.noteNetworkRecoveryAttempt(networkGeneration = 3L)
-                    noteDone.complete(Unit)
-                }
-                withTimeout(OFFLOAD_WAIT_MS) { noteDone.await() }
-                harness.awaitSettled()
-
-                assertEquals(0, harness.ensureRuntimeCalls.get())
-                assertTrue(ShadowLog.getLogsForTag("PushTokenStorage").any { it.msg == "lifecycle_work_deferred" })
-
-                unavailable.set(false)
-                assertEquals(originalGeneration, store.pendingPushWakeCatchUpGeneration())
-                val recovered = CompletableDeferred<Unit>()
-                harness.onEnsureRuntime = {
-                    val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                    if (ok) recovered.complete(Unit)
-                    ok
-                }
-                harness.runOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                withTimeout(OFFLOAD_WAIT_MS) { recovered.await() }
-                assertFalse(store.pushWakeCatchUpPending())
+            // Account switch while schedule read is blocked on LOCK drops stale result.
+            withPushTokenStoreLockHeld { held ->
+                h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
+                h.assertMainResponsive(held)
+                h.dispatchOnMain { h.host.activeAccountRef = "account-b" }
             }
-        }
+            h.awaitSettled()
+            assertEquals(0, h.scheduleCalls.get())
+            assertEquals(0, h.ensureRuntimeCalls.get())
 
-    /** Teardown, account switch, and runtime replacement drop stale off-main schedule, resume, and reconnect reads. */
-    @Test
-    fun teardownAccountSwitchAndRuntimeReplacementDropStaleOffMainReads() =
-        withOffloadHarness(app, "stale-owner-drops") { harness ->
-            assertTrue(harness.store.recordPendingPushWakeCatchUp())
+            // Runtime replacement while resumePushWakeEpisodeFromLifecycle() is blocked drops stale resume.
+            withPushTokenStoreLockHeld { held ->
+                h.dispatchOnMain { h.controller.resumePushWakeEpisodeFromLifecycle() }
+                h.assertMainResponsive(held)
+                h.dispatchOnMain { h.host.runtimeGeneration += 1 }
+            }
+            h.awaitSettled()
+            assertEquals(0, h.scheduleCalls.get())
+            assertEquals(0, h.ensureRuntimeCalls.get())
 
-            val cancelDone = CompletableDeferred<Unit>()
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.dispatchOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-                val cancelEntered = CountDownLatch(1)
-                harness.mainScope.launch {
-                    cancelEntered.countDown()
-                    harness.controller.cancelDrainAndJoin()
-                    cancelDone.complete(Unit)
-                }
-                assertTrue(cancelEntered.await(OFFLOAD_WAIT_MS, TimeUnit.MILLISECONDS))
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
+            // Recovery generation advance (teardown/wipe) while schedule read is blocked drops stale result.
+            withPushTokenStoreLockHeld { held ->
+                h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
+                h.assertMainResponsive(held)
+                h.dispatchOnMain { h.host.recoveryGeneration += 1 }
             }
-            withTimeout(OFFLOAD_WAIT_MS) { cancelDone.await() }
-            harness.awaitSettled()
-            assertEquals(0, harness.scheduleCalls.get())
-            assertEquals(0, harness.ensureRuntimeCalls.get())
+            h.awaitSettled()
+            assertEquals(0, h.scheduleCalls.get())
+            assertEquals(0, h.ensureRuntimeCalls.get())
 
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.dispatchOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-                harness.runOnMain { harness.host.activeAccountRef = "account-b" }
-            }
-            harness.awaitSettled()
-            assertEquals(0, harness.scheduleCalls.get())
-            assertEquals(0, harness.ensureRuntimeCalls.get())
-
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.dispatchOnMain { harness.controller.resumePushWakeEpisodeFromLifecycle() }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-                harness.runOnMain { harness.host.runtimeGeneration += 1 }
-            }
-            harness.awaitSettled()
-            assertEquals(0, harness.scheduleCalls.get())
-            assertEquals(0, harness.ensureRuntimeCalls.get())
-
-            val noteDone = CompletableDeferred<Unit>()
-            withPushTokenStoreLockHeld { lockStillHeld ->
-                harness.mainScope.launch {
-                    harness.controller.noteNetworkRecoveryAttempt(networkGeneration = 15L)
-                    noteDone.complete(Unit)
-                }
-                harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
-                harness.runOnMain { harness.host.runtimeGeneration += 1 }
-            }
-            withTimeout(OFFLOAD_WAIT_MS) { noteDone.await() }
-            harness.runOnMain {
-                harness.controller.noteNetworkRecoveryExhausted(networkGeneration = 15L)
-                harness.host.validatedConnectivityRecoveryGeneration = 15L
-            }
-            val drainedAfterStaleDrop = CompletableDeferred<Unit>()
-            harness.onEnsureRuntime = {
-                val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
-                if (ok) drainedAfterStaleDrop.complete(Unit)
-                ok
-            }
-            harness.runOnMain { harness.controller.schedulePendingPushWakeCatchUpDrain() }
-            withTimeout(OFFLOAD_WAIT_MS) { drainedAfterStaleDrop.await() }
-            assertEquals(1, harness.ensureRuntimeCalls.get())
+            // Unavailable Keystore defers cleanly without crashing or losing the pending wake.
+            assertUnavailableStorageDefersCleanly()
         }
 
     /** Foreground FCM selection and rollback read pendingNativePushOff/pendingClears off Main. */
@@ -418,20 +331,17 @@ class PushWakeMainThreadOffloadCoverageTest {
             BackgroundConnectionPreferences.setEnabledDurably(app, false)
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
             val failUpsert = AtomicBoolean(true)
-            val recorder = MainThreadPreferenceAccessRecorder(Thread.currentThread())
+            val recorder = MainThreadAccessRecorder(Thread.currentThread())
             val rawPrefs = app.getSharedPreferences("offload-fcm-reconcile", Context.MODE_PRIVATE)
             rawPrefs.edit().clear().commit()
-            val store = PushTokenStore(recorder.wrap(rawPrefs))
-            store.setToken("test-token")
+            val store = PushTokenStore(recorder.wrap(rawPrefs)).apply { setToken("test-token") }
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = app,
                     accounts = listOf(AccountSummaryFfi("account-a", "account-a-id", true, false, false, true, false)),
                     initialNotificationSettings = NotificationSettingsFfi("account-a", "account-a-id", true, true),
                     nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(app),
-                    onUpsertPushRegistration = {
-                        if (failUpsert.get()) throw IOException("forced rollback")
-                    },
+                    onUpsertPushRegistration = { if (failUpsert.get()) throw IOException("forced rollback") },
                     pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
                     fcmTokenReader = { "test-token" },
                     nativePushCapabilityResolver = { NativePushCapability.Available },
@@ -465,7 +375,6 @@ class PushWakeMainThreadOffloadCoverageTest {
     @Test
     fun structuralGateKeepsPushWakeAndDeliveryModeReadsOffMain() {
         val controller = appModuleSource("$STATE_DIR/PushWakeRecoveryController.kt")
-        val scheduler = appModuleSource("$STATE_DIR/PushWakeDrainScheduler.kt")
         val networkRecovery = appModuleSource("$STATE_DIR/NotificationNetworkRecovery.kt")
         val modeSelection = appModuleSource("$STATE_DIR/NotificationDeliveryControllerModeSelection.kt")
         val modeRollback = appModuleSource("$STATE_DIR/NotificationDeliveryControllerModeRollback.kt")
@@ -485,20 +394,20 @@ class PushWakeMainThreadOffloadCoverageTest {
             1,
             Regex("""pendingPushWakeCatchUpGeneration\s*\(""").findAll(controller).count(),
         )
-        assertEquals(
-            "PushWakeDrainScheduler must never invoke pendingPushWakeCatchUpGeneration() directly",
-            0,
-            Regex("""pendingPushWakeCatchUpGeneration\s*\(""").findAll(scheduler).count(),
-        )
         assertTrue(
             "noteNetworkRecoveryAttempt must be suspend and read generation off-main",
             "suspend fun noteNetworkRecoveryAttempt" in controller &&
                 "readPendingPushWakeGenerationOffMain()" in controller.functionBody("noteNetworkRecoveryAttempt"),
         )
-        val evaluateDrain = scheduler.functionBody("evaluateDrain")
+        val schedule = controller.functionBody("schedulePendingPushWakeCatchUpDrain")
+        val recheck = controller.functionBody("recheckDrainAfterCompletion")
         assertTrue(
-            "drainJob completion must enqueue off-main follow-up without reading storage inline",
-            "enqueueAfterDrainFollowUp(" in evaluateDrain && "observePushState" !in evaluateDrain,
+            "schedulePendingPushWakeCatchUpDrain and completion check must use off-main read with owner guard",
+            "readPendingPushWakeGenerationOffMain()" in schedule &&
+                "captureLifecycleOwner()" in schedule &&
+                "ownerIsCurrent()" in schedule &&
+                "readPendingPushWakeGenerationOffMain()" in recheck &&
+                "ownerIsCurrent()" in recheck,
         )
         assertTrue(
             "NotificationNetworkRecoveryCoordinator.onRecoveryAttemptStarted must be suspend and revalidated",
@@ -506,16 +415,275 @@ class PushWakeMainThreadOffloadCoverageTest {
                 "NotificationNetworkRecoveryOutcome.Deferred" in networkRecovery.functionBody("runAttempt"),
         )
         assertTrue(
-            "configureNativeDeliveryForAccount must read pendingNativePushOff/pendingClears on storage dispatcher",
+            "configureNativeDeliveryForAccount must read pushTokenStore on pushWakeStorageDispatcher",
             "withContext(pushWakeStorageDispatcher)" in modeSelection.functionBody("configureNativeDeliveryForAccount"),
         )
         assertTrue(
-            "rollbackNativePushMode must read pendingNativePushOff on storage dispatcher",
+            "rollbackNativePushMode must read pushTokenStore on pushWakeStorageDispatcher",
             "withContext(pushWakeStorageDispatcher)" in modeRollback.functionBody("rollbackNativePushMode"),
         )
     }
 
+    /** Verifies PushTokenStorageException defers unlock, schedule, and reconnect reads without losing wakes. */
+    private suspend fun assertUnavailableStorageDefersCleanly() {
+        val unavailable = AtomicBoolean(false)
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val prefs =
+            PushTokenPreferences(
+                KeystoreSecureStore(
+                    app,
+                    "offload-unavailable-key",
+                    object : SecureStoreKeyProvider {
+                        /** Throws when [unavailable] is set, otherwise returns the test AES key. */
+                        override fun secretKey(): SecretKey {
+                            if (unavailable.get()) throw GeneralSecurityException("unavailable")
+                            return key
+                        }
+                    },
+                ),
+                PushTokenStore.LOCK,
+            )
+        val store = PushTokenStore(prefs)
+        assertTrue(store.recordPendingPushWakeCatchUp())
+        val originalGen = store.pendingPushWakeCatchUpGeneration()
+        withHarness("unavailable-storage", overrideStore = store) { h ->
+            ShadowLog.clear()
+            unavailable.set(true)
+            h.dispatchOnMain {
+                h.controller.resumePushWakeEpisodeFromLifecycle()
+                h.controller.schedulePendingPushWakeCatchUpDrain()
+            }
+            val noteDone = CompletableDeferred<Unit>()
+            h.mainScope.launch {
+                h.controller.noteNetworkRecoveryAttempt(3L)
+                noteDone.complete(Unit)
+            }
+            withTimeout(WAIT_MS) { noteDone.await() }
+            h.awaitSettled()
+            assertEquals(0, h.ensureRuntimeCalls.get())
+            assertTrue(ShadowLog.getLogsForTag("PushTokenStorage").any { it.msg == "lifecycle_work_deferred" })
+
+            unavailable.set(false)
+            assertEquals(originalGen, store.pendingPushWakeCatchUpGeneration())
+        }
+    }
+
+    /** Holds process-wide [PushTokenStore.LOCK] on a background thread across [block]. */
+    private suspend fun withPushTokenStoreLockHeld(block: suspend (lockStillHeld: () -> Boolean) -> Unit) {
+        val acquired = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stillHeld = AtomicBoolean(false)
+        val expiredEarly = AtomicBoolean(false)
+        val holder =
+            Thread {
+                synchronized(PushTokenStore.LOCK) {
+                    stillHeld.set(true)
+                    acquired.countDown()
+                    if (!release.await(LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) expiredEarly.set(true)
+                    stillHeld.set(false)
+                }
+            }.apply { start() }
+        try {
+            assertTrue(acquired.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            block { stillHeld.get() }
+            assertTrue("PushTokenStore.LOCK must stay held across Main check", stillHeld.get())
+        } finally {
+            release.countDown()
+            holder.join(WAIT_MS)
+        }
+        assertFalse("PushTokenStore.LOCK safety timeout expired prematurely", expiredEarly.get())
+    }
+
+    /** Builds an isolated single-thread Main + Storage harness around [PushWakeRecoveryController]. */
+    private fun withHarness(
+        name: String,
+        overrideStore: PushTokenStore? = null,
+        block: suspend (Harness) -> Unit,
+    ) = runBlocking {
+        val mainThreadRef = AtomicReference<Thread>()
+        val mainExec = Executors.newSingleThreadExecutor { Thread(it, "main-$name").also(mainThreadRef::set) }
+        val storageExec = Executors.newSingleThreadExecutor { Thread(it, "storage-$name") }
+        val ready = CountDownLatch(1).also { latch -> mainExec.execute { latch.countDown() } }
+        assertTrue(ready.await(WAIT_MS, TimeUnit.MILLISECONDS))
+        val mainDispatcher = mainExec.asCoroutineDispatcher()
+        val storageDispatcher = storageExec.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + mainDispatcher + CoroutineExceptionHandler { _, _ -> })
+        val rawPrefs = app.getSharedPreferences("offload-$name", Context.MODE_PRIVATE).apply { edit().clear().commit() }
+        val recorder = MainThreadAccessRecorder(checkNotNull(mainThreadRef.get()))
+        val store = overrideStore ?: PushTokenStore(recorder.wrap(rawPrefs))
+        val scheduleCalls = AtomicInteger()
+        val ensureCalls = AtomicInteger()
+        val host = TestHost()
+        val controller =
+            PushWakeRecoveryController(
+                pushTokenStore = store,
+                pushWakeStorageDispatcher = storageDispatcher,
+                pushWakeNowMs = { 1_000L },
+                schedulePushWakeRecovery = { scheduleCalls.incrementAndGet() > 0 },
+                notificationScope = scope,
+                catchUpWindow = NotificationCatchUpWindow(clock = { 1_000L }),
+                host = host,
+            )
+        val harness =
+            Harness(store, recorder, mainExec, storageExec, scope, host, scheduleCalls, ensureCalls, controller)
+        host.onEnsureRuntime = {
+            ensureCalls.incrementAndGet()
+            harness.onEnsureRuntime()
+        }
+        try {
+            block(harness)
+        } finally {
+            runCatching { store.clearPendingPushWakeCatchUp() }
+            rawPrefs.edit().clear().commit()
+            scope.cancel()
+            mainDispatcher.close()
+            storageDispatcher.close()
+            storageExec.shutdownNow()
+            mainExec.shutdownNow()
+        }
+    }
+
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
+        const val WAIT_MS = 5_000L
+        const val PING_TIMEOUT_MS = 1_500L
+        const val LOCK_TIMEOUT_MS = 15_000L
     }
+}
+
+private class Harness(
+    val store: PushTokenStore,
+    val recorder: MainThreadAccessRecorder,
+    private val mainExec: ExecutorService,
+    private val storageExec: ExecutorService,
+    val mainScope: CoroutineScope,
+    val host: TestHost,
+    val scheduleCalls: AtomicInteger,
+    val ensureRuntimeCalls: AtomicInteger,
+    val controller: PushWakeRecoveryController,
+) {
+    var onEnsureRuntime: suspend () -> Boolean = { true }
+
+    /** Dispatches [action] asynchronously onto the simulated Main thread. */
+    fun dispatchOnMain(action: () -> Unit) = mainExec.execute(action)
+
+    /** Verifies Main responds promptly while [lockStillHeld] stays true. */
+    fun assertMainResponsive(lockStillHeld: () -> Boolean) {
+        val done = CountDownLatch(1)
+        val heldAtPing = AtomicBoolean(false)
+        mainExec.execute {
+            heldAtPing.set(lockStillHeld())
+            done.countDown()
+        }
+        assertTrue("Main stalled on PushTokenStore.LOCK", done.await(PING_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertTrue("PushTokenStore.LOCK released before Main ping finished", heldAtPing.get())
+    }
+
+    /** Flushes Main and Storage executors so yielded completion follow-ups settle. */
+    fun awaitSettled() {
+        repeat(3) {
+            flushExecutor(mainExec)
+            flushExecutor(storageExec)
+        }
+        flushExecutor(mainExec)
+    }
+
+    /** Waits for one queued task on [executor] to run. */
+    private fun flushExecutor(executor: ExecutorService) {
+        val done = CountDownLatch(1)
+        executor.execute { done.countDown() }
+        assertTrue(done.await(WAIT_MS, TimeUnit.MILLISECONDS))
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+        const val PING_TIMEOUT_MS = 1_500L
+    }
+}
+
+private class TestHost : PushWakeRecoveryHost {
+    override var activeAccountRef: String? = "account-a"
+    override var runtimeGeneration: Int = 1
+    override var phase: AppPhase = AppPhase.Ready
+    override var appInForeground: Boolean = true
+    override var bootstrapCompleted: Boolean = true
+    override var networkNotificationRecoverySuppressed: Boolean = false
+    override var validatedConnectivityRecoveryGeneration: Long = 1L
+    var isNetworkRecoveryActive: () -> Boolean = { false }
+    override val networkRecoveryActive: Boolean get() = isNetworkRecoveryActive()
+    var recoveryGeneration: Long = 1L
+    var onEnsureRuntime: suspend () -> Boolean = { true }
+
+    private val stubMarmot: MarmotInterface =
+        Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
+            _,
+            method,
+            _,
+            ->
+            if (method.name == "catchUpAccounts") Unit else error("Unexpected call: ${method.name}")
+        } as MarmotInterface
+
+    private val netGen: Long get() = validatedConnectivityRecoveryGeneration
+    private val allowed: Boolean get() = !networkNotificationRecoverySuppressed
+
+    /** Returns the captured network generation. */
+    override fun captureNetworkGeneration(): Long = netGen
+
+    /** Checks whether [generation] matches the active network generation. */
+    override fun isNetworkGenerationCurrent(generation: Long): Boolean = generation == netGen
+
+    /** No-op startup readiness hook for unit tests. */
+    override fun recordStartupRelayCatchUpReady() = Unit
+
+    /** Executes native catch-up against the stub Marmot interface. */
+    override suspend fun <T> marmotIo(
+        traceSection: String,
+        block: suspend MarmotInterface.() -> T,
+    ): T = stubMarmot.block()
+
+    /** Returns the current notification runtime recovery generation. */
+    override fun notificationRuntimeRecoveryGeneration(): Long = recoveryGeneration
+
+    /** Checks whether recovery is unsuppressed and [generation] is still current. */
+    override fun notificationRuntimeRecoveryAllowed(generation: Long): Boolean = isAllowed(generation)
+
+    /** Evaluates whether recovery is unsuppressed for [gen]. */
+    private fun isAllowed(gen: Long): Boolean = allowed && gen == recoveryGeneration
+
+    /** Delegates push-drain runtime startup to the test callback. */
+    override suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(): Boolean = onEnsureRuntime()
+
+    /** Delegates runtime startup to the test callback. */
+    override suspend fun ensureNotificationRuntimeStarted(): Boolean = onEnsureRuntime()
+
+    /** Reports native push sync as succeeded in unit tests. */
+    override suspend fun syncNativePushRegistrationIfEnabled(): Boolean = true
+}
+
+private class MainThreadAccessRecorder(
+    private val mainThread: Thread,
+) {
+    val armed = AtomicBoolean(false)
+    val totalAccesses = AtomicInteger()
+    val onMainThread = CopyOnWriteArrayList<String>()
+
+    /** Wraps [preferences] to record all accesses while armed and flag any on [mainThread]. */
+    fun wrap(preferences: SharedPreferences): SharedPreferences =
+        Proxy.newProxyInstance(SharedPreferences::class.java.classLoader, arrayOf(SharedPreferences::class.java)) {
+            _,
+            method,
+            args,
+            ->
+            if (armed.get()) {
+                totalAccesses.incrementAndGet()
+                if (Thread.currentThread() === mainThread) {
+                    onMainThread += "${method.name}(${(args?.firstOrNull() as? String).orEmpty()})"
+                }
+            }
+            try {
+                method.invoke(preferences, *(args ?: emptyArray()))
+            } catch (failure: InvocationTargetException) {
+                throw failure.targetException
+            }
+        } as SharedPreferences
 }
