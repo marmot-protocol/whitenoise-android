@@ -59,12 +59,26 @@ internal object DictationDiagnostics {
 
     /**
      * Drains queued dictation diagnostic writes and deletes `noBackupFilesDir/dictation-diagnostics` from disk,
-     * including when no recorder is attached in this process (#5398).
+     * falling back to direct symlink-safe removal if unattached or if the writer barrier fails (#5398).
      */
     fun wipe(noBackupFilesDir: File): Boolean {
-        val clearedRecorder = recorder?.wipe() ?: false
-        val clearedDir = deleteDirectorySafely(File(noBackupFilesDir, DICTATION_DIAGNOSTICS_DIRECTORY))
-        return clearedRecorder || clearedDir
+        val activeRecorder = recorder
+        val recorderResult = runCatching { activeRecorder?.wipe() ?: false }
+        val directory = File(noBackupFilesDir, DICTATION_DIAGNOSTICS_DIRECTORY)
+        val directResult =
+            runCatching {
+                if (activeRecorder == null || recorderResult.isFailure || directory.exists()) {
+                    deleteDirectorySafely(directory)
+                } else {
+                    false
+                }
+            }
+        val failure = recorderResult.exceptionOrNull() ?: directResult.exceptionOrNull()
+        if (failure != null) {
+            directResult.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            throw failure
+        }
+        return recorderResult.getOrThrow() || directResult.getOrThrow()
     }
 }
 

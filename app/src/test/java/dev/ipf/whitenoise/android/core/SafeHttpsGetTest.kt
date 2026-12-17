@@ -413,6 +413,7 @@ class SafeHttpsGetTest {
     // ---- DNS-rebinding pin (#982): the connection dials the vetted IP while
     // ---- SNI / Host / certificate verification keep the original hostname.
 
+    /** Verifies pinned connections default to the generic User-Agent and always restore the pinned Host header. */
     @Test
     fun pinnedConnectionSetsGenericDefaultUserAgentAndRestoresHost() {
         val address = InetAddress.getByName("203.0.113.7")
@@ -445,6 +446,7 @@ class SafeHttpsGetTest {
         assertFalse("host" in recorded.recordedHeaders)
     }
 
+    /** Verifies blank User-Agent overrides fall back to the generic default while non-blank headers pass through. */
     @Test
     fun pinnedConnectionReplacesBlankUserAgentAndPreservesExplicitHeader() {
         val address = InetAddress.getByName("203.0.113.7")

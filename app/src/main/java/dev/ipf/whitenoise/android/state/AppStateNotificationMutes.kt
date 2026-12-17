@@ -209,7 +209,8 @@ internal suspend fun WhiteNoiseAppState.retainProfileAlertsForAccounts(
                     canRetain = canRetain,
                 )
             }.getOrDefault(false)
-        val saved = alertsSaved && ownersSaved
+        val deviceResidueCleared = reconcilePendingLastAccountDeviceResidue(accounts, canRetain)
+        val saved = alertsSaved && ownersSaved && deviceResidueCleared
         if (!saved) appStateDebug { "profile alert preference retention failed; retry on the next account refresh" }
         saved
     }

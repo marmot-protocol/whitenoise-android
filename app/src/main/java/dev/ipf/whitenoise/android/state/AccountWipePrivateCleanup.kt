@@ -249,7 +249,11 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 }
             }
         }
-    if (!recorded) discardRejectedSharedPlaintextWipe(accountRef, retireSession)
+    if (!recorded) {
+        discardRejectedSharedPlaintextWipe(accountRef, retireSession)
+    } else {
+        markLastAccountDeviceResiduePending()
+    }
     return recorded
 }
 

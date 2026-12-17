@@ -81,7 +81,7 @@ internal enum class DmCreationOutcome { START, SUCCESS, FAILURE, CANCELLED, REPL
 
 /** One transient screen/recipient interaction, with no identity-bearing or persisted correlation key. */
 internal class DmCreationInteraction(
-    private val emit: (Map<String, Any>) -> Unit = DmCreationDiagnostics::record,
+    private val emit: (Map<String, Any>) -> Unit = defaultDmCreationEmit(),
     private val nowNanos: () -> Long = System::nanoTime,
     private val operation: CreationOperation = CreationOperation.DM_CREATE_OPEN,
 ) {
@@ -121,6 +121,11 @@ internal class DmCreationInteraction(
     private companion object {
         const val NANOS_PER_MS = 1_000_000L
         const val MAX_ELAPSED_MS = 86_400_000L
+
+        fun defaultDmCreationEmit(): (Map<String, Any>) -> Unit {
+            val startedGeneration = DmCreationDiagnostics.generation
+            return { fields -> DmCreationDiagnostics.record(fields, expectedGeneration = startedGeneration) }
+        }
     }
 }
 
@@ -174,7 +179,11 @@ internal object DmCreationDiagnostics {
     @Volatile private var recorder: DictationDiagnosticRecorder? = null
 
     @Volatile private var enabled = false
+    private val wipeGeneration = AtomicLong(0L)
     private val pendingFrames = mutableStateMapOf<Destination, PendingFrame>()
+
+    /** Generation fenced by clears and wipes so pre-wipe interactions cannot recreate deleted logs (#5398). */
+    val generation: Long get() = wipeGeneration.get()
 
     /** Installs an independent no-backup stream; no records enter automatic native telemetry upload. */
     @Synchronized
@@ -203,8 +212,12 @@ internal object DmCreationDiagnostics {
         }
     }
 
-    /** Adds only compile-time/public platform context; unsupported revision fields say unknown. */
-    fun record(fields: Map<String, Any>) {
+    /** Adds only compile-time/public platform context; drops emissions from retired generations (#5398). */
+    fun record(
+        fields: Map<String, Any>,
+        expectedGeneration: Long? = null,
+    ) {
+        if (expectedGeneration != null && wipeGeneration.get() != expectedGeneration) return
         val safe = creationDiagnosticFields(fields) ?: return
         val context = safe + buildContext
         // Logging never throws into an invitation, and never carries raw exceptions or identities.
@@ -228,25 +241,38 @@ internal object DmCreationDiagnostics {
     /** Called by the existing user-approved archive exporter on its IO dispatcher. */
     fun snapshot(): Map<String, ByteArray> = recorder?.snapshot().orEmpty()
 
-    /** Clear retires pending frame tickets and queued records before removing the bounded history. */
-    fun clear(): Boolean =
-        synchronized(pendingFrames) {
-            pendingFrames.clear()
-            recorder?.clear() ?: false
-        }
+    /** Clear retires pending frame tickets, fences prior interactions, and removes the bounded history. */
+    fun clear(): Boolean {
+        wipeGeneration.incrementAndGet()
+        synchronized(pendingFrames) { pendingFrames.clear() }
+        return recorder?.clear() ?: false
+    }
 
     /**
-     * Retires pending frame tickets, drains queued writes, and deletes `noBackupFilesDir/dm-create-diagnostics`
-     * from disk, including when no recorder is attached in this process (#5398).
+     * Retires pending frame tickets, fences in-flight interactions, drains queued writes, and deletes
+     * `noBackupFilesDir/dm-create-diagnostics` from disk, falling back to direct symlink-safe removal if unattached
+     * or if the writer barrier fails (#5398).
      */
     fun wipe(noBackupFilesDir: File): Boolean {
-        val clearedRecorder =
-            synchronized(pendingFrames) {
-                pendingFrames.clear()
-                recorder?.wipe() ?: false
+        wipeGeneration.incrementAndGet()
+        synchronized(pendingFrames) { pendingFrames.clear() }
+        val activeRecorder = recorder
+        val recorderResult = runCatching { activeRecorder?.wipe() ?: false }
+        val directory = File(noBackupFilesDir, DM_CREATION_DIAGNOSTICS_DIRECTORY)
+        val directResult =
+            runCatching {
+                if (activeRecorder == null || recorderResult.isFailure || directory.exists()) {
+                    deleteDirectorySafely(directory)
+                } else {
+                    false
+                }
             }
-        val clearedDir = deleteDirectorySafely(File(noBackupFilesDir, DM_CREATION_DIAGNOSTICS_DIRECTORY))
-        return clearedRecorder || clearedDir
+        val failure = recorderResult.exceptionOrNull() ?: directResult.exceptionOrNull()
+        if (failure != null) {
+            directResult.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            throw failure
+        }
+        return recorderResult.getOrThrow() || directResult.getOrThrow()
     }
 
     /** A bounded navigation ticket correlates only the matching first frame, without serializing identities. */
@@ -306,12 +332,6 @@ internal object DmCreationDiagnostics {
         pendingFrames.entries.removeAll { now - it.value.createdAt > FRAME_TTL_MS }
     }
 
-    /** Compile metadata is a small token rather than an arbitrary string from a provider or exception. */
-    private fun safeBuildToken(value: String): String {
-        val allowed = value.matches(BUILD_TOKEN)
-        return if (allowed) value else "unknown"
-    }
-
     private data class Destination(
         val account: String,
         val group: String,
@@ -323,11 +343,15 @@ internal object DmCreationDiagnostics {
         val createdAt: Long,
     )
 
-    private val BUILD_TOKEN = Regex("[A-Za-z0-9._-]{1,80}")
     private const val DM_CREATION_DIAGNOSTICS_DIRECTORY = "dm-create-diagnostics"
     private const val MAX_PENDING_FRAMES = 8
     private const val FRAME_TTL_MS = 30_000L
 }
+
+private val DM_BUILD_TOKEN = Regex("[A-Za-z0-9._-]{1,80}")
+
+/** Compile metadata is a small token rather than an arbitrary string from a provider or exception. */
+private fun safeBuildToken(value: String): String = if (value.matches(DM_BUILD_TOKEN)) value else "unknown"
 
 private const val CREATION_FIELD_COUNT = 9
 private const val MAX_CREATION_ELAPSED_MS = 86_400_000L

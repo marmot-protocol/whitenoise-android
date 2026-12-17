@@ -61,14 +61,30 @@ internal object StartupDiagnostics {
     }
 
     /**
-     * Drops queued startup writes and deletes retained receipts (`filesDir/startup_diagnostics`) and staged share
-     * copies (`cacheDir/startup_diagnostics`) without following symbolic links (#5398).
+     * Resets in-memory stage history, drops queued startup writes, and deletes both retained receipts
+     * (`filesDir/startup_diagnostics`) and staged share copies (`cacheDir/startup_diagnostics`) without following
+     * symbolic links. Attempts every deletion before rethrowing the first failure (#5398).
      */
     fun clear(context: Context): Boolean {
-        val clearedBound = fileStore?.clear() ?: false
-        val clearedFiles = deleteDirectorySafely(File(context.filesDir, STARTUP_DIAGNOSTICS_DIRECTORY))
-        val clearedCache = deleteDirectorySafely(File(context.cacheDir, STARTUP_DIAGNOSTICS_DIRECTORY))
-        return clearedBound || clearedFiles || clearedCache
+        recorder?.reset()
+        val bound = runCatching { fileStore?.clear() ?: false }
+        val filesDir = File(context.filesDir, STARTUP_DIAGNOSTICS_DIRECTORY)
+        val files =
+            runCatching {
+                if (fileStore == null || bound.isFailure || filesDir.exists()) {
+                    deleteDirectorySafely(filesDir)
+                } else {
+                    false
+                }
+            }
+        val cache = runCatching { deleteDirectorySafely(File(context.cacheDir, STARTUP_DIAGNOSTICS_DIRECTORY)) }
+        val failure = bound.exceptionOrNull() ?: files.exceptionOrNull() ?: cache.exceptionOrNull()
+        if (failure != null) {
+            files.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            cache.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            throw failure
+        }
+        return bound.getOrThrow() || files.getOrThrow() || cache.getOrThrow()
     }
 
     /** Records a genuinely new bootstrap; Retry merely observes the existing attempt. */

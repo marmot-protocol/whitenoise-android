@@ -8,9 +8,6 @@ import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.nio.file.Files
 
-private const val NOTIFICATION_EMOJI_EXPORT_DIRECTORY = "notification_emoji"
-private val historyArtworkName = Regex("[0-9a-f-]{36}\\.png")
-
 /** Transient export ownership, shared by new artwork and posts carrying older image rows. */
 internal object NotificationEmojiLeases {
     val lock = Any()
@@ -51,7 +48,7 @@ internal fun retainNotificationEmojiHistoryArtwork(
                     uri != null && uri.scheme == "content" && uri.authority == "${context.packageName}.fileprovider"
                 val ownedPath = segments.size == 2 && segments.first() == NOTIFICATION_EMOJI_EXPORT_DIRECTORY
                 if (ownedProvider && ownedPath) {
-                    segments.last().takeIf(historyArtworkName::matches)
+                    segments.last().takeIf(NOTIFICATION_EMOJI_FILE_NAME::matches)
                 } else {
                     null
                 }
@@ -68,7 +65,10 @@ internal fun clearNotificationEmojiArtwork(context: Context): Boolean =
         val directory = File(context.cacheDir, NOTIFICATION_EMOJI_EXPORT_DIRECTORY)
         if (directory.isDirectory && !Files.isSymbolicLink(directory.toPath())) {
             directory.listFiles().orEmpty().forEach { file ->
-                if (file.isFile && !Files.isSymbolicLink(file.toPath()) && historyArtworkName.matches(file.name)) {
+                if (file.isFile &&
+                    !Files.isSymbolicLink(file.toPath()) &&
+                    NOTIFICATION_EMOJI_FILE_NAME.matches(file.name)
+                ) {
                     runCatching {
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                         context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)

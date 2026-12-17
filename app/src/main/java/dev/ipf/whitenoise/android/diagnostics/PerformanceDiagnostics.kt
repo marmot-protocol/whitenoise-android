@@ -479,19 +479,40 @@ internal object PerformanceDiagnostics {
     /** Returns a flushed file snapshot, including an active session, for the manual ZIP export. */
     fun storedLogForExport(): ByteArray? = fileStore?.readForExport()
 
-    /** Removes the stored performance session, and removes `filesDir/diagnostics` when [wipeFilesDir] is set. */
+    /**
+     * Removes the stored performance session; when [wipeFilesDir] is set, stops any active session first so later
+     * events cannot recreate `filesDir/diagnostics` and falls back to direct symlink-safe removal (#5398).
+     */
     fun clearStoredLog(wipeFilesDir: File? = null): Boolean =
         synchronized(emitter) {
-            val removedStore =
-                if (wipeFilesDir != null) {
-                    fileStore?.wipeDirectory() ?: false
-                } else {
-                    fileStore?.delete() ?: false
+            if (wipeFilesDir != null) emitter.stop()
+            val store = fileStore
+            val storeResult =
+                runCatching {
+                    if (wipeFilesDir != null) {
+                        store?.wipeDirectory() ?: false
+                    } else {
+                        store?.delete() ?: false
+                    }
                 }
             emitter.output.clear()
-            val removedDir =
-                wipeFilesDir?.let { deleteDirectorySafely(File(it, PERFORMANCE_DIAGNOSTICS_DIRECTORY)) } ?: false
-            removedStore || removedDir
+            val dirResult =
+                runCatching {
+                    val dir = wipeFilesDir?.let { File(it, PERFORMANCE_DIAGNOSTICS_DIRECTORY) }
+                    if (dir == null) {
+                        false
+                    } else if (store == null || storeResult.isFailure || dir.exists()) {
+                        deleteDirectorySafely(dir)
+                    } else {
+                        false
+                    }
+                }
+            val failure = storeResult.exceptionOrNull() ?: dirResult.exceptionOrNull()
+            if (failure != null) {
+                dirResult.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+                throw failure
+            }
+            storeResult.getOrThrow() || dirResult.getOrThrow()
         }
 
     /** Indicates whether a local diagnostic session currently accepts events. */

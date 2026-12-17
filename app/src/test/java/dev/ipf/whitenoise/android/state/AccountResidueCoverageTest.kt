@@ -347,10 +347,11 @@ class AccountResidueCoverageTest {
         assertTrue("clearOwnedSensitiveClipboard(" in wipeBody)
         assertTrue("purgeWipedAccountSources(" in wipeBody)
         assertTrue("removeKeptUnlinkedAccounts(" in wipeBody)
-        assertTrue("clearAuditAndDictationLogShares(" in wipeBody)
+        assertTrue("clearPreparedAuditLogShares(" in wipeBody)
         assertTrue("clearLastAccountDeviceResidue(" in wipeBody)
         val lastAccountBody = cleaner.functionBody("clearLastAccountDeviceResidue")
         listOf(
+            "clearAuditAndDictationLogShares(",
             "DictationDiagnostics.wipe(",
             "DmCreationDiagnostics.wipe(",
             "PerformanceDiagnostics.clearStoredLog(",
@@ -372,6 +373,7 @@ class AccountResidueCoverageTest {
             "accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }",
             "conversationNotificationRouting.forgetAll()",
             "clearNotificationEmojiArtwork(appContext)",
+            "reconcilePendingLastAccountDeviceResidue(",
         ).forEach { assertTrue(it, it in retained) }
     }
 
