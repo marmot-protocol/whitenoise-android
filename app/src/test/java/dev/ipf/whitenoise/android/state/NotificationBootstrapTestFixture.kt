@@ -813,8 +813,9 @@ internal class NotificationBootstrapTestFixture(
         check(updates.trySend(update).isSuccess) { "Notification fixture channel is closed" }
     }
 
-    fun warmNpubCache() {
-        appState.shortNpub(update.sender.accountIdHex)
+    /** Pre-warms the sender's npub cache off-main before resetting the test call counter. */
+    suspend fun warmNpubCache() {
+        appState.resolveNpubForDisplay(update.sender.accountIdHex)
         npubCalls.set(0)
     }
 

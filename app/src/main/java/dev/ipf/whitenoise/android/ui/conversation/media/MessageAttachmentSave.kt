@@ -115,7 +115,7 @@ private suspend fun saveMessageVideoAttachment(
                     source = video.file,
                     fileName = video.fileName,
                     mediaType = video.mediaType,
-                    beforePublish = context.requireOwner,
+                    beforePublish = video.publishGate(context.requireOwner),
                 )
             }
         }

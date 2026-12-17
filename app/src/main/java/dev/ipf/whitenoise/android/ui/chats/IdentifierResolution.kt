@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -49,10 +50,11 @@ internal sealed interface IdentifierResolution {
 internal fun rememberChatListIdentifierResolution(
     trimmedQuery: String,
     appState: WhiteNoiseAppState,
+    browsingAttachments: Boolean,
 ): State<IdentifierResolution> {
     val resolution = remember { mutableStateOf<IdentifierResolution>(IdentifierResolution.None) }
-    LaunchedEffect(trimmedQuery) {
-        when (val id = ChatListIdentifierSearch.classify(trimmedQuery)) {
+    LaunchedEffect(trimmedQuery, browsingAttachments) {
+        when (val id = ChatListIdentifierSearch.classify(trimmedQuery, allowBareDomain = !browsingAttachments)) {
             null -> resolution.value = IdentifierResolution.None
             is ChatListIdentifierSearch.Identifier.Npub -> {
                 // accountIdHex validates the bech32 key (rejecting a checksum
@@ -73,7 +75,10 @@ internal fun rememberChatListIdentifierResolution(
                 // and cancels the prior attempt as the user keeps typing.
                 delay(CHAT_LIST_SEARCH_DEBOUNCE_MS)
                 val hex = Nip05Resolver.resolve(id.identifier)
-                val npub = presentableIdentifierNpub(hex, appState::npubForDisplay)
+                val npub =
+                    hex
+                        ?.let { appState.resolveNpubForDisplay(it) }
+                        ?.takeIf { it.startsWith("npub1") }
                 resolution.value =
                     if (npub != null && hex != null) {
                         IdentifierResolution.Resolved(npub, hex)

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -9,6 +10,7 @@ import kotlinx.coroutines.launch
 /** Keeps retired wrappers alive until admitted native calls have returned or been cancelled. [K] names a window. */
 internal class ChatListWindowLifetime<K>(
     private val handles: Map<K, ChatListWindowHandle>,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Also guards the owning set's cursors and installed frames, so retirement rejects publication atomically. */
     val lock = Any()
@@ -79,9 +81,10 @@ internal class ChatListWindowLifetime<K>(
         return true
     }
 
+    /** Closes every native handle off the caller thread once no admitted calls remain. */
     private fun releaseHandles() {
         // A finite cleanup job outlives cancelled receivers, never blocks the UI, and cannot admit new work.
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(ioDispatcher).launch {
             try {
                 handles.values.forEach { handle -> runCatching { handle.close() } }
             } finally {

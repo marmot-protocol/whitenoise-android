@@ -179,20 +179,15 @@ internal fun ProfileSheet(
         if (!owner.canPresent()) currentDismiss()
     }
     if (!owner.canPresent() || appState.appLock.screenVisible) return
-    // Seed the identity synchronously so the first composed frame already has
-    // the content it will settle on. ModalBottomSheet animates toward its
-    // measured height, so rows that resolve a frame later — about, NIP-05,
-    // avatar — would move that target mid-animation and read as
-    // a stutter on open (#1432). This is the same pure FFI decode (no storage
-    // read) the message bubble already runs on its per-message render path, so
-    // it is cheap enough for composition; the suspend resolver below still
-    // covers references it can't normalize locally.
+    // Seed the identity from the in-memory cache when already warm so ModalBottomSheet opens
+    // without height stutter (#1432), without crossing the FFI on Main. When cold, the suspend
+    // resolver below populates hex off-main and relationship state initializes from cached mirrors.
     var hex by remember(npub) { mutableStateOf(appState.profileReferenceAccountIdHex(npub)) }
     var fullPictureOpen by remember(npub) { mutableStateOf(false) }
     val contentScrollState = rememberScrollState()
     var fullBannerOpen by remember(npub) { mutableStateOf(false) }
     var copied by remember(npub) { mutableStateOf(false) }
-    var blocked by remember(npub) { mutableStateOf(mirroredProfileBlocked(appState, hex)) }
+    var blocked by remember(npub, hex) { mutableStateOf(mirroredProfileBlocked(appState, hex)) }
     var blockBusy by remember(npub) { mutableStateOf(false) }
     var feedback by remember(npub) { mutableStateOf<ToastMessage?>(null) }
     var promotionNotice by remember(owner) { mutableStateOf<TransientNotice?>(null) }
@@ -281,7 +276,7 @@ internal fun ProfileSheet(
     // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
     // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
     val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
-    var following by remember(npub, appState.activeAccountRef) { mutableStateOf(cachedFollowing) }
+    var following by remember(npub, hex, appState.activeAccountRef) { mutableStateOf(cachedFollowing) }
     var followLoading by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     var followBusy by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     LaunchedEffect(hex, appState.activeAccountRef, appState.relationshipRevision) {

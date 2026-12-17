@@ -581,7 +581,7 @@ internal fun FullScreenMediaViewer(
                                                         it.file,
                                                         it.fileName,
                                                         it.mediaType,
-                                                        beforePublish,
+                                                        it.publishGate(beforePublish),
                                                     )
                                                 }
                                             }

@@ -10,9 +10,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,10 +28,12 @@ import dev.ipf.whitenoise.android.state.clearTrustedFetchSenders
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.normalizeTrustedSenderHex
 import dev.ipf.whitenoise.android.state.profileDisplayName
+import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.setTrustedFetchSender
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /** Derived account-scoped snapshot and filtered rows for [TrustedPeopleScreen]. */
@@ -106,7 +110,7 @@ internal fun rememberTrustedPeopleUiData(
 }
 
 /** Resolves a user-entered npub or 64-character hex public key to canonical lowercase hex, or null. */
-internal fun resolveTrustedSenderInput(
+internal inline fun resolveTrustedSenderInput(
     raw: String,
     resolveBech32: (String) -> String?,
 ): String? {
@@ -114,7 +118,11 @@ internal fun resolveTrustedSenderInput(
     val stripped =
         if (trimmed.startsWith("nostr:", ignoreCase = true)) trimmed.drop("nostr:".length).trim() else trimmed
     return stripped.takeIf { it.isNotEmpty() }?.let { candidate ->
-        normalizeTrustedSenderHex(candidate) ?: resolveBech32(candidate)?.let(::normalizeTrustedSenderHex)
+        normalizeTrustedSenderHex(candidate)
+            ?: candidate
+                .takeIf { it.startsWith("npub1", ignoreCase = true) || it.startsWith("nprofile1", ignoreCase = true) }
+                ?.let(resolveBech32)
+                ?.let(::normalizeTrustedSenderHex)
     }
 }
 
@@ -248,6 +256,7 @@ private fun launchClearAllTrustedSenders(
     }
 }
 
+/** Dialog for entering a trusted sender key, validating off-main behind a latest-intent token. */
 @Composable
 private fun AddTrustedKeyDialog(
     appState: WhiteNoiseAppState,
@@ -258,7 +267,12 @@ private fun AddTrustedKeyDialog(
 ) {
     val inputState = rememberTextFieldState()
     var errorRes by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(inputState.text) { errorRes = null }
+    var requestToken by remember { mutableLongStateOf(0L) }
+    val resolveScope = rememberCoroutineScope()
+    LaunchedEffect(inputState.text) {
+        errorRes = null
+        requestToken++
+    }
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.trusted_people_add_title)) },
@@ -275,13 +289,18 @@ private fun AddTrustedKeyDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val resolved =
-                        resolveTrustedSenderInput(inputState.text.toString(), appState::accountIdHexForMention)
-                    when {
-                        resolved == null -> errorRes = R.string.trusted_people_add_invalid_key
-                        resolved == selfHex -> errorRes = R.string.trusted_people_add_self_error
-                        resolved in alreadyTrusted -> errorRes = R.string.trusted_people_add_already_trusted
-                        else -> onResolved(resolved)
+                    val candidate = inputState.text.toString()
+                    val token = ++requestToken
+                    resolveScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        val resolved =
+                            resolveTrustedSenderInput(candidate) { appState.resolveNostrEntityAccountIdHex(it) }
+                        if (requestToken != token || inputState.text.toString() != candidate) return@launch
+                        when {
+                            resolved == null -> errorRes = R.string.trusted_people_add_invalid_key
+                            resolved == selfHex -> errorRes = R.string.trusted_people_add_self_error
+                            resolved in alreadyTrusted -> errorRes = R.string.trusted_people_add_already_trusted
+                            else -> onResolved(resolved)
+                        }
                     }
                 },
                 modifier = Modifier.testTag("trusted_people.add_key_confirm"),

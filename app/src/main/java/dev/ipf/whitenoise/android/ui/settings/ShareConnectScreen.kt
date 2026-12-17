@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -54,6 +55,7 @@ import dev.ipf.whitenoise.android.share.outboundShareIntent
 import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
 import dev.ipf.whitenoise.android.share.shareProfileCard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
@@ -133,6 +135,7 @@ internal fun ShareConnectScreen(
     var copied by rememberSaveable(accountIdHex) { mutableStateOf(false) }
     var scannerSession by remember(accountIdHex, runtime) { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember(accountIdHex, runtime) { mutableStateOf(0L) }
+    var scanRequestToken by remember(accountIdHex, runtime) { mutableStateOf(0L) }
     var scanInvalid by rememberSaveable(accountIdHex) { mutableStateOf(false) }
     var pictureShareInProgress by remember(accountIdHex, runtime) { mutableStateOf(false) }
     val gallerySave = remember(accountIdHex, runtime) { ProfileQrGallerySave() }
@@ -153,6 +156,7 @@ internal fun ShareConnectScreen(
         scanInvalid = scanInvalid,
         pictureShareInProgress = pictureShareInProgress,
         gallerySaveInProgress = gallerySave.inProgress,
+        canShareUrl = (link?.uri ?: npub).isNotBlank(),
         canSaveToGallery = link != null,
         onSaveToGallery = save@{
             val exportInProgress = pictureShareInProgress || gallerySave.inProgress
@@ -184,15 +188,7 @@ internal fun ShareConnectScreen(
                 onBack()
             }
         },
-        onShareUrl = share@{
-            if (!ownsScreen()) return@share
-            appState.noteNotificationMoment()
-            launchOutboundShare(
-                context,
-                outboundShareIntent(link?.uri ?: npub, emptyList()),
-                shareProfileTitle,
-            ).onFailure { appState.presentOutboundShareFailure("PROFILE_URL_SHARE", it) }
-        },
+        onShareUrl = { if (ownsScreen()) shareProfileUrl(context, appState, link, npub, shareProfileTitle) },
         onSharePicture = picture@{
             val exportInProgress = pictureShareInProgress || gallerySave.inProgress
             if (!ownsScreen() || exportInProgress || link == null) return@picture
@@ -220,45 +216,86 @@ internal fun ShareConnectScreen(
                 if (ownsScreen()) pictureShareInProgress = false
             }
         },
-        onCopy = copy@{
-            if (!ownsScreen()) return@copy
-            if (clipboard.copy(npub)) copied = true
-        },
+        onCopy = { if (ownsScreen() && npub.isNotBlank() && clipboard.copy(npub)) copied = true },
         onOpenScanner = {
             if (ownsScreen() && scannerSession == null) {
                 scanInvalid = false
+                scanRequestToken++
                 nextScannerSession++
                 scannerSession = nextScannerSession
             }
         },
     )
 
-    val scanSession = scannerSession
-    if (scanSession != null && ownsScreen()) {
-        scannerContent(
-            { if (ownsScreen() && scannerSession == scanSession) scannerSession = null },
-            scan@{ raw ->
-                if (!ownsScreen() || scannerSession != scanSession) return@scan
-                scannerSession = null
-                handleShareConnectScan(raw, appState, onScannedProfile) { scanInvalid = true }
-            },
-        )
+    ShareConnectScannerHost(
+        scanSession = scannerSession,
+        ownsScreen = ::ownsScreen,
+        scannerContent = scannerContent,
+        onDismiss = { if (ownsScreen() && scannerSession == it) scannerSession = null },
+    ) { session, raw ->
+        if (!ownsScreen() || scannerSession != session) return@ShareConnectScannerHost
+        scannerSession = null
+        val token = ++scanRequestToken
+        val isLatest = { ownsScreen() && scanRequestToken == token }
+        handleShareConnectScan(raw, appState, saveScope, isLatest, onScannedProfile) { scanInvalid = true }
     }
 }
 
+/** Shares the active profile URL only when a non-blank link or npub has settled in cache. */
+private fun shareProfileUrl(
+    context: android.content.Context,
+    appState: WhiteNoiseAppState,
+    link: ProfileLink?,
+    npub: String,
+    title: String,
+) {
+    val payload = (link?.uri ?: npub).takeIf(String::isNotBlank) ?: return
+    appState.noteNotificationMoment()
+    launchOutboundShare(context, outboundShareIntent(payload, emptyList()), title)
+        .onFailure { appState.presentOutboundShareFailure("PROFILE_URL_SHARE", it) }
+}
+
+/** Hosts the active Share & Connect QR scanner while the screen owns the current session. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ShareConnectScannerHost(
+    scanSession: Long?,
+    ownsScreen: () -> Boolean,
+    scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit,
+    onDismiss: (Long) -> Unit,
+    onAccepted: (Long, String) -> Unit,
+) {
+    if (scanSession != null && ownsScreen()) {
+        scannerContent({ onDismiss(scanSession) }) { raw -> onAccepted(scanSession, raw) }
+    }
+}
+
+/** Resolves a scanned profile QR off-main and opens the profile only while [ownsScreen] still holds. */
+@Suppress("LongParameterList") // Bundles scan inputs and screen-ownership callbacks for one async scan handoff.
 private fun handleShareConnectScan(
     raw: String,
     appState: WhiteNoiseAppState,
+    scope: kotlinx.coroutines.CoroutineScope,
+    ownsScreen: () -> Boolean,
     onScannedProfile: ((QrScanOutcome) -> Unit)?,
     onInvalid: () -> Unit,
 ) {
-    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, appState::accountIdHexForMention)) {
-        is QrScanOutcome.OpenProfileNpub ->
-            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentProfile(outcome.npub)
-        is QrScanOutcome.OpenProfileNprofile ->
-            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentNostrProfile(outcome.nprofile)
-        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
-        QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> onInvalid()
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val outcome =
+            QrScanResult.resolveSuspend(raw, QrScanUseCase.ViewProfile, appState::resolveNostrEntityAccountIdHex)
+        if (!ownsScreen()) return@launch
+        when (outcome) {
+            is QrScanOutcome.OpenProfileNpub ->
+                if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentProfile(outcome.npub)
+            is QrScanOutcome.OpenProfileNprofile ->
+                if (onScannedProfile != null) {
+                    onScannedProfile(outcome)
+                } else {
+                    appState.presentNostrProfile(outcome.nprofile)
+                }
+            is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+            QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> onInvalid()
+        }
     }
 }
 
@@ -281,6 +318,7 @@ internal fun ShareConnectContent(
     scanInvalid: Boolean,
     pictureShareInProgress: Boolean = false,
     gallerySaveInProgress: Boolean = false,
+    canShareUrl: Boolean = qrContent.isNotBlank(),
     canSaveToGallery: Boolean = qrContent.isNotBlank(),
     onSaveToGallery: () -> Unit = {},
     onBack: () -> Unit,
@@ -302,6 +340,7 @@ internal fun ShareConnectContent(
                     ShareConnectShareAction(
                         pictureShareInProgress = pictureShareInProgress,
                         gallerySaveInProgress = gallerySaveInProgress,
+                        canShareUrl = canShareUrl,
                         canSaveToGallery = canSaveToGallery,
                         onShareUrl = onShareUrl,
                         onSharePicture = onSharePicture,
@@ -327,6 +366,7 @@ internal fun ShareConnectContent(
 private fun ShareConnectShareAction(
     pictureShareInProgress: Boolean,
     gallerySaveInProgress: Boolean,
+    canShareUrl: Boolean,
     canSaveToGallery: Boolean,
     onShareUrl: () -> Unit,
     onSharePicture: () -> Unit,
@@ -334,9 +374,6 @@ private fun ShareConnectShareAction(
 ) {
     val shareLabel = stringResource(R.string.share_profile)
     val savingLabel = stringResource(R.string.photo_editor_saving_action)
-    val urlLabel = stringResource(R.string.share_profile_url)
-    val cardLabel = stringResource(R.string.share_profile_picture)
-    val galleryLabel = stringResource(R.string.share_connect_save_to_gallery)
     val exporting = pictureShareInProgress || gallerySaveInProgress
     var menuExpanded by rememberShareConnectMenuExpanded(exporting)
 
@@ -355,15 +392,9 @@ private fun ShareConnectShareAction(
                         },
             ) {
                 if (exporting) {
-                    CircularProgressIndicator(
-                        Modifier.size(ShareConnectDefaults.IconSize),
-                        strokeWidth = 2.dp,
-                    )
+                    CircularProgressIndicator(Modifier.size(ShareConnectDefaults.IconSize), strokeWidth = 2.dp)
                 } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_share),
-                        contentDescription = shareLabel,
-                    )
+                    Icon(painter = painterResource(R.drawable.ic_share), contentDescription = shareLabel)
                 }
             }
         }
@@ -372,35 +403,55 @@ private fun ShareConnectShareAction(
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.orientFlipToShowQr(LocalProfileQrPopupRotation.current),
             items =
-                listOf(
-                    WhiteNoiseMenuItem(
-                        urlLabel,
-                        onShareUrl,
-                        R.drawable.ic_link,
-                        modifier =
-                            Modifier.explainOnLongPress(urlLabel, R.string.explanation_organize_share_url),
-                    ),
-                    WhiteNoiseMenuItem(
-                        cardLabel,
-                        onSharePicture,
-                        R.drawable.ic_image,
-                        enabled = !exporting,
-                        modifier =
-                            Modifier.explainOnLongPress(cardLabel, R.string.explanation_organize_share_card),
-                    ),
-                    WhiteNoiseMenuItem(
-                        galleryLabel,
-                        onSaveToGallery,
-                        R.drawable.ic_download,
-                        enabled = canSaveToGallery && !exporting,
-                        modifier =
-                            Modifier
-                                .testTag("share_connect.save_to_gallery")
-                                .explainOnLongPress(galleryLabel, R.string.explanation_organize_share_gallery),
-                    ),
+                shareConnectMenuItems(
+                    canShareUrl = canShareUrl && !exporting,
+                    canExportCard = canSaveToGallery && !exporting,
+                    onShareUrl = onShareUrl,
+                    onSharePicture = onSharePicture,
+                    onSaveToGallery = onSaveToGallery,
                 ),
         )
     }
+}
+
+/** Builds the Share & Connect overflow items, disabling URL and card actions until the identity warms. */
+@Composable
+private fun shareConnectMenuItems(
+    canShareUrl: Boolean,
+    canExportCard: Boolean,
+    onShareUrl: () -> Unit,
+    onSharePicture: () -> Unit,
+    onSaveToGallery: () -> Unit,
+): List<WhiteNoiseMenuItem> {
+    val urlLabel = stringResource(R.string.share_profile_url)
+    val cardLabel = stringResource(R.string.share_profile_picture)
+    val galleryLabel = stringResource(R.string.share_connect_save_to_gallery)
+    return listOf(
+        WhiteNoiseMenuItem(
+            urlLabel,
+            onShareUrl,
+            R.drawable.ic_link,
+            enabled = canShareUrl,
+            modifier = Modifier.explainOnLongPress(urlLabel, R.string.explanation_organize_share_url),
+        ),
+        WhiteNoiseMenuItem(
+            cardLabel,
+            onSharePicture,
+            R.drawable.ic_image,
+            enabled = canExportCard,
+            modifier = Modifier.explainOnLongPress(cardLabel, R.string.explanation_organize_share_card),
+        ),
+        WhiteNoiseMenuItem(
+            galleryLabel,
+            onSaveToGallery,
+            R.drawable.ic_download,
+            enabled = canExportCard,
+            modifier =
+                Modifier
+                    .testTag("share_connect.save_to_gallery")
+                    .explainOnLongPress(galleryLabel, R.string.explanation_organize_share_gallery),
+        ),
+    )
 }
 
 @Composable
@@ -455,7 +506,7 @@ private fun ShareProfileContent(
             )
             if (profile.nostrAddress.isNotBlank()) {
                 Text(
-                    text = profile.nostrAddress,
+                    text = Nip05Address.forDisplay(profile.nostrAddress),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,

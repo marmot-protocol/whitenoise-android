@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityMonogram
@@ -82,6 +83,15 @@ internal class ProfileEditFields(
     val address = TextFieldState(initial.nip05)
     val lightning = TextFieldState(initial.lud16)
     val about = TextFieldState(initial.about)
+
+    /** Use the original field for editing. Read mode exposes only the domain of a root address. */
+    @Composable
+    fun displayAddress(editing: Boolean): TextFieldState {
+        if (editing) return address
+        val raw = address.text.toString()
+        val shown = Nip05Address.forDisplay(raw)
+        return if (shown == raw) address else remember(shown) { TextFieldState(shown) }
+    }
 
     /** Applies an explicit load, cancellation or accepted-save baseline; typing never passes through this method. */
     fun restore(draft: ProfileEditDraft) {
@@ -296,7 +306,7 @@ internal fun ProfileEditContent(
                 }
             }
             WhiteNoiseTextField(
-                state = fields.address,
+                state = fields.displayAddress(editing),
                 modifier = Modifier.fillMaxWidth().testTag("profile.address_field"),
                 enabled = !busy,
                 readOnly = !editing,

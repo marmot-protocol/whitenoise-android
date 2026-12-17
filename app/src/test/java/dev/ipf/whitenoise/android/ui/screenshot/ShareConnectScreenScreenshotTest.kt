@@ -28,6 +28,13 @@ class ShareConnectScreenScreenshotTest : ShotsComposeTest() {
         capture("light")
     }
 
+    /** Display the root domain alongside the existing identity and QR code. */
+    @Test fun shareConnectRootDomain() {
+        render(darkTheme = false, address = "_@example.com")
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        capture("root_domain")
+    }
+
     @Test fun shareConnectDark() {
         render(darkTheme = true)
         capture("dark")
@@ -85,6 +92,7 @@ class ShareConnectScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("share_connect.save_to_gallery").assertIsDisplayed()
     }
 
+    /** Render a synthetic profile with the address supplied by the test. */
     private fun render(
         darkTheme: Boolean,
         fontScale: Float = 1f,
@@ -92,6 +100,7 @@ class ShareConnectScreenScreenshotTest : ShotsComposeTest() {
         copied: Boolean = false,
         scanInvalid: Boolean = false,
         saving: Boolean = false,
+        address: String = shareConnectFixture.nostrAddress,
     ) {
         composeRule.setContent {
             ShotsScaledTheme(
@@ -101,7 +110,7 @@ class ShareConnectScreenScreenshotTest : ShotsComposeTest() {
                 layoutDirection = layoutDirection,
             ) {
                 ShareConnectContent(
-                    profile = shareConnectFixture,
+                    profile = shareConnectFixture.copy(nostrAddress = address),
                     qrContent = "marmot://profile/${shareConnectFixture.npub}?from=qr",
                     copied = copied,
                     scanInvalid = scanInvalid,

@@ -127,6 +127,33 @@ class ProfileEditSaveButtonTest {
         composeRule.onNodeWithTag("profile.save").assertDoesNotExist()
     }
 
+    /** A cached bare value is not an explicit root claim, even if both addresses display the same way. */
+    @Test fun explicitlyClaimingTheLoadedBareDomainEnablesSave() {
+        val submitted = LinkedBlockingQueue<UserProfileMetadataFfi>()
+        show(cached = profilePortTestMetadata("Alice").copy(nip05 = "example.com"), publish = { submitted.add(it) })
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        val save = composeRule.onNodeWithTag("profile.save")
+        save.assertIsNotEnabled()
+        val address = composeRule.onNodeWithTag("profile.address_field")
+        address.performScrollTo().performTextReplacement("_@example.com")
+        save.assertIsEnabled().performClick()
+        composeRule.waitUntil { submitted.isNotEmpty() }
+        assertEquals("_@example.com", submitted.remove().nip05)
+    }
+
+    /** Changing the biography alone must not claim a root address on behalf of the account. */
+    @Test fun savingOnlyTheBioPreservesTheLoadedBareDomain() {
+        val submitted = LinkedBlockingQueue<UserProfileMetadataFfi>()
+        show(cached = profilePortTestMetadata("Alice").copy(nip05 = "example.com"), publish = { submitted.add(it) })
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        composeRule.onNodeWithTag("profile.about_field").performScrollTo().performTextReplacement("Updated bio")
+        composeRule.onNodeWithTag("profile.save").performClick()
+        composeRule.waitUntil { submitted.isNotEmpty() }
+        val saved = submitted.remove()
+        assertEquals("Updated bio", saved.about)
+        assertEquals("example.com", saved.nip05)
+    }
+
     /** Save publishes one captured snapshot, freezes field edits during publication, then returns to read mode. */
     @Test fun successfulSaveUsesOneSnapshotAndReturnsToReadMode() {
         val submitted = LinkedBlockingQueue<UserProfileMetadataFfi>()

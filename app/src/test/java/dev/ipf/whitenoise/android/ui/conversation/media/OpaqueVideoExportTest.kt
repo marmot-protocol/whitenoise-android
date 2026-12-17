@@ -244,6 +244,11 @@ class OpaqueVideoExportTest {
                         export.file.readBytes()
                     }
                 assertArrayEquals(payload, exported)
+                val videoDir = File(context.cacheDir, dev.ipf.whitenoise.android.media.MediaCacheDirs.VIDEO)
+                assertTrue(
+                    "export-only local upload materialization must not leave plaintext behind",
+                    videoDir.listFiles().orEmpty().isEmpty(),
+                )
             } finally {
                 Dispatchers.resetMain()
                 controller.onCleared()

@@ -12,6 +12,16 @@
         ]
       },
       {
+        "surface": "ContactPickerQrScanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "fun ContactPickerQrScanner(",
+        "test_ids": [
+          "NCH-001",
+          "NCH-003",
+          "GRP-005"
+        ]
+      },
+      {
         "surface": "ContactPickerScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "fun ContactPickerScreen(",

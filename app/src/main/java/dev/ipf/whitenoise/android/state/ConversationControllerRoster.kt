@@ -321,6 +321,7 @@ private fun ConversationController.applyResolvedGroupRoster(
     memberRosterLoadTracker.transition(GroupRosterRefreshEvent.SUCCEEDED)
     rosterBlockReason = null
     cacheAppliedGroupMembers(appState, account, group.groupIdHex, members)
+    appState.preWarmNpubs(members.map { it.memberIdHex })
     return AppliedGroupDetails(group = group, members = members)
 }
 

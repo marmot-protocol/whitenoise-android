@@ -340,6 +340,7 @@ internal enum class NotificationNetworkRecoveryOutcome {
     Success,
     ReceiverUnavailable,
     CatchUpFailed,
+    Deferred,
 }
 
 /** Pair of monotonic network and durable-wake generations sharing one recovery budget. */
@@ -433,7 +434,7 @@ internal class NotificationNetworkRecoveryCoordinator(
     private val catchUpAccounts: suspend () -> AccountCatchUpResult,
     private val awaitRetry: suspend (generation: Long, attempt: Int) -> Unit,
     private val onDrainCompleted: () -> Unit,
-    private val onRecoveryAttemptStarted: (generation: Long) -> Unit = {},
+    private val onRecoveryAttemptStarted: suspend (generation: Long) -> Unit = {},
     private val onRecoveryExhausted: (
         generation: Long,
         outcome: NotificationNetworkRecoveryOutcome,
@@ -547,58 +548,56 @@ internal class NotificationNetworkRecoveryCoordinator(
         attempt: Int,
     ): NotificationNetworkRecoveryOutcome {
         onRecoveryAttemptStarted(generation)
-        // Activates the generation trace before recording its next retry attempt.
+        if (!currentCoroutineContext().isActive || !shouldContinue() || requestedGeneration.get() != generation) {
+            return NotificationNetworkRecoveryOutcome.Deferred
+        }
         diagnostics.attemptStarted(generation, attempt)
         return RecoveryTrace.networkRecoveryAttempt {
             runNotificationReconnectOnNetworkRestore(
                 wakeDurableOutbound = {
                     if (attempt == 1) {
-                        val succeeded = wakeDurableOutbound()
+                        val result =
+                            if (wakeDurableOutbound()) PerformanceResult.SUCCESS else PerformanceResult.FAILURE
                         diagnostics.attemptPhase(
-                            generation = generation,
-                            phase = PerformancePhase.CONNECTIVITY_WAKE_READY,
-                            result = if (succeeded) PerformanceResult.SUCCESS else PerformanceResult.FAILURE,
-                            layer = PerformanceLayer.MDK,
-                            attempt = attempt,
+                            generation,
+                            PerformancePhase.CONNECTIVITY_WAKE_READY,
+                            result,
+                            PerformanceLayer.MDK,
+                            attempt,
                         )
                     }
                 },
                 ensureNotificationReceiverActive = {
                     val ready = ensureNotificationReceiverActive()
-                    diagnostics.attemptPhase(
-                        generation = generation,
-                        phase =
-                            if (ready) {
-                                PerformancePhase.NOTIFICATION_RECEIVER_READY
-                            } else {
-                                PerformancePhase.NOTIFICATION_RECEIVER_RETRY
-                            },
-                        result = if (ready) PerformanceResult.SUCCESS else PerformanceResult.PENDING,
-                        layer = PerformanceLayer.ANDROID,
-                        attempt = attempt,
-                    )
+                    val phase =
+                        if (ready) {
+                            PerformancePhase.NOTIFICATION_RECEIVER_READY
+                        } else {
+                            PerformancePhase.NOTIFICATION_RECEIVER_RETRY
+                        }
+                    val result = if (ready) PerformanceResult.SUCCESS else PerformanceResult.PENDING
+                    diagnostics.attemptPhase(generation, phase, result, PerformanceLayer.ANDROID, attempt)
                     ready
                 },
                 catchUpAccounts = {
                     diagnostics.attemptPhase(
-                        generation = generation,
-                        phase = PerformancePhase.ACCOUNT_CATCH_UP_START,
-                        result = PerformanceResult.PENDING,
-                        layer = PerformanceLayer.MDK,
-                        attempt = attempt,
+                        generation,
+                        PerformancePhase.ACCOUNT_CATCH_UP_START,
+                        PerformanceResult.PENDING,
+                        PerformanceLayer.MDK,
+                        attempt,
                     )
                     val result = catchUpAccounts()
                     when (result.outcome) {
                         AccountCatchUpOutcome.Succeeded -> diagnostics.catchUpReturned(generation, attempt)
-                        AccountCatchUpOutcome.Failed -> {
+                        AccountCatchUpOutcome.Failed ->
                             diagnostics.attemptPhase(
-                                generation = generation,
-                                phase = PerformancePhase.ACCOUNT_CATCH_UP_RETRY,
-                                result = PerformanceResult.PENDING,
-                                layer = PerformanceLayer.MDK,
-                                attempt = attempt,
+                                generation,
+                                PerformancePhase.ACCOUNT_CATCH_UP_RETRY,
+                                PerformanceResult.PENDING,
+                                PerformanceLayer.MDK,
+                                attempt,
                             )
-                        }
                         AccountCatchUpOutcome.Superseded -> Unit
                     }
                     result
@@ -677,6 +676,7 @@ internal suspend fun drainNotificationNetworkRecovery(
                 attemptGeneration = null
                 attempt = 1
             }
+            NotificationNetworkRecoveryOutcome.Deferred -> Unit
             NotificationNetworkRecoveryOutcome.ReceiverUnavailable,
             NotificationNetworkRecoveryOutcome.CatchUpFailed,
             -> {

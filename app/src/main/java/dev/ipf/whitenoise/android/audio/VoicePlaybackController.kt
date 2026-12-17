@@ -105,8 +105,9 @@ object VoicePlaybackController {
     // Voice seeks complete asynchronously, so currentPosition can still
     // report the old playhead. Relative banner seeks build on the last
     // requested target until this player confirms it.
-    private var pendingSeek: PendingSeek? = null
+    private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
+    private val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers so
     // only one prepared player can ever reach start()/assignment.
@@ -248,7 +249,10 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
-    ): PlaybackStartResult = playSerializer.withSerializedPlayback { playLocked(key, file, ownerKey, source) }
+    ): PlaybackStartResult =
+        playSerializer.withSerializedPlayback {
+            ephemeralHold.withPreparedFile(file, { player != null }) { playLocked(key, file, ownerKey, source) }
+        }
 
     /** Prepares one player and publishes it only while this request remains newest. */
     private suspend fun playLocked(
@@ -283,12 +287,7 @@ object VoicePlaybackController {
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
             _state.value =
-                _state.value.copy(
-                    key = key,
-                    isPlaying = true,
-                    durationMs = activePlayer.duration,
-                    source = source,
-                )
+                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
@@ -323,9 +322,10 @@ object VoicePlaybackController {
                 _state.value = PlaybackState()
                 return PlaybackStartResult.PrepareFailed
             }
-        if (!playbackRequests.isCurrent(playGeneration)) {
+        if (!playbackRequests.isCurrent(playGeneration) || ephemeralHold.isRevoked(file)) {
             noisyListener.disarm()
             mp.runCatching { release() }
+            if (_state.value.sessionId == sessionId) _state.value = PlaybackState()
             return PlaybackStartResult.Superseded
         }
         // Serialize adapter callbacks with Main-owned controller state; the exact
@@ -607,10 +607,20 @@ object VoicePlaybackController {
         pauseAfterGenerationAdvance()
     }
 
+    /** Stops a user-paused voice player on backgrounding without disrupting active playback or transient focus loss. */
+    internal fun stopIfPaused() {
+        if (player != null && !_state.value.isPlaying && !resumeOnAudioFocusGain) stop()
+    }
+
     /** Applies a pause after the caller has invalidated older playback intent. */
     @Suppress("ReturnCount")
     private fun pauseAfterGenerationAdvance() {
         clearAudioFocusInterruption(restoreVolume = true)
+        if (ephemeralHold.shouldStopOnPause()) {
+            releasePlayerInternal()
+            _state.value = PlaybackState()
+            return
+        }
         val mp =
             player ?: run {
                 _state.value = _state.value.copy(isPlaying = false)
@@ -630,15 +640,9 @@ object VoicePlaybackController {
                 return
             }
         }
-        _state.value =
-            _state.value.copy(
-                isPlaying = false,
-                positionMs = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs),
-            )
+        val pos = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs)
+        _state.value = _state.value.copy(isPlaying = false, positionMs = pos)
         stopTicker()
-        // Release focus while user-paused so other apps stop being ducked for
-        // the (potentially indefinite) pause. A transient system pause uses a
-        // separate path and deliberately retains focus for the paired gain.
         abandonFocus()
     }
 
@@ -705,7 +709,7 @@ object VoicePlaybackController {
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess
         if (seeked) {
-            pendingSeek = PendingSeek(mp, clamped, SystemClock.uptimeMillis())
+            pendingSeek = VoicePendingSeek(mp, clamped, SystemClock.uptimeMillis())
             _state.value = _state.value.copy(positionMs = clamped, durationMs = duration)
         }
         return seeked
@@ -729,6 +733,7 @@ object VoicePlaybackController {
             runCatching { mp.release() }
         }
         player = null
+        ephemeralHold.releaseActive()
         pendingSeek = null
         currentKey = null
         currentOwnerKey = null
@@ -765,13 +770,6 @@ object VoicePlaybackController {
         val position = runCatching { completed.currentPosition }.getOrNull()
         if (position == null || abs(position - pending.targetMs) <= SEEK_SETTLE_TOLERANCE_MS) pendingSeek = null
     }
-
-    /** The target of a seek [player] accepted at [requestedAtMs] but has not yet reported complete. */
-    private class PendingSeek(
-        val player: VoicePlaybackPlayer,
-        val targetMs: Int,
-        val requestedAtMs: Long,
-    )
 
     private fun stopTicker() {
         tickerJob?.cancel()

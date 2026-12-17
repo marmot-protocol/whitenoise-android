@@ -34,10 +34,15 @@ class Media3PlayerViewReleaseCoverageTest {
             Regex("""onDispose\s*\{\s*latestOnPlayerChanged\(null\)\s*exo\.release\(\)\s*}""")
                 .containsMatchIn(body),
         )
+        assertTrue(
+            "$functionName must delegate player creation to createVideoViewerPlayer",
+            "createVideoViewerPlayer(" in body,
+        )
+        val factoryBody = source.functionBody("createVideoViewerPlayer")
         assertEquals(
             "the attachment viewer must use the shared local isolated-player factory",
             1,
-            Regex("localVideoPlayer\\(").findAll(body).count(),
+            Regex("localVideoPlayer\\(").findAll(factoryBody).count(),
         )
         assertLocalFactory(mediaSource("LocalVideoSource.kt").readText())
         assertTrue("attachment viewer must use the isolated decoder", !source.contains("ExoPlayer"))
@@ -82,8 +87,13 @@ class Media3PlayerViewReleaseCoverageTest {
 
     /** Loads every split video presentation source inspected by the release/ownership regression. */
     private fun mediaVideoSource(): String =
-        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
-            .joinToString("\n") { mediaSource(it).readText() }
+        listOf(
+            "MediaVideo.kt",
+            "MediaVideoGridTile.kt",
+            "MediaVideoCache.kt",
+            "MediaVideoViewer.kt",
+            "EphemeralVideoLifecycle.kt",
+        ).joinToString("\n") { mediaSource(it).readText() }
 
     /** Loads the selected media source fixture for source-level ownership assertions. */
     private fun mediaSource(name: String): File = sourceFile("ui/conversation/media/$name")

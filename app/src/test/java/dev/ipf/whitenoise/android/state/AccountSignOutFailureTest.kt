@@ -293,6 +293,8 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             markReady(state)
             val groupHex = "ab".repeat(16)
             state.draftStore.set(accountRef, groupHex, TextFieldValue("keep this text draft"))
+            (context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication)
+                ?.awaitStartupPlaybackSweepForTests()
             val voiceCacheDir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
             val cachedAudio = File(voiceCacheDir, "decrypted.m4a").apply { writeText("plaintext") }
             assertTrue(voiceCacheDir.setWritable(false))

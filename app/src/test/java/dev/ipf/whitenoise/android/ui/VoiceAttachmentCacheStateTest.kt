@@ -6,7 +6,10 @@ import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.ui.conversation.media.VoicePresentationAttachmentKey
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVoiceAttachmentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
@@ -63,49 +66,73 @@ class VoiceAttachmentCacheStateTest {
                         AttachmentPlaintext.Lease(DiskByteCacheLease(source))
                     }
                 assertEquals(audioBytes, file.length())
+                assertTrue(isEphemeralPlaybackFileName(file.name))
+                assertFalse("voice-large" in file.name)
+                EphemeralPlaybackStore.forgetFile(file)
                 file.delete()
             } finally {
                 source.delete()
             }
         }
 
-    /** Files written before verification must never count as ready for playback. */
+    /** Legacy metadata-named files on disk must never count as ready for playback. */
     @Test fun legacyVoiceFileDoesNotBypassVerification() {
         val context = RuntimeEnvironment.getApplication()
         val dir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
         val legacy = File(dir, "legacy-1-1.m4a").apply { writeBytes(byteArrayOf(42)) }
+        val legacyV2 = File(dir, "legacy-1-1.v2.m4a").apply { writeBytes(byteArrayOf(42)) }
         try {
             assertNull(cachedVoiceAttachmentFile(context, "legacy", 1, mediaReference("audio/mp4")))
         } finally {
             legacy.delete()
+            legacyV2.delete()
         }
     }
 
-    @Test fun cachedVoiceFileIsFoundOnEntry() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "voice-cache-hit"
-        val reference = mediaReference(mediaType = "audio/mp4")
-        val expected =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.v2.m4a")
-        expected.writeBytes(byteArrayOf(1, 2, 3))
-        assertEquals(expected, cachedVoiceAttachmentFile(context, messageId, 1, reference))
-        assertTrue(
-            shouldStartVoiceAttachmentDownload(
-                mine = false,
-                audioAutoDownload = false,
-                hasCachedAttachment = false,
-                hasCachedFile = true,
-            ),
-        )
-    }
+    /** A live materialized voice file is found on entry under a randomized metadata-free name. */
+    @Test fun cachedVoiceFileIsFoundOnEntry() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "voice-cache-hit"
+            val reference = mediaReference(mediaType = "audio/mp4")
+            val expected =
+                materializeVoiceAttachmentSource(context, messageId, 1, reference) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3))
+                }
+            try {
+                assertTrue(isEphemeralPlaybackFileName(expected.name))
+                assertFalse(messageId in expected.name)
+                assertEquals(expected, cachedVoiceAttachmentFile(context, messageId, 1, reference))
+                assertTrue(
+                    shouldStartVoiceAttachmentDownload(
+                        mine = false,
+                        audioAutoDownload = false,
+                        hasCachedAttachment = false,
+                        hasCachedFile = true,
+                    ),
+                )
+            } finally {
+                EphemeralPlaybackStore.forgetFile(expected)
+                expected.delete()
+            }
+        }
 
+    /** Zero-byte ephemeral voice files are treated as uncached and pruned from lookup. */
     @Test fun emptyVoiceFileIsNotTreatedAsCached() {
         val context = RuntimeEnvironment.getApplication()
         val messageId = "voice-empty-cache"
         val reference = mediaReference(mediaType = "audio/aac")
-        File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-2-1.v2.aac")
-            .writeBytes(byteArrayOf())
-        assertNull(cachedVoiceAttachmentFile(context, messageId, 2, reference))
+        val slot = EphemeralPlaybackSlot(context.cacheDir, MediaCacheDirs.VOICE, messageId, 2, reference.sourceEpoch)
+        val entry = EphemeralPlaybackStore.beginPublication(slot)
+        entry.file.parentFile!!.mkdirs()
+        entry.file.writeBytes(byteArrayOf())
+        assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+        try {
+            assertNull(cachedVoiceAttachmentFile(context, messageId, 2, reference))
+        } finally {
+            EphemeralPlaybackStore.forgetFile(entry.file)
+            entry.file.delete()
+        }
     }
 
     @Test fun plaintextCacheHitStartsMaterializationWhenAutoDownloadIsOff() {
@@ -130,35 +157,45 @@ class VoiceAttachmentCacheStateTest {
         )
     }
 
-    @Test fun playbackPrepareFailureInvalidatesSeededCachedVoiceFile() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "voice-corrupt-cache"
-        val reference = mediaReference(mediaType = "audio/mp4")
-        val cached =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-3-1.v2.m4a")
-        cached.writeBytes(byteArrayOf(1, 2, 3))
-        assertEquals(cached, cachedVoiceAttachmentFile(context, messageId, 3, reference))
-        assertTrue(shouldInvalidateVoiceAttachmentCache(VoicePlaybackController.PlaybackStartResult.PrepareFailed))
-        cached.delete()
-        assertNull(cachedVoiceAttachmentFile(context, messageId, 3, reference))
-    }
+    /** Prepare failure triggers cache invalidation and clears the seeded voice file. */
+    @Test fun playbackPrepareFailureInvalidatesSeededCachedVoiceFile() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "voice-corrupt-cache"
+            val reference = mediaReference(mediaType = "audio/mp4")
+            val cached =
+                materializeVoiceAttachmentSource(context, messageId, 3, reference) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3))
+                }
+            assertEquals(cached, cachedVoiceAttachmentFile(context, messageId, 3, reference))
+            assertTrue(shouldInvalidateVoiceAttachmentCache(VoicePlaybackController.PlaybackStartResult.PrepareFailed))
+            cached.delete()
+            assertNull(cachedVoiceAttachmentFile(context, messageId, 3, reference))
+        }
 
     @Test fun focusDenialDoesNotInvalidateCachedVoiceFile() {
         assertFalse(shouldInvalidateVoiceAttachmentCache(VoicePlaybackController.PlaybackStartResult.FocusDenied))
     }
 
-    /** Guards source epoch as part of the stable voice-cache destination filename. */
-    @Test fun sourceEpochIsPartOfVoiceCacheDestinationIdentity() {
-        val context = RuntimeEnvironment.getApplication()
-        val messageId = "voice-epoch-identity"
-        val epochOne = mediaReference(mediaType = "audio/mp4", sourceEpoch = 1uL)
-        val epochTwo = mediaReference(mediaType = "audio/mp4", sourceEpoch = 2uL)
-        val epochOneFile =
-            File(File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }, "$messageId-1-1.v2.m4a")
-        epochOneFile.writeBytes(byteArrayOf(1, 2, 3))
-        assertEquals(epochOneFile, cachedVoiceAttachmentFile(context, messageId, 1, epochOne))
-        assertNull(cachedVoiceAttachmentFile(context, messageId, 1, epochTwo))
-    }
+    /** Guards source epoch as part of the in-memory ephemeral voice slot identity. */
+    @Test fun sourceEpochIsPartOfVoiceCacheDestinationIdentity() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val messageId = "voice-epoch-identity"
+            val epochOne = mediaReference(mediaType = "audio/mp4", sourceEpoch = 1uL)
+            val epochTwo = mediaReference(mediaType = "audio/mp4", sourceEpoch = 2uL)
+            val epochOneFile =
+                materializeVoiceAttachmentSource(context, messageId, 1, epochOne) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3))
+                }
+            try {
+                assertEquals(epochOneFile, cachedVoiceAttachmentFile(context, messageId, 1, epochOne))
+                assertNull(cachedVoiceAttachmentFile(context, messageId, 1, epochTwo))
+            } finally {
+                EphemeralPlaybackStore.forgetFile(epochOneFile)
+                epochOneFile.delete()
+            }
+        }
 
     /** Guards source epoch as part of playback identity so stale callbacks cannot match replacements. */
     @Test fun sourceEpochIsPartOfVoicePlaybackIdentity() {
@@ -217,7 +254,7 @@ class VoiceAttachmentCacheStateTest {
                         releaseSecond.complete(Unit)
                         runCatching { first.await() }
                         second?.let { runCatching { it.await() } }
-                        attachment.cacheFile.delete()
+                        attachment.cleanup()
                     }
                 }
             }
@@ -270,7 +307,7 @@ class VoiceAttachmentCacheStateTest {
                         releaseSecond.complete(Unit)
                         runCatching { first.await() }
                         second?.let { runCatching { it.await() } }
-                        attachment.cacheFile.delete()
+                        attachment.cleanup()
                     }
                 }
             }
@@ -302,21 +339,30 @@ class VoiceAttachmentCacheStateTest {
             }
         }
 
-    /** Stable path fixture shared by two deliberately distinct presentation owners. */
+    /** Stable slot fixture shared by two deliberately distinct presentation owners. */
     private data class OwnerFlightAttachment(
         val context: android.content.Context,
         val messageId: String,
         val attachmentIndex: Int,
         val reference: MediaAttachmentReferenceFfi,
     ) {
-        val cacheFile: File =
-            File(
-                File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() },
-                "$messageId-$attachmentIndex-${reference.sourceEpoch}.v2.m4a",
+        val slot =
+            EphemeralPlaybackSlot(
+                context.cacheDir,
+                MediaCacheDirs.VOICE,
+                messageId,
+                attachmentIndex,
+                reference.sourceEpoch,
+                reference.ciphertextSha256,
             )
+
+        /** Detaches and deletes any seeded ephemeral file for this test slot. */
+        fun cleanup() {
+            EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
+        }
     }
 
-    /** Creates one absent voice-cache path for an owner-replacement materialization test. */
+    /** Creates one absent voice-cache slot for an owner-replacement materialization test. */
     private fun ownerFlightAttachment(prefix: String): OwnerFlightAttachment {
         val attachment =
             OwnerFlightAttachment(
@@ -325,11 +371,11 @@ class VoiceAttachmentCacheStateTest {
                 attachmentIndex = 1,
                 reference = mediaReference(mediaType = "audio/mp4"),
             )
-        attachment.cacheFile.delete()
+        attachment.cleanup()
         return attachment
     }
 
-    /** Proves a waiter cannot accept a partial file while the owner publishes the same path. */
+    /** Proves a waiter cannot accept a partial file while the owner publishes the same slot. */
     @Test fun samePathWaiterAwaitsActiveMaterializationDespitePartialCacheFile() {
         runBlocking {
             withTimeout(TEST_HANG_GUARD_MS) {
@@ -337,12 +383,16 @@ class VoiceAttachmentCacheStateTest {
                 val messageId = "voice-single-flight-waiter"
                 val attachmentIndex = 1
                 val reference = mediaReference(mediaType = "audio/mp4")
-                val cacheFile =
-                    File(
-                        File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() },
-                        "$messageId-$attachmentIndex-${reference.sourceEpoch}.v2.m4a",
+                val slot =
+                    EphemeralPlaybackSlot(
+                        context.cacheDir,
+                        MediaCacheDirs.VOICE,
+                        messageId,
+                        attachmentIndex,
+                        reference.sourceEpoch,
+                        reference.ciphertextSha256,
                     )
-                cacheFile.delete()
+                EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
                 val fullBytes = ByteArray(128) { (it + 1).toByte() }
                 val partialBytes = fullBytes.copyOfRange(0, 16)
                 val downloadEntered = CompletableDeferred<Unit>()
@@ -363,9 +413,15 @@ class VoiceAttachmentCacheStateTest {
                     }
                 try {
                     downloadEntered.await()
-                    cacheFile.writeBytes(partialBytes)
-                    assertEquals(partialBytes.size.toLong(), cacheFile.length())
-                    assertEquals(cacheFile, cachedVoiceAttachmentFile(context, messageId, attachmentIndex, reference))
+                    val partialEntry = EphemeralPlaybackStore.beginPublication(slot)
+                    partialEntry.file.parentFile!!.mkdirs()
+                    partialEntry.file.writeBytes(partialBytes)
+                    assertTrue(EphemeralPlaybackStore.commitPublication(partialEntry))
+                    assertEquals(partialBytes.size.toLong(), partialEntry.file.length())
+                    assertEquals(
+                        partialEntry.file,
+                        cachedVoiceAttachmentFile(context, messageId, attachmentIndex, reference),
+                    )
                     val waiter =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             materializeVoiceAttachmentSource(
@@ -388,7 +444,7 @@ class VoiceAttachmentCacheStateTest {
                     assertEquals(fullBytes.size.toLong(), waiterFile.length())
                 } finally {
                     releaseDownload.complete(Unit)
-                    cacheFile.delete()
+                    EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
                 }
             }
         }

@@ -90,7 +90,7 @@ private suspend fun ChatsController.accountWideDirectChat(
     retained: List<ChatListItem>,
     diagnosticAttempt: DmCreationAttempt?,
 ): DirectLookup {
-    val peer = appState.accountIdHexForMention(targetReference) ?: return DirectLookup.None
+    val peer = appState.resolveNostrEntityAccountIdHex(targetReference) ?: return DirectLookup.None
     return when (val read = appState.readExistingDirectConversation(account, peer, diagnosticAttempt)) {
         is ExistingDirectRead.Failed -> read.lookup
         is ExistingDirectRead.Completed -> reusableRow(account, read.existing, retained, diagnosticAttempt)

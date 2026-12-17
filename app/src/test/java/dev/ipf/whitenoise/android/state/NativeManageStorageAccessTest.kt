@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -105,7 +106,8 @@ class NativeManageStorageAccessTest {
     }
 
     /** An unheld voice playback copy, which a successful removal clears. */
-    private fun playbackCopy(): File {
+    private suspend fun playbackCopy(): File {
+        (context.applicationContext as? WhiteNoiseApplication)?.awaitStartupPlaybackSweepForTests()
         val directory = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
         return directory.resolve("copy.ogg").apply { writeText("x") }
     }

@@ -33,6 +33,7 @@ import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -53,11 +54,20 @@ internal fun AgentKeyReviewRoute(
     onBack: () -> Unit,
 ) {
     val active = appState.activeAccount
-    val npub = active?.let { appState.npub(it.accountIdHex) }?.takeIf { it.startsWith(NPUB_PREFIX) }
     val accountRef = appState.activeAccountRef
     val generation = appState.runtimeGeneration
-    if (active == null || npub == null) {
+    if (active == null) {
         LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val cachedNpub = appState.npubForDisplay(active.accountIdHex).takeIf { it.startsWith(NPUB_PREFIX) }
+    var resolvedNpub by remember(active.accountIdHex, accountRef, generation) { mutableStateOf(cachedNpub) }
+    val npub = cachedNpub ?: resolvedNpub
+    if (npub == null) {
+        LaunchedEffect(active.accountIdHex, accountRef, generation) {
+            val resolved = appState.resolveNpubForDisplay(active.accountIdHex).takeIf { it.startsWith(NPUB_PREFIX) }
+            if (resolved != null) resolvedNpub = resolved else onBack()
+        }
         return
     }
     key(accountRef, generation) {

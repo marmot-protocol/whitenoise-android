@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -32,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -227,7 +231,16 @@ private class ProbeFixture(
     private val index = if (bubble) 22 else 23
     val messageId = request(index).messageIdHex
     val reference = reference(index).copy(fileName = "video.mp4", mediaType = "video/mp4")
-    private val cacheFile = videoAttachmentCacheFileForTests(context, messageId, 0, reference)
+    private val slot =
+        EphemeralPlaybackSlot(
+            context.cacheDir,
+            MediaCacheDirs.VIDEO,
+            messageId,
+            0,
+            reference.sourceEpoch,
+            reference.ciphertextSha256,
+        )
+    private var cacheFile: File = EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
     val diskProbeReturned = CountDownLatch(1)
@@ -242,15 +255,23 @@ private class ProbeFixture(
         }
     }
     val videoFileResolver: VideoViewerFileResolver = { _, _, _, _, _, _, _ ->
-        cacheFile.parentFile!!.mkdirs()
-        if (!cacheFile.exists()) cacheFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+        val entry = EphemeralPlaybackStore.beginPublication(slot)
+        entry.file.parentFile!!.mkdirs()
+        entry.file.writeBytes(byteArrayOf(1, 2, 3, 4))
+        EphemeralPlaybackStore.commitPublication(entry)
+        cacheFile = entry.file
         cacheFile
     }
 
     init {
-        cacheFile.parentFile!!.mkdirs()
-        cacheFile.delete()
-        if (retained) cacheFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+        EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
+        if (retained) {
+            val entry = EphemeralPlaybackStore.beginPublication(slot)
+            entry.file.parentFile!!.mkdirs()
+            entry.file.writeBytes(byteArrayOf(1, 2, 3, 4))
+            EphemeralPlaybackStore.commitPublication(entry)
+            cacheFile = entry.file
+        }
         if (mdkRetained) host.retainNatively(index, byteArrayOf(1, 2, 3, 4))
         if (holdMdkProbe) {
             host.onLocalAssetProbe = {

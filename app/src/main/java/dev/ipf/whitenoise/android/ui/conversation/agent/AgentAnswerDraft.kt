@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.agent.prependAgentMention
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -20,7 +21,8 @@ internal suspend fun agentDraftInserted(
     current: String,
     recipient: AgentAnswerRecipient? = null,
 ): String? {
-    if (text.isBlank() || recipient?.npub?.isBlank() == true) return null
+    val npub = if (text.isBlank()) null else recipient?.resolveNpub()?.takeIf(String::isNotBlank)
+    if (text.isBlank() || (recipient != null && npub == null)) return null
     val draft =
         when {
             current.isBlank() -> text
@@ -30,19 +32,23 @@ internal suspend fun agentDraftInserted(
     return if (recipient == null || recipient.isMentioned(draft.trim())) {
         draft
     } else {
-        prependAgentMention(draft, recipient.npub)
+        prependAgentMention(draft, requireNotNull(npub))
     }
 }
 
 /** Only a profile reference recognized by Send addresses the agent. Code examples are literal text. */
 internal class AgentAnswerRecipient(
     val npub: String,
+    val resolveNpub: suspend () -> String = { npub },
     val isMentioned: suspend (String) -> Boolean,
 )
 
 /** Default to an explicit recipient if the native parser cannot confirm the existing mention. */
 internal fun ConversationController.answerRecipient(agent: String): AgentAnswerRecipient =
-    AgentAnswerRecipient(appState.npubForDisplay(agent)) { draft ->
+    AgentAnswerRecipient(
+        npub = appState.npubForDisplay(agent),
+        resolveNpub = { appState.resolveNpubForDisplay(agent) },
+    ) { draft ->
         appState.readAgentPromptMentions(draft)?.contains(agent) == true
     }
 

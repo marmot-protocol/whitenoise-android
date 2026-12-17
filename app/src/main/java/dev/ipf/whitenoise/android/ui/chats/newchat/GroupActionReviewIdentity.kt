@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isHexAccountId
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -268,9 +269,16 @@ internal fun GroupReviewDestinationIdentity(
 internal fun groupReviewPublicIdentifier(
     appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
-): String =
-    presentationNpubFromReference(
+): String {
+    val resolvedHex =
+        if (isHexAccountId(member.accountIdHex)) {
+            member.accountIdHex
+        } else {
+            appState.profileReferenceAccountIdHex(member.accountIdHex) ?: member.accountIdHex
+        }
+    return presentationNpubFromReference(
         member.npub.ifBlank { member.accountIdHex.takeIf { it.startsWith("npub1") }.orEmpty() },
-        appState.profileReferenceAccountIdHex(member.accountIdHex) ?: member.accountIdHex,
+        resolvedHex,
         appState::npubForDisplay,
     )
+}

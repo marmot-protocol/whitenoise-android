@@ -187,7 +187,7 @@ internal suspend fun shareMediaViewerAttachment(
                 ciphertextSha256 = request.reference.ciphertextSha256,
                 messageFence = messageFence,
                 writePermit = writePermit,
-                beforeLaunch = requireOwner,
+                beforeLaunch = video.publishGate(requireOwner),
             ).getOrThrow()
         }
     } else {

@@ -141,6 +141,7 @@ class NewGroupOwnershipTest {
             currentScan(npub)
             oldScan("ignored")
         }
+        composeRule.waitUntil(5_000) { text("new_group.search") == npub }
         assertEquals(npub, text("new_group.search"))
         assertEquals(0, selected.size)
     }

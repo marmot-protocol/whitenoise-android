@@ -697,6 +697,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             }
         }
 
+    /** Verifies exact native UnknownGroup absence cleans up the projection without repeating leave. */
     @Test
     fun exactNativeAbsenceAllowsCleanupWithoutRepeatedLeave() =
         runWithMainLoop {
@@ -706,7 +707,7 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
                 assertTrue(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 // Exact native absence retires the projection without replaying a destructive command.
                 assertTrue(fixture.calls.order.isEmpty())
-                settleMain()
+                withTimeout(5_000L) { while (controller.items.isNotEmpty()) settleMain() }
                 assertTrue(controller.items.isEmpty())
                 assertFalse(fixture.appState.localGroupDeleteCleanupJournal.hasPending())
             }

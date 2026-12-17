@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
@@ -91,6 +92,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +116,12 @@ class ConversationVoiceDownloadProductionAndroidTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** Clears process-wide background state that an earlier MainActivity test in the same shard may have left set. */
+    @Before
+    fun resetBackgroundState() {
+        setEphemeralPlaybackAppBackgrounded(false)
+    }
 
     /** A newer explicit history jump remains authoritative when the held download completes. */
     @Test
@@ -342,7 +350,20 @@ class ConversationVoiceDownloadProductionAndroidTest {
                 )
             reconstructedFixture = rebuilt
             rebuilt.awaitLoaded()
-            val cacheControl = InstrumentedVoiceControl(voiceId, materializationAttemptCount = 0)
+            // Leaving the conversation retired the ephemeral playback copy; seed retained local audio on the
+            // main thread so the rebuilt owner rematerializes locally once without requesting a network download.
+            composeRule.runOnIdle {
+                rebuilt.appState.cacheMediaPlaintext(
+                    mediaCacheKey(
+                        requireNotNull(rebuilt.controller.boundAccountRef),
+                        rebuilt.chat.group.groupIdHex,
+                        voiceId,
+                        0,
+                    ),
+                    DEVICE_MINIMAL_AUDIO_BYTES.copyOf(),
+                )
+            }
+            val cacheControl = InstrumentedVoiceControl(voiceId, materializationAttemptCount = 1)
             val cacheRuntime = InstrumentedVoiceRuntime(mapOf(voiceId to cacheControl))
             reconstructedRuntime = cacheRuntime
             val restoredHolder =
@@ -403,6 +424,8 @@ class ConversationVoiceDownloadProductionAndroidTest {
             )
             cacheEvidence.clearWrites()
             val cacheCheckpoint = cacheEvidence.checkpoint()
+            cacheControl.awaitMaterializationStart(composeRule, attempt = 0)
+            cacheControl.succeedMaterialization(0)
             cacheControl.awaitHydrationStart(composeRule)
             assertVoiceActionTarget(voiceId, R.string.voice_message_play)
             cacheControl.completeHydration()
@@ -410,7 +433,11 @@ class ConversationVoiceDownloadProductionAndroidTest {
 
             cacheEvidence.assertViewportStayedFixed(composeRule, cacheAnchor, cacheCheckpoint)
             assertEquals(emptyList<ConversationScrollWriteEvidence>(), cacheEvidence.writes)
-            assertEquals(0, cacheControl.materializationAttempts)
+            assertEquals(1, cacheControl.materializationAttempts)
+            assertFalse(
+                "re-entry from retained audio must not request a network download",
+                rebuilt.controller.hasAttachmentDownloadIntent(voiceId, 0),
+            )
             assertEquals(
                 rebuilt.records.map(TimelineMessageRecordFfi::messageIdHex),
                 rebuilt.controller.timeline.map { it.record.messageIdHex },

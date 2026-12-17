@@ -293,9 +293,11 @@ private fun GroupRejoinInvitationDialog(
 ) {
     val currentBusy = rememberUpdatedState(busy)
     val currentInvitation = rememberUpdatedState(invitation)
+    val currentInviterIdentity = rememberUpdatedState(inviterIdentity)
     val currentOnDismiss = rememberUpdatedState(onDismiss)
     val currentOnConfirm = rememberUpdatedState(onConfirm)
     val currentOnDecline = rememberUpdatedState(onDecline)
+    val canConfirm = !busy && inviterIdentity.isNotBlank()
     key(invitation, busy) {
         WhiteNoiseAlertDialog(
             onDismissRequest = { if (!busy) onDismiss() },
@@ -312,13 +314,17 @@ private fun GroupRejoinInvitationDialog(
                 TextButton(
                     onClick = {
                         close {
-                            if (!currentBusy.value && currentInvitation.value == invitation) {
+                            if (
+                                !currentBusy.value &&
+                                currentInviterIdentity.value.isNotBlank() &&
+                                currentInvitation.value == invitation
+                            ) {
                                 currentOnDismiss.value()
                                 currentOnConfirm.value(invitation)
                             }
                         }
                     },
-                    enabled = !busy,
+                    enabled = canConfirm,
                 ) {
                     Text(stringResource(R.string.group_rejoin_confirm))
                 }

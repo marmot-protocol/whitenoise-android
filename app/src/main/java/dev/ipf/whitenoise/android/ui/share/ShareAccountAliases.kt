@@ -32,7 +32,7 @@ internal fun rememberShareAccountAliases(
                             identity =
                                 listOfNotNull(
                                     accountIdHex,
-                                    runCatching { appState.npub(accountIdHex) }.getOrNull(),
+                                    appState.npubForDisplay(accountIdHex).takeIf(String::isNotBlank),
                                 ).distinct(),
                         )
                     },
