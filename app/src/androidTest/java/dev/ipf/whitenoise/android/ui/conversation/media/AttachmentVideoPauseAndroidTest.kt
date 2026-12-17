@@ -190,20 +190,17 @@ class AttachmentVideoPauseAndroidTest {
 
     /** Requires an actually replaced, decoded player and rejects even a brief autoplay request. */
     private fun assertFileReplacementStaysPaused(previous: Player) {
+        val pausedAt = onMain { previous.currentPosition }
         onMain { everRequestedPlayback = false }
         fixture.replaceCurrentPlaybackFile()
-        fixture.awaitCondition("the refreshed file to replace the player") { fixture.currentPlayer() !== previous }
-        fixture.awaitFirstFrame()
-        val replacement = fixture.currentPlayer()
-        assertNotSame(previous, replacement)
-        assertFalse("file replacement briefly restarted playback", onMain { everRequestedPlayback })
-        assertPausedAt(replacement, 0L)
+        val replacement = awaitReplacementPausedAt(previous = previous, expectedMs = pausedAt)
+        assertPausedAt(replacement, pausedAt)
         onMain { replacement.play() }
         await("explicit play after file replacement") { onMain { replacement.isPlaying } }
         fixture.replaceCurrentPlaybackFile()
         fixture.awaitCondition("explicit play intent to survive another file replacement") {
-            val resumed = fixture.currentPlayer()
-            resumed !== replacement && onMain { resumed.isPlaying }
+            val resumed = fixture.currentPlayerOrNull()
+            resumed != null && resumed !== replacement && onMain { resumed.isPlaying }
         }
     }
 
@@ -307,13 +304,14 @@ class AttachmentVideoPauseAndroidTest {
         composeRule.waitForIdle()
     }
 
-    /** Waits for an ON_STOP-retired ephemeral clip to rematerialize paused at [expectedMs] without brief autoplay. */
+    /** Waits for a replaced ephemeral clip to mount paused at [expectedMs] without brief autoplay. */
     private fun awaitReplacementPausedAt(
         previous: Player,
         expectedMs: Long,
     ): Player {
-        fixture.awaitCondition("a fresh player after ephemeral ON_STOP retirement") {
-            fixture.currentPlayer() !== previous
+        fixture.awaitCondition("a fresh player after ephemeral replacement") {
+            val current = fixture.currentPlayerOrNull()
+            current != null && current !== previous
         }
         fixture.awaitFirstFrame()
         val replacement = fixture.currentPlayer()
@@ -321,7 +319,7 @@ class AttachmentVideoPauseAndroidTest {
         await("restored paused position ${expectedMs}ms on replacement player") {
             onMain {
                 assertNull("restored seek failed", replacement.playerError)
-                assertFalse("foreground return briefly requested playback", everRequestedPlayback)
+                assertFalse("foreground return or replacement briefly requested playback", everRequestedPlayback)
                 replacement.playbackState == Player.STATE_READY &&
                     !replacement.playWhenReady &&
                     abs(replacement.currentPosition - expectedMs) <= POSITION_TOLERANCE_MS

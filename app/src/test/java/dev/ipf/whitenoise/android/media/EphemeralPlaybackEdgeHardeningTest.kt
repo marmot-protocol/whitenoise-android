@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackEphemeralHold
 import dev.ipf.whitenoise.android.audio.VoicePlaybackPlayer
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.state.stopPausedVoicePlayback
+import dev.ipf.whitenoise.android.ui.conversation.media.BackgroundFenceRetry
 import dev.ipf.whitenoise.android.ui.conversation.media.HoldCacheFileWhileComposed
 import dev.ipf.whitenoise.android.ui.conversation.media.VIDEO_VIEWER_PLAY_PAUSE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.VideoResumeHandle
@@ -34,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.handleVideoViewerPlayerE
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.publishEphemeralPlaybackSource
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberBackgroundFenceRetry
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVideoResumeHandle
 import dev.ipf.whitenoise.android.ui.conversation.media.restoreInto
 import dev.ipf.whitenoise.android.ui.conversation.media.videoAttachmentContentKey
@@ -440,6 +442,125 @@ class EphemeralPlaybackEdgeHardeningTest {
             )
             assertTrue("IO error on retired ended ephemeral file must trigger reload", reloaded)
             assertFalse("IO error on retired ended ephemeral file must not evict cached attachment", clearedCache)
+        }
+
+    /** A fenced load finishing after a brief background retries immediately; otherwise it waits for ON_START. */
+    @Test
+    fun backgroundFenceRetryRecoversImmediatelyWhenAlreadyForegroundedAndOnStartOtherwise() {
+        val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        lateinit var retry: BackgroundFenceRetry
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                retry = rememberBackgroundFenceRetry("msg-brief-bg", 1uL)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, retry.retryToken)
+
+        // 1. Slow load throws after user already returned to foreground: bumps retry token immediately.
+        setEphemeralPlaybackAppBackgrounded(false)
+        composeRule.runOnIdle { retry.onBackgroundFenced() }
+        composeRule.waitForIdle()
+        assertEquals("already-foregrounded fenced load must retry immediately", 1, retry.retryToken)
+
+        // 2. Load throws while still backgrounded: waits until ON_START.
+        setEphemeralPlaybackAppBackgrounded(true)
+        composeRule.runOnIdle {
+            owner.moveTo(Lifecycle.State.CREATED)
+            retry.onBackgroundFenced()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, retry.retryToken)
+
+        setEphemeralPlaybackAppBackgrounded(false)
+        composeRule.runOnIdle { owner.moveTo(Lifecycle.State.STARTED) }
+        composeRule.waitForIdle()
+        assertEquals("deferred fenced load must retry on next ON_START", 2, retry.retryToken)
+    }
+
+    /** A late async background sweep skips new foreground files published after a quick return. */
+    @Test
+    fun lateAsyncBackgroundSweepPreservesNewForegroundFileWhileDeletingOldFile() =
+        runTest {
+            val oldRef = reference("video/mp4", sourceEpoch = 10uL)
+            val newRef = reference("video/mp4", sourceEpoch = 11uL)
+            val oldFile = materializeVideoAttachment(context, "old-bg-file", 0, oldRef) { byteArrayOf(1, 2, 3) }
+
+            setEphemeralPlaybackAppBackgrounded(true, context.cacheDir)
+            val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(context.cacheDir)
+
+            // User quickly returns to foreground and materializes a new video before the async IO sweep runs.
+            setEphemeralPlaybackAppBackgrounded(false, context.cacheDir)
+            val newFile = materializeVideoAttachment(context, "new-fg-file", 0, newRef) { byteArrayOf(4, 5, 6) }
+
+            sweepEphemeralPlaybackPlaintext(
+                cacheRoot = context.cacheDir,
+                retireHeld = true,
+                maxGeneration = sweepGeneration,
+                fencePending = false,
+            )
+            deferredDeletes.drain()
+
+            assertFalse("pre-background file must still be swept", oldFile.exists())
+            assertTrue("fresh post-return foreground file must survive late async sweep", newFile.exists())
+            assertTrue(EphemeralPlaybackStore.isTrackedFile(newFile))
+        }
+
+    /** Swept ephemeral files trigger rematerialization instead of corrupt-cache eviction for both video and voice. */
+    @Test
+    fun sweptEphemeralPlaybackFilesDoNotEvictEncryptedCache() =
+        runTest {
+            val videoRef = reference("video/mp4", sourceEpoch = 12uL)
+            val sweptVideo = materializeVideoAttachment(context, "swept-vid", 0, videoRef) { byteArrayOf(1, 2, 3) }
+            sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
+            deferredDeletes.drain()
+            assertFalse(sweptVideo.exists())
+
+            var videoReloads = 0
+            val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    HoldCacheFileWhileComposed(sweptVideo, active = true) { videoReloads++ }
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals("atomic video hold miss must signal immediate rematerialization", 1, videoReloads)
+
+            // Direct voice play on a swept ephemeral file returns Superseded (never PrepareFailed/eviction).
+            val voiceRef = reference("audio/mp4", sourceEpoch = 13uL)
+            val sweptVoice =
+                materializeVoiceAttachmentSource(context, "swept-voice", 0, voiceRef) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(7, 8, 9))
+                }
+            sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
+            deferredDeletes.drain()
+            assertEquals(
+                VoicePlaybackController.PlaybackStartResult.Superseded,
+                VoicePlaybackController.play("swept-voice#0#13", sweptVoice),
+            )
+        }
+
+    /** Pausing an actively playing voice note while already backgrounded stops it and deletes its ephemeral file. */
+    @Test
+    fun pauseWhileAlreadyBackgroundedStopsVoicePlayerAndDeletesEphemeralFile() =
+        runTest {
+            installVoicePlayerFactory { _, _ -> FakeVoicePlayer() }
+            val ref = reference("audio/mp4", sourceEpoch = 14uL)
+            val voiceFile =
+                materializeVoiceAttachmentSource(context, "bg-pause-voice", 0, ref) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(3, 2, 1))
+                }
+            assertEquals(
+                VoicePlaybackController.PlaybackStartResult.Started,
+                VoicePlaybackController.play("bg-pause-voice#0#14", voiceFile),
+            )
+
+            setEphemeralPlaybackAppBackgrounded(true, context.cacheDir)
+            VoicePlaybackController.pause()
+            deferredDeletes.drain()
+
+            assertNull("pausing while backgrounded must tear down the player", VoicePlaybackController.state.value.key)
+            assertFalse("pausing while backgrounded must delete the ephemeral voice file", voiceFile.exists())
         }
 
     private fun reference(

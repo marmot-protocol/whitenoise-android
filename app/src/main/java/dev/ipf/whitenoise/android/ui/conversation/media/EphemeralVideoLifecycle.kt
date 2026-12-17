@@ -5,19 +5,22 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackBackgroundFencedException
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
+import dev.ipf.whitenoise.android.media.scheduleDeleteCacheFileNowOrOnRelease
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import kotlinx.coroutines.CancellationException
@@ -98,9 +101,7 @@ internal fun videoMaterializationEffect(
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleStarted = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    val fencedByBackground = remember(binding.pillKey, binding.epoch) { mutableStateOf(false) }
-    val foregroundRetryToken =
-        rememberForegroundRetryAfterBackgroundFence(binding.pillKey, binding.epoch, fencedByBackground)
+    val backgroundRetry = rememberBackgroundFenceRetry(binding.pillKey, binding.epoch)
     val materializationIntent = intentState.value
     LaunchedEffect(
         binding.pillKey,
@@ -109,14 +110,14 @@ internal fun videoMaterializationEffect(
         cachedPlaintextOnEntry,
         state.reloadToken,
         lifecycleStarted,
-        foregroundRetryToken,
+        backgroundRetry.retryToken,
     ) {
         val readyToLoad =
             lifecycleStarted &&
                 binding.cacheAvailability.file.value == null &&
                 materializationIntent.shouldMaterialize
         if (!readyToLoad) return@LaunchedEffect
-        runVideoTileMaterialization(context, binding, state, intentState, materializationIntent, fencedByBackground)
+        runVideoTileMaterialization(context, binding, state, intentState, materializationIntent, backgroundRetry)
     }
 }
 
@@ -127,7 +128,7 @@ private suspend fun runVideoTileMaterialization(
     state: VideoTileState,
     intentState: MutableState<AttachmentMaterializationIntent>,
     materializationIntent: AttachmentMaterializationIntent,
-    fencedByBackground: MutableState<Boolean>,
+    backgroundRetry: BackgroundFenceRetry,
 ) {
     state.loading = true
     try {
@@ -147,13 +148,13 @@ private suspend fun runVideoTileMaterialization(
             EphemeralPlaybackStore.retireIfUnadopted(f)
             currentCoroutineContext().ensureActive()
         }
-        fencedByBackground.value = false
+        backgroundRetry.onSucceeded()
         binding.cacheAvailability.file.value = f
         state.failed = false
     } catch (cancelled: CancellationException) {
         intentState.value = intentState.value.afterProducerCancellation(cancelled)
     } catch (_: EphemeralPlaybackBackgroundFencedException) {
-        fencedByBackground.value = true
+        backgroundRetry.onBackgroundFenced()
     } catch (
         @Suppress("TooGenericExceptionCaught") error: Throwable,
     ) {
@@ -170,27 +171,55 @@ private suspend fun runVideoTileMaterialization(
     state.loading = false
 }
 
-/** Increments a retry token on the next `ON_START` whenever a publication was deferred by backgrounding. */
+/**
+ * Coordinates automatic recovery when an ephemeral publication is fenced by backgrounding: retries immediately if the
+ * app has already returned to foreground (brief background spanning a slow load), otherwise defers until `ON_START`.
+ */
+internal class BackgroundFenceRetry(
+    private val lifecycle: Lifecycle,
+    private val fenced: MutableState<Boolean>,
+    private val token: MutableIntState,
+) {
+    /** Monotonic retry key for `LaunchedEffect`. */
+    val retryToken: Int get() = token.intValue
+
+    /** Clears pending retry state after a foreground load succeeds. */
+    fun onSucceeded() {
+        fenced.value = false
+    }
+
+    /** Retries immediately when already foregrounded, otherwise defers until the next `ON_START`. */
+    fun onBackgroundFenced() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !EphemeralPlaybackStore.isAppBackgrounded()) {
+            fenced.value = false
+            token.intValue++
+        } else {
+            fenced.value = true
+        }
+    }
+}
+
+/** Remembers a [BackgroundFenceRetry] tied to the current composition lifecycle. */
 @Composable
-private fun rememberForegroundRetryAfterBackgroundFence(
+internal fun rememberBackgroundFenceRetry(
     key1: Any,
-    key2: Any,
-    fencedByBackground: MutableState<Boolean>,
-): Int {
+    key2: Any = Unit,
+): BackgroundFenceRetry {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var foregroundRetryToken by remember(key1, key2) { mutableIntStateOf(0) }
-    DisposableEffect(lifecycle, key1, key2, fencedByBackground) {
+    val fenced = remember(key1, key2) { mutableStateOf(false) }
+    val token = remember(key1, key2) { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle, key1, key2, fenced, token) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START && fencedByBackground.value) {
-                    fencedByBackground.value = false
-                    foregroundRetryToken++
+                if (event == Lifecycle.Event.ON_START && fenced.value) {
+                    fenced.value = false
+                    token.intValue++
                 }
             }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    return foregroundRetryToken
+    return remember(lifecycle, fenced, token) { BackgroundFenceRetry(lifecycle, fenced, token) }
 }
 
 /** Result of resolving one video viewer page file. */
@@ -231,8 +260,7 @@ internal fun videoViewerMaterializationEffect(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleStarted = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    val fencedByBackground = remember(contentKey) { mutableStateOf(false) }
-    val foregroundRetryToken = rememberForegroundRetryAfterBackgroundFence(contentKey, Unit, fencedByBackground)
+    val backgroundRetry = rememberBackgroundFenceRetry(contentKey)
     LaunchedEffect(
         contentKey,
         sourceEpoch,
@@ -240,7 +268,7 @@ internal fun videoViewerMaterializationEffect(
         reloadToken,
         localFileState.value,
         lifecycleStarted,
-        foregroundRetryToken,
+        backgroundRetry.retryToken,
     ) {
         if (!lifecycleStarted || !shouldLoadVideoViewerFile(isCurrent, localFileState.value, playbackInvalidated)) {
             return@LaunchedEffect
@@ -263,10 +291,10 @@ internal fun videoViewerMaterializationEffect(
                     EphemeralPlaybackStore.retireIfUnadopted(outcome.file)
                     currentCoroutineContext().ensureActive()
                 }
-                fencedByBackground.value = false
+                backgroundRetry.onSucceeded()
                 localFileState.value = outcome.file
             }
-            VideoViewerFileOutcome.BackgroundFenced -> fencedByBackground.value = true
+            VideoViewerFileOutcome.BackgroundFenced -> backgroundRetry.onBackgroundFenced()
             VideoViewerFileOutcome.Failed -> onLoadFailedChanged(true)
         }
     }
@@ -304,3 +332,62 @@ private suspend fun resolveVideoViewerFileOutcome(
         Log.w("VideoViewerPage", "video_materialize_failed")
         VideoViewerFileOutcome.Failed
     }
+
+/** Tracks one viewer file's cache hold and ephemeral retirement state across lifecycle and playback transitions. */
+internal class EphemeralViewerFileHolder(
+    private val file: File,
+) {
+    private val ephemeral: Boolean =
+        isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    private var holding = false
+    private var retired = false
+    private var retiredOnStop = false
+    private var reloadSignaled = false
+
+    /** Atomically acquires a hold on [file]; signals [onReload] at most once if already swept before holding. */
+    fun acquireOrSignalReload(onReload: () -> Unit) {
+        if (holding) return
+        val acquired =
+            !retired &&
+                if (ephemeral) {
+                    EphemeralPlaybackStore.tryAcquireLiveHold(file)
+                } else {
+                    holdCacheFileInUse(file)
+                    true
+                }
+        holding = acquired
+        if (!acquired) {
+            retired = true
+            if (!reloadSignaled) {
+                reloadSignaled = true
+                onReload()
+            }
+        }
+    }
+
+    /** Retires the ephemeral copy and releases any active hold, deleting once the last hold drops. */
+    fun releaseAndRetire(): Boolean {
+        val tracked = EphemeralPlaybackStore.retireIfTracked(file)
+        if (holding) {
+            AttachmentPlaintextCache.unprotectPublicationFile(file, deleteOnLastRelease = ephemeral || tracked)
+            holding = false
+        } else if (ephemeral) {
+            scheduleDeleteCacheFileNowOrOnRelease(file)
+        }
+        if (ephemeral || tracked) retired = true
+        return ephemeral || tracked
+    }
+
+    /** Handles `ON_STOP`, marking [retiredOnStop] when an active ephemeral copy was retired. */
+    fun onStop(wasActive: Boolean) {
+        val didRetire = releaseAndRetire()
+        if (wasActive && didRetire) retiredOnStop = true
+    }
+
+    /** Consumes and returns whether an active ephemeral file was retired on the prior `ON_STOP`. */
+    fun consumeRetiredOnStop(): Boolean {
+        if (!retiredOnStop) return false
+        retiredOnStop = false
+        return true
+    }
+}

@@ -97,31 +97,38 @@ internal fun setEphemeralPlaybackAppBackgrounded(
 
 /**
  * Fences in-flight ephemeral playback publications across [AttachmentCachePublication] and [EphemeralPlaybackStore] so
- * no publication waiting on source bytes or temp-file rename can commit after app backgrounding. Safe to call on Main.
+ * no publication waiting on source bytes or temp-file rename can commit after app backgrounding. Returns the fenced
+ * store generation so an async IO sweep can skip entries created after a quick return to foreground. Safe on Main.
  */
-internal fun fenceEphemeralPlaybackBackgroundPublications(cacheRoot: File? = null) {
+internal fun fenceEphemeralPlaybackBackgroundPublications(cacheRoot: File? = null): Long {
     AttachmentCachePublication.fencePlaybackBackgroundPublications()
-    EphemeralPlaybackStore.fencePendingPublications(cacheRoot)
+    return EphemeralPlaybackStore.fencePendingPublications(cacheRoot)
 }
 
 /**
  * Sweeps every regular file inside `voice_attachments/` and `video_attachments/` under [cacheRoot] regardless of age —
  * removing ephemeral playback copies, abandoned publication temps, voice-draft playback temps, and any legacy
  * metadata-named copies from older builds — while respecting active holds and collection draft sources. When
- * [retireHeld] is true (as on app backgrounding), pending publications are fenced before sweeping and held files are
- * retired from reusable lookup while retaining their purge identity until their last hold releases. Call off Main.
+ * [retireHeld] is true (as on app backgrounding), held files are retired from reusable lookup while retaining their
+ * purge identity until their last hold releases. Pass [maxGeneration] and [fencePending] = false from an async sweep
+ * whose caller already fenced synchronously on Main so a quick foreground return is never disturbed. Call off Main.
  */
 internal fun sweepEphemeralPlaybackPlaintext(
     cacheRoot: File,
     retireHeld: Boolean = false,
+    maxGeneration: Long? = null,
+    fencePending: Boolean = retireHeld,
 ) {
-    if (retireHeld) fenceEphemeralPlaybackBackgroundPublications(cacheRoot)
+    if (fencePending) fenceEphemeralPlaybackBackgroundPublications(cacheRoot)
     PlaybackPlaintextDirectories.forEach { name ->
         runCatching {
             AttachmentPlaintextCache.clearUnheldFiles(
                 directory = File(cacheRoot, name),
                 retireHeld = retireHeld,
                 preserveDrafts = true,
+                shouldSkip = { file ->
+                    maxGeneration != null && EphemeralPlaybackStore.isFromNewerGeneration(file, maxGeneration)
+                },
             )
         }
     }

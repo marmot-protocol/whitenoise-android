@@ -27,7 +27,7 @@ internal class VoicePlaybackEphemeralHold {
     ): VoicePlaybackController.PlaybackStartResult {
         val isEphemeral = isEphemeralPlaybackFileName(file.name)
         val held = acquireForPreparation(file, isEphemeral)
-        if (isEphemeral && held == null) return VoicePlaybackController.PlaybackStartResult.PrepareFailed
+        if (isEphemeral && held == null) return VoicePlaybackController.PlaybackStartResult.Superseded
         return runWithPreparedHold(file, held, hasActivePlayer, block)
     }
 
@@ -64,7 +64,7 @@ internal class VoicePlaybackEphemeralHold {
         when {
             EphemeralPlaybackStore.isPurgedByRemoval(file) -> VoicePlaybackController.PlaybackStartResult.Superseded
             held != null && !withContext(Dispatchers.IO) { AttachmentPlaintextCache.isHeldFilePresent(held) } ->
-                VoicePlaybackController.PlaybackStartResult.PrepareFailed
+                VoicePlaybackController.PlaybackStartResult.Superseded
             EphemeralPlaybackStore.isPurgedByRemoval(file) -> VoicePlaybackController.PlaybackStartResult.Superseded
             else -> null
         }
@@ -82,6 +82,9 @@ internal class VoicePlaybackEphemeralHold {
 
     /** True when [file] was revoked by message removal/expiry and must never start playing. */
     fun isRevoked(file: File): Boolean = EphemeralPlaybackStore.isPurgedByRemoval(file)
+
+    /** True when a non-transient pause occurs while backgrounded, so the ephemeral voice copy must not linger. */
+    fun shouldStopOnPause(): Boolean = activeFile != null && EphemeralPlaybackStore.isAppBackgrounded()
 
     /** Releases the active player's hold and schedules immediate off-main deletion of its ephemeral playback file. */
     fun releaseActive() {

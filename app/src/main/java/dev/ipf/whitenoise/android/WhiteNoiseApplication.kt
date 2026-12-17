@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
@@ -158,17 +159,24 @@ open class WhiteNoiseApplication :
             tracks = { it is MainActivity || it is ConversationCameraActivity },
             hostsConversation = { it is MainActivity },
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onUntrackedActivityStarted = { setEphemeralPlaybackAppBackgrounded(false) },
             onChanged = { activity, foreground ->
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
                 }
                 if (!foreground && !activity.isChangingConfigurations) {
+                    val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(cacheDir)
                     stopPausedVoicePlayback()
                     dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
                         .trim(hidden = true)
                     if (initializedAppState() == null) {
                         applicationScope.launch(Dispatchers.IO) {
-                            sweepEphemeralPlaybackPlaintext(cacheDir, retireHeld = true)
+                            sweepEphemeralPlaybackPlaintext(
+                                cacheRoot = cacheDir,
+                                retireHeld = true,
+                                maxGeneration = sweepGeneration,
+                                fencePending = false,
+                            )
                         }
                     }
                 }

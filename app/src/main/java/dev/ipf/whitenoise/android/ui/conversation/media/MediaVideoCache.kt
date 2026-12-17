@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -255,14 +254,16 @@ internal fun HoldCacheFileWhileComposed(
     val holder = remember(file, lifecycle) { EphemeralViewerFileHolder(file) }
     DisposableEffect(holder, active) {
         if (active && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            holder.acquire()
+            holder.acquireOrSignalReload { latestOnRetired?.invoke() }
         } else if (!active) {
             holder.releaseAndRetire()
         }
         onDispose {}
     }
     DisposableEffect(holder, lifecycle) {
-        if (latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) holder.acquire()
+        if (latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            holder.acquireOrSignalReload { latestOnRetired?.invoke() }
+        }
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -271,7 +272,7 @@ internal fun HoldCacheFileWhileComposed(
                         if (holder.consumeRetiredOnStop()) {
                             latestOnRetired?.invoke()
                         } else if (latestActive) {
-                            holder.acquire()
+                            holder.acquireOrSignalReload { latestOnRetired?.invoke() }
                         }
                     }
                     else -> Unit
@@ -282,48 +283,6 @@ internal fun HoldCacheFileWhileComposed(
             lifecycle.removeObserver(observer)
             holder.releaseAndRetire()
         }
-    }
-}
-
-/** Tracks one viewer file's cache hold and ephemeral retirement state across lifecycle and playback transitions. */
-private class EphemeralViewerFileHolder(
-    private val file: java.io.File,
-) {
-    private val ephemeral: Boolean =
-        isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
-    private var holding = false
-    private var retired = false
-    private var retiredOnStop = false
-
-    fun acquire() {
-        if (!holding && !retired) {
-            holdCacheFileInUse(file)
-            holding = true
-        }
-    }
-
-    fun releaseAndRetire(): Boolean {
-        val tracked = EphemeralPlaybackStore.retireIfTracked(file)
-        if (holding) {
-            AttachmentPlaintextCache.unprotectPublicationFile(file, deleteOnLastRelease = ephemeral || tracked)
-            holding = false
-        } else if (ephemeral) {
-            dev.ipf.whitenoise.android.media
-                .scheduleDeleteCacheFileNowOrOnRelease(file)
-        }
-        if (ephemeral || tracked) retired = true
-        return ephemeral || tracked
-    }
-
-    fun onStop(wasActive: Boolean) {
-        val didRetire = releaseAndRetire()
-        if (wasActive && didRetire) retiredOnStop = true
-    }
-
-    fun consumeRetiredOnStop(): Boolean {
-        if (!retiredOnStop) return false
-        retiredOnStop = false
-        return true
     }
 }
 

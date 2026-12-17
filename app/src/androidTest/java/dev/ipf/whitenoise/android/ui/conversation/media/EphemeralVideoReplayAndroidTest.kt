@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -70,6 +71,7 @@ class EphemeralVideoReplayAndroidTest {
     /** Creates a local-availability-seeded controller and verified video fixture. */
     @Before
     fun setUp() {
+        setEphemeralPlaybackAppBackgrounded(false)
         appState = localAppState(targetContext)
         controller =
             ConversationController(
@@ -89,6 +91,7 @@ class EphemeralVideoReplayAndroidTest {
         try {
             if (::controller.isInitialized) controller.onCleared()
         } finally {
+            setEphemeralPlaybackAppBackgrounded(false)
             purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
         }
     }

@@ -7,13 +7,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
@@ -251,21 +246,9 @@ internal fun voiceAutoMaterializationEffect(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleStarted = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    var fencedByBackground by remember(pillKey, epoch) { mutableStateOf(false) }
-    var foregroundRetryToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
-    DisposableEffect(lifecycle, pillKey, epoch) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START && fencedByBackground) {
-                    fencedByBackground = false
-                    foregroundRetryToken++
-                }
-            }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    val backgroundRetry = rememberBackgroundFenceRetry(pillKey, epoch)
     val intent = intentState.value
-    LaunchedEffect(pillKey, epoch, intent, reloadToken, runtime, lifecycleStarted, foregroundRetryToken) {
+    LaunchedEffect(pillKey, epoch, intent, reloadToken, runtime, lifecycleStarted, backgroundRetry.retryToken) {
         if (!lifecycleStarted || localFileState.value != null || !intent.shouldMaterialize) return@LaunchedEffect
         if (!request.mine && request.reference.sourceEpoch == 0uL) return@LaunchedEffect
         val instant =
@@ -278,13 +261,13 @@ internal fun voiceAutoMaterializationEffect(
                 EphemeralPlaybackStore.retireIfUnadopted(file)
                 currentCoroutineContext().ensureActive()
             }
-            fencedByBackground = false
+            backgroundRetry.onSucceeded()
             localFileState.value = file
             onSucceeded()
         } catch (cancelled: CancellationException) {
             intentState.value = intentState.value.afterProducerCancellation(cancelled)
         } catch (_: EphemeralPlaybackBackgroundFencedException) {
-            fencedByBackground = true
+            backgroundRetry.onBackgroundFenced()
         } catch (
             @Suppress("TooGenericExceptionCaught") cause: Throwable,
         ) {

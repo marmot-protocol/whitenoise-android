@@ -13,6 +13,7 @@ internal class AppForegroundActivities(
     private val hostsConversation: (Activity) -> Boolean,
     private val onConversationHostChanged: (Boolean) -> Unit,
     private val onChanged: (Activity, Boolean) -> Unit,
+    private val onUntrackedActivityStarted: (Activity) -> Unit = {},
 ) : Application.ActivityLifecycleCallbacks {
     private val started = mutableSetOf<Activity>()
 
@@ -23,7 +24,11 @@ internal class AppForegroundActivities(
 
     /** Publishes after onStart has prepared the activity's state and inbound route. */
     override fun onActivityPostStarted(activity: Activity) {
-        if (!tracks(activity) || !started.add(activity)) return
+        if (!tracks(activity)) {
+            onUntrackedActivityStarted(activity)
+            return
+        }
+        if (!started.add(activity)) return
         if (hostsConversation(activity) && started.count(hostsConversation) == 1) {
             onConversationHostChanged(true)
         }

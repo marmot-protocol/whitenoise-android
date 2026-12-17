@@ -59,6 +59,7 @@ internal class EphemeralPlaybackEntry internal constructor(
     val metadata: PlaybackPlaintextName,
     val file: File,
     internal val backgroundGeneration: Long = 0L,
+    internal val allowWhileBackgrounded: Boolean = false,
 ) {
     /** Count of successful lookups after commit, guarded by [EphemeralPlaybackStore.lock]. */
     internal var lookupCount: Int = 0
@@ -129,9 +130,23 @@ internal object EphemeralPlaybackStore {
     /** Current background fence generation; callers capture before slow source/reference hops. */
     fun currentBackgroundGeneration(): Long = synchronized(lock) { backgroundGeneration }
 
+    /** True while the app is currently backgrounded and blocking new foreground-only publications. */
+    fun isAppBackgrounded(): Boolean = synchronized(lock) { appBackgrounded }
+
+    /** True when [file] is a live entry created after [maxGeneration] (e.g. after returning to foreground). */
+    fun isFromNewerGeneration(
+        file: File,
+        maxGeneration: Long,
+    ): Boolean =
+        synchronized(lock) {
+            val entry = liveByPath[file.absolutePath] ?: return@synchronized false
+            entry.backgroundGeneration > maxGeneration
+        }
+
     /**
-     * Tracks app backgrounded state. Entering background advances the sweep generation and drops pending publications;
-     * returning to foreground re-enables new foreground publications.
+     * Tracks app backgrounded state. Entering background advances the sweep generation and drops pending foreground
+     * publications; returning to foreground advances the generation past any queued background sweep and re-enables
+     * new foreground publications.
      */
     fun setAppBackgrounded(
         backgrounded: Boolean,
@@ -142,10 +157,13 @@ internal object EphemeralPlaybackStore {
                 PlaybackPlaintextDirectories.mapTo(HashSet()) { File(root, it).absolutePath }
             }
         synchronized(lock) {
+            val wasBackgrounded = appBackgrounded
             appBackgrounded = backgrounded
             if (backgrounded) {
                 backgroundGeneration++
                 dropPendingLocked(dirs)
+            } else if (wasBackgrounded) {
+                backgroundGeneration++
             }
         }
     }
@@ -182,6 +200,7 @@ internal object EphemeralPlaybackStore {
                         ),
                     file = file,
                     backgroundGeneration = backgroundGeneration,
+                    allowWhileBackgrounded = allowWhileBackgrounded,
                 )
             pendingEntries += entry
             liveByPath[file.absolutePath] = entry
@@ -197,7 +216,8 @@ internal object EphemeralPlaybackStore {
         val accepted: Boolean
         synchronized(lock) {
             val stillPending = pendingEntries.remove(entry)
-            if (!stillPending || entry.backgroundGeneration != backgroundGeneration) {
+            val bgMismatch = !entry.allowWhileBackgrounded && entry.backgroundGeneration != backgroundGeneration
+            if (!stillPending || bgMismatch) {
                 if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)
                 accepted = false
                 displaced = null
@@ -233,22 +253,26 @@ internal object EphemeralPlaybackStore {
     }
 
     /**
-     * Advances the background sweep generation and drops pending ephemeral publications under [cacheRoot] (or all
-     * cache roots when [cacheRoot] is null) so late commits after backgrounding are rejected and deleted.
+     * Advances the background sweep generation and drops pending foreground publications under [cacheRoot] (or all
+     * cache roots when [cacheRoot] is null), returning the new generation so async sweeps skip newer foreground files.
      */
-    fun fencePendingPublications(cacheRoot: File? = null) {
+    fun fencePendingPublications(cacheRoot: File? = null): Long {
         val dirs =
             cacheRoot?.let { root ->
                 PlaybackPlaintextDirectories.mapTo(HashSet()) { File(root, it).absolutePath }
             }
-        synchronized(lock) {
+        return synchronized(lock) {
             backgroundGeneration++
             dropPendingLocked(dirs)
+            backgroundGeneration
         }
     }
 
     private fun dropPendingLocked(dirs: Set<String>?) {
-        val fenced = pendingEntries.filter { entry -> dirs == null || entry.key.directoryPath in dirs }
+        val fenced =
+            pendingEntries.filter { entry ->
+                !entry.allowWhileBackgrounded && (dirs == null || entry.key.directoryPath in dirs)
+            }
         fenced.forEach { entry ->
             pendingEntries.remove(entry)
             if (liveByPath[entry.file.absolutePath] === entry) liveByPath.remove(entry.file.absolutePath)

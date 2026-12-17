@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -91,6 +92,10 @@ internal class EdgeClipViewerFixture(
     private var scenario by mutableStateOf<EdgeClipScenario?>(null)
     private var sourceEpoch by mutableStateOf(1uL)
     private var shellTransportShown = false
+
+    init {
+        setEphemeralPlaybackAppBackgrounded(false)
+    }
 
     @Volatile
     private var videoResolutionStage = "not-started"
@@ -211,6 +216,9 @@ internal class EdgeClipViewerFixture(
 
     /** Identity of the current page's player, for asserting a gesture did not replace it. */
     fun currentPlayer(): Player = readPlayer { it }
+
+    /** Current page's player if mounted, or null while a retired ephemeral clip is rematerializing. */
+    fun currentPlayerOrNull(): Player? = currentPlayerView()?.let { view -> onMain { view.player } }
 
     /** Publishes identical bytes at a new epoch's path, then refreshes the still-mounted page descriptor. */
     fun replaceCurrentPlaybackFile() {

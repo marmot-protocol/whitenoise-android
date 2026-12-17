@@ -95,9 +95,11 @@ class PlaybackPlaintextPurgeCoverageTest {
         val videoCache = appModuleSource("$root/ui/conversation/media/MediaVideoCache.kt")
         val videoHold = videoCache.functionBody("HoldCacheFileWhileComposed")
         assertTrue("video viewer retires ephemeral copies on ON_STOP and dispose", "ON_STOP" in videoHold)
+        val videoLifecycle = appModuleSource("$root/ui/conversation/media/EphemeralVideoLifecycle.kt")
         assertTrue(
-            "video viewer retires tracked files and ephemeral paths",
-            "EphemeralPlaybackStore.retireIfTracked(file)" in videoCache,
+            "video viewer acquires live holds atomically and retires tracked files",
+            "EphemeralPlaybackStore.tryAcquireLiveHold(file)" in videoLifecycle &&
+                "EphemeralPlaybackStore.retireIfTracked(file)" in videoLifecycle,
         )
         assertTrue(
             "voice rows retire ephemeral copies on disposal",
@@ -122,11 +124,15 @@ class PlaybackPlaintextPurgeCoverageTest {
             "application startup sweeps orphaned and legacy playback files",
             "sweepEphemeralPlaybackPlaintext(cacheDir)" in app.functionBody("onCreate"),
         )
+        val bgSweepBody =
+            appModuleSource("$root/state/RemovedMessagePlaybackPurge.kt")
+                .functionBody("scheduleBackgroundDraftFlushAndSharedMediaSweep")
         assertTrue(
-            "background sweep retires ephemeral playback files",
-            "sweepEphemeralPlaybackPlaintext(appContext.cacheDir, retireHeld = true)" in
-                appModuleSource("$root/state/RemovedMessagePlaybackPurge.kt")
-                    .functionBody("scheduleBackgroundDraftFlushAndSharedMediaSweep"),
+            "background sweep retires ephemeral playback files bounded by the synchronously fenced generation",
+            "sweepEphemeralPlaybackPlaintext(" in bgSweepBody &&
+                "retireHeld = true" in bgSweepBody &&
+                "maxGeneration = sweepGeneration" in bgSweepBody &&
+                "fencePending = false" in bgSweepBody,
         )
         assertTrue(
             "task removal runs the background sweep after stopping voice playback",

@@ -274,9 +274,12 @@ internal fun handleVideoViewerPlayerError(
     onStateChange: (invalidated: Boolean, invalidating: Boolean, clearFile: Boolean) -> Unit,
 ) {
     val ephemeral = isEphemeralPlaybackFileName(file.name) || EphemeralPlaybackStore.isKnownFile(file)
+    val sweptBeforePlay =
+        error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+            !EphemeralPlaybackStore.isTrackedFile(file)
     when {
         !playbackErrorInvalidatesAttachmentCache(error) -> Unit
-        retiredOnEnd && ephemeral -> onRetiredReload()
+        ephemeral && (retiredOnEnd || sweptBeforePlay) -> onRetiredReload()
         playbackInvalidated || cacheInvalidating -> Unit
         else -> {
             onStateChange(true, true, false)

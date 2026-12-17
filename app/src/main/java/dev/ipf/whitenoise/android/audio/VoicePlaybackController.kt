@@ -609,10 +609,20 @@ object VoicePlaybackController {
         pauseAfterGenerationAdvance()
     }
 
+    /** Stops a user-paused voice player on backgrounding without disrupting active playback or transient focus loss. */
+    internal fun stopIfPaused() {
+        if (player != null && !_state.value.isPlaying && !resumeOnAudioFocusGain) stop()
+    }
+
     /** Applies a pause after the caller has invalidated older playback intent. */
     @Suppress("ReturnCount")
     private fun pauseAfterGenerationAdvance() {
         clearAudioFocusInterruption(restoreVolume = true)
+        if (ephemeralHold.shouldStopOnPause()) {
+            releasePlayerInternal()
+            _state.value = PlaybackState()
+            return
+        }
         val mp =
             player ?: run {
                 _state.value = _state.value.copy(isPlaying = false)
@@ -632,15 +642,9 @@ object VoicePlaybackController {
                 return
             }
         }
-        _state.value =
-            _state.value.copy(
-                isPlaying = false,
-                positionMs = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs),
-            )
+        val pos = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs)
+        _state.value = _state.value.copy(isPlaying = false, positionMs = pos)
         stopTicker()
-        // Release focus while user-paused so other apps stop being ducked for
-        // the (potentially indefinite) pause. A transient system pause uses a
-        // separate path and deliberately retains focus for the paired gain.
         abandonFocus()
     }
 

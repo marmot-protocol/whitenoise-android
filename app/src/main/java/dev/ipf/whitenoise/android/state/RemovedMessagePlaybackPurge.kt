@@ -142,22 +142,26 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     }
 }
 
-/** Releases any paused voice player so its ephemeral plaintext does not linger in the background. */
+/** Releases any user-paused voice player so its ephemeral plaintext does not linger in the background. */
 internal fun stopPausedVoicePlayback() {
-    val state = VoicePlaybackController.state.value
-    if (state.key != null && !state.isPlaying) VoicePlaybackController.stop()
+    VoicePlaybackController.stopIfPaused()
 }
 
 /** Flushes drafts, reaps aged `shared_media/` copies, and sweeps ephemeral playback files on app background. */
 internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
     // Fence in-flight playback publications and stop paused players synchronously before the async IO sweep runs.
-    fenceEphemeralPlaybackBackgroundPublications(appContext.cacheDir)
+    val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(appContext.cacheDir)
     stopPausedVoicePlayback()
     mutationsScope.launch {
         draftWriter.flush()
         withContext(Dispatchers.IO) {
             sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS)
-            sweepEphemeralPlaybackPlaintext(appContext.cacheDir, retireHeld = true)
+            sweepEphemeralPlaybackPlaintext(
+                cacheRoot = appContext.cacheDir,
+                retireHeld = true,
+                maxGeneration = sweepGeneration,
+                fencePending = false,
+            )
         }
     }
 }

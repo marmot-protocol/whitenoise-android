@@ -136,12 +136,14 @@ internal object AttachmentPlaintextCache {
         directory: File,
         retireHeld: Boolean = false,
         preserveDrafts: Boolean = false,
+        shouldSkip: (File) -> Boolean = { false },
     ) {
         synchronized(trimLock(directory)) {
             directory
                 .listFiles()
                 ?.filter { it.isFile && (!preserveDrafts || !isCollectionDraftSource(it.name)) }
                 ?.forEach { file ->
+                    if (shouldSkip(file)) return@forEach
                     val path = file.absolutePath
                     if (retireHeld) {
                         // Retire from reusable lookup before inspecting holds so a concurrent live-hold acquisition
