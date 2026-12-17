@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -133,8 +134,10 @@ class ComposerEditMotionDeviceTest {
                     "$time:${frame.fill.toArgb()}:${frame.shellAlpha}:${frame.textClip.left}:${frame.textClip.right}"
                 }
             result.putString("motion_edit_paint", paint)
-            result.putString("motion_edit_anchor", samples.joinToString(",") { (time, frame) -> "$time:${frame.textAnchorX}" })
-            result.putString("motion_edit_input", connections.joinToString(",") { (time, prefilled) -> "$time:$prefilled" })
+            val anchors = samples.joinToString(",") { (time, frame) -> "$time:${frame.textAnchorX}" }
+            result.putString("motion_edit_anchor", anchors)
+            val inputs = connections.joinToString(",") { (time, prefilled) -> "$time:$prefilled" }
+            result.putString("motion_edit_input", inputs)
         }
         InstrumentationRegistry.getInstrumentation().addResults(result)
     }
@@ -198,7 +201,10 @@ class ComposerEditMotionDeviceTest {
         scenario.scenario.onActivity {
             val approach = samples.map { it.second }.filter { it.progress >= 0.8f }
             assertTrue("No landing samples", approach.isNotEmpty())
-            assertTrue("Arabic line crossed the editor on handoff", approach.all { it.textAnchorX > it.bounds.center.x })
+            assertTrue(
+                "Arabic line crossed the editor on handoff",
+                approach.all { it.textAnchorX > it.bounds.center.x },
+            )
         }
     }
 
@@ -412,6 +418,34 @@ class ComposerEditMotionDeviceTest {
         val fontScale: Float = 1f,
     )
 
+    /** Observe the keyboard's initial selection without changing or retaining the text or connection. */
+    @Composable
+    private fun TraceEditInput(
+        scene: EditScene,
+        reducedMotion: Boolean,
+        content: @Composable () -> Unit,
+    ) {
+        CompositionLocalProvider(
+            LocalSystemAnimationsEnabled provides if (reducedMotion) false else null,
+            LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
+        ) {
+            InterceptPlatformTextInput(
+                interceptor = { request, next ->
+                    val traced =
+                        PlatformTextInputMethodRequest { info ->
+                            val connection = request.createInputConnection(info)
+                            val caret = info.initialSelStart
+                            val prefilled = caret == scene.message.length || caret == SHORT_MESSAGE.length
+                            connections.add(System.nanoTime() to prefilled)
+                            connection
+                        }
+                    next.startInputMethod(traced)
+                },
+                content = content,
+            )
+        }
+    }
+
     /** Loads the fixture transcript on the Android frame clock with the selected palette. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
@@ -456,34 +490,17 @@ class ComposerEditMotionDeviceTest {
                     accentColorArgb = scene.accent,
                     fontScale = scene.fontScale,
                 ) {
-                    CompositionLocalProvider(
-                        LocalSystemAnimationsEnabled provides if (reducedMotion) false else null,
-                        LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
-                    ) {
-                        InterceptPlatformTextInput(
-                            interceptor = { request, next ->
-                                val traced =
-                                    PlatformTextInputMethodRequest { info ->
-                                        val connection = request.createInputConnection(info)
-                                        val caret = info.initialSelStart
-                                        val prefilled = caret == scene.message.length || caret == SHORT_MESSAGE.length
-                                        connections.add(System.nanoTime() to prefilled)
-                                        connection
-                                    }
-                                next.startInputMethod(traced)
-                            },
-                        ) {
-                            Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                                RecordedChatRoute(startOnList, appState, chat) { back ->
-                                    ConversationScreen(
-                                        appState = appState,
-                                        chat = chat,
-                                        controller = controller,
-                                        onBack = back,
-                                        surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
-                                        restoredScrollSnapshot = anchor,
-                                    )
-                                }
+                    TraceEditInput(scene, reducedMotion) {
+                        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                            RecordedChatRoute(startOnList, appState, chat) { back ->
+                                ConversationScreen(
+                                    appState = appState,
+                                    chat = chat,
+                                    controller = controller,
+                                    onBack = back,
+                                    surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
+                                    restoredScrollSnapshot = anchor,
+                                )
                             }
                         }
                     }

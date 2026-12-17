@@ -436,8 +436,8 @@ private fun DrawScope.drawEditFlightFrame(
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, reflow == null, reflow ?: 1f)
     val rewrapped = useEditorWrapping(reflow == null, progress, reflow ?: 1f)
-    val textOrigin =
-        source.editTextOrigin(targetSurface, targetEditor, bounds, progress, height, destLayout.takeIf { reflow == null })
+    val sameWrapEditor = destLayout.takeIf { reflow == null }
+    val textOrigin = source.editTextOrigin(targetSurface, targetEditor, bounds, progress, height, sameWrapEditor)
     val geometry =
         ComposerEditFlightGeometry(
             progress,
