@@ -3849,8 +3849,8 @@ class WhiteNoiseAppState private constructor(
                     }
                 }
             val residueFailure =
-                refreshedAccountsResult.getOrNull()?.let {
-                    retainPostWipeAccountState(it) { accountListLifetime.isCurrent(retainedAccountGeneration) }
+                refreshedAccountsResult.getOrNull()?.let { refreshed ->
+                    retainPostWipeAccountState(refreshed, wipedRef, retainedAccountGeneration)
                 }
             refreshAccountUnreadCounts(refreshedAccounts)
             val completion =

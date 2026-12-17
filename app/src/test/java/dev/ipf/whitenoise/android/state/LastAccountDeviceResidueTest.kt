@@ -55,6 +55,7 @@ class LastAccountDeviceResidueTest {
     @Before
     fun setUp() {
         clearAllDiagnosticDirs()
+        unrecordedDeviceResidueCleanups.clear()
         File(context.noBackupFilesDir, "account-wipe-cleanup").deleteRecursively()
         context
             .getSharedPreferences("whitenoise", android.content.Context.MODE_PRIVATE)
@@ -69,6 +70,7 @@ class LastAccountDeviceResidueTest {
         DmCreationDiagnostics.setEnabled(false)
         PerformanceDiagnostics.stop()
         clearAllDiagnosticDirs()
+        unrecordedDeviceResidueCleanups.clear()
         File(context.noBackupFilesDir, "account-wipe-cleanup").deleteRecursively()
     }
 
@@ -155,6 +157,87 @@ class LastAccountDeviceResidueTest {
             assertFalse(dirs.startupFiles.exists())
             assertFalse(dirs.notificationEmoji.exists())
             assertNull(state.readAccountWipeCleanup { pendingFor("leaving") })
+        }
+
+    /**
+     * When stale cached accounts defer device cleanup and the journal record becomes unreadable before the native list
+     * confirms zero accounts, reconciliation still cleans device diagnostics and preserves the unreadable record.
+     */
+    @Test
+    fun unreadableJournalOnConfirmedEmptyInventoryStillCleansDiagnosticsAndPreservesRecord() =
+        runBlocking {
+            val dirs = seedAllDeviceDiagnostics()
+            val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
+            val state =
+                appStateWithEmptyPostWipeRuntime(
+                    cachedAccounts = listOf(account("leaving"), account("ghost")),
+                    onPostWipeListAccounts = { corruptAllJournalRecords(journalDir) },
+                )
+
+            val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertTrue("successful confirmed-empty cleanup should keep wipe report clean", completion.report.clean)
+            assertFalse(dirs.dictation.exists())
+            assertFalse(dirs.dmCreate.exists())
+            assertFalse(dirs.performance.exists())
+            assertFalse(dirs.startupFiles.exists())
+            assertFalse(dirs.notificationEmoji.exists())
+            val scan = state.readAccountWipeCleanup { scan() }
+            assertNotNull(scan)
+            assertTrue("unreadable wipe-journal record must stay on disk for recovery", scan!!.hasUnreadable)
+        }
+
+    /**
+     * When stale cached accounts defer device cleanup, the journal becomes unreadable, and confirmed-empty deletion
+     * fails, the wipe receipt reports the failure and a later restart still cleans diagnostics via `scan()`.
+     */
+    @Test
+    fun unreadableJournalDeletionFailureReportsInReceiptAndRetriesAfterRestart() =
+        runBlocking {
+            val dirs = seedAllDeviceDiagnostics()
+            val journalDir = File(context.noBackupFilesDir, "account-wipe-cleanup")
+            val state =
+                appStateWithEmptyPostWipeRuntime(
+                    cachedAccounts = listOf(account("leaving"), account("ghost")),
+                    onPostWipeListAccounts = { corruptAllJournalRecords(journalDir) },
+                )
+
+            assertTrue(dirs.startupFiles.setWritable(false))
+            val completion =
+                try {
+                    checkNotNull(state.signOutAndWipeActiveAccount())
+                } finally {
+                    assertTrue(dirs.startupFiles.setWritable(true))
+                }
+
+            assertFalse("failed deletion with unreadable journal must not report a clean wipe", completion.report.clean)
+            val localStage = completion.report.stages.single { it.stage == WipeStage.WipingLocalData }
+            assertTrue("wipe receipt must report the local cleanup failure", localStage.failures.isNotEmpty())
+            assertTrue("undeleted startup file remains until retry", dirs.startupFiles.exists())
+            assertEqualsTrue(state.readAccountWipeCleanup { scan()?.hasUnreadable })
+
+            // Simulate process restart with no in-memory fallback: scan() alone detects the unreadable record.
+            unrecordedDeviceResidueCleanups.clear()
+            val restarted =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = null,
+                )
+            val token = restarted.accountListLifetime.advance()
+            restarted.scheduleAccountResidueReconciliation(emptyList(), token)
+            withTimeout(5_000) {
+                while (dirs.startupFiles.exists()) delay(10)
+            }
+            assertFalse(dirs.dictation.exists())
+            assertFalse(dirs.dmCreate.exists())
+            assertFalse(dirs.performance.exists())
+            assertFalse(dirs.startupFiles.exists())
+            assertFalse(dirs.notificationEmoji.exists())
+            assertEqualsTrue(restarted.readAccountWipeCleanup { scan()?.hasUnreadable })
         }
 
     /**
@@ -266,7 +349,10 @@ class LastAccountDeviceResidueTest {
 
     /** Builds an AppState backed by a fake runtime whose post-wipe `listAccounts()` confirms an empty device. */
     @Suppress("UNCHECKED_CAST")
-    private fun appStateWithEmptyPostWipeRuntime(cachedAccounts: List<AccountSummaryFfi>): WhiteNoiseAppState {
+    private fun appStateWithEmptyPostWipeRuntime(
+        cachedAccounts: List<AccountSummaryFfi>,
+        onPostWipeListAccounts: () -> Unit = {},
+    ): WhiteNoiseAppState {
         var wiped = false
         val marmot =
             Proxy.newProxyInstance(
@@ -286,7 +372,13 @@ class LastAccountDeviceResidueTest {
                             siblingsNotReached = false,
                         )
                     }
-                    "listAccounts" -> if (wiped) emptyList<Any>() else cachedAccounts
+                    "listAccounts" ->
+                        if (wiped) {
+                            onPostWipeListAccounts()
+                            emptyList<Any>()
+                        } else {
+                            cachedAccounts
+                        }
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                     "accountUnreadSummary", "chatList" -> emptyList<Any>()
                     "toString" -> "LastAccountDeviceResidueMarmotFake"
@@ -308,6 +400,12 @@ class LastAccountDeviceResidueTest {
             activeAccountRef = cachedAccounts.first().label,
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
         )
+    }
+
+    private fun corruptAllJournalRecords(journalDir: File) {
+        val records = journalDir.listFiles().orEmpty().filter { it.name.endsWith(".json") }
+        assertTrue("expected persisted wipe-journal record before corruption", records.isNotEmpty())
+        records.forEach { it.writeText("{corrupt-json") }
     }
 
     private fun assertEqualsTrue(value: Boolean?) {

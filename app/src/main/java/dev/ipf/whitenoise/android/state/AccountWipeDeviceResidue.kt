@@ -88,6 +88,10 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountDeviceResidueCleanup(a
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
             val existing = journal.pendingFor(account)
+            if (existing == null && journal.hasRecord(account)) {
+                unrecordedDeviceResidueCleanups += account
+                return@withLock
+            }
             val record =
                 existing?.copy(removed = true, voiceOnly = false, deviceResiduePending = true)
                     ?: AccountWipeCleanup(
@@ -134,36 +138,65 @@ internal suspend fun WhiteNoiseAppState.settleDeviceResidueInWipeJournal(account
 /**
  * Reconciles wipe-journal `deviceResiduePending` obligations against a confirmed native account inventory.
  * Accounts still listed in [confirmedAccounts] keep their journal record untouched (preventing a pre-removal refresh
- * from clearing an in-flight wipe). Absent accounts settle when another account remains; when [confirmedAccounts] is
- * empty, runs [clearLastAccountDeviceResidue] and keeps the journal record on failure (#5398).
+ * from clearing an in-flight wipe). Uses [AccountWipeCleanupJournal.scan] so an unreadable journal is never mistaken
+ * for an empty one: when [confirmedAccounts] is empty, an unreadable journal or [knownWipedAccount] obligation still
+ * runs [clearLastAccountDeviceResidue], reports any deletion failure, and preserves unreadable records on disk for
+ * recovery (#5398).
  */
 internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue(
     confirmedAccounts: List<AccountSummaryFfi>,
+    knownWipedAccount: String? = null,
     isCurrent: () -> Boolean,
 ): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val present = confirmedAccounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
             val journal = accountWipeCleanupJournal()
-            val diskEntries = runCatching { journal.pending() }.getOrDefault(emptyList())
+            val scan = runCatching { journal.scan() }.getOrNull()
+            val journalUnreadable = scan == null || scan.hasUnreadable
+            val diskEntries = scan?.entries.orEmpty()
             val eligibleDisk = diskEntries.filter { it.deviceResiduePending && it.account !in present }
             val eligibleMemory = unrecordedDeviceResidueCleanups.filter { it !in present }
+            val hasKnownObligation = knownWipedAccount != null && knownWipedAccount !in present
+            val hasReadableObligation = eligibleDisk.isNotEmpty() || eligibleMemory.isNotEmpty()
             when {
-                eligibleDisk.isEmpty() && eligibleMemory.isEmpty() -> true
-                !isCurrent() -> false
                 confirmedAccounts.isNotEmpty() ->
-                    settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
-                else -> {
-                    val cleared = clearLastAccountDeviceResidue(appContext)
-                    if (cleared && isCurrent()) {
-                        settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
-                    } else {
-                        false
+                    when {
+                        !hasReadableObligation -> true
+                        !isCurrent() -> false
+                        else -> settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
                     }
-                }
+                !hasReadableObligation && !journalUnreadable && !hasKnownObligation -> true
+                !isCurrent() -> false
+                else ->
+                    clearAndSettleEmptyDeviceResidue(
+                        journal = journal,
+                        eligibleDisk = eligibleDisk,
+                        eligibleMemory = eligibleMemory,
+                        knownWipedAccount = knownWipedAccount,
+                        isCurrent = isCurrent,
+                    )
             }
         }
     }
+
+private fun WhiteNoiseAppState.clearAndSettleEmptyDeviceResidue(
+    journal: AccountWipeCleanupJournal,
+    eligibleDisk: List<AccountWipeCleanup>,
+    eligibleMemory: List<String>,
+    knownWipedAccount: String?,
+    isCurrent: () -> Boolean,
+): Boolean {
+    val cleared = clearLastAccountDeviceResidue(appContext)
+    if (cleared && isCurrent()) {
+        // Settle only readable entries; any unreadable journal record stays on disk for recovery.
+        return settlePendingDeviceResidueEntries(journal, eligibleDisk, eligibleMemory)
+    }
+    if (!cleared && knownWipedAccount != null && eligibleDisk.none { it.account == knownWipedAccount }) {
+        unrecordedDeviceResidueCleanups += knownWipedAccount
+    }
+    return false
+}
 
 private fun settlePendingDeviceResidueEntries(
     journal: AccountWipeCleanupJournal,

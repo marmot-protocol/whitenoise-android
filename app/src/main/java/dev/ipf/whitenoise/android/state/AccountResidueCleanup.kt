@@ -145,19 +145,23 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 
 /**
  * Retains profile alerts and settles any deferred last-account device-residue wipe against MDK's confirmed post-wipe
- * inventory. Returns a [WipeFailureItem] when confirmed-empty device-residue deletion fails, while keeping the
- * wipe-journal entry for retry (#5398).
+ * inventory. Passes [wipedRef] so a confirmed-empty inventory still attempts cleanup even if the journal record became
+ * unreadable, returning a [WipeFailureItem] on deletion failure while keeping records for recovery (#5398).
  */
 internal suspend fun WhiteNoiseAppState.retainPostWipeAccountState(
     successfulAccounts: List<AccountSummaryFfi>,
-    isCurrent: () -> Boolean,
+    wipedRef: String,
+    retainedAccountGeneration: Long,
 ): WipeFailureItem? {
+    val isCurrent = { accountListLifetime.isCurrent(retainedAccountGeneration) }
     retainProfileAlertsForAccounts(successfulAccounts, isCurrent)
-    return if (reconcilePendingLastAccountDeviceResidue(successfulAccounts, isCurrent)) {
-        null
-    } else {
-        WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
-    }
+    val cleared =
+        reconcilePendingLastAccountDeviceResidue(
+            confirmedAccounts = successfulAccounts,
+            isCurrent = isCurrent,
+            knownWipedAccount = wipedRef,
+        )
+    return if (cleared) null else WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
 }
 
 /**
