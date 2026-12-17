@@ -216,8 +216,8 @@
     <string name="device_detail_remove_stolen">If this device was lost or stolen, whoever has it may still have your key.</string>
     <string name="link_request_expired_attempt">A device tried to link at %1$s.</string>
     <string name="link_consent_requested_at">Requested at %1$s</string>
-    <string name="link_consent_access">A linked device can read your chats, get your chat history and send messages as you.</string>
-    <string name="link_consent_scam">White Noise will never contact you to ask you to link a device or check emoji. If someone asked you to do this, it’s a scam.</string>
+    <string name="link_consent_access">The new device can read your chat history and send messages as you.</string>
+    <string name="link_consent_scam">White Noise will never ask you to link a device or check emoji. If someone does, it’s a scam.</string>
     <string name="link_consent_on_call">You’re on a call. Scammers often guide people through device linking by phone.</string>
     <string name="link_consent_with_me">The new device is with me</string>
     <string name="link_consent_did_not_start">I didn’t start this</string>

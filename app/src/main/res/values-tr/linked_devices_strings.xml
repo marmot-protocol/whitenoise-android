@@ -216,8 +216,8 @@
     </plurals>
     <string name="link_request_expired_attempt">Bir cihaz %1$s tarihinde bağlanmayı denedi.</string>
     <string name="link_consent_requested_at">İstek zamanı: %1$s</string>
-    <string name="link_consent_access">Bağlanan cihaz sohbetlerinizi okuyabilir, sohbet geçmişinizi alabilir ve adınıza mesaj gönderebilir.</string>
-    <string name="link_consent_scam">White Noise, bir cihaz bağlamanızı veya emojileri kontrol etmenizi istemek için sizinle asla iletişime geçmez. Biri sizden bunu istediyse bu bir dolandırıcılıktır.</string>
+    <string name="link_consent_access">Yeni cihaz eski ve yeni mesajlarınızı okuyabilir ve adınıza mesaj gönderebilir.</string>
+    <string name="link_consent_scam">White Noise asla cihaz bağlamanızı veya emojileri kontrol etmenizi istemez. Biri bunu isterse bu bir dolandırıcılıktır.</string>
     <string name="link_consent_on_call">Şu anda bir görüşmedesiniz. Dolandırıcılar cihaz bağlamanız için sizi telefonda yönlendirebilir.</string>
     <string name="link_consent_with_me">Yeni cihaz yanımda</string>
     <string name="link_consent_did_not_start">Bunu ben başlatmadım</string>
