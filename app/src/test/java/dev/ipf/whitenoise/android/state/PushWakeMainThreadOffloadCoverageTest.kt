@@ -191,15 +191,17 @@ class PushWakeMainThreadOffloadCoverageTest {
             }
 
             withTimeout(OFFLOAD_WAIT_MS) { firstEdgeSettled.await() }
-            harness.awaitStorageIdle()
-            harness.awaitMainIdle()
+            harness.awaitSettled()
             assertEquals(4, catchUpAttempts.get())
             assertEquals(0, independentDrains.get())
 
-            currentEdge.set(8L)
-            harness.host.validatedConnectivityRecoveryGeneration = 8L
-            harness.runOnMain { coordinator.noteNetworkRestored(8L) }
+            harness.runOnMain {
+                currentEdge.set(8L)
+                harness.host.validatedConnectivityRecoveryGeneration = 8L
+                coordinator.noteNetworkRestored(8L)
+            }
             withTimeout(OFFLOAD_WAIT_MS) { secondDrainDone.await() }
+            harness.awaitSettled()
             harness.recorder.armed.set(false)
 
             assertEquals(8, catchUpAttempts.get())
@@ -323,7 +325,7 @@ class PushWakeMainThreadOffloadCoverageTest {
                     noteDone.complete(Unit)
                 }
                 withTimeout(OFFLOAD_WAIT_MS) { noteDone.await() }
-                harness.awaitStorageIdle()
+                harness.awaitSettled()
 
                 assertEquals(0, harness.ensureRuntimeCalls.get())
                 assertTrue(ShadowLog.getLogsForTag("PushTokenStorage").any { it.msg == "lifecycle_work_deferred" })
@@ -362,8 +364,7 @@ class PushWakeMainThreadOffloadCoverageTest {
                 harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
             }
             withTimeout(OFFLOAD_WAIT_MS) { cancelDone.await() }
-            harness.awaitStorageIdle()
-            harness.awaitMainIdle()
+            harness.awaitSettled()
             assertEquals(0, harness.scheduleCalls.get())
             assertEquals(0, harness.ensureRuntimeCalls.get())
 
@@ -372,8 +373,7 @@ class PushWakeMainThreadOffloadCoverageTest {
                 harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
                 harness.runOnMain { harness.host.activeAccountRef = "account-b" }
             }
-            harness.awaitStorageIdle()
-            harness.awaitMainIdle()
+            harness.awaitSettled()
             assertEquals(0, harness.scheduleCalls.get())
             assertEquals(0, harness.ensureRuntimeCalls.get())
 
@@ -382,8 +382,7 @@ class PushWakeMainThreadOffloadCoverageTest {
                 harness.assertMainResponsiveWhileLockHeld(lockStillHeld)
                 harness.runOnMain { harness.host.runtimeGeneration += 1 }
             }
-            harness.awaitStorageIdle()
-            harness.awaitMainIdle()
+            harness.awaitSettled()
             assertEquals(0, harness.scheduleCalls.get())
             assertEquals(0, harness.ensureRuntimeCalls.get())
 
@@ -397,8 +396,10 @@ class PushWakeMainThreadOffloadCoverageTest {
                 harness.runOnMain { harness.host.runtimeGeneration += 1 }
             }
             withTimeout(OFFLOAD_WAIT_MS) { noteDone.await() }
-            harness.runOnMain { harness.controller.noteNetworkRecoveryExhausted(networkGeneration = 15L) }
-            harness.host.validatedConnectivityRecoveryGeneration = 15L
+            harness.runOnMain {
+                harness.controller.noteNetworkRecoveryExhausted(networkGeneration = 15L)
+                harness.host.validatedConnectivityRecoveryGeneration = 15L
+            }
             val drainedAfterStaleDrop = CompletableDeferred<Unit>()
             harness.onEnsureRuntime = {
                 val ok = harness.controller.drainPendingPushWakeCatchUpIfNeeded()
