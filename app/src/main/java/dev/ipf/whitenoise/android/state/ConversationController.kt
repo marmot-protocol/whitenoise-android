@@ -1572,15 +1572,14 @@ class ConversationController(
         onTerminalFailure: () -> Unit = {},
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
+        allowEdit: Boolean = true,
         draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()
         val account = textSendAccount(text, trimmed) ?: return
-        val editTarget = editingMessageId
-        if (editTarget != null) {
-            submitComposerEdit(editTarget, trimmed)
-            return
+        if (allowEdit) {
+            editingMessageId?.let { return submitComposerEdit(it, trimmed) }
         }
         val replyTarget = replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).getOrElse { return }
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
@@ -2781,7 +2780,7 @@ class ConversationController(
                 deletedMessageIds = deletedMessageIds - record.messageIdHex
             }
         }
-        appState.requestProfiles(prepared.profileIds)
+        warmPreparedWindowIdentities(prepared)
         if (updatePagination) {
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter

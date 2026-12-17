@@ -13,8 +13,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import dev.ipf.whitenoise.android.state.cachedNpub
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 /**
  * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear
@@ -27,6 +30,8 @@ internal class AgentMessageTarget(
     initial: TargetAgent? = null,
     private val onChange: (TargetAgent?) -> Unit = {},
 ) {
+    private var selectionToken = 0L
+
     /** The picked agent, or null while messages are sent as typed. */
     var agent by mutableStateOf(initial)
         private set
@@ -34,20 +39,55 @@ internal class AgentMessageTarget(
     /** Whether [pubkeyHex] is the picked agent, in any case. */
     fun targets(pubkeyHex: String): Boolean = agent?.pubkeyHex.equals(pubkeyHex, ignoreCase = true)
 
-    /** Picks the agent, or clears the choice when it is already picked. */
+    /** Picks the agent, or clears the choice when it is already picked. Blank npubs never clear another agent. */
     fun toggle(
         pubkeyHex: String,
         npub: String,
     ) {
-        val next = if (targets(pubkeyHex) || npub.isBlank()) null else TargetAgent(pubkeyHex, npub)
+        selectionToken++
+        val next =
+            when {
+                targets(pubkeyHex) -> null
+                npub.isBlank() -> return
+                else -> TargetAgent(pubkeyHex, npub)
+            }
         if (next != agent) {
             agent = next
             onChange(next)
         }
     }
 
+    /**
+     * Toggles [pubkeyHex], resolving its npub off-main on a cold cache behind a latest-tap token so
+     * tapping an uncached agent preserves any existing selection until resolution succeeds.
+     */
+    fun toggleAsync(
+        pubkeyHex: String,
+        appState: WhiteNoiseAppState,
+        scope: CoroutineScope,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        val token = ++selectionToken
+        if (targets(pubkeyHex)) {
+            clear()
+            return
+        }
+        val cached = appState.profiles.cachedNpub(pubkeyHex)
+        if (cached != null) {
+            toggle(pubkeyHex, cached)
+            return
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val resolved = appState.resolveNpubForDisplay(pubkeyHex)
+            if (isCurrent() && selectionToken == token && resolved.isNotBlank()) {
+                toggle(pubkeyHex, resolved)
+            }
+        }
+    }
+
     /** Drops the choice and notifies persistence, so messages are sent as typed again. */
     fun clear() {
+        selectionToken++
         if (agent != null) {
             agent = null
             onChange(null)
@@ -56,11 +96,13 @@ internal class AgentMessageTarget(
 
     /** Restores a previously persisted target into memory without re-writing preferences. */
     internal fun restore(restored: TargetAgent) {
+        selectionToken++
         agent = restored
     }
 
     /** Clears only in-memory state without touching stored preferences. */
     internal fun reset() {
+        selectionToken++
         agent = null
     }
 }
@@ -109,6 +151,7 @@ internal fun rememberAgentMessageTarget(
     return target
 }
 
+/** Syncs persisted target preferences with pin/block state, resolving stored agent npubs off-main. */
 private suspend fun syncPersistedAgentTarget(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
@@ -130,7 +173,7 @@ private suspend fun syncPersistedAgentTarget(
         }
         storedHex == null || blockedOrUnresolved -> target.reset()
         !target.targets(storedHex) -> {
-            val npub = withContext(Dispatchers.IO) { appState.npubForDisplay(storedHex) }
+            val npub = appState.resolveNpubForDisplay(storedHex)
             if (npub.isNotBlank() && prefs.targetPubkeyHex(account, group) == storedHex) {
                 target.restore(TargetAgent(storedHex, npub))
             }

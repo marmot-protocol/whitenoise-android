@@ -10,8 +10,16 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.PushWakeRecoveryController
 import dev.ipf.whitenoise.android.state.PushWakeRecoveryHost
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +29,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** Proves dispatch and durable scheduling decisions without requiring a live push server. */
 @RunWith(RobolectricTestRunner::class)
@@ -293,6 +306,70 @@ class PushWakeRecoveryCoordinatorTest {
             assertEquals(listOf(1), host.releasedStartIds)
         }
 
+    /**
+     * When the fourth reserved catch-up goes stale while queued on `marmotTransfer`, releasing its claim keeps the
+     * four-attempt budget open so the next retry under the new network generation can run and succeed.
+     */
+    @Test
+    fun fourthReservedCatchUpSkippedWhileQueuedReleasesBudgetForRetry() =
+        runBlocking {
+            var now = 1_000L
+            store.recordPendingPushWakeCatchUp()
+            repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) {
+                assertTrue(store.claimPushWakeAttempt(now) != null)
+                assertTrue(store.deferPushWakeRetry(now))
+                now += 240_000L
+            }
+            val networkGeneration = AtomicLong(1L)
+            val nativeCatchUpCalls = AtomicInteger(0)
+            val occupied = CountDownLatch(1)
+            val stall = CountDownLatch(1)
+            val catchUpQueued = CountDownLatch(1)
+            val transferExecutor = Executors.newSingleThreadExecutor { Thread(it, "wn-push-wake-transfer") }
+            val transferDispatcher = countingTransferDispatcher(transferExecutor, occupied, catchUpQueued)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val delegate = testPushWakeRecoveryHost({ true }, { true })
+            val host = queuedCatchUpHost(delegate, networkGeneration, transferDispatcher, nativeCatchUpCalls)
+            val controller =
+                PushWakeRecoveryController(
+                    pushTokenStore = store,
+                    pushWakeStorageDispatcher = Dispatchers.Unconfined,
+                    pushWakeNowMs = { now },
+                    schedulePushWakeRecovery = { true },
+                    notificationScope = scope,
+                    catchUpWindow = NotificationCatchUpWindow(clock = { now }),
+                    host = host,
+                )
+            val blocker =
+                launch(Dispatchers.Default) {
+                    withContext(transferDispatcher) {
+                        occupied.countDown()
+                        stall.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            try {
+                assertTrue(occupied.await(5, TimeUnit.SECONDS))
+                val firstAttempt = async(Dispatchers.Default) { controller.launchCatchUpAccounts().await() }
+                assertTrue("fourth attempt must queue on transfer lane", catchUpQueued.await(5, TimeUnit.SECONDS))
+                assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+                networkGeneration.set(2L)
+                stall.countDown()
+                assertFalse(withTimeout(5_000) { firstAttempt.await() }.succeeded)
+                assertEquals(0, nativeCatchUpCalls.get())
+                assertEquals(PUSH_WAKE_MAX_ATTEMPTS - 1, store.pushWakeAttempts())
+                assertEquals(0L, store.pushWakeRetryDelay(now))
+                val secondResult = withTimeout(5_000) { controller.launchCatchUpAccounts().await() }
+                assertTrue("released reservation must allow retry under new generation", secondResult.succeeded)
+                assertEquals(1, nativeCatchUpCalls.get())
+                assertEquals(0, store.pushWakeAttempts())
+            } finally {
+                stall.countDown()
+                withTimeout(5_000) { blocker.join() }
+                scope.cancel()
+                transferExecutor.shutdownNow()
+            }
+        }
+
     private class DurableSyncDeferralBootstrapHost(
         private val store: PushTokenStore,
         private val controller: PushWakeRecoveryController,
@@ -348,6 +425,7 @@ class PushWakeRecoveryCoordinatorTest {
         ) = Unit
     }
 
+    /** Builds a minimal `PushWakeRecoveryHost` fixture forwarding push-drain and runtime-start callbacks. */
     private fun testPushWakeRecoveryHost(
         onPushDrain: suspend () -> Boolean,
         onEnsureRuntime: suspend () -> Boolean,
@@ -368,7 +446,8 @@ class PushWakeRecoveryCoordinatorTest {
 
             override fun recordStartupRelayCatchUpReady() = Unit
 
-            override suspend fun <T> marmotIo(
+            /** Unused transfer hook in coordinator lifecycle tests that never invoke native catch-up. */
+            override suspend fun <T> marmotTransfer(
                 traceSection: String,
                 block: suspend MarmotInterface.() -> T,
             ): T = error("unused")

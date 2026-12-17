@@ -4,9 +4,11 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.PushWakeRecoveryHost
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -18,10 +20,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLog
+import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 
 /** Shared one-shot push delivery lifecycle for push-wake recovery Robolectric suites. */
@@ -223,5 +228,58 @@ internal inline fun <T> withPushWakeDiagnostics(
     } finally {
         PerformanceDiagnostics.stop()
         PushWakeDiagnostics.complete()
+    }
+}
+
+/** Wraps [executor] so tests can confirm a queued transfer has been enqueued while [occupied] is held. */
+internal fun countingTransferDispatcher(
+    executor: ExecutorService,
+    occupied: CountDownLatch,
+    queued: CountDownLatch,
+): CoroutineDispatcher {
+    val delegate = executor.asCoroutineDispatcher()
+    return object : CoroutineDispatcher() {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            val queuedWhileOccupied = occupied.count == 0L
+            delegate.dispatch(context, block)
+            if (queuedWhileOccupied) queued.countDown()
+        }
+    }
+}
+
+/** Builds a `PushWakeRecoveryHost` executing `marmotTransfer` on [transferDispatcher] with mutable network state. */
+internal fun queuedCatchUpHost(
+    delegate: PushWakeRecoveryHost,
+    networkGeneration: AtomicLong,
+    transferDispatcher: CoroutineDispatcher,
+    nativeCatchUpCalls: AtomicInteger,
+): PushWakeRecoveryHost {
+    val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "catchUpAccounts" -> {
+                    nativeCatchUpCalls.incrementAndGet()
+                    Unit
+                }
+                else -> error("Unexpected native call: ${method.name}")
+            }
+        } as MarmotInterface
+    return object : PushWakeRecoveryHost by delegate {
+        override val activeAccountRef: String = "personal"
+
+        override fun captureNetworkGeneration() = networkGeneration.get()
+
+        override fun isNetworkGenerationCurrent(generation: Long) = generation == networkGeneration.get()
+
+        override suspend fun <T> marmotTransfer(
+            traceSection: String,
+            block: suspend MarmotInterface.() -> T,
+        ): T = withContext(transferDispatcher) { marmot.block() }
     }
 }

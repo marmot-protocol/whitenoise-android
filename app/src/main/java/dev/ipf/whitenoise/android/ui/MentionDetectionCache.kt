@@ -17,6 +17,11 @@ internal class MentionDetectionCache(
 
     private val entries = LinkedHashMap<String, Entry>(maxEntries, 0.75f, true)
 
+    /** Removes [messageIdHex] so a provisional cold-entity miss is re-evaluated once entities warm. */
+    fun remove(messageIdHex: String) {
+        entries.remove(messageIdHex)
+    }
+
     fun getOrCompute(
         messageIdHex: String,
         document: MarkdownDocumentFfi,

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.whitenoise.android.core.nostr.toHex
+import java.util.Locale
 
 internal const val NPUB_PREFIX = "npub1"
 private const val NPUB_LENGTH = 63
@@ -26,6 +27,16 @@ private val BECH32_GENERATORS = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0
  * so a string that is not a real key can never establish the identity a copy hands out (#3565).
  */
 internal fun isCanonicalNpub(value: String): Boolean = canonicalNpubBytes(value) != null
+
+/**
+ * True for a single-case (all-lowercase or all-uppercase) checksum-valid npub, suitable for
+ * synchronous clipboard paste admission without crossing the FFI on Main.
+ */
+internal fun isValidPastedNpub(value: String): Boolean {
+    val lower = value.lowercase(Locale.ROOT)
+    val singleCase = value == lower || value == value.uppercase(Locale.ROOT)
+    return singleCase && isCanonicalNpub(lower)
+}
 
 /** Returns the public key for a canonical npub, or null when the string is not a valid npub. */
 internal fun canonicalNpubHex(value: String): String? = canonicalNpubBytes(value)?.toHex()

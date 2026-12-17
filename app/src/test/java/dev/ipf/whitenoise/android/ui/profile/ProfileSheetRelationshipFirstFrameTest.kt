@@ -124,6 +124,30 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_block)
     }
 
+    /**
+     * When the profile reference starts cold (not yet in the entity cache), settling the off-main
+     * decode immediately seeds Follow and Block from cached mirrors while the follow confirmation
+     * read is still held open.
+     */
+    @Test fun coldReferenceInitializesRelationshipFromCachedMirrorsWhenHexSettles() {
+        val runtime = FollowReadRuntime()
+        val followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION)
+        show(followed = followed, blocked = true, native = runtime, seedIdentity = false)
+        composeRule.mainClock.advanceTimeByFrame()
+        shadowOf(Looper.getMainLooper()).idle()
+        // Run the off-main entity decode turn so hex resolves while the follow confirmation read is still queued.
+        io.runOne()
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.mainClock.advanceTimeByFrame()
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        assertRow(PROFILE_BLOCK_ACTION_TAG, R.string.profile_unblock)
+        settle()
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
+    }
+
     /** Asserts the row tagged [rowTag] reads [label] and is [enabled]. */
     private fun assertRow(
         rowTag: String,
@@ -163,6 +187,7 @@ class ProfileSheetRelationshipFirstFrameTest {
         followed: FollowedPeople,
         blocked: Boolean? = null,
         native: FollowReadRuntime? = null,
+        seedIdentity: Boolean = true,
     ) {
         val state =
             WhiteNoiseAppState(
@@ -175,6 +200,9 @@ class ProfileSheetRelationshipFirstFrameTest {
                 marmotIoDispatcher = io,
             )
         app = state
+        if (seedIdentity) {
+            state.profiles.nostrEntityAccountIds.put(PUBLIC_KEY, TARGET_HEX, rememberMisses = false)
+        }
         if (blocked != null) {
             val blockedUser = BlockedUserFfi(TARGET_HEX, isPrivate = false, createdAtMs = 1L)
             val users = listOfNotNull(blockedUser.takeIf { blocked })
@@ -221,6 +249,11 @@ class ProfileSheetRelationshipFirstFrameTest {
             block: Runnable,
         ) {
             tasks.add(block)
+        }
+
+        /** Runs the next queued IO task, leaving later tasks pending across frames. */
+        fun runOne() {
+            if (tasks.isNotEmpty()) tasks.removeFirst().run()
         }
 
         fun runAll() {

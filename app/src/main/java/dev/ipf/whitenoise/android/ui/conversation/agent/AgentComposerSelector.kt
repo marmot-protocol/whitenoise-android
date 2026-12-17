@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,7 @@ private fun AgentComposerSelector(
 ) {
     // Agents in a direct chat hear every message, so only a group chat offers a target.
     val target = messageTarget?.takeIf { !controller.isDirectConversation }
+    val toggleScope = rememberCoroutineScope()
     val (entries, senders) = rememberAgentSelectorEntries(appState, controller, agents)
     AgentComposerSelector(
         entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
@@ -90,7 +92,15 @@ private fun AgentComposerSelector(
         },
         onDetails = { onDetails(null) },
         onAgentDetails = onDetails,
-        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
+        onTarget =
+            target?.let { picked ->
+                { entry ->
+                    picked.toggleAsync(entry.pubkeyHex, appState, toggleScope) {
+                        !controller.isDirectConversation &&
+                            appState.activeAccountRef == controller.conversationAccountRef
+                    }
+                }
+            },
         enabled = enabled,
         canActivate = canActivate,
         modifier = modifier,

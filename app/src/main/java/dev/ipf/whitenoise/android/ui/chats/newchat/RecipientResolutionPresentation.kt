@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import dev.ipf.whitenoise.android.core.ProfileFieldValidation
+import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
@@ -18,7 +18,7 @@ internal fun resolvedRecipientResolution(
     val published = ProfileSanitizer.protocolImageUrl(profile?.picture)
     val pictureUrl = resolvedHex?.let { appState.contactAvatarSource(it) } ?: published
     val about = ProfileSanitizer.about(profile?.about)
-    val nip05 = profile?.nip05?.trim()?.takeIf { ProfileFieldValidation.isAcceptableNip05(it) }
+    val nip05 = profile?.nip05?.trim()?.takeIf(Nip05Address::isDeclared)
     val hasProfile =
         profile != null &&
             (

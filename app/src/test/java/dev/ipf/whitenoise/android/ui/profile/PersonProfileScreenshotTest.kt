@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -32,6 +33,14 @@ import org.robolectric.annotation.Config
 /** Profile and shared-group presentation only; fixtures never create identities, follow people or join groups. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class PersonProfileScreenshotTest : ShotsComposeTest() {
+    /** The visible root domain keeps its verification check and the original address stays out of semantics. */
+    @Test fun verifiedRootAddressShowsDomainAndCheck() {
+        profile(name = "root_domain", nip05 = "_@example.com")
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("_@example.com").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Verified Nostr address").assertIsDisplayed()
+    }
+
     @Test fun light() = profile("light")
 
     @Test fun dark() = profile("dark", dark = true)
@@ -212,6 +221,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         scrollToKey: Boolean = false,
         followed: Boolean = false,
         ready: Boolean = false,
+        nip05: String = "alice@example.com",
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -237,7 +247,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                                 false,
                                 "Building useful things with friends.",
                                 "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasyujmmd",
-                                "alice@example.com",
+                                nip05,
                                 true,
                                 "alice@example.com",
                                 true,

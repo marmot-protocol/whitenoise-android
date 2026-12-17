@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.GroupImageMutationFailure
@@ -172,6 +173,12 @@ private suspend fun ConversationController.commitGroupImageBytes(
     draft: ImageUploadDraft?,
     change: ScopedGroupImageMutation<ImageUploadDraft?>,
 ) {
+    val run: suspend (suspend MarmotInterface.() -> Unit) -> Unit =
+        if (draft != null) {
+            { appState.marmotTransfer(it) }
+        } else {
+            { appState.marmotIo(it) }
+        }
     appState.runGroupChange(
         account,
         groupId,
@@ -185,7 +192,7 @@ private suspend fun ConversationController.commitGroupImageBytes(
     ) {
         // A retry the user continued past must reach MDK, or its acknowledgement outlives it.
         val admitted = isAdmittedGroupChange()
-        appState.marmotIo {
+        run {
             if (!admitted && !change.stillOwned()) throw CancellationException("Viewer owner replaced")
             if (draft != null) {
                 updateGroupImage(account, groupId, draft.plaintext, draft.mediaType)

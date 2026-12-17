@@ -199,9 +199,10 @@ internal class AppReviewDemoNative(
         appState.marmotIo(MarmotTraceSection.MESSAGE_REACT) { reactToMessage(ref, groupId, targetId, emoji) }
     }
 
+    /** Pumps account relay catch-up on the transfer lane while ignoring transient worker contention. */
     override suspend fun catchUp() {
         try {
-            appState.marmotIo(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }
+            appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }
         } catch (_: MarmotKitException.AccountWorkerBusy) {
             // A foreground account switch may already own this catch-up.
         } catch (_: MarmotKitException.AccountWorkerResponseTimedOut) {

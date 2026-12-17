@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
 import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.state.warmNostrEntityAccountIdsBlocking
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsContentText
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewAnnotatedText
@@ -504,6 +505,7 @@ class ProfileReferencePresentationCoverageTest {
     @Test fun privateNicknameMentionMatchesAcrossBubblePreviewAndReadAloudSnapshot() =
         runTest {
             val appState = realMentionAppState("primary", "secondary")
+            appState.warmNostrEntityAccountIdsBlocking(listOf(MEMBER_NPUB, MEMBER_NPROFILE))
             try {
                 for (inline in profiles()) {
                     val entity = entity(inline)
