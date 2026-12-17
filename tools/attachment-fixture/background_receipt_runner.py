@@ -30,7 +30,10 @@ WAIT_LABELS = frozenset({
     "image-ready", "network-work-queued", "network-work-succeeded", "stopped-work-enqueued", "resumed-work",
     "host-policy", "native-approval", "activities-stopped", "album-ready", "ledger", "wifi-snapshot", "durable-owner",
 })
-WAIT_FAILURES = frozenset({"expired", "work-finished-unsuccessfully", "resumed-runs-exhausted"})
+WAIT_FAILURES = frozenset({
+    "expired", "work-finished-unsuccessfully", "resumed-runs-exhausted",
+    "pause-demand-count", "pause-too-short", "pause-retry-missing", "pause-recovery-attempt",
+})
 
 
 def instrument(adb, serial, ports, stage, session, wifi_ssid_hex, pause_first_resume=False):

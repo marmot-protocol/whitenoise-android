@@ -68,12 +68,16 @@ internal enum class BackgroundReceiptWait(
 }
 
 /** Why a wait ended without its condition. */
-private enum class WaitFailure(
+internal enum class WaitFailure(
     val label: String,
 ) {
     Expired("expired"),
     WorkFinished("work-finished-unsuccessfully"),
     RunsExhausted("resumed-runs-exhausted"),
+    PauseDemandCount("pause-demand-count"),
+    PauseTooShort("pause-too-short"),
+    PauseRetryMissing("pause-retry-missing"),
+    PauseRecoveryAttempt("pause-recovery-attempt"),
 }
 
 /** Emits the closed row the host runner copies into its redacted report: wait name, reason and bound. */
@@ -139,8 +143,7 @@ internal suspend fun awaitResumedWork(
             var current: ResumedWorkEnd?
             do {
                 val work = manager.getWorkInfoById(workId).get()
-                pause?.observe(work, state)
-                current = resumedWorkEnd(work)
+                current = pause?.observe(work, state)?.let(::ResumedWorkEnd) ?: resumedWorkEnd(work)
                 if (current == null) delay(50L)
             } while (current == null)
             current
@@ -151,22 +154,18 @@ internal suspend fun awaitResumedWork(
     throw AssertionError("resumed work did not succeed: ${failure.label}")
 }
 
-/** How the stopped owner's runs in this process ended; only [Succeeded] carries no failure. */
-private enum class ResumedWorkEnd(
+/** Once the stopped work ends, a null failure means it succeeded. */
+private class ResumedWorkEnd(
     val failure: WaitFailure?,
-) {
-    Succeeded(null),
-    Finished(WaitFailure.WorkFinished),
-    RunsExhausted(WaitFailure.RunsExhausted),
-}
+)
 
 /** Null while the work may still succeed within its allowed runs. */
 private fun resumedWorkEnd(work: WorkInfo?): ResumedWorkEnd? =
     when {
-        work?.state == WorkInfo.State.SUCCEEDED -> ResumedWorkEnd.Succeeded
-        work == null || work.state.isFinished -> ResumedWorkEnd.Finished
+        work?.state == WorkInfo.State.SUCCEEDED -> ResumedWorkEnd(null)
+        work == null || work.state.isFinished -> ResumedWorkEnd(WaitFailure.WorkFinished)
         work.state == WorkInfo.State.ENQUEUED && work.runAttemptCount >= LAST_RESUMED_RUN_ATTEMPT ->
-            ResumedWorkEnd.RunsExhausted
+            ResumedWorkEnd(WaitFailure.RunsExhausted)
         else -> null
     }
 
@@ -224,36 +223,48 @@ internal class BackgroundReceiptResumePause(
         return result
     }
 
-    /**
-     * Check the time from each PAUSED response to the next demand or retry. This includes admission and scheduling.
-     * Restore the receiver's actual network only on the next run.
-     */
+    /** Return a missed pause condition to the shared wait reporter before it collects stall diagnostics. */
     suspend fun observe(
         work: WorkInfo?,
         state: WhiteNoiseAppState,
-    ) {
-        if (work == null) return
-        val attempt = work.runAttemptCount
-        if (attempt == 2 && work.state == WorkInfo.State.ENQUEUED && shortestDemandIntervalMillis == null) {
-            check(pausedAt.size == ADMISSIONS_PER_RUN) { "the first resumed run did not pause both demands" }
-            val shortest = (pausedAt + SystemClock.elapsedRealtime()).zipWithNext { start, end -> end - start }.min()
-            check(shortest >= NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS) { "the next demand or retry came too soon" }
-            shortestDemandIntervalMillis = shortest
+    ): WaitFailure? {
+        val attempt = work?.runAttemptCount ?: return null
+        return when {
+            work.state == WorkInfo.State.SUCCEEDED -> reportRecovery(attempt)
+            attempt == 2 && work.state == WorkInfo.State.ENQUEUED && shortestDemandIntervalMillis == null ->
+                measurePause()
+            attempt == LAST_RESUMED_RUN_ATTEMPT && work.state == WorkInfo.State.RUNNING && !released ->
+                releaseNetwork(state)
+            else -> null
         }
-        if (attempt == LAST_RESUMED_RUN_ATTEMPT && work.state == WorkInfo.State.RUNNING && !released) {
-            checkNotNull(shortestDemandIntervalMillis) { "the paused worker did not re-enqueue" }
-            HeldAttachmentCancellationProbe.control(blobPort, "/__marker/30")
-            released = true
-            withContext(Dispatchers.Main.immediate) { state.refreshNativeAttachmentPermissions() }
-        }
-        if (work.state == WorkInfo.State.SUCCEEDED) {
-            check(released && attempt == LAST_RESUMED_RUN_ATTEMPT) { "recovery missed the next attempt" }
-            ControlledAttachmentProbe.report(
-                JSONObject()
-                    .put("phase", "background-receipt-pause")
-                    .put("shortest_demand_interval_ms", checkNotNull(shortestDemandIntervalMillis))
-                    .put("success_attempt", attempt),
-            )
-        }
+    }
+
+    /** Each interval includes admission and scheduling up to the next demand or retry. */
+    private fun measurePause(): WaitFailure? {
+        if (pausedAt.size != ADMISSIONS_PER_RUN) return WaitFailure.PauseDemandCount
+        val shortest = (pausedAt + SystemClock.elapsedRealtime()).zipWithNext { start, end -> end - start }.min()
+        shortestDemandIntervalMillis = shortest
+        return if (shortest < NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS) WaitFailure.PauseTooShort else null
+    }
+
+    /** Restore the receiver's actual network only after observing the retry. */
+    private suspend fun releaseNetwork(state: WhiteNoiseAppState): WaitFailure? {
+        if (shortestDemandIntervalMillis == null) return WaitFailure.PauseRetryMissing
+        HeldAttachmentCancellationProbe.control(blobPort, "/__marker/30")
+        released = true
+        withContext(Dispatchers.Main.immediate) { state.refreshNativeAttachmentPermissions() }
+        return null
+    }
+
+    /** Count success only on the run that restored the network. */
+    private fun reportRecovery(attempt: Int): WaitFailure? {
+        if (!released || attempt != LAST_RESUMED_RUN_ATTEMPT) return WaitFailure.PauseRecoveryAttempt
+        ControlledAttachmentProbe.report(
+            JSONObject()
+                .put("phase", "background-receipt-pause")
+                .put("shortest_demand_interval_ms", shortestDemandIntervalMillis)
+                .put("success_attempt", attempt),
+        )
+        return null
     }
 }

@@ -127,6 +127,19 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             "wait": "resumed-work", "reason": "expired", "bound_ms": 430000,
         }})
 
+    def test_resume_pause_failures_retain_the_specific_reason_without_the_stack_message(self):
+        """Each missed pause condition must survive redaction in the resume stage report."""
+        for reason in ("pause-demand-count", "pause-too-short", "pause-retry-missing", "pause-recovery-attempt"):
+            with self.subTest(reason=reason):
+                failure = {"wait": "resumed-work", "reason": reason, "bound_ms": 430000}
+                row = {"phase": "background-receipt-wait-failed", **failure}
+                output = (f"{STATUS_PREFIX}{json.dumps(row)}\n"
+                          "INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: private-account\n"
+                          "INSTRUMENTATION_CODE: -1\n")
+                diagnostic = runner.failure_diagnostics(output)
+                self.assertEqual(diagnostic["wait_failure"], failure)
+                self.assertNotIn("private-account", json.dumps(diagnostic))
+
     def test_a_failed_wait_exports_only_closed_names_and_a_bounded_duration(self):
         """Unknown labels and out-of-range bounds from a changed fixture stay unnamed instead of leaking text."""
         rows = [{"phase": "background-receipt-wait-failed", "wait": "resumed-work", "reason": "resumed-runs-exhausted",
