@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
-import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REACT_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REPLY_TAG
 import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_SHEET_TAG
 import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -37,7 +37,7 @@ class FirstRunTourDeviceTest {
     @get:Rule
     val rule = createAndroidComposeRule<BackOptInFixtureActivity>()
 
-    /** Back dismisses the menu, then the practice sheet, then the tour without committing setup. */
+    /** Back closes the practice menu, then the practice sheet, then exits the tour without committing setup. */
     @Test
     fun backClosesPracticeMenuThenExitsTour() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -64,7 +64,10 @@ class FirstRunTourDeviceTest {
                 rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
                 rule.waitForIdle()
             }
-            rule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performScrollTo().performClick()
+            rule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performScrollTo().performClick()
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithTag(LEARN_PRACTICE_SHEET_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
             rule
                 .onNodeWithText(context.getString(R.string.learn_example_message))
                 .performScrollTo()
@@ -76,8 +79,10 @@ class FirstRunTourDeviceTest {
             }
             rule.onNodeWithText(context.getString(R.string.learn_example_message)).assertIsDisplayed()
             device.pressBack()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTag(LEARN_PRACTICE_SHEET_TAG).fetchSemanticsNodes().isEmpty() }
-            rule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).assertIsDisplayed()
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithTag(LEARN_PRACTICE_SHEET_TAG).fetchSemanticsNodes().isEmpty()
+            }
+            rule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performScrollTo().assertIsDisplayed()
             device.pressBack()
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("first_run.learn").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("Cedar Wren", substring = true).performScrollTo().assertIsDisplayed()
