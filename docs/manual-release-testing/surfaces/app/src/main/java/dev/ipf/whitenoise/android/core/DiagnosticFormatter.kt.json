@@ -26,6 +26,14 @@
         "test_ids": [
           "SET-021"
         ]
+      },
+      {
+        "surface": "Device-link activity diagnostic summary names only the account without copying link state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/DiagnosticFormatter.kt",
+        "anchor": "is MarmotEventFfi.DeviceLinkActivityChanged ->",
+        "test_ids": [
+          "SET-021"
+        ]
       }
     ]
   },

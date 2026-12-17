@@ -202,6 +202,7 @@ class DiagnosticFormatterTest {
                 MarmotEventFfi.UnrecognizedSignInsChanged("account-id", "alice") to "unrecognized sign-ins changed",
                 MarmotEventFfi.CompromiseWarningChanged("account-id", "alice") to "compromise warning changed",
                 MarmotEventFfi.DeviceLinkChanged("account-id", "alice") to "device link changed",
+                MarmotEventFfi.DeviceLinkActivityChanged("account-id", "alice") to "device link activity changed",
                 MarmotEventFfi.ChatHistoryImportsChanged("account-id", "alice") to "chat history imports changed",
                 MarmotEventFfi.RecoveryStatusChanged("account-id", "alice") to "recovery status changed",
                 MarmotEventFfi.DeviceUnlinked("account-id", "alice") to "device unlinked",
