@@ -84,13 +84,10 @@ internal fun DefaultDisappearingTimerDialog(
             ) {
                 if (custom) {
                     BackHandler { custom = false }
+                    DisappearingOfflineNotice()
                     Column(Modifier.testTag(DISAPPEARING_CUSTOM_PAGE_TAG)) { DisappearingCustomControls(customState) }
                 } else {
-                    Text(
-                        explainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    DefaultDisappearingIntro(explainer)
                     Column(Modifier.fillMaxWidth().selectableGroup()) {
                         (listOf(0L) + disappearingGridSecs).forEach { secs ->
                             WhiteNoiseDialogChoiceRow(
@@ -120,6 +117,8 @@ internal fun DefaultDisappearingTimerDialog(
                             modifier = Modifier.testTag(DISAPPEARING_CUSTOM_ACTION_TAG),
                         )
                     }
+                    // Below the rows so every choice, Custom included, stays on screen without scrolling.
+                    DisappearingOfflineNotice()
                 }
             }
         },
@@ -201,6 +200,17 @@ private fun Modifier.animateChoiceViewport(
                 child.place(0, 0)
             }
         }.padding(horizontal = ChoiceDialogDefaults.RowOverhang)
+
+/** The default's scope, shown above the rows. */
+@Suppress("FunctionNaming")
+@Composable
+private fun DefaultDisappearingIntro(explainer: String) {
+    Text(
+        explainer,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
 
 /** Test tag on the default-timer dialog. */
 internal const val DEFAULT_DISAPPEARING_DIALOG_TAG = "privacy.default_disappearing.dialog"

@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -255,9 +256,12 @@ internal fun VoiceLibraryRow(
                     transfer = transfer,
                     controller = controller,
                     row = row,
-                    onStartLoadOrPlay = {
-                        val probedOnDevice = onDevice == true
-                        scope.launch {
+                    onStartLoadOrPlay = startLoadOrPlay@{
+                        // The first tap marks loading before it suspends, so a tap that lands before the button
+                        // recomposes as disabled is ignored.
+                        if (loading) return@startLoadOrPlay
+                        // Undispatched, so loading is marked within this tap.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
                             val nextFile =
                                 loadOrPlayVoiceLibraryClip(
                                     context = context,
@@ -267,7 +271,7 @@ internal fun VoiceLibraryRow(
                                     pillKey = pillKey,
                                     playbackTitleCopy = playbackTitleCopy,
                                     currentFile = localFile,
-                                    probedOnDevice = probedOnDevice,
+                                    probedOnDevice = onDevice == true,
                                     onLoadingChanged = { loading = it },
                                 )
                             if (nextFile != null) localFile = nextFile
@@ -393,11 +397,14 @@ private suspend fun loadOrPlayVoiceLibraryClip(
     probedOnDevice: Boolean,
     onLoadingChanged: (Boolean) -> Unit,
 ): java.io.File? {
-    val (current, downloaded) = libraryClipAtTap(currentFile, probedOnDevice)
+    // Loading covers the cache check too, so a second tap on an evicted clip cannot start a second load.
+    onLoadingChanged(true)
+    var downloaded = false
     val file =
-        current ?: try {
-            onLoadingChanged(true)
-            runCatching {
+        try {
+            val (current, onDevice) = libraryClipAtTap(currentFile, probedOnDevice)
+            downloaded = onDevice
+            current ?: runCatching {
                 materializeVoiceAttachment(
                     context = context,
                     controller = controller,
