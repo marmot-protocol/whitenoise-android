@@ -16,8 +16,17 @@ internal data class NostrEventReferenceOccurrence(
     val authoredReference: String,
 )
 
-@Suppress("MaxLineLength")
-internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> = NostrEventReferenceCollector().collect(document)
+internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
+    collectNostrEventReferences(document, NostrEventReferenceDecoder::eventReference)
+
+/** Pure cache-only event reference extraction; never invokes UniFFI or schedules background work. */
+internal fun nostrEventReferencesCached(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
+    collectNostrEventReferences(document, NostrEventReferenceDecoder::cachedEventReference)
+
+internal fun collectNostrEventReferences(
+    document: MarkdownDocumentFfi,
+    decodeEventReference: (String) -> NostrEventReference?,
+): List<NostrEventReferenceOccurrence> = NostrEventReferenceCollector(decodeEventReference).collect(document)
 
 /**
  * Cheap admission to the parser and event-card cache for bare public event tokens, explicit Nostr URIs and
@@ -111,7 +120,9 @@ private fun String.removePrefixIgnoringCase(prefix: String): String =
         this
     }
 
-private class NostrEventReferenceCollector {
+private class NostrEventReferenceCollector(
+    private val decodeEventReference: (String) -> NostrEventReference?,
+) {
     val references = LinkedHashMap<String, NostrEventReferenceOccurrence>()
 
     fun collect(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
@@ -121,7 +132,7 @@ private class NostrEventReferenceCollector {
 
     private fun add(raw: String) {
         if (references.size >= MAX_EVENT_REFERENCES_PER_MESSAGE) return
-        NostrEventReferenceDecoder.eventReference(raw)?.let { reference ->
+        decodeEventReference(raw)?.let { reference ->
             references.putIfAbsent(
                 reference.stableId,
                 NostrEventReferenceOccurrence(reference, raw.trim()),

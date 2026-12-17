@@ -12,10 +12,14 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
  * The stable identity of the public event [raw] points at, bare or with a `nostr:` prefix, so every alias of one
  * event maps to the same key. An HTTP(S) address never decodes, so a web link is never treated as a repeat.
  */
-internal fun nostrEventStableId(raw: String): String? {
+internal fun nostrEventStableId(raw: String): String? =
+    NostrEventReferenceDecoder
+        .eventReference(stripEventNostrScheme(raw))
+        ?.stableId
+
+internal fun stripEventNostrScheme(raw: String): String {
     val trimmed = raw.trim()
-    val bare = if (trimmed.startsWith(NOSTR_SCHEME, ignoreCase = true)) trimmed.drop(NOSTR_SCHEME.length) else trimmed
-    return NostrEventReferenceDecoder.eventReference(bare)?.stableId
+    return if (trimmed.startsWith(NOSTR_SCHEME, ignoreCase = true)) trimmed.drop(NOSTR_SCHEME.length) else trimmed
 }
 
 /**
@@ -23,9 +27,12 @@ internal fun nostrEventStableId(raw: String): String? {
  * or `nostr:` reference, an autolink to it, a link to it labelled only with the reference itself, or emphasis around
  * nothing but such a repeat. A meaningful label, an HTTP(S) link and a profile mention are never repeats.
  */
-internal fun MarkdownInlineFfi.repeatsRepresentedEvent(represented: Set<String>): Boolean {
+internal fun MarkdownInlineFfi.repeatsRepresentedEvent(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String? = ::nostrEventStableId,
+): Boolean {
     if (represented.isEmpty()) return false
-    return repeats(represented, depth = 0)
+    return repeats(represented, depth = 0, stableIdLookup = stableIdLookup)
 }
 
 /**
@@ -33,32 +40,43 @@ internal fun MarkdownInlineFfi.repeatsRepresentedEvent(represented: Set<String>)
  * punctuation that wraps a reference, so removing the repeats leaves no text. Code, words and other references keep
  * it visible.
  */
-internal fun List<MarkdownInlineFfi>.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
-    any { it.repeatsRepresentedEvent(represented) } && all { it.repeatsRepresentedEvent(represented) || it.isFiller() }
+internal fun List<MarkdownInlineFfi>.onlyRepeatsRepresentedEvents(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String? = ::nostrEventStableId,
+): Boolean =
+    any { it.repeatsRepresentedEvent(represented, stableIdLookup) } &&
+        all { it.repeatsRepresentedEvent(represented, stableIdLookup) || it.isFiller() }
 
 /** Whether every block of [this] is a paragraph that only repeats represented events, so the cards say it all. */
-internal fun MarkdownDocumentFfi.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
+internal fun MarkdownDocumentFfi.onlyRepeatsRepresentedEvents(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String? = ::nostrEventStableId,
+): Boolean =
     blocks.isNotEmpty() &&
-        blocks.all { it is MarkdownBlockFfi.Paragraph && it.inlines.onlyRepeatsRepresentedEvents(represented) }
+        blocks.all {
+            it is MarkdownBlockFfi.Paragraph && it.inlines.onlyRepeatsRepresentedEvents(represented, stableIdLookup)
+        }
 
 /** The repeat check, bounded by [depth] against a deep emphasis or link tree; past the bound nothing repeats. */
 private fun MarkdownInlineFfi.repeats(
     represented: Set<String>,
     depth: Int,
+    stableIdLookup: (String) -> String?,
 ): Boolean =
     depth < MAX_REPEAT_WRAPPER_DEPTH &&
         when (this) {
-            is MarkdownInlineFfi.NostrMention -> entity.isRepresentedEvent(represented)
-            is MarkdownInlineFfi.NostrUri -> entity.isRepresentedEvent(represented)
-            is MarkdownInlineFfi.Autolink -> nostrEventStableId(url) in represented
+            is MarkdownInlineFfi.NostrMention -> entity.isRepresentedEvent(represented, stableIdLookup)
+            is MarkdownInlineFfi.NostrUri -> entity.isRepresentedEvent(represented, stableIdLookup)
+            is MarkdownInlineFfi.Autolink -> stableIdLookup(url) in represented
             is MarkdownInlineFfi.Link ->
-                nostrEventStableId(dest) in represented &&
+                stableIdLookup(dest) in represented &&
                     children.all { child ->
-                        child.repeats(represented, depth + 1) || child.isLabelRepeat(represented)
+                        child.repeats(represented, depth + 1, stableIdLookup) ||
+                            child.isLabelRepeat(represented, stableIdLookup)
                     }
-            is MarkdownInlineFfi.Emph -> children.onlyWraps(represented, depth)
-            is MarkdownInlineFfi.Strong -> children.onlyWraps(represented, depth)
-            is MarkdownInlineFfi.Strikethrough -> children.onlyWraps(represented, depth)
+            is MarkdownInlineFfi.Emph -> children.onlyWraps(represented, depth, stableIdLookup)
+            is MarkdownInlineFfi.Strong -> children.onlyWraps(represented, depth, stableIdLookup)
+            is MarkdownInlineFfi.Strikethrough -> children.onlyWraps(represented, depth, stableIdLookup)
             else -> false
         }
 
@@ -66,20 +84,29 @@ private fun MarkdownInlineFfi.repeats(
 private fun List<MarkdownInlineFfi>.onlyWraps(
     represented: Set<String>,
     depth: Int,
+    stableIdLookup: (String) -> String?,
 ): Boolean =
     depth < MAX_REPEAT_WRAPPER_DEPTH &&
-        any { it.repeats(represented, depth + 1) } &&
-        all { it.repeats(represented, depth + 1) || (it is MarkdownInlineFfi.Text && it.content.isBlank()) }
+        any { it.repeats(represented, depth + 1, stableIdLookup) } &&
+        all {
+            it.repeats(represented, depth + 1, stableIdLookup) ||
+                (it is MarkdownInlineFfi.Text && it.content.isBlank())
+        }
 
 /** Whether a parsed public event entity points at one of the [represented] events. */
-private fun MarkdownNostrEntityFfi.isRepresentedEvent(represented: Set<String>): Boolean {
+private fun MarkdownNostrEntityFfi.isRepresentedEvent(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String?,
+): Boolean {
     if (!hrp.isPublicEventHrp()) return false
-    return nostrEventStableId(bech32) in represented
+    return stableIdLookup(bech32) in represented
 }
 
 /** Whether a link label's text is blank or spells one of the [represented] references itself. */
-private fun MarkdownInlineFfi.isLabelRepeat(represented: Set<String>): Boolean =
-    this is MarkdownInlineFfi.Text && (content.isBlank() || nostrEventStableId(content) in represented)
+private fun MarkdownInlineFfi.isLabelRepeat(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String?,
+): Boolean = this is MarkdownInlineFfi.Text && (content.isBlank() || stableIdLookup(content) in represented)
 
 /** Whether [this] is whitespace, a line break or the punctuation that wraps a reference. */
 private fun MarkdownInlineFfi.isFiller(): Boolean =

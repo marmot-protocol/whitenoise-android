@@ -5,12 +5,14 @@ package dev.ipf.whitenoise.android.ui.share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.DialogProperties
-import dev.ipf.whitenoise.android.core.emojiSetAddress
+import dev.ipf.whitenoise.android.core.cachedEmojiSetAddress
+import dev.ipf.whitenoise.android.core.mayBeEmojiSetAddress
+import dev.ipf.whitenoise.android.core.resolveEmojiSetAddress
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -47,10 +49,19 @@ internal fun ShareChatPickerFullScreen(
     },
 ) {
     val hasStreams = payload.streamUris.isNotEmpty()
-    val setAddress =
-        remember(payload.text, hasStreams) {
-            payload.text?.takeUnless { hasStreams }?.let(::emojiSetAddress)
-        }
+    val setAddress by produceState(
+        initialValue = payload.text?.takeUnless { hasStreams }?.let(::cachedEmojiSetAddress),
+        payload.text,
+        hasStreams,
+    ) {
+        val text = payload.text?.takeUnless { hasStreams }
+        value =
+            if (text != null && mayBeEmojiSetAddress(text)) {
+                resolveEmojiSetAddress(text)
+            } else {
+                null
+            }
+    }
     var setAccount by rememberSaveable(requestId, appState.activeAccountRef) { mutableStateOf<String?>(null) }
     val pickerState = rememberSaveableStateHolder()
     val protectedContent =

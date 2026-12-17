@@ -53,8 +53,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsMentionPresentation
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.messageContainsOnlyNostrEventReferences
-import dev.ipf.whitenoise.android.core.nostrEventReferences
-import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEvents
+import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
@@ -584,9 +583,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         val renderMarkdownBody = markdownDocument != null
         val activeEventCardResolver = eventCardResolver.enabledForMessage(controller, record.sender)
         val eventReferences =
-            remember(renderMarkdownBody, markdownDocument, activeEventCardResolver) {
-                resolveMessageEventReferences(renderMarkdownBody, markdownDocument, activeEventCardResolver)
-            }
+            rememberMessageEventReferences(renderMarkdownBody, markdownDocument, activeEventCardResolver)
         // The cards represent these events, so the prose leaves out references
         // that only repeat them, and a body of nothing else is hidden (#3317).
         // References past the card cap are not represented and stay visible.
@@ -596,7 +593,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             }
         val bodyOnlyRepeatsCards =
             remember(markdownDocument, representedEventIds) {
-                markdownDocument?.onlyRepeatsRepresentedEvents(representedEventIds) == true
+                markdownDocument?.onlyRepeatsRepresentedEventsCached(representedEventIds) == true
             }
         val showMessageTextBody =
             !bodyOnlyRepeatsCards &&
@@ -899,13 +896,6 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // A dedicated file/media clock keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
-
-/** Extracts Nostr event references only when markdown rendering and an enabled resolver are both active. */
-private fun resolveMessageEventReferences(
-    renderMarkdownBody: Boolean,
-    document: MarkdownDocumentFfi?,
-    resolver: NostrEventCardResolver?,
-) = if (renderMarkdownBody && resolver != null && document != null) nostrEventReferences(document) else emptyList()
 
 /** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
 internal fun sharedUserFooterAction(

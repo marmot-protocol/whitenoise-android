@@ -3,7 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.core.nostrEventReferences
+import dev.ipf.whitenoise.android.core.hasUncachedNostrEventReference
+import dev.ipf.whitenoise.android.core.nostrEventReferencesCached
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
@@ -162,9 +163,10 @@ internal class ConversationEventCardPresentation(
      */
     private fun needsEventCardRead(record: TimelineMessageRecordFfi): Boolean {
         val shown = shownRecords()[record.messageIdHex]?.takeIf { it.plaintext == record.plaintext } ?: return true
-        return nostrEventReferences(shown.contentTokens)
-            .take(MAX_CARDS_PER_MESSAGE)
-            .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+        return hasUncachedNostrEventReference(shown.contentTokens) ||
+            nostrEventReferencesCached(shown.contentTokens)
+                .take(MAX_CARDS_PER_MESSAGE)
+                .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
     }
 
     /**

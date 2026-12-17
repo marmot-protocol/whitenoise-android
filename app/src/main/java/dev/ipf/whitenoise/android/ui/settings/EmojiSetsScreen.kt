@@ -39,7 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.emojiSetAddress
+import dev.ipf.whitenoise.android.core.mayBeEmojiSetAddress
+import dev.ipf.whitenoise.android.core.resolveEmojiSetAddress
 import dev.ipf.whitenoise.android.state.EmojiSetNotice
 import dev.ipf.whitenoise.android.state.EmojiSetsBackend
 import dev.ipf.whitenoise.android.state.EmojiSetsController
@@ -126,15 +127,19 @@ internal fun EmojiSetsScreen(
             state = controller.state,
             onBack = back,
             onSearch = { query ->
-                val address = query.takeIf { it.startsWith("30030:") } ?: emojiSetAddress(query)
-                when {
-                    address == null -> {
-                        lastSearch = query.trim().ifBlank { null }
-                        scope.launch { controller.discover(query) }
+                scope.launch {
+                    val address =
+                        query.takeIf { it.startsWith("30030:") }
+                            ?: query.takeIf(::mayBeEmojiSetAddress)?.let { resolveEmojiSetAddress(it) }
+                    when {
+                        address == null -> {
+                            lastSearch = query.trim().ifBlank { null }
+                            controller.discover(query)
+                        }
+                        // A pasted address opens the set's own page; on that page it refreshes the set in place.
+                        onOpenPreview != null && previewCoordinate == null -> onOpenPreview(address)
+                        else -> controller.open(address)
                     }
-                    // A pasted address opens the set's own page; on that page it refreshes the set in place.
-                    onOpenPreview != null && previewCoordinate == null -> onOpenPreview(address)
-                    else -> scope.launch { controller.open(address) }
                 }
             },
             onShow = { set -> if (onOpenPreview != null) onOpenPreview(set.coordinate) else controller.show(set) },

@@ -85,8 +85,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEvents
-import dev.ipf.whitenoise.android.core.withoutRepeatsOf
+import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
+import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
@@ -928,7 +928,7 @@ private fun MarkdownCodeBlockView(
 private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
     this is MarkdownRenderGroup.Plain &&
         block is MarkdownBlockFfi.Paragraph &&
-        block.inlines.onlyRepeatsRepresentedEvents(represented)
+        block.inlines.onlyRepeatsRepresentedEventsCached(represented)
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
@@ -1222,7 +1222,7 @@ private fun rememberMarkdownInlineText(
     // paragraph may disappear, a heading, list item or cell stays readable.
     val hiddenEventIds =
         remember(inlines, ctx.hiddenEventIds) {
-            ctx.hiddenEventIds.takeUnless { inlines.onlyRepeatsRepresentedEvents(it) }.orEmpty()
+            ctx.hiddenEventIds.takeUnless { inlines.onlyRepeatsRepresentedEventsCached(it) }.orEmpty()
         }
     // Links must derive from the content color like every other accent:
     // colorScheme.primary disappears on the outgoing bubble, whose container
@@ -1389,7 +1389,7 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
     // Bound inline recursion (nested emphasis/strong/link/image) against a
     // peer-crafted deep tree, mirroring the block-depth cap. See #156.
     if (markdownInlineDepthExceeded(depth)) return
-    markdownVisibleSiblings(inlines).withoutRepeatsOf(ctx.hiddenEventIds).forEach { inline ->
+    markdownVisibleSiblings(inlines).withoutRepeatsOfCached(ctx.hiddenEventIds).forEach { inline ->
         when (inline) {
             is MarkdownInlineFfi.Text -> {
                 val content = markdownSafeDisplayText(inline.content, Int.MAX_VALUE)

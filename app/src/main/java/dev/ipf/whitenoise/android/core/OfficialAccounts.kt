@@ -24,15 +24,14 @@ object OfficialAccounts {
     /** Official Marmot Protocol public key (`npub`). */
     const val MARMOT_PROTOCOL_NPUB = "npub1marm0t9qkmv8lq7pe7vdx60ed8fl2d876a2ytk3ade208dlyfweqg5r6m9"
 
+    private const val WHITE_NOISE_HEX = "75d737c3472471029c44876b330d2284288a42779b591a2ed4daa1c6c07efaf7"
+    private const val WHITE_NOISE_SUPPORT_HEX = "1136006d965b8ffb0e8d0e842750d68a6cd06093957f14bcefb47bb228f0cc35"
+    private const val MARMOT_PROTOCOL_HEX = "df47b7aca0b6d87f83c1cf98d369f969d3f534fed75445da3d6e54f3b7e44bb2"
     private const val HEX_PUBKEY_LENGTH = 64
-    private const val PUBKEY_BYTE_LENGTH = 32
-    private const val BECH32_DATA_BITS = 5
-    private const val BYTE_BITS = 8
-    private const val NIBBLE_BITS = 4
-    private const val NIBBLE_MASK = 0x0f
     private const val COUNTRY_TLD_LENGTH = 2
     private const val NOSTR_URI_PREFIX = "nostr:"
-    private const val HEX_CHARS = "0123456789abcdef"
+    private const val NPUB_PREFIX = "npub1"
+    private const val NPROFILE_PREFIX = "nprofile1"
 
     private val UPPERCASE_HOMOGLYPH_MAP: Map<Char, Char> =
         mapOf(
@@ -48,15 +47,16 @@ object OfficialAccounts {
 
     private val OFFICIAL_ROLES_BY_HEX: Map<String, OfficialAccountRole> =
         mapOf(
-            requireNotNull(canonicalHexKey(WHITE_NOISE_NPUB)) {
-                "WHITE_NOISE_NPUB must decode to a valid 32-byte public key"
-            } to OfficialAccountRole.WhiteNoise,
-            requireNotNull(canonicalHexKey(SupportContact.NPUB)) {
-                "SupportContact.NPUB must decode to a valid 32-byte public key"
-            } to OfficialAccountRole.WhiteNoiseSupport,
-            requireNotNull(canonicalHexKey(MARMOT_PROTOCOL_NPUB)) {
-                "MARMOT_PROTOCOL_NPUB must decode to a valid 32-byte public key"
-            } to OfficialAccountRole.MarmotProtocol,
+            WHITE_NOISE_HEX to OfficialAccountRole.WhiteNoise,
+            WHITE_NOISE_SUPPORT_HEX to OfficialAccountRole.WhiteNoiseSupport,
+            MARMOT_PROTOCOL_HEX to OfficialAccountRole.MarmotProtocol,
+        )
+
+    private val OFFICIAL_HEX_BY_NPUB: Map<String, String> =
+        mapOf(
+            WHITE_NOISE_NPUB to WHITE_NOISE_HEX,
+            SupportContact.NPUB to WHITE_NOISE_SUPPORT_HEX,
+            MARMOT_PROTOCOL_NPUB to MARMOT_PROTOCOL_HEX,
         )
 
     private val EXACT_BRAND_COMPACT_NAMES =
@@ -142,9 +142,24 @@ object OfficialAccounts {
     fun isOfficialAccount(accountIdHexOrNpub: String?): Boolean = officialAccountRole(accountIdHexOrNpub) != null
 
     /** Returns the [OfficialAccountRole] for [accountIdHexOrNpub], or null if not an official key. */
-    fun officialAccountRole(accountIdHexOrNpub: String?): OfficialAccountRole? =
-        canonicalHexKey(accountIdHexOrNpub)
-            ?.let(OFFICIAL_ROLES_BY_HEX::get)
+    fun officialAccountRole(accountIdHexOrNpub: String?): OfficialAccountRole? {
+        val raw = accountIdHexOrNpub?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val normalized = normalizeOfficialNostrPrefix(raw)
+        val bare = normalized.removePrefix(NOSTR_URI_PREFIX)
+        val resolvedHex =
+            when {
+                isHexPublicKey(raw) -> raw.lowercase(Locale.ROOT)
+                bare.startsWith(NPUB_PREFIX, ignoreCase = true) -> knownOfficialNpubHex(bare, OFFICIAL_HEX_BY_NPUB)
+                bare.startsWith(NPROFILE_PREFIX, ignoreCase = true) ->
+                    if (MdkReferenceDecoder.isMainThread()) {
+                        MdkReferenceDecoder.cachedIdentityHex(normalized)
+                    } else {
+                        MdkReferenceDecoder.decodeIdentityHex(normalized)
+                    }
+                else -> null
+            }
+        return resolvedHex?.let(OFFICIAL_ROLES_BY_HEX::get)
+    }
 
     /**
      * Returns true when an unverified account appears to impersonate White Noise, Marmot, or official support
@@ -158,34 +173,19 @@ object OfficialAccounts {
         !isOfficialAccount(accountIdHexOrNpub) &&
             (matchesBrandImpersonationName(displayName) || matchesBrandImpersonationNip05(nip05))
 
-    /** Normalizes either a 64-character hex pubkey or a Bech32 `npub` into canonical lowercase hex. */
+    /**
+     * Normalizes a 64-character hex pubkey, `npub`, or `nprofile` (bare or `nostr:`-wrapped) into
+     * canonical lowercase hex via MDK's shared identity decoder (`mdk#3911`).
+     */
     internal fun canonicalHexKey(accountIdHexOrNpub: String?): String? {
         val raw = accountIdHexOrNpub?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val stripped =
-            if (raw.startsWith(NOSTR_URI_PREFIX, ignoreCase = true)) {
-                raw.substring(NOSTR_URI_PREFIX.length).trim()
-            } else {
-                raw
-            }
-        val isCanonicalHex =
-            stripped.length == HEX_PUBKEY_LENGTH &&
-                stripped.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' }
-        return if (isCanonicalHex) {
-            stripped.lowercase(Locale.ROOT)
-        } else {
-            NostrBech32Codec
-                .decode(stripped)
-                ?.takeIf { it.hrp == "npub" }
-                ?.let { NostrBech32Codec.convertBits(it.data, BECH32_DATA_BITS, BYTE_BITS, pad = false) }
-                ?.takeIf { it.size == PUBKEY_BYTE_LENGTH }
-                ?.let { bytes ->
-                    buildString(HEX_PUBKEY_LENGTH) {
-                        for (byte in bytes) {
-                            append(HEX_CHARS[(byte ushr NIBBLE_BITS) and NIBBLE_MASK])
-                            append(HEX_CHARS[byte and NIBBLE_MASK])
-                        }
-                    }
-                }
+        val normalized = normalizeOfficialNostrPrefix(raw)
+        val bare = normalized.removePrefix(NOSTR_URI_PREFIX)
+        return when {
+            isHexPublicKey(raw) -> raw.lowercase(Locale.ROOT)
+            else ->
+                knownOfficialNpubHex(bare, OFFICIAL_HEX_BY_NPUB)
+                    ?: MdkReferenceDecoder.decodeIdentityHex(normalized)
         }
     }
 
@@ -337,3 +337,26 @@ private fun foldCommonLeetDigits(value: String): String =
             )
         }
     }
+
+private const val OFFICIAL_HEX_PUBKEY_LENGTH = 64
+private const val OFFICIAL_NOSTR_URI_PREFIX = "nostr:"
+
+private fun isHexPublicKey(value: String): Boolean =
+    value.length == OFFICIAL_HEX_PUBKEY_LENGTH &&
+        value.all { ch -> ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' }
+
+private fun normalizeOfficialNostrPrefix(raw: String): String =
+    if (raw.startsWith(OFFICIAL_NOSTR_URI_PREFIX, ignoreCase = true)) {
+        OFFICIAL_NOSTR_URI_PREFIX + raw.substring(OFFICIAL_NOSTR_URI_PREFIX.length)
+    } else {
+        raw
+    }
+
+private fun knownOfficialNpubHex(
+    bare: String,
+    knownByNpub: Map<String, String>,
+): String? {
+    val lower = bare.lowercase(Locale.ROOT)
+    val singleCase = bare == lower || bare == bare.uppercase(Locale.ROOT)
+    return if (singleCase) knownByNpub[lower] else null
+}
