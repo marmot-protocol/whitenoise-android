@@ -412,7 +412,7 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
     }
 }
 
-/** Request the IME on the tap, before composing and measuring the first frame of the flight. */
+/** Prefill on tap. Only a keyboard held by the menu needs an immediate restore request. */
 @Composable
 private fun bindEditEntry(
     controller: ConversationController,
@@ -421,13 +421,14 @@ private fun bindEditEntry(
 ): AppMessageRecordFfi? {
     val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
     val keyboard = LocalSoftwareKeyboardController.current
-    DisposableEffect(motion, controller, textState, focus, keyboard) {
+    val keyboardHeld = LocalConversationHeldImeBottom.current != null
+    DisposableEffect(motion, controller, textState, focus, keyboard, keyboardHeld) {
         val enter: () -> Unit = {
             controller.composerEditingRecord()?.let { record ->
                 textState.beginEdit(record.messageIdHex, controller.displayedText(record))
-                if (runCatching { focus.requestFocus() }.getOrDefault(false)) {
-                    // Let the focused text field start its input connection before the keyboard
-                    // chooses a layout. A direct window show can open a shorter, generic keyboard.
+                // Without a hold, ComposerBar requests focus as soon as the prefill is applied.
+                // Focusing here starts an input connection against the old draft, then restarts it.
+                if (keyboardHeld && runCatching { focus.requestFocus() }.getOrDefault(false)) {
                     keyboard?.show()
                     textState.focusRequestedForEdit = true
                 }

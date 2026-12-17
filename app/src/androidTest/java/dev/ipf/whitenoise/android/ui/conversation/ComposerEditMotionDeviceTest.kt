@@ -282,6 +282,7 @@ class ComposerEditMotionDeviceTest {
 
     /** Check actual overlay draws before opening the keyboard for the second half of the recording. */
     private fun checkClosedEdit(scene: EditScene) {
+        assertTrue("Keyboard opened on the old draft", connections.firstOrNull()?.second == true)
         val frames = samples.map { it.second }
         val first = frames.first()
         assertTrue("Missing the committed preview", first.progress == 0f)

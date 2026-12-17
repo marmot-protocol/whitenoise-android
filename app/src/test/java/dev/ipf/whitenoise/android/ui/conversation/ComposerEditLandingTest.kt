@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -177,10 +178,10 @@ class ComposerEditLandingTest {
             assertTrue(motion.start(source))
             editingId.value = source.messageIdHex
             draft.beginEdit(source.messageIdHex, source.text)
-            draft.focusRequestedForEdit = focus.requestFocus()
         }
 
         drawThroughHandoff()
+        rule.onNodeWithTag(COMPOSER_EDITOR_VIEWPORT_TAG).assertIsFocused()
         val sampled = frames.any { it.progress > 0f && it.progress < EDIT_COMPOSER_REVEAL_START }
         assertTrue("Sample the hidden composer before it reveals", sampled)
         val revealed = frames.filter { it.progress >= EDIT_COMPOSER_REVEAL_START && it.progress < 1f }
