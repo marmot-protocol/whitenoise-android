@@ -15,11 +15,13 @@ fun Modifier.trackWhiteNoiseHeader(state: LazyListState): Modifier =
         Triple(state.layoutInfo.totalItemsCount, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
     }
 
+/** Use the same pinned header for a grid restored partway through its content. */
 internal fun Modifier.trackWhiteNoiseHeader(state: LazyGridState): Modifier =
     trackHeaderPosition(state) {
         Triple(state.layoutInfo.totalItemsCount, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
     }
 
+/** Read the current offset limit inside the snapshot so layout changes also update a stationary header. */
 @OptIn(ExperimentalMaterial3Api::class)
 private fun Modifier.trackHeaderPosition(
     state: Any,

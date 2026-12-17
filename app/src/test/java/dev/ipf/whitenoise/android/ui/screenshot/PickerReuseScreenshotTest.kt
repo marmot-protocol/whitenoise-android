@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.AvatarLoaderResetRule
+import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
 import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.rememberChatAliasMatches
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
@@ -32,11 +35,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class PickerReuseScreenshotTest : ShotsComposeV2Test() {
+    @get:Rule val avatarReset = AvatarLoaderResetRule()
+
+    /** An alias can change while the visible chat title and search field stay the same. */
     @Test fun forwardFindsAnUpdatedAliasWithoutChangingTheDisplayedTitle() {
         val profiles = mutableMapOf(PEER_A to profile("Maya Chen", "old_name"))
         val state =
@@ -79,13 +86,27 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/picker_forward_alias_amoled.png")
     }
 
+    /** Use the production settings sheet, including a cached picture and a contact with initials. */
     @Test fun notificationPeopleUseTheSameCheckedRowsAsFolders() {
+        val photo = "https://example.com/maya.jpg"
+        AvatarImageLoader.putCached(photo, AvatarScreenshotFixtures.distinctAvatarBitmap(android.graphics.Color.DKGRAY))
         val state =
             appStateWithDirectChats(
                 GROUP_A to PEER_A,
                 GROUP_B to PEER_B,
-                profiles = mutableMapOf(PEER_A to profile("Maya Chen"), PEER_B to profile("Noah Lee")),
+                profiles =
+                    mutableMapOf(
+                        PEER_A to profile("Maya Chen").copy(picture = photo),
+                        PEER_B to profile("Noah Lee"),
+                    ),
             )
+        composeRule.runOnUiThread {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                state.refreshProfile(PEER_A)
+                state.refreshProfile(PEER_B)
+            }
+        }
+        composeRule.waitUntil(5_000) { state.avatarUrl(PEER_A) == photo && state.userProfileCached(PEER_B) != null }
         composeRule.setContent {
             ShotsTheme(darkTheme = true, amoled = true) {
                 NotificationProfileEditScreen(state, profileId = null, onClose = {})
@@ -104,6 +125,7 @@ class PickerReuseScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("notification-profile.person.$PEER_B").assertDoesNotExist()
     }
 
+    /** Two sending accounts can know the same peer by different private names. */
     @Test fun privateAliasOnlyMatchesForTheOwnerAndSelfDoesNotMatch() {
         val other = "work"
         val otherHex = "dd".repeat(32)

@@ -1,7 +1,13 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.ui.settings.peopleConditionRows
 import dev.ipf.whitenoise.android.ui.settings.withSavedPeople
+import dev.ipf.whitenoise.android.ui.share.chatRow
+import dev.ipf.whitenoise.android.ui.share.group
+import dev.ipf.whitenoise.android.ui.share.member
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +19,7 @@ class PickerSearchTest {
     private val alice = WhiteNoisePickerItem.person(hex, "Alice", searchNpub = npub)
     private val other = WhiteNoisePickerItem.person("b".repeat(64), "Alice")
 
+    /** A shared display name or avatar seed cannot identify a person. */
     @Test fun keyMatchesOnlyItsPersonEvenWithDuplicateNamesAndAnIdenticalFolderSeed() {
         val rows = listOf(alice, other, WhiteNoisePickerItem(hex, "Family"))
         assertEquals(listOf(alice, other), entityPickerRows(rows, PickerQuery(" aLiC ")))
@@ -23,6 +30,7 @@ class PickerSearchTest {
         assertEquals(listOf(other), entityPickerRows(rows, PickerQuery("alice"), setOf(other.id)))
     }
 
+    /** A missing profile leaves only the selection ID and its abbreviated label. */
     @Test fun savedPeopleStayRemovableByFullKeyWithoutACachedProfile() {
         val condition = peopleConditionRows(listOf(other), listOf(other.id, hex))
         val notification = withSavedPeople(listOf(other), setOf(other.id, hex)) { "Unavailable" }
@@ -34,6 +42,26 @@ class PickerSearchTest {
         }
     }
 
+    /** A two-person group can retain a peer presentation without becoming a searchable DM. */
+    @Test fun projectedGroupDoesNotIndexItsMembersOrAStaleDirectChatPeer() {
+        val owner = "c".repeat(64)
+        val id = "d".repeat(64)
+        val dm =
+            ChatListItem(
+                group = group(id),
+                latest = null,
+                otherMemberAccount = hex,
+                memberCount = 2,
+                memberSnapshot = GroupMemberSnapshot(listOf(member(owner, true), member(hex, false))),
+                projection = chatRow(id),
+                ownerAccountIdHex = owner,
+            )
+        val group = dm.copy(projection = chatRow(id).copy(conversationKind = ChatConversationKindFfi.GROUP))
+        assertEquals(listOf(hex), pickerPeerIds(dm, owner))
+        assertTrue(pickerPeerIds(group, owner).isEmpty())
+    }
+
+    /** Key-shaped words are still valid names. */
     @Test fun shortHexWordsMatchNamesAndNeverSearchHiddenIdentifiers() {
         val query = PickerQuery(" Cafe ")
         assertTrue(query.matchesFolded(listOf("cafe society"), emptyList()))

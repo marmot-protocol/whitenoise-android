@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.GROUP_ID_SEARCH_MIN_LENGTH
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.canonicalNpubHex
@@ -27,12 +26,16 @@ internal class PickerQuery(
     val needsEncodedKeys = npub && hex == null
     private val identity = npub || looksLikeGroupIdNeedle(needle)
 
+    /** A blank query keeps every displayed row. */
     fun matchesName(value: String): Boolean = value.contains(needle, ignoreCase = true)
 
+    /** Match identifiers only after the minimum length, even when the value is a group ID. */
     fun matchesKey(value: String): Boolean = identity && value.contains(needle, ignoreCase = true)
 
+    /** Decode a pasted npub once so a contact with no cached key label still matches. */
     fun matchesAccount(value: String): Boolean = matchesKey(value) || (hex != null && value.equals(hex, ignoreCase = true))
 
+    /** Share already folds the search values when the row presentation changes. */
     fun matchesFolded(
         names: List<String>,
         keys: List<String>,
@@ -111,26 +114,22 @@ internal fun WhiteNoiseAppState.rememberPickerKeys(
     return keys.value.orEmpty()
 }
 
-/** The other people a direct target names, excluding the sending account, so their profiles can load. */
+/** Search the other end of a DM, never the sending account or a group roster. */
 internal fun pickerPeerIds(
     item: ChatListItem,
     selectedAccountIdHex: String?,
-): List<String> =
-    buildList {
+): List<String> {
+    if (!item.isDm()) return emptyList()
+    val owner = selectedAccountIdHex ?: item.ownerAccountIdHex
+    return buildList {
         item.presentationOtherMemberAccount?.let(::add)
-        val directTarget =
-            item.presentationOtherMemberAccount != null ||
-                item.projection?.conversationKind == ChatConversationKindFfi.DIRECT
-        if (directTarget) {
-            item.memberSnapshot
-                ?.members
-                .orEmpty()
-                .forEach { add(it.memberIdHex) }
-            item.group.welcomerAccountIdHex?.let(::add)
-            item.latest?.sender?.let(::add)
-        }
-    }.filter { it.isNotBlank() && !it.equals(selectedAccountIdHex, ignoreCase = true) }.distinct()
+        item.memberSnapshot?.members?.forEach { add(it.memberIdHex) }
+        item.group.welcomerAccountIdHex?.let(::add)
+        item.latest?.sender?.let(::add)
+    }.filter { it.isNotBlank() && !it.equals(owner, ignoreCase = true) }.distinct()
+}
 
+/** Keep a sheet’s Selected filter independent of alias and key matches. */
 @Composable
 internal fun rememberEntityPickerRows(
     items: List<WhiteNoisePickerItem>,
@@ -158,14 +157,10 @@ internal fun entityPickerRows(
     matchingChats: Set<String> = emptySet(),
 ): List<WhiteNoisePickerItem> =
     items.filter { row ->
-        (onlyIds == null || row.id in onlyIds) &&
-            (
-                search.matchesName(row.title) ||
-                    row.chat
-                        ?.group
-                        ?.groupIdHex
-                        ?.let(matchingChats::contains) == true ||
-                    row.officialAccount?.let(search::matchesAccount) == true ||
-                    row.searchNpub?.let(search::matchesKey) == true
-            )
+        if (onlyIds != null && row.id !in onlyIds) return@filter false
+        val group = row.chat?.group?.groupIdHex
+        search.matchesName(row.title) ||
+            (group != null && group in matchingChats) ||
+            row.officialAccount?.let(search::matchesAccount) == true ||
+            row.searchNpub?.let(search::matchesKey) == true
     }
