@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 class PersonProfileScreenshotTest : ShotsComposeTest() {
     /** The visible root domain keeps its verification check and the original address stays out of semantics. */
     @Test fun verifiedRootAddressShowsDomainAndCheck() {
-        profile(name = null, nip05 = "_@example.com")
+        profile(name = "root_domain", nip05 = "_@example.com")
         composeRule.onNodeWithText("example.com").assertIsDisplayed()
         composeRule.onNodeWithText("_@example.com").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Verified Nostr address").assertIsDisplayed()
@@ -209,7 +209,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
     /** Uses pure projection values and empty callbacks, with no native effects or private key material. */
     @Suppress("LongParameterList")
     private fun profile(
-        name: String?,
+        name: String,
         dark: Boolean = false,
         amoled: Boolean = false,
         rtl: Boolean = false,
@@ -280,7 +280,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
             }
         }
         if (scrollToKey) composeRule.onNodeWithTag("person_profile.copy_public_key").performScrollTo()
-        if (name != null) capture(name)
+        capture(name)
     }
 
     /** Records only supplied native-projection-shaped rows, including partial and empty states. */

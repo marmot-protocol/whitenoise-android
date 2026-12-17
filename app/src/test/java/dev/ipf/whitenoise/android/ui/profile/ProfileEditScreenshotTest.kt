@@ -25,7 +25,7 @@ import java.lang.reflect.Proxy
 class ProfileEditScreenshotTest : ShotsComposeTest() {
     /** The shortened domain in read mode leaves the original published identifier editable. */
     @Test fun ownRootAddressShowsTheDomainUntilEditing() {
-        capture(file = null, nip05 = "_@example.com")
+        capture(file = "profile_read_root_domain", nip05 = "_@example.com")
         composeRule.onNodeWithText("example.com").assertExists()
         composeRule.onNodeWithText("_@example.com").assertDoesNotExist()
         composeRule.onNodeWithTag("profile.edit").performClick()
@@ -88,7 +88,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
     /** Records a single current profile frame; image metadata never triggers a network request. */
     @Suppress("LongMethod") // A single frame installs the full profile presentation fixture.
     private fun capture(
-        file: String?,
+        file: String,
         dark: Boolean = false,
         amoled: Boolean = false,
         editing: Boolean = false,
@@ -160,7 +160,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
         } else if (fields) {
             composeRule.onNodeWithTag("profile.about_field").performScrollTo()
         }
-        if (file != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$file.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$file.png")
     }
 }
 

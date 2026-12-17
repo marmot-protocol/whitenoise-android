@@ -31,15 +31,7 @@ import org.robolectric.annotation.Config
 class InviteContextCardScreenshotTest : ShotsComposeTest() {
     /** Semantics expose the verified root domain without voicing the underscore local part. */
     @Test fun verifiedRootAddressReadsAsTheDomain() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = false) {
-                InviteContextCard(
-                    context = knownGroupContext.copy(inviterNip05 = "_@sub.example.org"),
-                    onOpenInviterProfile = null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+        capture("root_domain", knownGroupContext.copy(inviterNip05 = "_@sub.example.org"), dark = false)
         composeRule.onNodeWithText("sub.example.org").assertIsDisplayed()
         composeRule.onNodeWithText("_@sub.example.org").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Verified Nostr address", useUnmergedTree = true).assertIsDisplayed()
