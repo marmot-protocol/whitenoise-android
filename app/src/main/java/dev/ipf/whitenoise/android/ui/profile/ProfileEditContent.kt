@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName") // The screen owns its small presentation state declaration.
-
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.net.Uri
@@ -23,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -34,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +53,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityMonogram
@@ -79,34 +73,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-
-/** Native text states stay with the account-scoped owner across read/edit presentation changes. */
-@Stable
-internal class ProfileEditFields(
-    initial: ProfileEditDraft,
-) {
-    val name = TextFieldState(initial.displayName)
-    val address = TextFieldState(initial.nip05)
-    val lightning = TextFieldState(initial.lud16)
-    val about = TextFieldState(initial.about)
-
-    /** Use the original field for editing. Read mode exposes only the domain of a root address. */
-    @Composable
-    fun displayAddress(editing: Boolean): TextFieldState {
-        if (editing) return address
-        val raw = address.text.toString()
-        val shown = Nip05Address.forDisplay(raw)
-        return if (shown == raw) address else remember(shown) { TextFieldState(shown) }
-    }
-
-    /** Applies an explicit load, cancellation or accepted-save baseline; typing never passes through this method. */
-    fun restore(draft: ProfileEditDraft) {
-        if (name.text.toString() != draft.displayName) name.setTextAndPlaceCursorAtEnd(draft.displayName)
-        if (address.text.toString() != draft.nip05) address.setTextAndPlaceCursorAtEnd(draft.nip05)
-        if (lightning.text.toString() != draft.lud16) lightning.setTextAndPlaceCursorAtEnd(draft.lud16)
-        if (about.text.toString() != draft.about) about.setTextAndPlaceCursorAtEnd(draft.about)
-    }
-}
 
 /** Profile form uses the prototype's read-first layout; application state owns publication, validation and images. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
