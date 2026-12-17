@@ -156,10 +156,8 @@ internal fun AgentSelectorSummaryRow(
             rowTag.semantics {
                 role = Role.Checkbox
                 toggleableState = ToggleableState(entry.targeted)
-                // TalkBack says what checking the row does: "double-tap to Mention in my messages".
-                onClick(label = targetLabel) {
-                    onTarget()
-                    true
+                if (!entry.targeted) {
+                    onClick(label = targetLabel, action = null)
                 }
             },
     )

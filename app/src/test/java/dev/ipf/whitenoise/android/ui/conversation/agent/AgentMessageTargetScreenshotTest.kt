@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -22,6 +23,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -105,10 +107,13 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
             )
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(agentRow(claude)).assertIsOn().performClick()
+        val row = composeRule.onNodeWithTag(agentRow(claude)).assertIsOn()
+        assertNull(row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        row.performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
-        composeRule.onNodeWithTag(agentRow(claude)).assertIsOff()
+        row.assertIsOff()
+        assertEquals("Mention in my messages", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         assertEquals(listOf("Claude Code"), chosen)
         assertEquals(null, targeted)
         composeRule
