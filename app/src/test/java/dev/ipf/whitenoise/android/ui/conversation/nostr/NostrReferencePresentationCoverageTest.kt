@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,7 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -178,6 +183,60 @@ class NostrReferencePresentationCoverageTest {
         resolver.close()
     }
 
+    /** A failed refresh leaves both copy actions using the cached relay hints. */
+    @Test
+    fun cardAndReaderCopyTheRelayHintedReferenceOffline() {
+        assertCardAndReaderCopy(uri(NOTE), loadedResolver(SHARE_REFERENCE), SHARE_REFERENCE)
+    }
+
+    /** Without a share URI, the sender's own relay hints survive copying in both places. */
+    @Test
+    fun cardAndReaderKeepAuthoredHintsWhenThePreviewHasNoShareReference() {
+        val authored = uri(HINTED_NEVENT, MarkdownNostrHrpFfi.NEVENT)
+        assertCardAndReaderCopy(authored, loadedResolver(), SHARE_REFERENCE)
+    }
+
+    /** Check the two clipboard writes independently so a reader that does nothing cannot pass. */
+    private fun assertCardAndReaderCopy(
+        authored: MarkdownInlineFfi,
+        resolver: NostrEventCardResolver,
+        expected: String,
+    ) {
+        val references = nostrEventReferences(document(paragraph(authored)))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventCards(
+                    references = references,
+                    resolver = resolver,
+                    authorDisplayName = { "Alex" },
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                    parseMarkdown = { content -> document(paragraph(text(content))) },
+                    contentColor = Color.Black,
+                )
+            }
+        }
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.onAllNodesWithText(SUMMARY).fetchSemanticsNodes().isNotEmpty()
+        }
+        val copy = hasContentDescription(string(R.string.nostr_event_copy))
+        val inCard = hasAnyAncestor(hasTestTag(NOSTR_EVENT_CARD_BOUNDS_TAG))
+        composeRule.onNode(copy and inCard).performClick()
+        composeRule.runOnIdle {
+            assertEquals(expected, clipboardText())
+            clipboardManager().setPrimaryClip(ClipData.newPlainText("test control", "sentinel"))
+        }
+
+        composeRule.onNodeWithContentDescription(string(R.string.nostr_event_expand)).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.onAllNodesWithTag(NOSTR_EVENT_READER_BODY_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(copy and !inCard).performClick()
+        composeRule.waitForIdle()
+        assertEquals(expected, clipboardText())
+        resolver.close()
+    }
+
     /** Only the represented events leave the prose: a fourth reference past the card cap and a web link stay. */
     @Test
     fun referencesWithoutACardAndWebLinksStayInTheProse() {
@@ -333,18 +392,24 @@ class NostrReferencePresentationCoverageTest {
             }?.let { NostrEventCardState.Loaded(it.toCardModel()) }
 
     /** A real resolver that loads [NOTE]'s event from MDK's cached projection. */
-    private fun loadedResolver() =
-        NostrEventCardResolver(
+    private fun loadedResolver(shareReference: String? = null): NostrEventCardResolver {
+        val loaded = NostrEventCardState.Loaded(EVENT.toCardModel().copy(shareReference = shareReference))
+        return NostrEventCardResolver(
             parentScope = scope,
-            readCached = { references -> references.map { NostrEventCardState.Loaded(EVENT.toCardModel()) } },
-            refresh = { NostrEventCardState.Loaded(EVENT.toCardModel()) },
+            readCached = { references -> references.map { loaded } },
+            refresh = { error("Offline") },
         )
+    }
+
+    /** The system clipboard used by the card and the reader. */
+    private fun clipboardManager(): ClipboardManager {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return context.getSystemService(ClipboardManager::class.java)
+    }
 
     /** The plain text on the system clipboard. */
     private fun clipboardText(): String =
-        ApplicationProvider
-            .getApplicationContext<Context>()
-            .getSystemService(ClipboardManager::class.java)
+        clipboardManager()
             .primaryClip
             ?.getItemAt(0)
             ?.text
@@ -401,6 +466,8 @@ class NostrReferencePresentationCoverageTest {
         val AUTHOR = List(32) { 6 }
         val NOTE = nip19("note", EVENT_ID)
         val NEVENT = nip19("nevent", nip19Tlv(0, EVENT_ID) + nip19Tlv(2, AUTHOR))
+        val HINTED_NEVENT = nip19("nevent", nip19Tlv(0, EVENT_ID) + nip19Tlv(1, "wss://relay.example".map(Char::code)))
+        val SHARE_REFERENCE = "nostr:$HINTED_NEVENT"
         val NPUB = nip19("npub", List(32) { 9 })
         val WEB_NEVENT = "https://njump.me/$NEVENT"
         val EVENT =

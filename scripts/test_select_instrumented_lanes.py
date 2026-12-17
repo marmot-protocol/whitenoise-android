@@ -120,6 +120,19 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
         self.assertEqual(select('pull_request', [contract], TRIGGERS),
                          {'attachment_fixture': False, 'attachment_fixture_scope': '', 'connected': True})
 
+    def test_only_receipt_resume_changes_force_the_paused_run_in_the_full_campaign(self):
+        """Only PRs touching the receipt scenario opt into the extra pause, even alongside a video change."""
+        for path in (MEDIA_TEST + 'BackgroundReceiptFixtureWaits.kt',
+                     MEDIA_TEST + 'IncomingAttachmentBackgroundDownloadAndroidTest.kt',
+                     'tools/attachment-fixture/background_receipt_runner.py',
+                     'tools/attachment-fixture/background_receipt_checker.py'):
+            with self.subTest(path=path):
+                self.assertTrue(matches(path, TRIGGERS))
+                self.assertEqual(select('pull_request', [path, VIDEO_RUNNER], TRIGGERS),
+                                 {'attachment_fixture': True, 'attachment_fixture_scope': 'full-with-receipt-pause',
+                                  'connected': False})
+                self.assertEqual(select('push', [path], TRIGGERS), FULL)
+
     def test_receipt_diagnostics_alone_run_the_controlled_fixture(self):
         """Network diagnostics run only the fixture; process-stop diagnostics also run their connected contract."""
         network = MEDIA_TEST + 'BackgroundReceiptNetworkDiagnostics.kt'
@@ -218,9 +231,9 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
 
     def test_missing_evidence_and_other_events_run_both(self):
         """Any other event, or a diff that cannot be read or matched, runs everything."""
-        both = FULL
         for event in ['push', 'workflow_dispatch', 'merge_group', 'schedule']:
-            self.assertEqual(select(event, ['README.md'], TRIGGERS), both)
+            self.assertEqual(select(event, ['README.md'], TRIGGERS), FULL)
+        both = dict(FULL, attachment_fixture_scope='full-with-receipt-pause')
         self.assertEqual(select('pull_request', None, TRIGGERS), both)
         self.assertEqual(select('pull_request', [], TRIGGERS), both)
         self.assertEqual(select('pull_request', ['README.md'], None), both)

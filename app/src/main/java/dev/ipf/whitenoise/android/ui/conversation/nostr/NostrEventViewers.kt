@@ -63,7 +63,7 @@ internal fun NostrEventReaderDialog(
     origin: Rect? = null,
 ) {
     val clipboard = rememberClipboardCopier()
-    val eventUri = authoredReference?.let(::nostrEventUri)
+    val copyUri = card.shareReference ?: authoredReference?.let(::nostrEventUri)
     val prepared = rememberNostrReaderPreparation(card, parseMarkdown)
     var playing by remember(card.eventIdHex) { mutableStateOf<Pair<String, Rect?>?>(null) }
     var linkedImage by remember(card.eventIdHex) { mutableStateOf<String?>(null) }
@@ -88,7 +88,7 @@ internal fun NostrEventReaderDialog(
             mentionDisplayName = mentionDisplayName,
             onNostrProfileTap = onNostrProfileTap,
             onCopyReference =
-                eventUri?.let { uri ->
+                copyUri?.let { uri ->
                     {
                         clipboard.copy(uri, "Nostr event")
                     }

@@ -152,6 +152,14 @@
         "test_ids": [
           "RDR-002"
         ]
+      },
+      {
+        "surface": "Nostr card copies a relay-hinted reference",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCards.kt",
+        "anchor": "loaded?.card?.shareReference",
+        "test_ids": [
+          "RDR-001"
+        ]
       }
     ]
   },

@@ -5,11 +5,13 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -192,21 +194,25 @@ class NativeAttachmentFeedTest {
         awaitNativeAttachment(open = { feed }) { AttachmentTransferStateFfi.PAUSED }
     }
 
-    /** A pause that outlasts the grace ends observation with the paused exception and releases the feed. */
+    /** Measure each worker pause in virtual time, excluding permission settlement and scheduler backoff. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `a pause that outlasts the grace ends observation`() =
-        runBlocking {
-            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
-            assertThrows(NativeAttachmentPausedException::class.java) {
-                runBlocking {
-                    withTimeout(WAIT_MILLIS) {
-                        awaitNativeAttachment(open = { feed }, pausedGraceMillis = PAUSE_GRACE_MILLIS) {
+    fun `each paused demand waits the full grace before releasing its feed`() =
+        runTest {
+            repeat(2) {
+                val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+                val grace = NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS
+                val start = testScheduler.currentTime
+                val failure =
+                    runCatching {
+                        awaitNativeAttachment(open = { feed }, pausedGraceMillis = grace) {
                             AttachmentTransferStateFfi.PAUSED
                         }
-                    }
-                }
+                    }.exceptionOrNull()
+                assertTrue("$failure", failure is NativeAttachmentPausedException)
+                assertEquals(60_000L, testScheduler.currentTime - start)
+                assertTrue(feed.closed.get())
             }
-            assertTrue(feed.closed.get())
         }
 
     /**
