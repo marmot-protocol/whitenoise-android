@@ -59,6 +59,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 private val REMOTE_SETUP_HEX = "dd".repeat(32)
 private const val APPROVAL_URL = "https://signer.example/approve"
 private const val APPROVAL_HOST = "signer.example"
+private const val REPLACEMENT_APPROVAL_URL = "https://auth2.signer.example/approve"
+private const val REPLACEMENT_APPROVAL_HOST = "auth2.signer.example"
 private const val APPROVAL_REQUEST_ID = "req-10002"
 
 /**
@@ -84,11 +86,11 @@ class AccountSetupRemoteSignerApprovalTest {
     /**
      * Mirrors MDK's `nip46_onboarding_restart_mid_flow_restores_session_and_completes`: after a first-run restart
      * before `nip46Resume` has run, approving a relay repair triggers an `auth_url`, setup resumes the session,
-     * shows the HTTPS approval controls while busy, acknowledges the request, and advances past Relays.
+     * shows the HTTPS approval controls while busy, surfaces a replacement HTTPS URL for the same request ID when the
+     * signer challenges again before Android reads a cleared status, acknowledges both, and advances past Relays.
      */
     @Test
     fun firstRunRestartRelayApprovalSurfacesHttpsAuthorizationWhileBusyAndAdvances() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val initialRelayProposal = relayRepairApprovalSnapshot()
         val firstRunFixture = RestartFixture(initialSnapshot = initialRelayProposal)
         val initialSession = allocateSession()
@@ -98,7 +100,7 @@ class AccountSetupRemoteSignerApprovalTest {
         }
 
         // Cold restart: new WhiteNoiseAppState & runtime without prior nip46Resume in memory.
-        val resumedSession = allocateSession()
+        val resumedSession = allocateRestartedSession()
         val approveRelease = CompletableDeferred<OnboardingSnapshotFfi>()
         val restartedFixture =
             RestartFixture(
@@ -127,31 +129,44 @@ class AccountSetupRemoteSignerApprovalTest {
             composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").assertIsDisplayed().performClick()
             awaitApprovalPromptVisible(restartedFixture, controller)
 
-            // Controls stay visible and enabled while signing is in flight; Done stays hidden until browser opens.
+            // Controls stay visible and enabled while signing is in flight; replacement URL resets launch state.
             assertTrue("signing must still be in flight while awaiting browser approval", controller.state.value.busy)
-            completeBrowserApprovalWhileBusy(context, launchedIntents, resumedSession)
-
-            // Signer finishes kind-10002 signing and MDK advances to Inbox Relays.
-            resumedSession.statusValue = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 2u)
-            val afterRelays =
-                setupSnapshot(
-                    step = OnboardingStepFfi.INBOX_RELAYS,
-                    actions = listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS),
-                ).copy(accountIdHex = REMOTE_SETUP_HEX, revision = 4uL)
-            restartedFixture.currentSnapshot = afterRelays
-            approveRelease.complete(afterRelays)
-
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                val state = controller.state.value
-                !state.busy && state.currentStep?.step == OnboardingStepFfi.INBOX_RELAYS
-            }
-            composeRule.onNodeWithTag("remote_signer.approval.open").assertDoesNotExist()
-            composeRule.onNodeWithTag("remote_signer.approval.done").assertDoesNotExist()
+            completeBrowserApprovalWhileBusy(launchedIntents, resumedSession, APPROVAL_HOST, APPROVAL_URL, 1)
+            assertTrue("signing remains in flight for replacement approval URL", controller.state.value.busy)
+            completeBrowserApprovalWhileBusy(
+                launchedIntents,
+                resumedSession,
+                REPLACEMENT_APPROVAL_HOST,
+                REPLACEMENT_APPROVAL_URL,
+                2,
+            )
+            finishRelayRepairAndAssertInboxStep(restartedFixture, controller, approveRelease)
         } finally {
             approveRelease.cancel()
             runWithMainLooperPumping { restartedFixture.state.accountSetup.close() }
         }
+    }
+
+    /** Completes the blocked relay repair and verifies setup advances to Inbox Relays without approval buttons. */
+    private fun finishRelayRepairAndAssertInboxStep(
+        fixture: RestartFixture,
+        controller: AccountSetupController,
+        approveRelease: CompletableDeferred<OnboardingSnapshotFfi>,
+    ) {
+        val afterRelays =
+            setupSnapshot(
+                step = OnboardingStepFfi.INBOX_RELAYS,
+                actions = listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS),
+            ).copy(accountIdHex = REMOTE_SETUP_HEX, revision = 4uL)
+        fixture.currentSnapshot = afterRelays
+        approveRelease.complete(afterRelays)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val state = controller.state.value
+            !state.busy && state.currentStep?.step == OnboardingStepFfi.INBOX_RELAYS
+        }
+        composeRule.onNodeWithTag("remote_signer.approval.open").assertDoesNotExist()
+        composeRule.onNodeWithTag("remote_signer.approval.done").assertDoesNotExist()
     }
 
     /** Runs [block] on Main.immediate while pumping Robolectric's paused main looper across IO hops. */
@@ -171,21 +186,29 @@ class AccountSetupRemoteSignerApprovalTest {
             }
         }
 
-    /** Verifies browser approval launch and completion acknowledgement while relay signing is in flight. */
+    /** Verifies browser approval launch and acknowledgement for one [url]/[host] challenge while busy. */
     private fun completeBrowserApprovalWhileBusy(
-        context: Context,
         launchedIntents: CopyOnWriteArrayList<Intent>,
         resumedSession: ScriptedApprovalSession,
+        host: String,
+        url: String,
+        expectedCount: Int,
     ) {
-        composeRule
-            .onNodeWithText(context.getString(R.string.remote_signer_approval_body, APPROVAL_HOST))
-            .assertIsDisplayed()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            runCatching {
+                composeRule
+                    .onNodeWithText(context.getString(R.string.remote_signer_approval_body, host))
+                    .assertIsDisplayed()
+            }.isSuccess
+        }
         composeRule.onNodeWithTag("remote_signer.approval.done").assertDoesNotExist()
 
         composeRule.onNodeWithTag("remote_signer.approval.open").assertIsEnabled().performClick()
-        assertEquals(1, launchedIntents.size)
-        assertEquals(APPROVAL_URL, launchedIntents.single().dataString)
-        assertTrue(launchedIntents.single().hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertEquals(expectedCount, launchedIntents.size)
+        assertEquals(url, launchedIntents.last().dataString)
+        assertTrue(launchedIntents.last().hasCategory(Intent.CATEGORY_BROWSABLE))
 
         composeRule
             .onNodeWithTag("remote_signer.approval.done")
@@ -194,7 +217,7 @@ class AccountSetupRemoteSignerApprovalTest {
             .performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             shadowOf(Looper.getMainLooper()).idle()
-            APPROVAL_REQUEST_ID in resumedSession.completedAuth
+            resumedSession.completedAuth.count { it == APPROVAL_REQUEST_ID } == expectedCount
         }
     }
 
@@ -428,12 +451,16 @@ class AccountSetupRemoteSignerApprovalTest {
         lateinit var statusValue: Nip46StatusFfi
         lateinit var completedAuth: CopyOnWriteArrayList<String>
 
+        @Volatile
+        var onCompleteAuth: ((Int) -> Unit)? = null
+
         /** Returns the scripted session status. */
         override fun status(): Nip46StatusFfi = statusValue
 
         /** Records acknowledgement of [requestId] from the approval control. */
         override fun completeAuth(requestId: String) {
             completedAuth += requestId
+            onCompleteAuth?.invoke(completedAuth.size)
         }
     }
 
@@ -443,6 +470,25 @@ class AccountSetupRemoteSignerApprovalTest {
             allocateWithoutConstructor(ScriptedApprovalSession::class.java).apply {
                 statusValue = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 1u)
                 completedAuth = CopyOnWriteArrayList()
+            }
+
+        /** Allocates a restarted session that replaces the approval URL for the same request ID after the first ack. */
+        private fun allocateRestartedSession(): ScriptedApprovalSession =
+            allocateSession().apply {
+                onCompleteAuth = { count ->
+                    statusValue =
+                        if (count == 1) {
+                            Nip46StatusFfi(
+                                Nip46StateFfi.APPROVAL,
+                                null,
+                                REPLACEMENT_APPROVAL_URL,
+                                APPROVAL_REQUEST_ID,
+                                2u,
+                            )
+                        } else {
+                            Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 2u)
+                        }
+                }
             }
 
         /** Allocates a UniFFI fake subclass via Unsafe for Robolectric unit tests. */

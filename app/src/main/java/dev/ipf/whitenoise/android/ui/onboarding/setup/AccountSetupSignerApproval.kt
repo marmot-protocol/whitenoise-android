@@ -3,9 +3,6 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,7 +90,8 @@ internal class SetupSignerApprovalPort(
 
 /**
  * Observes the setup account's remote-signer status while STARTED, resumes MDK's session on demand (including after a
- * first-run cold restart when relay approval triggers an `auth_url`), and returns the active browser approval prompt.
+ * first-run cold restart when relay approval triggers an `auth_url`), and returns the active browser approval prompt
+ * directly from MarmotKit's current status.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -104,7 +102,6 @@ internal fun rememberSetupSignerApproval(
     val port = controller.signerApproval ?: return null to {}
     val statuses by port.statuses.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
-    var acknowledgedRequestId by remember(controller) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(port, busy, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -116,24 +113,17 @@ internal fun rememberSetupSignerApproval(
         }
     }
 
-    val status = statuses[controller.account]
-    LaunchedEffect(status?.health, status?.requestId) {
-        if (status?.health != RemoteSignerHealth.ApprovalNeeded) acknowledgedRequestId = null
-    }
-
     val prompt =
-        status?.takeIf { it.health == RemoteSignerHealth.ApprovalNeeded }?.let { approval ->
-            val url = approval.authUrl
-            val requestId = approval.requestId
-            if (url != null && requestId != null && requestId != acknowledgedRequestId) {
-                RemoteSignerApprovalPrompt(url, remoteSignerApprovalHost(url), requestId)
-            } else {
-                null
+        statuses[controller.account]
+            ?.takeIf { it.health == RemoteSignerHealth.ApprovalNeeded }
+            ?.let { approval ->
+                val url = approval.authUrl
+                val requestId = approval.requestId
+                if (url != null && requestId != null) {
+                    RemoteSignerApprovalPrompt(url, remoteSignerApprovalHost(url), requestId)
+                } else {
+                    null
+                }
             }
-        }
-    val onFinish: (String) -> Unit = { requestId ->
-        acknowledgedRequestId = requestId
-        port.acknowledgeApproval(requestId)
-    }
-    return prompt to onFinish
+    return prompt to port::acknowledgeApproval
 }
