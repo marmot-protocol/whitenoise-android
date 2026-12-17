@@ -366,6 +366,24 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertLess(self.tests_job.index('      - name: Unit tests'),
                         self.tests_job.index('      - name: Upload reports'))
 
+    def test_lint_deadline_leaves_diagnostics_before_each_event_timeout(self):
+        """Nightly test-source lint gets its own budget; every lint stops early enough to upload dumps."""
+        nightly = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+        header = self.static_analysis.split('    steps:', 1)[0]
+        self.assertIn(f'timeout-minutes: ${{{{ {nightly} && 90 || 50 }}}}', header)
+        anchor = self.named_step(self.static_analysis, 'Reserve lint diagnostics and upload time')
+        self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', anchor)
+        self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
+        self.assertIn('>> "$GITHUB_ENV"', anchor)
+        self.assertLess(self.static_analysis.index('      - name: Reserve lint'),
+                        self.static_analysis.index('      - name: Checkout'))
+        lint = self.named_step(self.static_analysis, 'Android lint')
+        self.assertIn(f'LINT_TEST_SOURCES: ${{{{ {nightly[1:-1]} }}}}', lint)
+        self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', lint)
+        upload = self.named_step(self.static_analysis, 'Upload reports')
+        self.assertIn('        if: failure()\n', upload)
+        self.assertIn('app/build/reports/', upload)
+
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
         unit_tests = self.named_step(self.tests_job, 'Unit tests')
