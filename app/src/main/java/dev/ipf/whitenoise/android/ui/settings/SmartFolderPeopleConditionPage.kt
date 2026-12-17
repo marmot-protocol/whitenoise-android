@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.entityPickerRows
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -75,9 +77,8 @@ internal fun SmartFolderPeopleConditionPage(
     val condition = SmartFolderFilter.Condition(FolderField.PARTICIPANTS, mode, keys.toSet(), not)
     val valid = SmartFolderCodec.valid(SmartFolderFilter.Group(children = listOf(condition)))
     val changed = condition != initial
-    val rows = peopleConditionRows(people, keys)
-    val needle = query.trim()
-    val visible = if (needle.isEmpty()) rows else rows.filter { it.title.contains(needle, ignoreCase = true) }
+    val rows = remember(people, keys) { peopleConditionRows(people, keys) }
+    val visible = remember(rows, query) { entityPickerRows(rows, PickerQuery(query)) }
     val title = stringResource(fieldLabel(FolderField.PARTICIPANTS))
     MeasuredPlaybackDialog(
         origin = null,
@@ -265,11 +266,7 @@ internal fun SmartFolderPeopleConditionPage(
 internal fun peopleConditionRows(
     people: List<WhiteNoisePickerItem>,
     keys: List<String>,
-): List<WhiteNoisePickerItem> =
-    people +
-        keys
-            .filter { key -> people.none { it.id == key } }
-            .map { WhiteNoisePickerItem.person(it, it.take(KEY_ROW_PREFIX_LENGTH) + "…") }
+): List<WhiteNoisePickerItem> = withSavedPeople(people, keys) { it.take(KEY_ROW_PREFIX_LENGTH) + "…" }
 
 /** Whether a resolved key is a full lower-case hex public key the codec accepts. */
 internal fun isPubkeyHex(hex: String?): Boolean =

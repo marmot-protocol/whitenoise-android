@@ -29,11 +29,9 @@ import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
-import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
-import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetOpener
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
@@ -41,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
-import java.util.Locale
 import java.util.UUID
 
 /** Which schedule time the clock dialog is editing. */
@@ -390,23 +387,10 @@ private fun AllowedPeoplePicker(
     onToggle: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val activeHex = appState.activeAccount?.accountIdHex
+    val known = rememberSettingsPeople(appState)
     val rows =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose, selectedIds) {
-            val known =
-                deriveRecipientCandidates(appState, activeHex).map { candidate ->
-                    WhiteNoisePickerItem.person(
-                        id = candidate.accountIdHex.lowercase(Locale.ROOT),
-                        title = candidate.displayName,
-                        accountIdHex = candidate.accountIdHex,
-                    )
-                }
-            // Someone allowed earlier stays listed, and removable, after leaving every loaded chat.
-            val knownIds = known.mapTo(HashSet()) { it.id }
-            known +
-                selectedIds.filterNot(knownIds::contains).map { id ->
-                    WhiteNoisePickerItem.person(id, appState.displayName(id))
-                }
+        remember(appState, appState.activeAccountRef, known, selectedIds, appState.profileRevisionForCompose) {
+            withSavedPeople(known, selectedIds, appState::displayName)
         }
     WhiteNoiseEntityPickerSheet(
         title = stringResource(R.string.notification_profile_allowed_people),

@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.share
 
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -61,23 +60,3 @@ internal fun shareTargetPresentation(
                 .distinct(),
     )
 }
-
-/** The other people a direct target names, excluding the sending account, so their profiles can load. */
-internal fun shareTargetAccountIds(
-    item: ChatListItem,
-    selectedAccountIdHex: String?,
-): List<String> =
-    buildList {
-        item.presentationOtherMemberAccount?.let(::add)
-        val directTarget =
-            item.presentationOtherMemberAccount != null ||
-                item.projection?.conversationKind == ChatConversationKindFfi.DIRECT
-        if (directTarget) {
-            item.memberSnapshot
-                ?.members
-                .orEmpty()
-                .forEach { add(it.memberIdHex) }
-            item.group.welcomerAccountIdHex?.let(::add)
-            item.latest?.sender?.let(::add)
-        }
-    }.filter { it.isNotBlank() && !it.equals(selectedAccountIdHex, ignoreCase = true) }.distinct()

@@ -1,0 +1,136 @@
+package dev.ipf.whitenoise.android.ui.screenshot
+
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
+import dev.ipf.whitenoise.android.ui.common.rememberChatAliasMatches
+import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
+import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditScreen
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.GROUP_A
+import dev.ipf.whitenoise.android.ui.share.GROUP_B
+import dev.ipf.whitenoise.android.ui.share.PEER_A
+import dev.ipf.whitenoise.android.ui.share.PEER_B
+import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
+import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
+import dev.ipf.whitenoise.android.ui.share.profile
+import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PickerReuseScreenshotTest : ShotsComposeV2Test() {
+    @Test fun forwardFindsAnUpdatedAliasWithoutChangingTheDisplayedTitle() {
+        val profiles = mutableMapOf(PEER_A to profile("Maya Chen", "old_name"))
+        val state =
+            appStateWithDirectChats(
+                GROUP_A to PEER_A,
+                profiles = profiles,
+                chatListSubscriptions = completeRetainedChatList(),
+            )
+        requireNotNull(state.chatsController).isLoading = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
+                ShotsTheme(darkTheme = true, amoled = true) {
+                    Surface {
+                        ForwardMessagePickerContent(
+                            appState = state,
+                            messageCount = 1,
+                            attachmentCount = 0,
+                            originGroupIdHex = GROUP_B,
+                            sourceAccountRef = ACCOUNT_REF,
+                            onDismiss = {},
+                            onForward = { _, _ -> true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.awaitTextDisplayed("Maya Chen")
+        composeRule.onNodeWithContentDescription("Search chats").performClick()
+        composeRule.onNodeWithTag("forward.searchField").performTextInput("orchard")
+        composeRule.awaitTextDisplayed("No matches")
+        composeRule.runOnUiThread {
+            profiles[PEER_A] = profile("Maya Chen", "orchard")
+            CoroutineScope(Dispatchers.Main.immediate).launch { state.refreshProfile(PEER_A) }
+        }
+        composeRule.awaitTextDisplayed("Maya Chen")
+        composeRule.onNodeWithText("Maya Chen").performClick()
+        composeRule.onNodeWithText("Forward to 1 chat").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/picker_forward_alias_amoled.png")
+    }
+
+    @Test fun notificationPeopleUseTheSameCheckedRowsAsFolders() {
+        val state =
+            appStateWithDirectChats(
+                GROUP_A to PEER_A,
+                GROUP_B to PEER_B,
+                profiles = mutableMapOf(PEER_A to profile("Maya Chen"), PEER_B to profile("Noah Lee")),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NotificationProfileEditScreen(state, profileId = null, onClose = {})
+            }
+        }
+        composeRule.onNodeWithTag("notification-profile.people").performScrollTo().performClick()
+        val maya = composeRule.onNodeWithTag("notification-profile.person.$PEER_A")
+        maya.performClick().assertIsOn()
+        composeRule.awaitTextDisplayed("Maya Chen")
+        composeRule.awaitTextDisplayed("Noah Lee")
+        composeRule
+            .onNodeWithTag("sheet.surface")
+            .captureRoboImage("src/test/snapshots/picker_notification_people_amoled.png")
+        composeRule.onNodeWithTag("notification-profile.peopleSearch").performTextInput(PEER_A)
+        maya.assertIsOn()
+        composeRule.onNodeWithTag("notification-profile.person.$PEER_B").assertDoesNotExist()
+    }
+
+    @Test fun privateAliasOnlyMatchesForTheOwnerAndSelfDoesNotMatch() {
+        val other = "work"
+        val otherHex = "dd".repeat(32)
+        val state =
+            appStateWithDirectChats(
+                GROUP_A to PEER_A,
+                accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(other, otherHex)),
+            )
+        state.setContactNickname(PEER_A, "Orchard")
+        try {
+            var personal = emptySet<String>()
+            var work = emptySet<String>()
+            var self = emptySet<String>()
+            composeRule.setContent {
+                val rows = state.chatListItems
+                val name = PickerQuery("orchard")
+                personal = rememberChatAliasMatches(state, rows, ACCOUNT_REF, ACCOUNT_HEX, name)
+                work = rememberChatAliasMatches(state, rows, other, otherHex, name)
+                self = rememberChatAliasMatches(state, rows, ACCOUNT_REF, ACCOUNT_HEX, PickerQuery(ACCOUNT_HEX))
+            }
+            composeRule.runOnIdle {
+                assertEquals(setOf(GROUP_A), personal)
+                assertEquals(emptySet<String>(), work)
+                assertEquals(emptySet<String>(), self)
+            }
+        } finally {
+            state.setContactNickname(PEER_A, "")
+        }
+    }
+}

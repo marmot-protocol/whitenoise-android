@@ -25,8 +25,6 @@ import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.restoreExcludedChat
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
-import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
-import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import java.util.Locale
 
@@ -325,17 +323,7 @@ private fun ChatFolderEditSession(
         remember(pickerSource, profileRevision, groupTitleCopy) {
             pickerSource.map { chatPickerItem(it, chatListItemDisplayTitle(it, appState, groupTitleCopy)) }
         }
-    val memberRows =
-        remember(appState.chatListItems, activeHex, profileRevision) {
-            deriveRecipientCandidates(appState, activeHex).map { candidate ->
-                WhiteNoisePickerItem.person(
-                    id = candidate.accountIdHex.lowercase(Locale.ROOT),
-                    title = candidate.displayName,
-                    accountIdHex = candidate.accountIdHex,
-                    avatarUrl = appState.contactAvatarSource(candidate.accountIdHex),
-                )
-            }
-        }
+    val memberRows = rememberSettingsPeople(appState)
     val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
     val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
     val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
@@ -10,6 +12,8 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
+import dev.ipf.whitenoise.android.ui.common.rememberChatAliasMatches
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -80,3 +84,21 @@ internal fun forwardTargetDisplayTitle(
                 selfAccountIdHex = item.ownerAccountIdHex,
             )
     }
+
+/** Keep the displayed label and order even when only an alias matched. */
+@Composable
+internal fun rememberForwardSearch(
+    appState: WhiteNoiseAppState,
+    targets: List<Pair<ChatListItem, String>>,
+    owner: String?,
+    ownerHex: String?,
+    query: String,
+): List<Pair<ChatListItem, String>> {
+    if (query.isBlank()) return targets
+    val search = remember(query) { PickerQuery(query) }
+    val chats = remember(targets) { targets.map { it.first } }
+    val matches = rememberChatAliasMatches(appState, chats, owner, ownerHex, search)
+    return remember(targets, search, matches) {
+        targets.filter { (item, title) -> search.matchesName(title) || item.group.groupIdHex in matches }
+    }
+}

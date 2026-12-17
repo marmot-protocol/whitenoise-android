@@ -54,11 +54,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberPickerKeys
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Member rows are rendered in [Column] containers, so Compose would otherwise
@@ -165,7 +164,8 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     val resolution = rememberGroupMemberSearchResolution(key, this, owner = search, retry = 0)
     val resolved = resolution.hex
     val needsKeys = query.isNotEmpty() && (key.isEmpty() || resolution.canRetry)
-    val encoded = rememberTransferKeys(eligible, needsKeys)
+    val ids = remember(eligible) { eligible.map { it.memberIdHex } }
+    val encoded = rememberPickerKeys(activeAccountRef, ids, needsKeys)
     val filtered =
         remember(query, eligible, profileRevisionForCompose, resolved, encoded, accounts) {
             rankedTransferAdminCandidates(
@@ -215,30 +215,6 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
             }
         }
     }
-}
-
-/** Partial keys and failed decodes need canonical encodings, including for named members off screen. */
-@Composable
-private fun WhiteNoiseAppState.rememberTransferKeys(
-    eligible: List<AppGroupMemberRecordFfi>,
-    needed: Boolean,
-): Map<String, String> {
-    val keys =
-        remember(this, activeAccountRef, runtimeGeneration, eligible) { mutableStateOf<Map<String, String>?>(null) }
-    LaunchedEffect(keys, needed) {
-        if (needed && keys.value == null) {
-            keys.value =
-                withContext(Dispatchers.Default) {
-                    buildMap {
-                        for (member in eligible) {
-                            val hex = member.memberIdHex
-                            profiles.readNpubPresentation(hex)?.let { put(hex, it) }
-                        }
-                    }
-                }
-        }
-    }
-    return keys.value.orEmpty()
 }
 
 private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
