@@ -308,6 +308,18 @@ internal object EphemeralPlaybackStore {
     /** True while [file] is tracked as a live or pending ephemeral playback file in this process. */
     fun isTrackedFile(file: File): Boolean = synchronized(lock) { liveByPath.containsKey(file.absolutePath) }
 
+    /** True while [file] is tracked as a live or pending publication explicitly permitted to survive backgrounding. */
+    fun isBackgroundAllowedFile(file: File): Boolean =
+        synchronized(lock) {
+            liveByPath[file.absolutePath]?.allowWhileBackgrounded == true
+        }
+
+    /** True when another consumer has already looked up [file] via [lookup] since commit. */
+    fun hasBeenLookedUp(file: File): Boolean =
+        synchronized(lock) {
+            (liveByPath[file.absolutePath]?.lookupCount ?: 0) > 0
+        }
+
     /** True when [file] is either live or retired-but-still-awaiting-deletion in this process. */
     fun isKnownFile(file: File): Boolean =
         synchronized(lock) {

@@ -173,7 +173,7 @@ internal fun ReceivedAudioTranscription(
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
     locallyAvailable: Boolean = false,
-    rematerializeForTranscription: (suspend () -> File?)? = null,
+    rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
     val provided = LocalVoiceTranscription.current
@@ -236,7 +236,7 @@ private suspend fun loadAudioTranscript(
     context: Context,
     file: File?,
     scope: VoiceTranscriptionScope,
-    rematerializeForTranscription: (suspend () -> File?)?,
+    rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)?,
 ): AudioTranscriptUi? =
     try {
         withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->

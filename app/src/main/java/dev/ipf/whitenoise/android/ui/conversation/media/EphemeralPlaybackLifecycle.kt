@@ -30,29 +30,46 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
-private val voiceSlotWaiters = ConcurrentHashMap<String, AtomicInteger>()
+private class VoiceSlotWaiters {
+    var active = 0
+    var anyAdopted = false
+}
+
+private val voiceSlotWaitersLock = Any()
+private val voiceSlotWaiters = HashMap<String, VoiceSlotWaiters>()
 
 /**
  * Tracks concurrent owners waiting on a voice [slot] so an abandoned owner skips retiring a freshly published copy
- * when a replacement owner is already waiting on the same slot, while the last cancelled owner still retires it.
+ * when a replacement owner is already waiting on the same slot, while the last cancelled owner retires it only if no
+ * sibling waiter adopted it.
  */
 internal suspend fun <T> withVoiceSlotWaiter(
     slot: EphemeralPlaybackSlot,
     block: suspend (hasOtherWaiters: () -> Boolean) -> T,
 ): T {
-    val counter = voiceSlotWaiters.computeIfAbsent(slot.coordinationKey) { AtomicInteger(0) }
-    counter.incrementAndGet()
+    val state =
+        synchronized(voiceSlotWaitersLock) {
+            voiceSlotWaiters.getOrPut(slot.coordinationKey) { VoiceSlotWaiters() }.also { it.active++ }
+        }
     var adopted = false
     return try {
-        block { counter.get() > 1 }.also { adopted = true }
+        block { synchronized(voiceSlotWaitersLock) { state.active > 1 } }.also { adopted = true }
     } finally {
-        if (counter.decrementAndGet() <= 0) {
-            voiceSlotWaiters.remove(slot.coordinationKey, counter)
-            if (!adopted) EphemeralPlaybackStore.retireIfUnadopted(slot)
-        }
+        val retireUnadopted =
+            synchronized(voiceSlotWaitersLock) {
+                if (adopted) state.anyAdopted = true
+                state.active--
+                if (state.active <= 0) {
+                    if (voiceSlotWaiters[slot.coordinationKey] === state) {
+                        voiceSlotWaiters.remove(slot.coordinationKey)
+                    }
+                    !state.anyAdopted
+                } else {
+                    false
+                }
+            }
+        if (retireUnadopted) EphemeralPlaybackStore.retireIfUnadopted(slot)
     }
 }
 
@@ -288,8 +305,9 @@ internal fun voiceAutoMaterializationEffect(
             @Suppress("TooGenericExceptionCaught") cause: Throwable,
         ) {
             intentState.value = intentState.value.afterMaterializationFailure(cause, onFailed)
+        } finally {
+            onLoadingChanged(false)
         }
-        onLoadingChanged(false)
     }
 }
 
@@ -317,9 +335,39 @@ internal fun ReceivedVoiceBubbleTranscription(
             completedInFooter = completedTranscriptInFooter,
             locallyAvailable = locallyAvailable,
             rematerializeForTranscription = {
-                rematerializeLocalVoiceForPlay(request, runtime, retainedPlaintextOnEntry)
+                rematerializeLocalVoiceForTranscription(request, runtime, retainedPlaintextOnEntry)
             },
         )
+    }
+}
+
+/**
+ * Returns a live voice file for transcription or rematerializes locally available audio, tagging [newlyPublished] so
+ * transcription only retires copies it created rather than live files shared with another surface.
+ */
+internal suspend fun rematerializeLocalVoiceForTranscription(
+    request: VoiceAttachmentMaterializationRequest,
+    runtime: VoiceAttachmentPresentationRuntime,
+    retainedPlaintextOnEntry: Boolean,
+): EphemeralMaterializationResult? {
+    val existing =
+        withContext(Dispatchers.IO) {
+            cachedVoiceAttachmentFile(
+                request.context,
+                request.messageIdHex,
+                request.attachmentIndex,
+                request.reference,
+            )
+        }
+    return if (existing != null) {
+        EphemeralMaterializationResult(existing, newlyPublished = false)
+    } else {
+        rematerializeLocalVoiceForPlay(request, runtime, retainedPlaintextOnEntry)?.let { fresh ->
+            EphemeralMaterializationResult(
+                file = fresh,
+                newlyPublished = !EphemeralPlaybackStore.hasBeenLookedUp(fresh),
+            )
+        }
     }
 }
 
@@ -329,51 +377,45 @@ internal fun hasTranscriptAudioSource(
     locallyAvailable: Boolean,
 ): Boolean = file != null || locallyAvailable
 
+/** Verifies off-main that a held playback [file] is still present on disk and non-empty. */
+private suspend fun validateHeldPlaybackFile(file: File): Boolean =
+    withContext(Dispatchers.IO) {
+        AttachmentPlaintextCache.isHeldFilePresent(file) && validatedAttachmentCacheFile(file) != null
+    }
+
 /**
  * Acquires a transcription-specific audio lease inside one `try/finally` so cancellation during IO validation can
  * never leak a hold: reuses [file] only when live and present on disk, otherwise rematerializes locally available
- * audio via [rematerialize] and retires the transcription-created copy in `finally` on completion, failure, or cancel.
+ * audio via [rematerialize] and retires only transcription-created copies in `finally` on completion, failure, or
+ * cancellation.
  */
 internal suspend fun <T> withTranscriptionAudioLease(
     file: File?,
-    rematerialize: (suspend () -> File?)?,
+    rematerialize: (suspend () -> EphemeralMaterializationResult?)?,
     block: suspend (File?) -> T,
 ): T {
     var held: File? = null
     var ownedByTranscription = false
     return try {
-        if (file != null) {
-            val candidate = acquireLivePlaybackHold(file)
-            if (candidate != null) {
-                held = candidate
-                val valid =
-                    withContext(Dispatchers.IO) {
-                        AttachmentPlaintextCache.isHeldFilePresent(candidate) &&
-                            validatedAttachmentCacheFile(candidate) != null
-                    }
-                if (!valid) {
-                    held = null
-                    releaseCacheFileInUse(candidate)
-                }
+        val existingCandidate = file?.let(::acquireLivePlaybackHold)
+        if (existingCandidate != null) {
+            held = existingCandidate
+            if (!validateHeldPlaybackFile(existingCandidate)) {
+                held = null
+                releaseCacheFileInUse(existingCandidate)
             }
         }
-        if (held == null && rematerialize != null) {
-            val rematerialized = rematerialize()
-            if (rematerialized != null) {
-                val candidate = acquireLivePlaybackHold(rematerialized) ?: rematerialized.also(::holdCacheFileInUse)
-                ownedByTranscription = true
-                held = candidate
-                val valid =
-                    withContext(Dispatchers.IO) {
-                        AttachmentPlaintextCache.isHeldFilePresent(candidate) &&
-                            validatedAttachmentCacheFile(candidate) != null
-                    }
-                if (!valid) {
-                    held = null
-                    ownedByTranscription = false
-                    EphemeralPlaybackStore.retireIfTracked(candidate)
-                    releaseCacheFileInUse(candidate)
-                }
+        val rematerialized = if (held == null && rematerialize != null) rematerialize() else null
+        if (rematerialized != null) {
+            val target = rematerialized.file
+            val candidate = acquireLivePlaybackHold(target) ?: target.also(::holdCacheFileInUse)
+            ownedByTranscription = rematerialized.newlyPublished
+            held = candidate
+            if (!validateHeldPlaybackFile(candidate)) {
+                held = null
+                if (ownedByTranscription) EphemeralPlaybackStore.retireIfTracked(candidate)
+                ownedByTranscription = false
+                releaseCacheFileInUse(candidate)
             }
         }
         block(held)

@@ -168,8 +168,9 @@ private suspend fun runVideoTileMaterialization(
                 Log.w(tag, message)
                 state.markFailed(cause)
             }
+    } finally {
+        state.loading = false
     }
-    state.loading = false
 }
 
 /**

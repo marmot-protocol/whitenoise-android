@@ -255,6 +255,14 @@ class EphemeralPlaybackEdgeHardeningTest {
                     allowWhileBackgrounded = true,
                 ) { AttachmentPlaintext.Bytes(byteArrayOf(9, 8, 7)) }
             assertTrue(chainedFile.exists())
+            // A background sweep preserves background-allowed autoplay entries, while a full session wipe deletes them.
+            sweepEphemeralPlaybackPlaintext(context.cacheDir, retireHeld = true)
+            deferredDeletes.drain()
+            assertTrue("background sweep must preserve allowWhileBackgrounded autoplay file", chainedFile.exists())
+            assertEquals(chainedFile, cachedVoiceAttachmentFile(context, "bg-autoplay-voice", 0, voiceRef))
+            wipeSessionAttachmentPlaintext(context.cacheDir) { _, err -> throw err }
+            deferredDeletes.drain()
+            assertFalse("session wipe must delete allowWhileBackgrounded autoplay file", chainedFile.exists())
 
             // Returning to foreground still rejects a request whose generations were captured before backgrounding.
             setEphemeralPlaybackAppBackgrounded(false, context.cacheDir)

@@ -193,7 +193,15 @@ private suspend fun libraryClipAtTap(
         when {
             current != null -> true
             loaded == null -> probedOnDevice
-            else -> controller.hasCachedAttachmentAfterHydration(row.messageIdHex, row.attachmentIndex)
+            else ->
+                (
+                    row.mine &&
+                        controller
+                            .pendingAttachmentsList(row.messageIdHex)
+                            .getOrNull(row.attachmentIndex)
+                            ?.inMemoryBytes != null
+                ) ||
+                    controller.hasCachedAttachmentAfterHydration(row.messageIdHex, row.attachmentIndex)
         }
     return current to onDevice
 }

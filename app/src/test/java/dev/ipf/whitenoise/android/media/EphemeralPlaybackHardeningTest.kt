@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.state.shouldStopVoicePlaybackOnRemoval
+import dev.ipf.whitenoise.android.ui.conversation.media.EphemeralMaterializationResult
 import dev.ipf.whitenoise.android.ui.conversation.media.HoldCacheFileWhileComposed
 import dev.ipf.whitenoise.android.ui.conversation.media.RetireEphemeralPlaybackFileOnDispose
 import dev.ipf.whitenoise.android.ui.conversation.media.SingleFlight
@@ -23,10 +24,12 @@ import dev.ipf.whitenoise.android.ui.conversation.media.materializeVideoAttachme
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.withLocalUploadVideoExport
 import dev.ipf.whitenoise.android.ui.conversation.media.withTranscriptionAudioLease
+import dev.ipf.whitenoise.android.ui.conversation.media.withVoiceSlotWaiter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -471,17 +474,20 @@ class EphemeralPlaybackHardeningTest {
                 !playedFile.exists()
             }
 
+            val rematerializeNew: suspend () -> EphemeralMaterializationResult = {
+                EphemeralMaterializationResult(
+                    file =
+                        materializeVoiceAttachmentSource(context, "voice-transcribe", 0, ref) {
+                            AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4))
+                        },
+                    newlyPublished = true,
+                )
+            }
+
             // 1. Transcription after completion rematerializes a fresh copy and deletes it on finish.
             var transcribedFile: File? = null
             val text =
-                withTranscriptionAudioLease(
-                    file = playedFile,
-                    rematerialize = {
-                        materializeVoiceAttachmentSource(context, "voice-transcribe", 0, ref) {
-                            AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4))
-                        }
-                    },
-                ) { leased ->
+                withTranscriptionAudioLease(file = playedFile, rematerialize = rematerializeNew) { leased ->
                     transcribedFile = leased
                     assertNotNull(leased)
                     assertNotEquals(playedFile.name, requireNotNull(leased).name)
@@ -497,14 +503,7 @@ class EphemeralPlaybackHardeningTest {
             var cancelledFile: File? = null
             val cancelled =
                 runCatching {
-                    withTranscriptionAudioLease(
-                        file = playedFile,
-                        rematerialize = {
-                            materializeVoiceAttachmentSource(context, "voice-transcribe", 0, ref) {
-                                AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4))
-                            }
-                        },
-                    ) { leased ->
+                    withTranscriptionAudioLease(file = playedFile, rematerialize = rematerializeNew) { leased ->
                         cancelledFile = leased
                         assertTrue(requireNotNull(leased).exists())
                         throw CancellationException("user toggled off")
@@ -514,6 +513,63 @@ class EphemeralPlaybackHardeningTest {
             assertTrue(cancelled.exceptionOrNull() is CancellationException)
             assertFalse("transcription-created copy must delete on cancel", requireNotNull(cancelledFile).exists())
             assertTrue(voiceDir.listFiles().orEmpty().isEmpty())
+        }
+
+    /** Reusing an already-live file via rematerialize must release its transcription hold without retiring it. */
+    @Test
+    fun transcriptionReusingLiveFileViaRematerializeDoesNotRetireSharedFile() =
+        runTest {
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 9uL)
+            val sharedLive =
+                materializeVoiceAttachmentSource(context, "shared-transcribe", 0, ref) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(7, 8, 9))
+                }
+            val result =
+                withTranscriptionAudioLease(
+                    file = null,
+                    rematerialize = { EphemeralMaterializationResult(sharedLive, newlyPublished = false) },
+                ) { leased ->
+                    assertEquals(sharedLive, leased)
+                    "shared ok"
+                }
+            deferredDeletes.drain()
+            assertEquals("shared ok", result)
+            assertTrue(
+                "shared live file must stay tracked after transcription",
+                EphemeralPlaybackStore.isTrackedFile(sharedLive),
+            )
+            assertTrue("shared live file must stay on disk for its owning surface", sharedLive.exists())
+        }
+
+    /** Cancelling sibling waiter B after waiter A already adopted the slot must not retire A's file. */
+    @Test
+    fun voiceSlotWaiterPreservesAdoptedFileWhenSiblingCancelsAfterAdoption() =
+        runTest {
+            val ref = ephemeralTestReference("audio/mp4", sourceEpoch = 10uL)
+            val slot = EphemeralPlaybackSlot(context.cacheDir, MediaCacheDirs.VOICE, "slot-waiter", 0, 10uL)
+            val published =
+                materializeVoiceAttachmentSource(context, "slot-waiter", 0, ref) {
+                    AttachmentPlaintext.Bytes(byteArrayOf(4, 5, 6))
+                }
+            val waiterBEntered = CompletableDeferred<Unit>()
+            val never = CompletableDeferred<Unit>()
+            val waiterB =
+                launch(Dispatchers.Default) {
+                    withVoiceSlotWaiter(slot) {
+                        waiterBEntered.complete(Unit)
+                        never.await()
+                    }
+                }
+            waiterBEntered.await()
+            val adopted = withVoiceSlotWaiter(slot) { published }
+            assertEquals(published, adopted)
+            waiterB.cancelAndJoin()
+            deferredDeletes.drain()
+            assertTrue(
+                "sibling cancel after adoption must keep file tracked",
+                EphemeralPlaybackStore.isTrackedFile(published),
+            )
+            assertTrue("sibling cancel after adoption must keep file on disk", published.exists())
         }
 
     /** Reflects the package-private video `SingleFlight` coordinator for deterministic join hooks. */

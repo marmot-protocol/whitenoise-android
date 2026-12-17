@@ -128,13 +128,14 @@ internal fun sweepEphemeralPlaybackPlaintext(
                 preserveDrafts = true,
                 removeEmptyDirectory = false,
                 shouldSkip = { file ->
+                    val backgroundAllowed = retireHeld && EphemeralPlaybackStore.isBackgroundAllowedFile(file)
                     val newerTracked =
                         maxGeneration != null && EphemeralPlaybackStore.isFromNewerGeneration(file, maxGeneration)
                     val newerUntracked =
                         skipUntrackedModifiedAtOrAfterMs != null &&
                             !EphemeralPlaybackStore.isKnownFile(file) &&
                             file.lastModified() >= skipUntrackedModifiedAtOrAfterMs
-                    newerTracked || newerUntracked
+                    backgroundAllowed || newerTracked || newerUntracked
                 },
             )
         }
