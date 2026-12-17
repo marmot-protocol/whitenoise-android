@@ -563,17 +563,12 @@ object MediaPipeline {
     internal const val EXIF_ORIENTATION_TRANSVERSE = 7
     internal const val EXIF_ORIENTATION_ROTATE_270 = 8
 
+    /** Maps a missing or out-of-range EXIF orientation to normal. */
     internal fun normalizeExifOrientation(orientation: Int?): Int =
-        when (orientation) {
-            EXIF_ORIENTATION_FLIP_HORIZONTAL,
-            EXIF_ORIENTATION_ROTATE_180,
-            EXIF_ORIENTATION_FLIP_VERTICAL,
-            EXIF_ORIENTATION_TRANSPOSE,
-            EXIF_ORIENTATION_ROTATE_90,
-            EXIF_ORIENTATION_TRANSVERSE,
-            EXIF_ORIENTATION_ROTATE_270,
-            -> orientation
-            else -> EXIF_ORIENTATION_NORMAL
+        if (orientation != null && orientation in EXIF_ORIENTATION_FLIP_HORIZONTAL..EXIF_ORIENTATION_ROTATE_270) {
+            orientation
+        } else {
+            EXIF_ORIENTATION_NORMAL
         }
 
     internal fun exifOrientationRequiresPixelTransform(orientation: Int?): Boolean {
@@ -581,15 +576,9 @@ object MediaPipeline {
         return normalized != EXIF_ORIENTATION_NORMAL
     }
 
+    /** Whether the EXIF orientation transposes width and height. */
     internal fun exifOrientationSwapsDimensions(orientation: Int?): Boolean =
-        when (normalizeExifOrientation(orientation)) {
-            EXIF_ORIENTATION_TRANSPOSE,
-            EXIF_ORIENTATION_ROTATE_90,
-            EXIF_ORIENTATION_TRANSVERSE,
-            EXIF_ORIENTATION_ROTATE_270,
-            -> true
-            else -> false
-        }
+        normalizeExifOrientation(orientation) in EXIF_ORIENTATION_TRANSPOSE..EXIF_ORIENTATION_ROTATE_270
 
     internal fun orientedSourceDimensions(
         srcWidth: Int,

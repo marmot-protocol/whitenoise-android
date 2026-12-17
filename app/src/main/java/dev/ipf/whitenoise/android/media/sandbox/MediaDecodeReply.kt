@@ -1,8 +1,28 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
+import android.Manifest
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.Messenger
 import android.os.Parcel
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.os.SharedMemory
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
 
 internal const val MEDIA_REPLY_DESCRIPTOR = "dev.ipf.whitenoise.media.pixels.v3"
 private const val MIN_MEDIA_REPLY_BYTES = 88
@@ -152,4 +172,204 @@ internal fun sendMalformedMediaReply(
     } finally {
         parcel.recycle()
     }
+}
+
+/** Shared IPC, pixel-copy, canary and isolation helpers across isolated media workers and transports. */
+internal object MediaDecodeReply {
+    private const val CANARY_FILE = "media-containment-canary"
+    private const val CANARY_SUFFIX = "/files/$CANARY_FILE"
+    private val CANARY_DENIED_ERRNOS = setOf(OsConstants.EACCES, OsConstants.EPERM, OsConstants.ENOENT)
+
+    /** Copies a validated reply's pixels out of [output], or returns null when [current] reports the caller stale. */
+    @Suppress("TooGenericExceptionCaught") // Failed copies recycle their allocation before propagation.
+    fun copyPixelsFromSharedMemory(
+        result: Bundle,
+        output: SharedMemory,
+        edge: Int,
+        current: () -> Boolean = { true },
+    ): Bitmap? {
+        val width = result.getInt("width")
+        val height = result.getInt("height")
+        val count = if (current()) MediaDecodePolicy.pixelBytes(width, height, edge, output.size) else null
+        if (count == null || !output.setProtect(OsConstants.PROT_READ)) return null
+        val pixels = output.mapReadOnly()
+        return try {
+            pixels.limit(count)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                check(bitmap.byteCount == count)
+                bitmap.copyPixelsFromBuffer(pixels)
+                if (current()) bitmap else null.also { bitmap.recycle() }
+            } catch (failure: Exception) {
+                bitmap.recycle()
+                throw failure
+            }
+        } finally {
+            SharedMemory.unmap(pixels)
+        }
+    }
+
+    /** Whether [result] came from an isolated, network-less worker, and succeeded when [requireSuccess] is set. */
+    fun validIsolation(
+        result: Bundle,
+        requireSuccess: Boolean = false,
+    ): Boolean {
+        val isolated = result.getInt("uid") != Process.myUid() && result.getBoolean("isolated")
+        val restricted = !result.getBoolean("internetGranted") && !result.getBoolean("runtimeInitialized")
+        return (!requireSuccess || result.getBoolean("success")) && isolated && restricted
+    }
+
+    /** Lends the fixed containment canary path to the worker in debug builds only, when the canary exists. */
+    fun putDebugCanaryPath(
+        bundle: Bundle,
+        context: Context,
+    ) {
+        if (BuildConfig.DEBUG) {
+            val canary = File(context.filesDir, CANARY_FILE)
+            if (canary.isFile) bundle.putString("canaryPath", canary.absolutePath)
+        }
+    }
+
+    /** Tests only the fixed debug canary suffix and reports a bounded errno without disclosing file contents. */
+    fun readDebugCanaryErrno(path: String?): Int {
+        val validPath = path?.takeIf { it.endsWith(CANARY_SUFFIX) }
+        if (!BuildConfig.DEBUG || validPath == null) return -1
+        return try {
+            Os.close(Os.open(validPath, OsConstants.O_RDONLY, 0))
+            0
+        } catch (failure: ErrnoException) {
+            failure.errno
+        }
+    }
+
+    /** Checks the selected descriptor write denial only for debug qualification; release builds do not write. */
+    fun readOnlyInputErrno(input: ParcelFileDescriptor): Int {
+        if (!BuildConfig.DEBUG) return -1
+        return try {
+            Os.write(input.fileDescriptor, byteArrayOf(0), 0, 1)
+            0
+        } catch (failure: ErrnoException) {
+            failure.errno
+        }
+    }
+
+    /** Collects only fixed isolation and debug denial diagnostics, without user media or account data. */
+    fun workerIsolationBundle(
+        service: Service,
+        canaryPath: String?,
+        includeUid: Boolean = false,
+    ): Bundle =
+        Bundle().apply {
+            if (includeUid) putInt("uid", Process.myUid())
+            putBoolean("isolated", Process.isIsolated())
+            val errno = readDebugCanaryErrno(canaryPath)
+            putInt("privateCanaryErrno", errno)
+            putBoolean("privateCanaryDenied", errno in CANARY_DENIED_ERRNOS)
+            val app = service.application as WhiteNoiseApplication
+            putBoolean("runtimeInitialized", app.initializedAppState() != null)
+            val permission = service.checkSelfPermission(Manifest.permission.INTERNET)
+            putBoolean("internetGranted", permission == PackageManager.PERMISSION_GRANTED)
+        }
+
+    /** Builds one decode request bundle; [includeAvFields] selects audio/video fields over the PDF page field. */
+    fun decodeRequestBundle(
+        context: Context,
+        input: ParcelFileDescriptor,
+        output: SharedMemory,
+        request: MediaDecodeRequest,
+        includeAvFields: Boolean = false,
+    ): Bundle =
+        Bundle().apply {
+            putDebugCanaryPath(this, context)
+            putInt("version", MediaDecodePolicy.VERSION)
+            putInt("operation", request.operation)
+            putInt("edge", request.edge)
+            putBoolean("oriented", request.option)
+            if (includeAvFields) {
+                putLong("positionUs", request.positionUs)
+                putBoolean("playbackColors", request.playbackColors)
+            } else {
+                putInt("pdfPage", request.pdfPage)
+            }
+            putLong("offset", request.offset)
+            putLong("length", request.length ?: input.statSize)
+            request.svgRegion?.let {
+                check(request.operation == MediaDecodePolicy.VIEWER_SVG_REGION && request.region == null)
+                putDouble("svgLeft", it.left)
+                putDouble("svgTop", it.top)
+                putDouble("svgRight", it.right)
+                putDouble("svgBottom", it.bottom)
+            }
+            request.region?.let {
+                putInt("left", it.left)
+                putInt("top", it.top)
+                putInt("right", it.right)
+                putInt("bottom", it.bottom)
+            }
+            putParcelable("input", input)
+            putParcelable("output", output)
+        }
+
+    /**
+     * Receives one reply for [expectedId] while [isAdmitted] holds. The caller owns atomic reply consumption: [onReply]
+     * decides whether this reply is accepted.
+     */
+    fun oneShotReplyMessenger(
+        expectedId: Int,
+        isAdmitted: () -> Boolean,
+        onReply: (Bundle?) -> Boolean,
+    ): Messenger =
+        Messenger(
+            object : Binder() {
+                @Suppress("ReturnCount") // Reject unrelated, oversized or retired callback capabilities before parsing.
+                override fun onTransact(
+                    code: Int,
+                    data: Parcel,
+                    reply: Parcel?,
+                    flags: Int,
+                ): Boolean {
+                    if (code != IBinder.FIRST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags)
+                    if (!isAdmitted() || data.dataAvail() > MediaDecodePolicy.MAX_REPLY_BYTES) return false
+                    val result =
+                        try {
+                            data.enforceInterface(MEDIA_REPLY_DESCRIPTOR)
+                            if (data.readInt() != expectedId) return false
+                            readMediaDecodeReply(data).apply { putInt("uid", Binder.getCallingUid()) }
+                        } catch (_: RuntimeException) {
+                            null
+                        }
+                    return onReply(result)
+                }
+            },
+        )
+
+    /** Lowercase hex SHA-256 digest of [bytes]. */
+    fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(Locale.US, it) }
+
+    /**
+     * Routes a binding's callbacks: [onConnected] for the endpoint, [onUnavailable] for disconnect and binding
+     * death, and [onNull] for a null binding. Callers keep their own generation and retirement policy in these
+     * callbacks.
+     */
+    fun serviceConnection(
+        onConnected: (IBinder) -> Unit,
+        onUnavailable: () -> Unit,
+        onNull: () -> Unit = onUnavailable,
+    ): ServiceConnection =
+        object : ServiceConnection {
+            override fun onServiceConnected(
+                name: ComponentName,
+                service: IBinder,
+            ) = onConnected(service)
+
+            override fun onServiceDisconnected(name: ComponentName) = onUnavailable()
+
+            override fun onBindingDied(name: ComponentName) = onUnavailable()
+
+            override fun onNullBinding(name: ComponentName) = onNull()
+        }
 }

@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.CoroutineDispatcher
 
 /**
@@ -120,7 +120,9 @@ internal class TtsHistoryEdgeWalk(
 }
 
 private const val MAX_EDGE_PAGES_PER_REQUEST = 6
+
 private const val EDGE_FILL_TARGET_MESSAGES = 10
+
 private const val MAX_PROJECTION_ATTEMPTS_PER_REQUEST = 200
 
 /** Loads a sentence-seek entry and prepares its queued chunks off the Main thread and controller lock. */
@@ -166,7 +168,7 @@ internal fun settleNonFoundEdgeResult(
         is TtsHistoryEdgeWalk.Result.Found, TtsHistoryEdgeWalk.Result.Stale -> null
     }
 
-@Suppress("TooGenericExceptionCaught") // Native/pager errors become retryable Failed edge state.
+/** Loads the next history edge in [direction], returning the pager it used and the edge outcome. */
 internal suspend fun loadHistoryEdge(
     resolvePager: () -> TtsHistoryPager?,
     queuedMessages: () -> List<TtsQueuedMessage>,
@@ -174,8 +176,9 @@ internal suspend fun loadHistoryEdge(
     isStale: () -> Boolean,
 ): Pair<TtsHistoryPager?, TtsHistoryEdgeWalk.Result> {
     var pager: TtsHistoryPager? = null
+    // Native/pager errors become retryable Failed edge state.
     val result =
-        try {
+        runCatchingException {
             pager = resolvePager()
             val queued = queuedMessages().filter { it.messageIdHex.isNotEmpty() }
             val anchor =
@@ -194,10 +197,6 @@ internal suspend fun loadHistoryEdge(
                     isStale,
                 ).run(anchor.messageIdHex, anchor.timelineAt)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            TtsHistoryEdgeWalk.Result.Failed
-        }
+        }.getOrDefault(TtsHistoryEdgeWalk.Result.Failed)
     return pager to result
 }

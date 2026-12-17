@@ -82,16 +82,7 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
         if (generationId == null) {
             sealAndDrainCallerAudio(sessionId, target)
         } else {
-            runCatching {
-                generation.session?.stop {
-                    acknowledgeCaptureClosed(sessionId, captureGeneration)
-                    if (owns(sessionId, generationId)) {
-                        finishPlaybackInterruption(sessionId)
-                    }
-                }
-            }.onFailure {
-                failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
-            }
+            stopActiveGenerationCapture(sessionId, target, generationId, captureGeneration)
         }
         return
     }
@@ -120,6 +111,16 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
         finalizeAccumulatedTranscript(sessionId, target)
         return
     }
+    enterGenerationProcessing(sessionId, target, generationId)
+    stopActiveGenerationCapture(sessionId, target, generationId, captureGeneration)
+}
+
+/** Moves the session to processing and arms the processing deadline for this generation. */
+internal fun ConversationDictationController.enterGenerationProcessing(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    generationId: Long,
+) {
     state = ConversationDictationState.Processing(sessionId, target)
     armGenerationTimeout(
         sessionId,
@@ -129,6 +130,15 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     ) {
         failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
     }
+}
+
+/** Stops capture for the active generation and fails or retains the transcript if stopping throws. */
+private fun ConversationDictationController.stopActiveGenerationCapture(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    generationId: Long,
+    captureGeneration: Long,
+) {
     runCatching {
         generation.session?.stop {
             acknowledgeCaptureClosed(sessionId, captureGeneration)

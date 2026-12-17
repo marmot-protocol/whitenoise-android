@@ -69,10 +69,6 @@ internal object MediaDecodeDebugFixtures {
         return response
     }
 
-    private fun digest(bytes: ByteArray): String =
-        java.security.MessageDigest
-            .getInstance("SHA-256")
-            .digest(bytes)
-            .joinToString("") { "%02x".format(it) }
-            .take(CANARY_DIGEST_CHARS)
+    /** Short SHA-256 digest that identifies retained canary bytes. */
+    private fun digest(bytes: ByteArray): String = MediaDecodeReply.sha256Hex(bytes).take(CANARY_DIGEST_CHARS)
 }

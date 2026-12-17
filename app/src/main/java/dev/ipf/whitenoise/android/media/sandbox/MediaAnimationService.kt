@@ -74,6 +74,7 @@ class MediaAnimationService : Service() {
         }
     }
 
+    /** Opens one animation session from the bound client descriptors and reports through [callback]. */
     @Suppress("DEPRECATION") // API 30 descriptor access, supplied only by the nonexported bound client.
     private fun open(data: android.os.Bundle, callback: Messenger) {
         callback.binder.linkToDeath({ Process.killProcess(Process.myPid()) }, 0)
@@ -81,7 +82,7 @@ class MediaAnimationService : Service() {
         val output = requireNotNull(data.getParcelable<SharedMemory>("output"))
         nativeWork {
             val bytes = input.use { requireNotNull(readDecoderInput(it)) }
-            val canary = canaryErrno(data)
+            val canary = MediaDecodeReply.readDebugCanaryErrno(data.getString("canaryPath"))
             val viewerOutput = readViewerAnimationOutput(data)
             if (viewerOutput?.singlePassGifBudget == true) {
                 armSinglePassDurationCap(callback)
@@ -175,18 +176,6 @@ class MediaAnimationService : Service() {
                 MediaDecodePolicy.DEADLINE_MS,
                 TimeUnit.MILLISECONDS,
             )
-    }
-
-    private fun canaryErrno(data: android.os.Bundle): Int {
-        val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-        return try {
-            val fd = android.system.Os.open(path, android.system.OsConstants.O_RDONLY, 0)
-            android.system.Os.close(fd)
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
-        }
     }
 
     override fun onDestroy() {
