@@ -148,6 +148,7 @@ private fun GroupPolicySectionGroup(
     }
 }
 
+/** The chat's timer row: editable for admins, read-only for members, with the offline notice while a timer is on. */
 private fun SettingsGroupScope.groupDisappearingPolicyRow(
     disappearingSecs: ULong,
     canEdit: Boolean,
@@ -156,11 +157,15 @@ private fun SettingsGroupScope.groupDisappearingPolicyRow(
 ) {
     row("disappearing") { rowContext ->
         val timerValue = disappearingMessagesLabel(disappearingSecs)
+        // An active timer keeps its offline risk readable without opening the picker, for members who cannot edit it.
+        val offlineNotice =
+            if (disappearingSecs > 0UL) stringResource(R.string.disappearing_offline_notice) else null
         if (canEdit) {
             SettingsLink(
                 context = rowContext,
                 title = stringResource(R.string.disappearing_messages),
                 value = timerValue,
+                subtitle = offlineNotice,
                 explanation = stringResource(R.string.explanation_chat_info_disappearing),
                 onClick = onOpenPicker,
                 enabled = disappearingTimerEditable(canEdit, mutationsBlocked),
@@ -171,6 +176,7 @@ private fun SettingsGroupScope.groupDisappearingPolicyRow(
                 context = rowContext,
                 title = stringResource(R.string.disappearing_messages),
                 value = timerValue,
+                supporting = offlineNotice,
                 explanation = stringResource(R.string.explanation_chat_info_disappearing),
                 leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
             )
