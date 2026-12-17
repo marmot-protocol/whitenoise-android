@@ -48,20 +48,7 @@ internal fun ShareChatPickerFullScreen(
         controller.bind(accountRef)
     },
 ) {
-    val hasStreams = payload.streamUris.isNotEmpty()
-    val setAddress by produceState(
-        initialValue = payload.text?.takeUnless { hasStreams }?.let(::cachedEmojiSetAddress),
-        payload.text,
-        hasStreams,
-    ) {
-        val text = payload.text?.takeUnless { hasStreams }
-        value =
-            if (text != null && mayBeEmojiSetAddress(text)) {
-                resolveEmojiSetAddress(text)
-            } else {
-                null
-            }
-    }
+    val setAddress = rememberSharedEmojiSetAddress(payload)
     var setAccount by rememberSaveable(requestId, appState.activeAccountRef) { mutableStateOf<String?>(null) }
     val pickerState = rememberSaveableStateHolder()
     val protectedContent =
@@ -122,4 +109,24 @@ internal fun ShareChatPickerFullScreen(
             }
         }
     }
+}
+
+/** Resolves a shared text-only emoji-set `naddr1` link off the main thread while keeping cached hits instant. */
+@Composable
+private fun rememberSharedEmojiSetAddress(payload: SharePayload): String? {
+    val hasStreams = payload.streamUris.isNotEmpty()
+    val setAddress by produceState(
+        initialValue = payload.text?.takeUnless { hasStreams }?.let(::cachedEmojiSetAddress),
+        payload.text,
+        hasStreams,
+    ) {
+        val text = payload.text?.takeUnless { hasStreams }
+        value =
+            if (text != null && mayBeEmojiSetAddress(text)) {
+                resolveEmojiSetAddress(text)
+            } else {
+                null
+            }
+    }
+    return setAddress
 }
