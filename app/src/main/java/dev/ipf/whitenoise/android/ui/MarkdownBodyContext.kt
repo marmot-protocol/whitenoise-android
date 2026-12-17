@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.LinkInteractionListener
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -30,7 +31,7 @@ internal fun rememberMarkdownBodyContext(
     inAppLinks: InAppLinkHandler?,
 ): MarkdownBodyContext {
     if (hiddenEventIds.isNotEmpty()) {
-        remember(document) { scheduleNostrEventReferenceWarms(document) }
+        LaunchedEffect(document) { scheduleNostrEventReferenceWarms(document) }
     }
     return remember(linkListener, mentionDisplayName, useDecorativeBackgrounds, hiddenEventIds, inAppLinks) {
         MarkdownBodyContext(
