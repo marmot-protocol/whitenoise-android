@@ -655,10 +655,12 @@ internal fun ConversationScreen(
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    // A new projector, so a full re-projection, whenever an input every row reads changes; an arrival projects one row.
-    // The account is fixed per controller, and another controller's rows are other instances, so never reused.
+    // Build the full projection only for a selection or drag. Visible rows check their own eligibility.
+    // Drop the previous selection cache when leaving selection mode or switching conversations.
     val selectableMessageProjector =
         remember(
+            controller,
+            presentationState.hasSelectedMessages,
             controller.deletedMessageIds,
             controller.editsByTarget,
             controller.isDirectConversation,
@@ -671,7 +673,7 @@ internal fun ConversationScreen(
     // anywhere, so per-entry names would re-run whole-timeline passes. Names resolve only for the selected few, below.
     val selectableMessages =
         remember(renderedTimeline, selectableMessageProjector) {
-            selectableMessageProjector.project(renderedTimeline, controller)
+            lazy(LazyThreadSafetyMode.NONE) { selectableMessageProjector.project(renderedTimeline, controller) }
         }
     // Builds its whole-timeline lookups only when a selection or a selection drag reads them (#4944).
     val selectionTimeline =
@@ -1103,8 +1105,6 @@ internal fun ConversationScreen(
         }
     val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
-    // Read the latest projections without changing every visible row callback when the timeline changes.
-    val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)
 
     ConversationImportedShareEffects(staged)
     val attachmentRuntime = appState.runtimeGeneration
@@ -2447,7 +2447,7 @@ internal fun ConversationScreen(
             readAloudFollow = readAloudFollow,
             batchDeleteStates = batchDeleteStates,
             selectedMessages = selectedMessages,
-            currentSelectableMessagesState = currentSelectableMessagesState,
+            currentSelectionTimelineState = rememberUpdatedState(selectionTimeline),
             messageDragSelection = messageDragSelection,
             currentMessageDragSelectionState = currentMessageDragSelectionState,
             quickReactionEmojisState = quickReactionEmojisState,
@@ -2493,7 +2493,6 @@ internal fun ConversationScreen(
                     renderedTimeline = renderedTimeline,
                     renderedTimelineNewestFirst = renderedTimelineNewestFirst,
                     collectionTimeline = collectionTimeline,
-                    selectableMessages = selectableMessages,
                     scrollIndicatorKeys = scrollIndicatorKeys,
                     trailingRowCount = trailingRowCount,
                     indicatorItemCount = indicatorItemCount,

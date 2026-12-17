@@ -70,6 +70,20 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('    needs: changes', self.tooling_contracts)
         self.assertIn('tooling_regressions: ${{ steps.classify.outputs.tooling_regressions }}', self.changes)
 
+    def test_kdoc_and_sentence_case_run_first_and_still_fail_the_job(self):
+        """The fast process checks report right after checkout, hide no later step, and fail the job."""
+        names = re.findall(r'^      - name: (.+)$', self.tooling_contracts, re.MULTILINE)
+        check_name = 'Check touched-function KDoc and English sentence case'
+        enforce_name = 'Fail on touched-function KDoc or English sentence case'
+        self.assertEqual(names[:2], ['Checkout', check_name])
+        self.assertEqual(names[-1], enforce_name)
+        check = self.named_step(self.tooling_contracts, check_name)
+        self.assertIn('        id: process_checks\n', check)
+        self.assertIn('        continue-on-error: true\n', check)
+        enforce = self.named_step(self.tooling_contracts, enforce_name)
+        self.assertIn("if: ${{ !cancelled() && steps.process_checks.outcome == 'failure' }}", enforce)
+        self.assertIn('exit 1', enforce)
+
     @staticmethod
     def job_block(workflow, name):
         """Return one top-level job without depending on workflow job order."""

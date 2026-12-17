@@ -213,6 +213,26 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
 
+      # Fast, Gradle-free checks for develop PRs: at least 80% of the functions a PR
+      # touches carry KDoc or a docstring, and new or edited English strings pass
+      # SentenceCaseStringsTest, which ordinary PRs otherwise run only when the test changes.
+      # They run first so a failure shows within seconds, and the job keeps going so
+      # they hide no other contract; the last step turns their failure into the job's.
+      - name: Check touched-function KDoc and English sentence case
+        id: process_checks
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
+          TARGET_REF: ${{ github.base_ref }}
+        run: |
+          python3 -m unittest scripts/test_check_kdoc_coverage.py scripts/test_check_sentence_case_strings.py
+          if [[ "$TARGET_REF" == develop && -n "$PR_BASE_SHA" ]]; then
+            status=0
+            python3 scripts/check_kdoc_coverage.py --base "$PR_BASE_SHA" || status=1
+            python3 scripts/check_sentence_case_strings.py --base "$PR_BASE_SHA" || status=1
+            exit "$status"
+          fi
+
       - name: Validate committed dependency locks and supplier evidence
         run: python3 scripts/check_dependency_inputs.py
 
@@ -463,6 +483,12 @@ jobs:
           python3 -m unittest scripts/test_select_android_cmdline_tools.py
           python3 -m unittest scripts/test_check_instrumented_required_cases.py
           python3 -m unittest scripts/test_select_instrumented_lanes.py
+
+      - name: Fail on touched-function KDoc or English sentence case
+        if: ${{ !cancelled() && steps.process_checks.outcome == 'failure' }}
+        run: |
+          echo "::error::Touched-function KDoc or English sentence case failed; see the first step after checkout."
+          exit 1
 
   offline-zsp:
     needs: changes

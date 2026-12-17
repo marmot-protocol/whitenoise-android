@@ -248,6 +248,8 @@ also available for focused validation.
 ./gradlew :app:detektDevZapstoreDebug  # type-resolved coroutine cancellation and resource rules
 ./gradlew :app:lintDevZapstoreDebug :app:lintDevPlayDebug   # Android lint
 python3 scripts/check_oversized_growth.py --base "$(git merge-base HEAD origin/develop)"  # files over 600 lines and functions over 60 must not grow
+python3 scripts/check_kdoc_coverage.py --base "$(git merge-base HEAD origin/develop)"  # 80% of touched functions have KDoc or a docstring
+python3 scripts/check_sentence_case_strings.py --base "$(git merge-base HEAD origin/develop)"  # SentenceCaseStringsTest without Gradle
 ```
 
 Put new code in a topic file instead of growing a large one; see

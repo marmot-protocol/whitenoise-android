@@ -304,7 +304,7 @@ private fun ConversationTimelineListRow(
             // The next row in the newest-first list is the older neighbor.
             older = newestFirst.getOrNull(index + 1),
             newer = newestFirst.getOrNull(index - 1),
-            selectable = item.record.messageIdHex in list.selectableMessages,
+            selectable = item.canJoinMessageBatch(controller),
             appState = appState,
             controller = controller,
             rows = list.rows,
