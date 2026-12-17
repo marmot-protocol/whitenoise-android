@@ -14,7 +14,6 @@ import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.core.nostr.NostrEventVerifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -94,6 +93,7 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
     },
     verifyChallengeEvent: (NostrEvent) -> Boolean = NostrEventVerifier::verifies,
 ) {
+    /** Cancels reconnect once this setup mount or its owning runtime has been replaced. */
     fun requireMount() {
         if (!isMountCurrent() || marmotOrNull() !== runtime) throw CancellationException("Setup mount was replaced")
     }
@@ -112,13 +112,15 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
         "Remote signer session is unavailable"
     }
     if (session != null) {
-        try {
-            withAccountLifetime {
-                requireMount()
-                withContext(Dispatchers.IO) { session.connect() }
+        withAccountLifetime {
+            requireMount()
+            withContext(Dispatchers.IO) {
+                try {
+                    session.connect()
+                } finally {
+                    remoteSigners.refresh()
+                }
             }
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { remoteSigners.refresh() }
         }
         if (marmotOrNull() === runtime) watchRemoteSigners()
     } else {
@@ -454,6 +456,7 @@ internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> =
         .getStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, null)
         .orEmpty()
 
+/** Whether [accountIdHex] is recorded as a remote-signer account on this device (case-insensitive). */
 private fun WhiteNoiseAppState.isRememberedRemoteSignerAccount(accountIdHex: String): Boolean {
     val normalized = accountIdHex.trim().lowercase(java.util.Locale.ROOT)
     return rememberedRemoteSignerAccounts().any {

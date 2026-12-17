@@ -241,6 +241,7 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
+        /** Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount]. */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
             owner: SetupRuntimeOwner,

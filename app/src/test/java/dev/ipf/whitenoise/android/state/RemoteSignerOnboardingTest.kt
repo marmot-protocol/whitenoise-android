@@ -60,6 +60,7 @@ private val REMOTE_HEX = "cc".repeat(32)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RemoteSignerOnboardingTest {
+    /** Clears shared preferences between test cases so remembered remote signers do not leak. */
     @After
     fun clearRemoteSignerPrefs() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -401,6 +402,7 @@ class RemoteSignerOnboardingTest {
             }
         }
 
+    /** Pumps Robolectric's main looper until [controller] finishes its initial subscription and preflight. */
     private suspend fun awaitControllerSettled(controller: AccountSetupController) {
         withTimeout(3_000) {
             while (!controller.state.value.error &&
@@ -413,6 +415,7 @@ class RemoteSignerOnboardingTest {
         assertFalse("setup reconnect must succeed", controller.state.value.error)
     }
 
+    /** Executes [block] on Main.immediate while advancing Robolectric's looper across IO hops. */
     private suspend fun <T> runWithMainLooperPumping(block: suspend () -> T): T =
         coroutineScope {
             val call = async(Dispatchers.Main.immediate) { withTimeout(3_000) { block() } }
@@ -502,6 +505,7 @@ class RemoteSignerOnboardingTest {
             setPhase(if (firstRun) AppPhase.Onboarding else AppPhase.Ready)
         }
 
+        /** Sets the app phase through its private setter to match first-run or Ready shell state. */
         fun setPhase(phase: AppPhase) {
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
@@ -509,6 +513,7 @@ class RemoteSignerOnboardingTest {
                 .invoke(state, phase)
         }
 
+        /** Swaps the state's active Marmot runtime to simulate runtime replacement mid-handoff. */
         fun replaceRuntime(replacement: MarmotInterface) {
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
@@ -516,6 +521,7 @@ class RemoteSignerOnboardingTest {
                 .set(state, AppMarmotRuntime("replacement", replacement))
         }
 
+        /** Allocates an inert fake onboarding subscription and tracks its open/close balance. */
         private fun subscription(): OnboardingSubscription {
             openedSubscriptions.incrementAndGet()
             return allocateWithoutConstructor(PendingSubscription::class.java).apply {
@@ -524,6 +530,7 @@ class RemoteSignerOnboardingTest {
             }
         }
 
+        /** Delivers [failure] through the suspended UniFFI proxy continuation. */
         private fun failSuspendedCall(
             arguments: Array<out Any?>?,
             failure: MarmotKitException,
@@ -539,10 +546,13 @@ class RemoteSignerOnboardingTest {
         lateinit var checkpoint: OnboardingSnapshotFfi
         lateinit var onClose: () -> Unit
 
+        /** Returns the initial scripted onboarding checkpoint. */
         override fun snapshot() = checkpoint
 
+        /** Ends the fake update stream after delivering the initial snapshot. */
         override suspend fun next(): OnboardingSnapshotFfi? = null
 
+        /** Records subscription cleanup without touching native handles. */
         override fun close() = onClose()
     }
 
@@ -551,8 +561,10 @@ class RemoteSignerOnboardingTest {
         var connectCalls = 0
         var onConnect: () -> String = { REMOTE_HEX }
 
+        /** Returns the scripted local NIP-46 session status. */
         override fun status(): Nip46StatusFfi = statusValue
 
+        /** Records a reconnect attempt and returns the scripted account id. */
         override suspend fun connect(): String {
             connectCalls += 1
             return onConnect()
@@ -560,6 +572,7 @@ class RemoteSignerOnboardingTest {
     }
 
     companion object {
+        /** Allocates a ready scripted NIP-46 session without triggering native UniFFI cleaners. */
         private fun allocateSession(): ScriptedNip46Session =
             allocateWithoutConstructor(ScriptedNip46Session::class.java).apply {
                 statusValue = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 1u)
@@ -567,6 +580,7 @@ class RemoteSignerOnboardingTest {
                 onConnect = { REMOTE_HEX }
             }
 
+        /** Allocates a UniFFI fake subclass via Unsafe so Robolectric skips native cleaner registration. */
         @Suppress("UNCHECKED_CAST")
         private fun <T : Any> allocateWithoutConstructor(type: Class<T>): T {
             val unsafeClass = Class.forName("sun.misc.Unsafe")

@@ -33,6 +33,7 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
     val epoch = runtimeGeneration
     val selection = accountSession.handoff.capture()
 
+    /** Cancels handoff once the runtime or active selection that started this pairing was replaced. */
     fun requireOwner() {
         val current =
             runtimeGeneration == epoch &&
