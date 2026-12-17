@@ -187,7 +187,10 @@ class ComposerEditMotionDeviceTest {
 
     /** Follow the trailing text edge through the handoff with an account accent and larger type. */
     @Test
-    fun editRtlMessageWithAccent() = exerciseEdit(false, EditScene(AppThemeMode.Light, "موعدنا غدًا", accent = 0xFF3355CC, fontScale = 1.25f))
+    fun editRtlMessageWithAccent() {
+        val scene = EditScene(AppThemeMode.Light, "موعدنا غدًا", accent = 0xFF3355CC, fontScale = 1.25f)
+        exerciseEdit(false, scene)
+    }
 
     /** Record the reduced-motion path with a high-contrast outgoing message. */
     @Test
@@ -415,7 +418,8 @@ class ComposerEditMotionDeviceTest {
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
         val chat = ChatListItem(group, preview, null, 1, members, projection = projection)
-        val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
+        val page = timelinePage(*records.toTypedArray())
+        val subscription = ScriptedConversationTimelineSubscription(page)
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
         val appState = conversationTimelineTestAppState(scripted.subscriptions)
         val controller =
@@ -431,11 +435,7 @@ class ComposerEditMotionDeviceTest {
             activity.window.applyPreComposeWindowBackground(scene.mode, systemDarkTheme = true)
             activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             runBlocking {
-                controller.applyTimelinePage(
-                    page = timelinePage(*records.toTypedArray()),
-                    replaceWindow = true,
-                    updatePagination = true,
-                )
+                controller.applyTimelinePage(page = page, replaceWindow = true, updatePagination = true)
             }
             controller.markAuthoritativeTimelinePublishedForTest()
             activity.setContent {

@@ -188,6 +188,12 @@ private fun EditImeMetrics.heldLandingAt(
     }
 }
 
+/** Both edges, text, corners and controls use this fraction so the bubble cannot inflate in place. */
+internal fun EditFlightImeState.travelProgress(progress: Float): Float {
+    val start = landingStartProgress ?: return 0f
+    return ((progress - start) / (1f - start)).coerceIn(0f, 1f)
+}
+
 /** Keep the shell, text and controls on one path as Android changes the editor's live bounds. */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
@@ -196,12 +202,6 @@ internal class EditFlightImeState(
 
     /** The palette and backdrop can change before either axis has a reliable destination. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
-
-    /** Both edges, text, corners and controls use this fraction so the bubble cannot inflate in place. */
-    fun travelProgress(progress: Float): Float {
-        val start = landingStartProgress ?: return 0f
-        return ((progress - start) / (1f - start)).coerceIn(0f, 1f)
-    }
 
     private var aligned by mutableStateOf(!imeCoupled)
 
