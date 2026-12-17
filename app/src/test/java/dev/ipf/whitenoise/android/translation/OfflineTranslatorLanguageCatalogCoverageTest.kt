@@ -154,11 +154,10 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         assertTrue("OfflineTranslatorLanguageCatalog.systemTarget()" in manual)
         val automatic = controls.functionBody("rememberMessageTranslationSource")
         assertTrue("OfflineTranslatorLanguageCatalog.supportsTarget(" in automatic)
-        val preferences = source("TranslationPreferences.kt")
-        for (writer in listOf("setGlobal", "setTargetOverride")) {
-            assertTrue(writer, "OfflineTranslatorLanguageCatalog.supportsTarget(" in preferences.functionBody(writer))
-        }
-        val reader = preferences.substringAfter("private fun usableTarget(", missingDelimiterValue = "")
+        val scoped = source("TranslationScopedSettings.kt")
+        val writer = scoped.functionBody("WhiteNoiseAppState.updateTranslationTarget")
+        assertTrue("OfflineTranslatorLanguageCatalog.supportsTarget(" in writer)
+        val reader = scoped.substringAfter("internal fun usableTarget(", missingDelimiterValue = "")
         assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in reader)
         val discovery = source("TranslationEngineDiscovery.kt").functionBody("validateTranslatorPackage")
         assertTrue("OfflineTranslatorVersion.parseSupported(" in discovery)

@@ -70,7 +70,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
-import dev.ipf.whitenoise.android.state.headerShortcutPreferences
+import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
@@ -136,7 +136,7 @@ import dev.ipf.whitenoise.android.ui.group.rememberGroupAddMemberDraft
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
-import dev.ipf.whitenoise.android.ui.settings.ComposerSettingsScreen
+import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import kotlinx.coroutines.CancellationException
@@ -278,7 +278,7 @@ internal fun ConversationScreen(
         projectionCaptured = entryUnreadSnapshot.projectionCaptured,
         onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
     )
-    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
+    val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex, conversationAccountRef)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
     var showDetails by presentationState.showDetails
@@ -384,7 +384,6 @@ internal fun ConversationScreen(
             appState,
             conversationAccountRef,
             controller,
-            translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
     val freezeRoutePresentation =
@@ -658,10 +657,12 @@ internal fun ConversationScreen(
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    // A new projector, so a full re-projection, whenever an input every row reads changes; an arrival projects one row.
-    // The account is fixed per controller, and another controller's rows are other instances, so never reused.
+    // Build the full projection only for a selection or drag. Visible rows check their own eligibility.
+    // Drop the previous selection cache when leaving selection mode or switching conversations.
     val selectableMessageProjector =
         remember(
+            controller,
+            presentationState.hasSelectedMessages,
             controller.deletedMessageIds,
             controller.editsByTarget,
             controller.isDirectConversation,
@@ -674,7 +675,7 @@ internal fun ConversationScreen(
     // anywhere, so per-entry names would re-run whole-timeline passes. Names resolve only for the selected few, below.
     val selectableMessages =
         remember(renderedTimeline, selectableMessageProjector) {
-            selectableMessageProjector.project(renderedTimeline, controller)
+            lazy(LazyThreadSafetyMode.NONE) { selectableMessageProjector.project(renderedTimeline, controller) }
         }
     // Builds its whole-timeline lookups only when a selection or a selection drag reads them (#4944).
     val selectionTimeline =
@@ -1106,8 +1107,6 @@ internal fun ConversationScreen(
         }
     val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
-    // Read the latest projections without changing every visible row callback when the timeline changes.
-    val currentSelectableMessagesState = rememberUpdatedState(selectableMessages)
 
     ConversationImportedShareEffects(staged)
     val attachmentRuntime = appState.runtimeGeneration
@@ -2068,7 +2067,7 @@ internal fun ConversationScreen(
                 )
             navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
-    val headerShortcuts = appState.headerShortcutPreferences.shortcuts
+    val headerShortcuts = appState.headerShortcutsForChat(controller.group.groupIdHex, controller.boundAccountRef).value
     val headerAccountActions = rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)
     // The composer and long-message reader share a draft, including while chat settings covers it.
     val draftAccountRef = controller.boundAccountRef
@@ -2136,7 +2135,7 @@ internal fun ConversationScreen(
                 )
             ConversationSettingsRoute.Composer -> {
                 BackHandler { showComposerSettings = false }
-                ComposerSettingsScreen(appState) { showComposerSettings = false }
+                ChatComposerToolbarPage(appState, controller) { showComposerSettings = false }
             }
         }
     }
@@ -2456,7 +2455,7 @@ internal fun ConversationScreen(
             readAloudFollow = readAloudFollow,
             batchDeleteStates = batchDeleteStates,
             selectedMessages = selectedMessages,
-            currentSelectableMessagesState = currentSelectableMessagesState,
+            currentSelectionTimelineState = rememberUpdatedState(selectionTimeline),
             messageDragSelection = messageDragSelection,
             currentMessageDragSelectionState = currentMessageDragSelectionState,
             quickReactionEmojisState = quickReactionEmojisState,
@@ -2502,7 +2501,6 @@ internal fun ConversationScreen(
                     renderedTimeline = renderedTimeline,
                     renderedTimelineNewestFirst = renderedTimelineNewestFirst,
                     collectionTimeline = collectionTimeline,
-                    selectableMessages = selectableMessages,
                     scrollIndicatorKeys = scrollIndicatorKeys,
                     trailingRowCount = trailingRowCount,
                     indicatorItemCount = indicatorItemCount,

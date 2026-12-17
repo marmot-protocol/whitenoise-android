@@ -9,8 +9,13 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ_SETTING
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -38,8 +43,19 @@ class ConversationLiveAutoReadDeviceTest {
 
     /** An arrival is read aloud by the real engine after consent, and a reader Stop keeps the next one quiet. */
     @Test
-    @Suppress("LongMethod") // One real-engine sequence spans consent, speech, reader Stop and the quiet window.
     fun anArrivalInAnOpenReadChatIsSpokenUntilTheReaderStops() {
+        checkPlaybackStops { state, _ -> composeRule.runOnUiThread { state.stopSpeaking(byReader = true) } }
+    }
+
+    /** Committing a chat choice of Off stops the active queue and prevents speech for the next arrival. */
+    @Test
+    fun disablingChatAutoReadStopsOwnedSpeechAndKeepsTheNextArrivalQuiet() {
+        checkPlaybackStops { state, group -> state.saveChatAutoRead(group, false) }
+    }
+
+    /** Starts real speech and runs [stop] while the owned queue is still playing. */
+    @Suppress("LongMethod")
+    private fun checkPlaybackStops(stop: (WhiteNoiseAppState, String) -> Unit) {
         val engine = InstrumentationRegistry.getArguments().getString("ttsEngine").orEmpty()
         assumeTrue("This case requires an explicitly selected installed speech engine", engine.isNotEmpty())
         val fixture = instrumentedConversationFixture(voiceIndices = emptySet(), idOffset = LIVE_ID_OFFSET)
@@ -56,7 +72,7 @@ class ConversationLiveAutoReadDeviceTest {
         try {
             fixture.awaitLoaded()
             enginePreferences.setSelectedEngine(engine)
-            state.setConversationAutoReadOverride(group, TtsAutoReadOverride.ON)
+            state.saveChatAutoRead(group, true)
             composeRule.runOnUiThread {
                 state.setAppInForeground(true)
                 state.setActiveConversationFromUi(fixture.controller.boundAccountRef, group, dismissOpened = false)
@@ -74,7 +90,8 @@ class ConversationLiveAutoReadDeviceTest {
             composeRule.waitForIdle()
             assertTrue("a chat with nothing unread starts no speech", state.ttsController.state.value is TtsState.Idle)
 
-            val first = fixture.arrival(fixture.records.size, "A message that arrives while the chat is open.")
+            val first =
+                fixture.arrival(fixture.records.size, "A message that arrives while the chat is open. ".repeat(12))
             fixture.publish(first)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 // The real engine asks for consent once per connection; the reader approves it.
@@ -87,26 +104,28 @@ class ConversationLiveAutoReadDeviceTest {
                 state.ttsController.queuedMessagesSnapshot().map { it.messageIdHex },
             )
 
-            composeRule.runOnUiThread { state.stopSpeaking(byReader = true) }
+            val speakingSession = state.ttsController.state.value.sessionId
+            stop(state, group)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
-                state.ttsController.state.value is TtsState.Idle
+                val playback = state.ttsController.state.value
+                // A naturally completed queue still reports its played chunks.
+                playback is TtsState.Idle && playback.sessionId == speakingSession && playback.chunkCount == 0
             }
-            val stoppedSession = state.ttsController.state.value.sessionId
-            val second = fixture.arrival(fixture.records.size + 1, "A message after the reader pressed Stop.")
+            val second = fixture.arrival(fixture.records.size + 1, "A message after playback stopped.")
             fixture.publish(first, second)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 fixture.controller.timeline.any { it.record.messageIdHex == second.messageIdHex }
             }
             val quietUntil = SystemClock.uptimeMillis() + QUIET_WINDOW_MS
             while (SystemClock.uptimeMillis() < quietUntil) {
-                fixture.assertQuiet(stoppedSession)
+                fixture.assertQuiet(speakingSession)
                 Thread.sleep(QUIET_POLL_MS)
             }
             composeRule.waitForIdle()
-            fixture.assertQuiet(stoppedSession)
+            fixture.assertQuiet(speakingSession)
         } finally {
             composeRule.runOnUiThread { state.stopSpeaking() }
-            state.setConversationAutoReadOverride(group, null)
+            state.saveChatAutoRead(group, null)
             enginePreferences.setSelectedEngine(previousEngine)
             composeRule.waitForIdle()
             fixture.controller.onCleared()
@@ -140,3 +159,12 @@ private const val LIVE_ID_OFFSET = 6_000
 private const val SPEECH_TIMEOUT_MS = 20_000L
 private const val QUIET_WINDOW_MS = 3_000L
 private const val QUIET_POLL_MS = 25L
+
+/** Stores [on] as the active account's own read-aloud choice in chat [group]; null clears it. */
+private fun WhiteNoiseAppState.saveChatAutoRead(
+    group: String,
+    on: Boolean?,
+) {
+    val chat = SettingScope.Chat(checkNotNull(settingOwner()), group)
+    runBlocking { saveSetting(TTS_AUTO_READ_SETTING, chat, on).getOrThrow() }
+}

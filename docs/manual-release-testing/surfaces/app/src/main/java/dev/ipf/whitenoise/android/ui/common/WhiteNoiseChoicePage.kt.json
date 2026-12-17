@@ -9,7 +9,18 @@
         "anchor": "fun <T> WhiteNoiseChoicePage(",
         "test_ids": [
           "SET-088",
-          "SET-089"
+          "SET-089",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "PopupSurfaceMotion.ChoicePageRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseChoicePage.kt",
+        "anchor": "fun <T> PopupSurfaceMotion.ChoicePageRow(",
+        "test_ids": [
+          "SET-088",
+          "SET-089",
+          "SET-103"
         ]
       }
     ]

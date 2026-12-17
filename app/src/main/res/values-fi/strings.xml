@@ -1837,7 +1837,7 @@
     <string name="add_group_description">Lisää ryhmän kuvaus</string>
     <string name="see_all_members">Näytä kaikki</string>
     <string name="collapse_long_messages">Tiivistä pitkät viestit</string>
-    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu tässä keskustelussa.</string>
+    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu.</string>
     <string name="sounds_and_notifications">Äänet ja ilmoitukset</string>
     <string name="notify_all_messages">Kaikki viestit</string>
     <string name="notify_only_mentions">Vain maininnat</string>
@@ -1927,6 +1927,8 @@
     <string name="notification_channel_account_security_global">Tilin turvallisuus · Koko sovellus</string>
     <string name="notification_channel_account_security_global_description">Androidin ilmoitusten toiminta tuntemattomille kirjautumisille ja tietoturvavaroituksille</string>
     <string name="chat_bubble_colors">Keskustelukuplien värit</string>
+    <string name="bubble_colors_theme">Teeman värit</string>
+    <string name="bubble_colors_custom">Omat värit</string>
     <string name="custom_emoji">Mukautettu emoji</string>
     <string name="emoji_sets_title">Emojisarjat</string>
     <string name="emoji_sets_account_required">Valitse profiili, niin voit selata ja asentaa emojisarjoja.</string>
@@ -2003,12 +2005,9 @@
     <string name="color_hex">Hex-väri</string>
     <string name="color_hex_error">Syötä kuusi heksadesimaalinumeroa, esimerkiksi #1D4ED8.</string>
     <string name="action_color_detail">Toimintojen korostusväri teemalle %1$s. Taustat ja pinnat pysyvät neutraaleina.</string>
-    <string name="chat_bubble_colors_global_detail">Viestien oletusvärit teemalle %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa. Palauta, niin käytetään oletuksia: %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen oletusvärit. Kuplat pysyvät sisältä puhtaan mustina.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa: ääriviivat AMOLEDissa, täytöt vaaleassa ja tummassa teemassa. Palauta, niin käytetään tilin AMOLED-oletuksia.</string>
+    <string name="chat_bubble_colors_global_detail">Viestien värit teemalle %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
-    <string name="reset_to_global_colors">Palauta yleiset värit</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
     <string name="tts_warning_message">Valittu tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat puheen laitteella, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>
@@ -2075,11 +2074,7 @@
     <string name="tts_bar_history_error">Lisää viestejä ei voitu ladata. Yritä uudelleen napauttamalla.</string>
     <string name="tts_auto_read_title">Lue viestit ääneen</string>
     <string name="tts_auto_read_default_global_title">Lue viestit oletuksena ääneen</string>
-    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit, kun keskustelu avataan, ellei keskustelulla ole omaa asetusta</string>
-    <string name="tts_auto_read_use_default_off">Käytä oletusta (Pois)</string>
-    <string name="tts_auto_read_use_default_on">Käytä oletusta (Päällä)</string>
-    <string name="tts_auto_read_override_on">Päällä</string>
-    <string name="tts_auto_read_override_off">Pois</string>
+    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit ääneen, kun keskustelu avataan.</string>
     <string name="tts_settings_rate_system">Järjestelmä (laitteen asetuksen mukaan)</string>
     <string name="speech_discovering">Tarkistetaan puhemoottoreita…</string>
     <string name="speech_no_engine">Käyttökelpoista puhemoottoria ei ole saatavilla.</string>
@@ -3073,11 +3068,6 @@
     <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Keskustelun asetukset</string>
-    <string name="chat_reading_and_language">Lukeminen ja kieli</string>
-    <string name="chat_reading_default">Oletus</string>
-    <string name="chat_reading_collapse_on">Pitkät viestit tiivistetty</string>
-    <string name="chat_reading_translate_on">Automaattinen käännös: Päällä</string>
-    <string name="chat_reading_translate_off">Automaattinen käännös: Pois</string>
     <string name="group_management_title">Ryhmän hallinta</string>
     <string name="group_policy_section">Ryhmän käytännöt</string>
     <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>

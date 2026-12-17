@@ -1926,7 +1926,7 @@
     <string name="add_group_description">Add group description</string>
     <string name="see_all_members">See all</string>
     <string name="collapse_long_messages">Collapse long messages</string>
-    <string name="collapse_long_messages_subtitle">Show a preview of long messages in this chat.</string>
+    <string name="collapse_long_messages_subtitle">Show a preview of long messages.</string>
     <string name="sounds_and_notifications">Sounds &amp; notifications</string>
     <string name="notify_all_messages">All messages</string>
     <string name="notify_only_mentions">Only mentions</string>
@@ -2018,6 +2018,8 @@
     <string name="notification_channel_account_security_global_description">Android alert behavior for unknown sign-ins and security warnings</string>
 
     <string name="chat_bubble_colors">Chat bubble colors</string>
+    <string name="bubble_colors_theme">Theme colors</string>
+    <string name="bubble_colors_custom">Custom colors</string>
     <string name="custom_emoji">Custom emoji</string>
     <string name="emoji_sets_title">Emoji sets</string>
     <string name="emoji_sets_account_required">Choose a profile to browse and install emoji sets.</string>
@@ -2101,12 +2103,9 @@
     <string name="color_hex">Hex color</string>
     <string name="color_hex_error">Enter six hexadecimal digits, such as #1D4ED8.</string>
     <string name="action_color_detail">Action accent for the %1$s theme. Backgrounds and surfaces stay neutral.</string>
-    <string name="chat_bubble_colors_global_detail">Default message colors for the %1$s theme.</string>
-    <string name="chat_bubble_colors_chat_detail">Overrides this chat in every theme. Reset to use %1$s defaults.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Default outline colors for AMOLED. Bubbles stay pure black inside.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Overrides this chat in every theme: outlines in AMOLED, fills in Light and Dark. Reset to use AMOLED account defaults.</string>
+    <string name="chat_bubble_colors_global_detail">Message colors for the %1$s theme.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Outline colors for AMOLED. Bubbles stay pure black inside.</string>
     <string name="more_options">More options</string>
-    <string name="reset_to_global_colors">Reset to global colors</string>
 
     <string name="tts_warning_title">External text-to-speech engine</string>
     <string name="tts_warning_message">The selected text-to-speech engine is a separate app that may send decrypted message text to its developer\'s servers. For on-device speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
@@ -2174,11 +2173,7 @@
     <string name="tts_bar_history_error">Couldn\'t load more messages. Tap again to retry.</string>
     <string name="tts_auto_read_title">Read messages aloud</string>
     <string name="tts_auto_read_default_global_title">Read messages aloud by default</string>
-    <string name="tts_auto_read_default_global_subtitle">Reads unread messages when a chat opens, unless the chat overrides it</string>
-    <string name="tts_auto_read_use_default_off">Use default (Off)</string>
-    <string name="tts_auto_read_use_default_on">Use default (On)</string>
-    <string name="tts_auto_read_override_on">On</string>
-    <string name="tts_auto_read_override_off">Off</string>
+    <string name="tts_auto_read_default_global_subtitle">Reads unread messages aloud when a chat opens.</string>
     <string name="tts_settings_rate_system">System (follow device setting)</string>
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>
@@ -3195,11 +3190,6 @@
     <string name="explanation_privacy_data_low_data_mode">Reduces data usage by pausing automatic media downloads, capping sent photo, voice, and camera video quality to low, disabling background avatar pre-loading, and deferring automatic app update checks. Your saved download and quality settings return when turned off.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Chat settings</string>
-    <string name="chat_reading_and_language">Reading &amp; language</string>
-    <string name="chat_reading_default">Default</string>
-    <string name="chat_reading_collapse_on">Long messages collapsed</string>
-    <string name="chat_reading_translate_on">Auto-translate: On</string>
-    <string name="chat_reading_translate_off">Auto-translate: Off</string>
     <string name="group_management_title">Group management</string>
     <string name="group_policy_section">Group policy</string>
     <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>

@@ -1645,7 +1645,7 @@
     <string name="vibration_pattern_custom_in_android_settings">Android ayarlarında özel</string>
     <string name="vibration_pattern_android_override">%1$s · Android ayarları</string>
     <string name="chat_muted_badge">Sessize alındı</string>
-    <string name="collapse_long_messages_subtitle">Bu sohbetteki uzun mesajların önizlemesini gösterir.</string>
+    <string name="collapse_long_messages_subtitle">Uzun mesajların önizlemesini gösterir.</string>
     <string name="search_members">Üye ara</string>
     <string name="member_list_sort_and_filter">Sırala ve filtrele</string>
     <plurals name="member_list_sort_and_filter_active">
@@ -1717,6 +1717,8 @@
     <string name="notification_channel_account_security_global_description">Bilinmeyen oturum açmalar ve güvenlik uyarıları için Android uyarı davranışı</string>
 
     <string name="chat_bubble_colors">Sohbet balonu renkleri</string>
+    <string name="bubble_colors_theme">Tema renkleri</string>
+    <string name="bubble_colors_custom">Özel renkler</string>
     <string name="custom_emoji">Özel emoji</string>
     <string name="emoji_sets_title">Emoji setleri</string>
     <string name="emoji_sets_account_required">Emoji setlerine göz atmak ve yüklemek için bir profil seçin.</string>
@@ -1793,12 +1795,9 @@
     <string name="color_hex">Altıgen renk</string>
     <string name="color_hex_error">#1D4ED8 gibi altı onaltılık rakam girin.</string>
     <string name="action_color_detail">%1$s teması için eylem vurgusu. Arka planlar ve yüzeyler nötr kalır.</string>
-    <string name="chat_bubble_colors_global_detail">%1$s teması için varsayılan mesaj renkleri.</string>
-    <string name="chat_bubble_colors_chat_detail">Bu sohbeti her temada geçersiz kılar. %1$s varsayılanlarını kullanmak için sıfırlayın.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLED için varsayılan dış çizgi renkleri. Balonların içi saf siyah kalır.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Bu sohbeti her temada geçersiz kılar: AMOLED’de dış çizgiler, Açık ve Koyu’da dolgular. AMOLED hesap varsayılanlarını kullanmak için sıfırlayın.</string>
+    <string name="chat_bubble_colors_global_detail">%1$s teması için mesaj renkleri.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLED için dış çizgi renkleri. Balonların içi saf siyah kalır.</string>
     <string name="more_options">Daha fazla seçenek</string>
-    <string name="reset_to_global_colors">Genel renklere sıfırla</string>
 
     <string name="tts_warning_title">Harici metin okuma motoru</string>
     <string name="tts_warning_message">Seçilen metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Cihaz üzerinde konuşma için F-Droid veya Zapstore\'dan RHVoice veya eSpeak NG yükleyin ve Ayarlar\'dan seçin.</string>
@@ -1869,11 +1868,7 @@
     <string name="tts_bar_history_error">Diğer mesajlar yüklenemedi. Yeniden denemek için tekrar dokunun.</string>
     <string name="tts_auto_read_title">Mesajları sesli oku</string>
     <string name="tts_auto_read_default_global_title">Mesajları varsayılan olarak sesli oku</string>
-    <string name="tts_auto_read_default_global_subtitle">Sohbet açılınca okunmamış mesajları okur; sohbet geçersiz kılmadıkça</string>
-    <string name="tts_auto_read_use_default_off">Varsayılanı kullan (Kapalı)</string>
-    <string name="tts_auto_read_use_default_on">Varsayılanı kullan (Açık)</string>
-    <string name="tts_auto_read_override_on">Açık</string>
-    <string name="tts_auto_read_override_off">Kapalı</string>
+    <string name="tts_auto_read_default_global_subtitle">Sohbet açılınca okunmamış mesajları sesli okur.</string>
     <string name="tts_settings_rate_system">Sistem (cihaz ayarını izle)</string>
     <string name="speech_discovering">Konuşma motorları kontrol ediliyor…</string>
     <string name="speech_no_engine">Kullanılabilir bir konuşma motoru mevcut değil.</string>
@@ -2981,11 +2976,6 @@
     <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
     <!-- Section headings and hub titles for restructured group and chat details -->
     <string name="chat_settings_section">Sohbet ayarları</string>
-    <string name="chat_reading_and_language">Okuma ve dil</string>
-    <string name="chat_reading_default">Varsayılan</string>
-    <string name="chat_reading_collapse_on">Uzun mesajlar daraltıldı</string>
-    <string name="chat_reading_translate_on">Otomatik çeviri: Açık</string>
-    <string name="chat_reading_translate_off">Otomatik çeviri: Kapalı</string>
     <string name="group_management_title">Grup yönetimi</string>
     <string name="group_policy_section">Grup politikası</string>
     <string name="group_policy_admin_only_hint">Grup politikasını yalnızca yöneticiler değiştirebilir.</string>

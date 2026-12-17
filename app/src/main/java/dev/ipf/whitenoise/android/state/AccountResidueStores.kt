@@ -7,8 +7,7 @@ import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
-import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
-import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.translation.removeLegacyTranslationChoices
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
 import kotlinx.coroutines.launch
@@ -22,6 +21,8 @@ internal class AccountResidueMatch private constructor(
     private val accountIds: Set<String>,
     /** True for Sign Out & Wipe, which may also drop records written before they carried an owner. */
     val departed: Boolean,
+    /** Live label and normalized account ID pairs, for owner-bound records during retention. */
+    private val owners: Set<Pair<String, String>> = emptySet(),
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
     private val lowercaseLabels by lazy {
@@ -53,6 +54,20 @@ internal class AccountResidueMatch private constructor(
         return (normalized in normalizedAccountIds) == departed
     }
 
+    /**
+     * A record bound to both the exact [label] and [accountId], as scoped settings store it. Wipe matches the label;
+     * retention keeps only a live label and ID pair, so a reused label never inherits a departed account's values.
+     */
+    fun owner(
+        label: String,
+        accountId: String,
+    ): Boolean =
+        if (departed) {
+            label in labels
+        } else {
+            (label to accountId.trim().lowercase(java.util.Locale.ROOT)) !in owners
+        }
+
     /** An attachment intent's account token, the digest of the label. */
     fun labelToken(stored: String): Boolean = (stored in labelTokens) == departed
 
@@ -69,6 +84,7 @@ internal class AccountResidueMatch private constructor(
                 accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label),
                 accounts.mapTo(mutableSetOf(), AccountSummaryFfi::accountIdHex),
                 departed = false,
+                accounts.mapTo(mutableSetOf()) { it.label to it.accountIdHex.trim().lowercase(java.util.Locale.ROOT) },
             )
     }
 }
@@ -92,7 +108,9 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { legacyDraftMigrationSource.removeAccounts(it) },
         AccountResidueStore { conversationVibrationPreferences.removeAccounts(it::trimmedLabel) },
-        AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { match ->
+            if (!match.departed) ttsAutoReadPreferences.removeAccounts(match::trimmedLabel)
+        },
         AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) },
         AccountResidueStore { LinkedDeviceNotices.shared(appContext).removeAccounts(it::lowercaseLabel) },
         AccountResidueStore { deviceLinkRequests.removeAccounts(it) },
@@ -116,7 +134,6 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { match ->
             localGroupDeleteCleanupJournal.run { pending().filter { match.label(it.account) }.forEach(::finish) }
         },
-        appContext.lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME, TRANSLATION_CHAT_KEY_PREFIX),
         appContext.lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME, keyPrefix = ""),
         AccountResidueStore { match ->
             Nip55.removeAccountBindings(
@@ -125,8 +142,29 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
                 clearLegacy = match.emptyInventory || (match.departed && accounts.none { !match.label(it.label) }),
             )
         },
-        AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
+        AccountResidueStore { match ->
+            preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) && !isScopedLegacyKey(key) }
+        },
+        // Scoped settings suspend on the shared commit lock, so they run after these stores; see removeScopedSettings.
     )
+
+/**
+ * Removes the scoped values and legacy keys of every owner [match] accepts. The separate translation file must be
+ * cleared before its canonical values and import markers. Retention supplies [current] to both commits.
+ */
+internal suspend fun WhiteNoiseAppState.removeScopedSettings(
+    match: AccountResidueMatch,
+    current: () -> Boolean = { true },
+): Result<Unit> {
+    val translation = removeLegacyTranslationChoices(match, current)
+    if (translation.isFailure) return translation
+    return scopedSettings.removeOwners(
+        match = match,
+        migrations = SCOPED_SETTINGS_MIGRATIONS.values,
+        current = current,
+        currentOwners = { scopedSettingOwners() },
+    )
+}
 
 /**
  * Main-preference key prefixes followed by an account and then a fixed number of `:` segments. Every other key in
@@ -138,8 +176,8 @@ internal val MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES: Map<String, Int> =
         WideGroupMessagesPreferences.CHAT_KEY_PREFIX to 1,
         AgentMessageTargetPreferences.CHAT_KEY_PREFIX to 1,
         ActionColorPreferences.PREFIX to 1,
-        BubbleColorPreferences.CHAT_PREFIX to 2,
-        BubbleColorPreferences.GLOBAL_PREFIX to 2,
+        LegacyBubbleColors.CHAT_PREFIX to 2,
+        LegacyBubbleColors.GLOBAL_PREFIX to 2,
     )
 
 /** True when [key] is a main-preference entry of an account [match] accepts. */

@@ -4,20 +4,12 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Unsupported saved target recovery",
+        "surface": "Per-chat outgoing translation language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
-        "anchor": "private fun usableTarget(",
-        "test_ids": [
-          "SET-036"
-        ]
-      },
-      {
-        "surface": "Catalog-validated saved targets",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
-        "anchor": "fun setTargetOverride(",
+        "anchor": "fun setOutgoingTarget(",
         "test_ids": [
           "SET-033",
-          "SET-036"
+          "SET-103"
         ]
       }
     ]

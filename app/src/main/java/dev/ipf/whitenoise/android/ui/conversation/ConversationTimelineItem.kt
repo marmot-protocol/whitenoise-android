@@ -48,7 +48,7 @@ internal fun ConversationTimelineItem(
     val batchDeleteInFlight by rows.batchDeleteStates.inFlight
     val batchDeleteRetryState by rows.batchDeleteStates.retryState
     val selectedMessages = rows.selectedMessages
-    val currentSelectableMessages by rows.currentSelectableMessagesState
+    val currentSelectionTimeline by rows.currentSelectionTimelineState
     val messageDragSelection = rows.messageDragSelection
     val currentMessageDragSelection by rows.currentMessageDragSelectionState
     val quickReactionEmojis by rows.quickReactionEmojisState
@@ -153,7 +153,7 @@ internal fun ConversationTimelineItem(
                     if (selectedMessages.containsKey(messageId)) {
                         selectedMessages.remove(messageId)
                     } else {
-                        currentSelectableMessages[messageId]?.let { selectable ->
+                        currentSelectionTimeline.selectableMessages[messageId]?.let { selectable ->
                             selectedMessages[messageId] = selectable
                         }
                     }

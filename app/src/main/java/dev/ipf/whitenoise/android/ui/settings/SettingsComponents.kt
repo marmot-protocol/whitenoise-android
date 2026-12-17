@@ -346,6 +346,7 @@ private fun SettingsToggleRow(
 /**
  * A navigation action with wrapping value/subtitle text and a mirrored chevron or caller-owned end control.
  * A subtitle equal to the value is shown once rather than repeated; busy state replaces either end control.
+ * [supportingContent] replaces the value and subtitle text when a row draws its own value line.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -364,6 +365,7 @@ internal fun SettingsLink(
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)?,
     routeKey: Any? = null,
+    supportingContent: (@Composable () -> Unit)? = null,
 ) {
     val (origin, navigate) = rememberSettingsRouteClick(context, routeKey, onClick)
     val editable = enabled && !busy
@@ -383,7 +385,7 @@ internal fun SettingsLink(
                 },
         enabled = editable,
         leadingContent = settingsLeadingSlot(leading, editable, destructive),
-        supportingContent = summary?.let { { SettingsRowSupportingText(it, editable) } },
+        supportingContent = supportingContent ?: summary?.let { { SettingsRowSupportingText(it, editable) } },
         trailingContent = {
             SettingsRowTrailing(busy) {
                 if (trailing != null) {

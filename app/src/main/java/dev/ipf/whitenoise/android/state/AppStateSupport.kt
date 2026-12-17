@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
@@ -139,4 +140,13 @@ internal inline fun <T> observePushState(read: () -> T): T? =
 
 /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
 internal fun bootstrapFailure(error: Throwable): ErrorPresentation =
-    privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
+    if (error is AccountWipeCleanupPending) {
+        privacySafeErrorPresentation(
+            "ACCOUNT_WIPE_CLEANUP",
+            error,
+            message = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+            startupDetail = StartupDiagnostics.failureDetail(),
+        )
+    } else {
+        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
+    }

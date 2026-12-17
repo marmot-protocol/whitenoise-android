@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Looper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
@@ -186,6 +187,7 @@ internal class NotificationBootstrapTestFixture(
     pushWakeStorageDispatcher: CoroutineDispatcher = Dispatchers.IO,
     schedulePushWakeRecovery: () -> Boolean = { true },
     groupIdHex: String = "group-a",
+    hostPreferences: SharedPreferences? = null,
 ) : AutoCloseable {
     init {
         // Lets writes through the process-wide pacer at once until close; pacing is not under test.
@@ -528,6 +530,7 @@ internal class NotificationBootstrapTestFixture(
             fcmTokenReader = fcmTokenReader,
             nativePushCapabilityResolver = nativePushCapabilityResolver,
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
+            preferences = hostPreferences,
         )
 
     private fun handleSetNativePushEnabled(

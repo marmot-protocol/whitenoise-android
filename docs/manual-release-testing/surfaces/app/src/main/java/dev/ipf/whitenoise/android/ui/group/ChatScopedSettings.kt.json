@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatScopedSettingPicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+        "anchor": "fun ChatScopedSettingPicker(",
+        "test_ids": [
+          "SET-100",
+          "SET-120"
+        ]
+      },
+      {
+        "surface": "ChatSettingPicker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+        "anchor": "fun <T : Any> ChatSettingPicker(",
+        "test_ids": [
+          "SET-100",
+          "SET-120"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

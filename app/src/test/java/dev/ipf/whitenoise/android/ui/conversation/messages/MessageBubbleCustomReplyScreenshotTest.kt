@@ -7,11 +7,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AppThemeMode
-import dev.ipf.whitenoise.android.state.BubbleSide
+import dev.ipf.whitenoise.android.state.BUBBLE_COLORS_SETTING
+import dev.ipf.whitenoise.android.state.BubbleColorPair
+import dev.ipf.whitenoise.android.state.BubbleColors
 import dev.ipf.whitenoise.android.state.BubbleTheme
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.updateChatBubbleColor
-import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
+import dev.ipf.whitenoise.android.state.saveSettingOnMain
+import dev.ipf.whitenoise.android.state.settingOwner
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -49,13 +52,7 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleV2ClockedScreenshotT
     ) {
         appState.updateThemeMode(mode)
         val theme = BubbleTheme.resolve(mode, mode != AppThemeMode.Light)
-        appState.updateGlobalBubbleColor(theme, BubbleSide.Mine, 0xFFFFFFFFL)
-        appState.updateGlobalBubbleColor(theme, BubbleSide.Other, 0xFF040404L)
-        appState.updateChatBubbleColor(
-            controller.group.groupIdHex,
-            BubbleSide.Other,
-            if (useChatReceivedColor) 0xFF999999L else null,
-        )
+        saveBubbleColors(theme, useChatReceivedColor)
         val rows = customReplyRows()
         rows
             .filter { it.record.direction == "sent" && requireNotNull(it.projected).media.isNotEmpty() }
@@ -69,6 +66,21 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleV2ClockedScreenshotT
         // Two sent and two received PDF cards; the received ones stay hidden until their cache refresh answers.
         composeRule.awaitFileCardsVisible(expectedCards = 4)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/message_bubble_custom_reply_surfaces_$name.png")
+    }
+
+    /** Saves white sent and near-black received account colours, and a grey received colour for this chat. */
+    private fun saveBubbleColors(
+        theme: BubbleTheme,
+        useChatReceivedColor: Boolean,
+    ) {
+        val owner = requireNotNull(appState.settingOwner())
+        val account = BubbleColors.THEME.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF040404L))
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account)
+        if (useChatReceivedColor) {
+            val chat = account.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF999999L))
+            val scope = SettingScope.Chat(owner, controller.group.groupIdHex)
+            appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, scope, chat)
+        }
     }
 
     private fun customReplyRows(): List<TimelineMessage> =

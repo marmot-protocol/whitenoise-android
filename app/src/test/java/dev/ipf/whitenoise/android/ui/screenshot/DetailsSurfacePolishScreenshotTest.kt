@@ -287,15 +287,6 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
     /** Full-viewport view of the Layer 2 Chat settings sub-page. */
     @Test fun chatSettingsLight() = captureDetailsSubpage("chat_info.chat_settings", "chat_settings_light.png")
 
-    /** Full-viewport view of the dedicated Reading & language sub-page opened from Chat settings. */
-    @Test fun chatReadingLanguageLight() {
-        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
-        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.onNodeWithTag("chat_info.reading_language").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_reading_language_light.png")
-    }
-
     /** Full-viewport view of Developer tools with developer mode enabled (Transcript, MLS, Push panels inside). */
     @Test fun groupInfoDeveloperLight() {
         val state = appState().apply { updateDeveloperMode(true) }

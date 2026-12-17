@@ -17,11 +17,12 @@ import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.AppFontScale
 import dev.ipf.whitenoise.android.state.AppThemeMode
-import dev.ipf.whitenoise.android.state.BubbleSide
+import dev.ipf.whitenoise.android.state.BUBBLE_COLORS
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
+import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
+import dev.ipf.whitenoise.android.state.defaultBubbleColors
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
@@ -72,8 +73,31 @@ private fun AppFont.pickerLabel(): String =
         displayName
     }
 
+/** The test tag of the device bubble colours row in Appearance. */
+internal const val BUBBLE_COLORS_DEVICE_ROW_TAG = "appearance.chat_bubble_colors"
+
+/** The device's bubble colours row, naming whether the current theme has custom colours. */
+@Suppress("FunctionNaming")
+@Composable
+private fun BubbleColorsDeviceLink(
+    context: SettingsRowContext,
+    appState: WhiteNoiseAppState,
+    onClick: () -> Unit,
+) {
+    SettingsLink(
+        context = context,
+        title = stringResource(R.string.chat_bubble_colors),
+        value = BUBBLE_COLORS.valueLabel(appState.bubbleColorsForDevice().value),
+        routeKey = SettingsDetail.ChatBubbleColors,
+        modifier = Modifier.testTag(BUBBLE_COLORS_DEVICE_ROW_TAG),
+        onClick = onClick,
+        explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
+        leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+    )
+}
+
 /**
- * Theme, typography and date formats apply across the app. Signed-out callers omit the two account color editors.
+ * Theme, typography and date formats apply across the app. Signed-out callers omit the action and bubble color editors.
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -114,16 +138,16 @@ internal fun AppearanceScreen(
             onSelect = appState::updateAppFont,
             onDismiss = { fontFamilyOpen = false },
             theme = sampleTheme,
-            mineArgb = appState.globalBubbleColorArgb(sampleTheme, BubbleSide.Mine),
-            otherArgb = appState.globalBubbleColorArgb(sampleTheme, BubbleSide.Other),
+            mineArgb = appState.defaultBubbleColors(sampleTheme).mine,
+            otherArgb = appState.defaultBubbleColors(sampleTheme).other,
         )
     }
     if (fontSizeOpen) {
         val sampleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
         FontSizeDialog(
             theme = sampleTheme,
-            mineArgb = appState.globalBubbleColorArgb(sampleTheme, BubbleSide.Mine),
-            otherArgb = appState.globalBubbleColorArgb(sampleTheme, BubbleSide.Other),
+            mineArgb = appState.defaultBubbleColors(sampleTheme).mine,
+            otherArgb = appState.defaultBubbleColors(sampleTheme).other,
             selected = appState.fontScale,
             onSelect = appState::updateFontScale,
             onDismiss = { fontSizeOpen = false },
@@ -174,16 +198,7 @@ internal fun AppearanceScreen(
                         }
                     }
                     if (onOpenChatBubbleColors != null) {
-                        row("chat_bubble_colors") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.chat_bubble_colors),
-                                routeKey = SettingsDetail.ChatBubbleColors,
-                                onClick = onOpenChatBubbleColors,
-                                explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
-                            )
-                        }
+                        row("chat_bubble_colors") { BubbleColorsDeviceLink(it, appState, onOpenChatBubbleColors) }
                     }
                 }
             }
@@ -228,8 +243,8 @@ internal fun AppearanceScreen(
                 AppearanceAccessibilitySample(
                     state = previewState,
                     theme = previewTheme,
-                    mineArgb = appState.globalBubbleColorArgb(previewTheme, BubbleSide.Mine),
-                    otherArgb = appState.globalBubbleColorArgb(previewTheme, BubbleSide.Other),
+                    mineArgb = appState.defaultBubbleColors(previewTheme).mine,
+                    otherArgb = appState.defaultBubbleColors(previewTheme).other,
                 )
             }
         }

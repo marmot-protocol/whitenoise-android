@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SignOutOutcome.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Signing a wiped account in again waits for its unfinished draft cleanup and reports when it cannot finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SignOutOutcome.kt",
+        "anchor": "R.string.toast_couldnt_sign_in_account",
+        "test_ids": [
+          "ACC-015"
+        ]
+      },
+      {
+        "surface": "Explains when a remaining signed-in account cannot open because local wipe cleanup is pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SignOutOutcome.kt",
+        "anchor": "R.string.wipe_outcome_local_wipe_incomplete",
+        "test_ids": [
+          "ACC-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
