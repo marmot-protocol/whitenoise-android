@@ -152,11 +152,14 @@ private fun rememberPreviewDismissGesture(
 @Composable
 internal fun StagedPreviewItem.previewLabel(
     metadata: LocalPreviewMetadata?,
+    savedMediaType: String?,
     documentName: String? = null,
 ): String =
     when (this) {
-        is StagedPreviewItem.Media ->
-            stringResource(if (metadata?.isVideo == true) R.string.reply_media_video else R.string.reply_media_photo)
+        is StagedPreviewItem.Media -> {
+            val video = savedMediaType?.let(::isVideoMediaType) ?: (metadata?.isVideo == true)
+            stringResource(if (video) R.string.reply_media_video else R.string.reply_media_photo)
+        }
         is StagedPreviewItem.Document ->
             documentName ?: metadata?.displayName ?: uri.lastPathSegment
                 ?: stringResource(R.string.reply_media_document)
@@ -174,7 +177,7 @@ private fun MediaPreviewPage(
     active: Boolean,
     onIncludedChange: (Boolean) -> Unit,
 ) {
-    val label = item.previewLabel(metadata)
+    val label = item.previewLabel(metadata, prepared?.mediaType)
     Box(
         Modifier
             .fillMaxSize()

@@ -34,7 +34,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
         "anchor": "fun MediaPreviewInclusionButton(",
         "test_ids": [
-          "MED-001"
+          "MED-001",
+          "MED-003"
         ]
       },
       {
@@ -42,7 +43,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
         "anchor": "fun MediaPreviewPage(",
         "test_ids": [
-          "MED-001"
+          "MED-001",
+          "MED-003"
         ]
       },
       {

@@ -98,12 +98,14 @@ internal fun preparedPhotoPreviews(
         PreparedPhotoPreview(
             revision = photo.attachmentDigest,
             bytes = photo.attachment.plaintext,
+            mediaType = photo.attachment.mediaType,
         )
     } +
         preparedPhotos.filterValues { it.attachment.hasInlineBody() }.mapValues { (_, photo) ->
             PreparedPhotoPreview(
                 revision = photo.attachmentDigest,
                 bytes = photo.attachment.plaintext,
+                mediaType = photo.attachment.mediaType,
             )
         }
 

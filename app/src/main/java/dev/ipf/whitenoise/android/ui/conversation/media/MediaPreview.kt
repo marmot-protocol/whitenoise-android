@@ -100,6 +100,7 @@ internal fun rememberPreviewMetadata(items: List<StagedPreviewItem>): Map<androi
 internal data class PreparedPhotoPreview(
     val revision: String,
     val bytes: ByteArray,
+    val mediaType: String? = null,
 )
 
 /** Where one staged preview image stands: still decoding, ready to draw, or refused or unreadable. */

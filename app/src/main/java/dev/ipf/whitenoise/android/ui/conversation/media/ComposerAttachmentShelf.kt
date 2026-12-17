@@ -177,7 +177,8 @@ internal fun ComposerAttachmentShelf(
                     item = item,
                     index = index,
                     metadata = metadata[item.uri],
-                    prepared = prepared,
+                    prepared = prepared[item.pick],
+                    savedMediaType = preparedMedia[item.pick]?.attachment?.mediaType,
                     enabled = enabled,
                     document = document,
                     pdfs = pdfs,
@@ -215,7 +216,8 @@ private fun ComposerAttachmentShelfItem(
     item: StagedPreviewItem,
     index: Int,
     metadata: LocalPreviewMetadata?,
-    prepared: Map<String, PreparedPhotoPreview>,
+    prepared: PreparedPhotoPreview?,
+    savedMediaType: String?,
     enabled: Boolean,
     onPreview: (() -> Unit)?,
     onRemove: () -> Unit,
@@ -225,12 +227,11 @@ private fun ComposerAttachmentShelfItem(
     val media = item as? StagedPreviewItem.Media
     val bitmap =
         if (media != null && metadata != null && !metadata.isGif) {
-            val preparedPreview = prepared[media.slot.id]
-            rememberMediaPreviewBitmap(item.uri, metadata.isVideo, PREVIEW_DECODE_EDGE, item.pick, preparedPreview)
+            rememberMediaPreviewBitmap(item.uri, metadata.isVideo, PREVIEW_DECODE_EDGE, item.pick, prepared)
         } else {
             null
         }
-    val label = item.previewLabel(metadata, document?.attachment?.fileName)
+    val label = item.previewLabel(metadata, savedMediaType ?: prepared?.mediaType, document?.attachment?.fileName)
     val pdfMediaType = document?.attachment?.mediaType.orEmpty()
     val inspected = pdfs?.choices?.state(item.uri)?.metadata
     if (media == null && pdfs != null && isComposerPdf(pdfMediaType, label, inspected)) {

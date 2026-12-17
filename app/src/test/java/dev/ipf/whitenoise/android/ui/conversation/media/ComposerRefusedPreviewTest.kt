@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.AnimationSourceFixtures.gif
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.conversation.preparedPhotoPreviews
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,16 +49,18 @@ class ComposerRefusedPreviewTest {
     private fun renderPager(
         uri: Uri,
         isVideo: Boolean = false,
+        prepared: Map<String, PreparedPhotoPreview> = emptyMap(),
         onIncludedChange: (String, Boolean) -> Unit = { _, _ -> },
     ) {
+        val isGif = uri.lastPathSegment?.endsWith(".gif") == true
         val item = StagedPreviewItem.Media(PendingMediaSlot("refused-slot", uri))
         composeRule.setThemed {
             Surface {
                 MediaPreviewPager(
                     items = listOf(item),
                     pagerState = rememberPagerState { 1 },
-                    metadata = mapOf(uri to LocalPreviewMetadata(isVideo, displayName = null, isGif = !isVideo)),
-                    prepared = emptyMap(),
+                    metadata = mapOf(uri to LocalPreviewMetadata(isVideo, displayName = null, isGif = isGif)),
+                    prepared = prepared,
                     excluded = emptySet(),
                     onIncludedChange = onIncludedChange,
                     onDismiss = {},
@@ -100,6 +103,17 @@ class ComposerRefusedPreviewTest {
             .performClick()
         assertEquals(listOf("media:refused-slot" to false), changes)
         progressNodes().assertCountEquals(0)
+    }
+
+    /** The restored slot still identifies a video when the picker no longer reports a MIME type. */
+    @Test
+    fun restoredVideoUsesSavedTypeForTheFallbackAndInclusionControl() {
+        val video = ComposerDocumentReaderTest.prepared("video/mp4", "clip.mp4")
+        val prepared = preparedPhotoPreviews(emptyMap(), mapOf("refused-slot" to video))
+        renderPager(Uri.parse("content://expired-picker/clip"), prepared = prepared)
+        awaitMediaLabel("Video")
+        composeRule.onNodeWithText("Photo").assertDoesNotExist()
+        composeRule.onNodeWithTag("conversation.media.inclusion.target").assertContentDescriptionEquals("Video")
     }
 
     /** Unsupported video sources still use their media type for both the fallback and checkbox. */
