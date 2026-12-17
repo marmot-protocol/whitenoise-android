@@ -25,6 +25,56 @@ class ComposerEditGeometryTest {
         }
     }
 
+    /** The keyboard can reach the dock while a tall bubble still needs its original line count. */
+    @Test
+    fun earlyDockClearsTheKeyboardWithoutCuttingOffTheLastSourceLine() {
+        val bubble = Rect(36f, 330f, 340f, 530f)
+        val pill = Rect(8f, 270f, 352f, 410f)
+        val editor = Rect(20f, 288f, 340f, 370f)
+        for (extent in listOf(288f, 310f, editor.width)) {
+            val start = editReflowStart(288f, editor.width, extent, shrinking = true)
+            var previousHeight = bubble.height
+            for (frame in 0..100) {
+                val p = frame / 100f
+                val vertical = editVerticalProgress(bubble, pill, pill, p)
+                val height = editHeightProgress(bubble, pill, p, vertical, start)
+                val bounds = editFlightBounds(bubble, pill, p, vertical, height)
+                val clip = editTextViewport(bounds, pill, editor, p, false, start)
+                assertEquals(pill.bottom, bounds.bottom, 0f)
+                assertTrue(previousHeight - bounds.height in 0f..1.34f)
+                previousHeight = bounds.height
+                if (!useEditorWrapping(false, p, start)) {
+                    assertEquals(bubble.height, bounds.height, 0f)
+                    assertTrue(clip.top <= bounds.top + 10f)
+                    assertTrue(clip.bottom >= bounds.top + 190f)
+                } else {
+                    assertLineFits(clip, p, extent)
+                }
+                if (frame == 100) {
+                    assertEquals(pill, bounds)
+                    assertEquals(editor, clip)
+                }
+            }
+        }
+        assertEquals(0.7f, editHeightProgress(bubble, pill, 0.1f, 0.7f, null), 0f)
+        assertEquals(0.7f, editHeightProgress(pill, bubble, 0.1f, 0.7f, 0.55f), 0f)
+    }
+
+    /** Check the visible space on either side of the text anchor as the shell grows wider. */
+    private fun assertLineFits(
+        clip: Rect,
+        p: Float,
+        extent: Float,
+    ) {
+        for (rtl in listOf(false, true)) {
+            val anchor = if (rtl) clip.right - 16f * (1f - p) else clip.left + 16f * (1f - p)
+            val scale = editLineScale(clip, anchor, rtl, extent)
+            val space = if (rtl) anchor - clip.left else clip.right - anchor
+            assertTrue(scale * extent <= space + 0.001f)
+            if (p == 1f) assertEquals(1f, scale, 0f)
+        }
+    }
+
     /** Replay a near-width line in both directions. The original 55% switch clipped 18 pixels. */
     @Test
     fun editorLineFitsAtEveryFrameAfterRewrap() {

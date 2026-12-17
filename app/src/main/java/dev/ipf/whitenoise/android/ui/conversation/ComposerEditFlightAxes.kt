@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.util.lerp
 
 /** Interpolates horizontal edges by [horizontal] and vertical edges by [vertical] to allow for keyboard clearance. */
@@ -9,10 +12,13 @@ internal fun editFlightBounds(
     target: Rect,
     horizontal: Float,
     vertical: Float,
+    heightProgress: Float = vertical,
 ): Rect =
     Rect(
         left = source.left + (target.left - source.left) * horizontal,
-        top = source.top + (target.top - source.top) * vertical,
+        top =
+            source.top + (target.top - source.top) * vertical +
+                (source.height - target.height) * (heightProgress - vertical),
         right = source.right + (target.right - source.right) * horizontal,
         bottom = source.bottom + (target.bottom - source.bottom) * vertical,
     )
@@ -55,18 +61,88 @@ internal fun editTextAnchorX(
 
 /**
  * A line can be longer in the editor even when the editor uses fewer lines. The text anchor
- * and the far clip move linearly, so solve for the first frame that has room for every line.
+ * and the far clip move linearly. Wait for room unless a shrinking shell needs to fit the line sooner.
  */
 internal fun editReflowStart(
     bubbleSpace: Float,
     editorSpace: Float,
     lineExtent: Float,
+    shrinking: Boolean = false,
 ): Float =
-    if (lineExtent <= bubbleSpace || editorSpace <= bubbleSpace) {
+    if (shrinking || lineExtent <= bubbleSpace || editorSpace <= bubbleSpace) {
         EDIT_TEXT_REFLOW_PROGRESS
     } else {
         ((lineExtent - bubbleSpace) / (editorSpace - bubbleSpace)).coerceIn(EDIT_TEXT_REFLOW_PROGRESS, 1f)
     }
+
+/** Follow the original text inset while the moving shell still holds the old line breaks. */
+internal fun ComposerEditSource.editTextOrigin(
+    targetSurface: Rect,
+    targetEditor: Rect,
+    bounds: Rect,
+    progress: Float,
+    heightProgress: Float,
+): Offset {
+    val origin = frameBoundsOnScreen
+    val anchorX =
+        editTextAnchorX(
+            origin,
+            textBoundsOnScreen,
+            targetSurface,
+            targetEditor,
+            bounds,
+            paragraphDirection == ResolvedTextDirection.Rtl,
+            progress,
+        )
+    val inset = lerp(textBoundsOnScreen.top - origin.top, targetEditor.top - targetSurface.top, heightProgress)
+    return Offset(anchorX, bounds.top + inset)
+}
+
+/** Keep the old lines above a fast keyboard. Only shrink the shell and its text inset after rewrapping. */
+internal fun editHeightProgress(
+    source: Rect,
+    target: Rect,
+    horizontal: Float,
+    vertical: Float,
+    reflowStart: Float?,
+): Float =
+    if (reflowStart != null && target.height < source.height) {
+        minOf(vertical, afterEditReflow(horizontal, reflowStart))
+    } else {
+        vertical
+    }
+
+/** At full width the native editor owns the frame, including an edge-to-edge line that reflows at 1. */
+private fun afterEditReflow(
+    progress: Float,
+    start: Float,
+): Float =
+    when {
+        progress >= 1f -> 1f
+        progress <= start -> 0f
+        else -> (progress - start) / (1f - start)
+    }
+
+/** Rewrap once, when the moving viewport can fit the editor lines. */
+internal fun useEditorWrapping(
+    sameWrap: Boolean,
+    progress: Float,
+    reflowStart: Float = EDIT_TEXT_REFLOW_PROGRESS,
+): Boolean = !sameWrap && progress >= reflowStart
+
+internal fun sameLineWrapping(
+    source: TextLayoutResult,
+    destination: TextLayoutResult?,
+): Boolean =
+    destination == null ||
+        (
+            destination.layoutInput.text.text == source.layoutInput.text.text &&
+                destination.lineCount == source.lineCount &&
+                (0 until source.lineCount).all { line ->
+                    destination.getLineStart(line) == source.getLineStart(line) &&
+                        destination.getLineEnd(line, visibleEnd = true) == source.getLineEnd(line, visibleEnd = true)
+                }
+        )
 
 /** Animate the clipping insets inside the moving shell, never toward a stationary editor across the screen. */
 internal fun editTextViewport(
@@ -79,17 +155,12 @@ internal fun editTextViewport(
 ): Rect {
     // When the editor needs fewer lines, its toolbar would cut through the old last line.
     // Keep the full shell until reflow, then close the clip to the measured viewport.
-    val bottomProgress =
-        when {
-            sameWrap || progress >= 1f -> progress
-            progress <= reflowStart -> 0f
-            else -> (progress - reflowStart) / (1f - reflowStart)
-        }
+    val verticalClip = if (sameWrap) progress else afterEditReflow(progress, reflowStart)
     return Rect(
         left = bounds.left + (viewport.left - surface.left) * progress,
-        top = bounds.top + (viewport.top - surface.top) * progress,
+        top = bounds.top + (viewport.top - surface.top) * verticalClip,
         right = bounds.right + (viewport.right - surface.right) * progress,
-        bottom = bounds.bottom + (viewport.bottom - surface.bottom) * bottomProgress,
+        bottom = bounds.bottom + (viewport.bottom - surface.bottom) * verticalClip,
     )
 }
 

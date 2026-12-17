@@ -76,7 +76,7 @@ internal fun ComposerEmojiKeyboard(
         searchOpen = search.isOpen,
         motionEnabled = rememberSystemAnimationsEnabled(),
         modifier = modifier,
-        search = {
+        search = { resultsVisible ->
             val density = LocalDensity.current
             Column(
                 Modifier.fillMaxWidth().onSizeChanged {
@@ -85,7 +85,7 @@ internal fun ComposerEmojiKeyboard(
             ) {
                 EmojiSearchField(search, onSearchActiveChange, Modifier.fillMaxWidth())
                 val matches = if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
-                EmojiSearchRow(matches, noResults, rowState, selectionEnabled, onPick = onPick)
+                EmojiSearchRow(matches, noResults, rowState, selectionEnabled && resultsVisible, onPick = onPick)
             }
         },
     ) { browseModifier ->
@@ -129,7 +129,7 @@ internal fun ComposerSearchOverlay(
     searchOpen: Boolean,
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
-    search: @Composable () -> Unit,
+    search: @Composable (Boolean) -> Unit,
     browse: @Composable (Modifier) -> Unit,
 ) {
     val target = if (searchOpen) 1f else -1f
@@ -152,7 +152,7 @@ internal fun ComposerSearchOverlay(
         )
         if (searchOpen || hasSearchPixels) {
             Box(Modifier.graphicsLayer { alpha = position.value.coerceAtLeast(0f) }) {
-                EmojiSearchFrame(active = searchOpen, motionEnabled = motionEnabled, content = search)
+                EmojiSearchFrame(active = searchOpen, motionEnabled = motionEnabled) { search(hasSearchPixels) }
             }
         }
     }

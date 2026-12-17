@@ -2,9 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.view.View
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
-
-private const val PREVIEW_RELEASE_TIMEOUT_MILLIS = 250L
 
 /**
  * The popup and activity submit independent frames. Keep the inert popup picture until the
@@ -48,8 +45,6 @@ internal class BubbleFrameHandoff {
         released.complete(Unit)
     }
 
-    /** Stops waiting if the window becomes unable to present frames. */
-    suspend fun awaitRelease() {
-        withTimeoutOrNull(PREVIEW_RELEASE_TIMEOUT_MILLIS) { released.await() }
-    }
+    /** Only the flight owns the deadline. The popup waits for a real commit or explicit cancellation. */
+    suspend fun awaitRelease() = released.await()
 }

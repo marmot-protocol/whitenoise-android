@@ -327,7 +327,7 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
                 }
             }
         }
-    awaitRelease()
+    withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) { awaitRelease() }
     if (!isReleased || !keyboard.isActive || !canLead) {
         keyboard.join()
         return@coroutineScope
@@ -453,7 +453,8 @@ internal class EditDestinationCache {
     val borderPath = Path()
     private var cachedDestLayout: TextLayoutResult? = null
     private var cachedSameWrap = true
-    private var lineExtent = 0f
+    var lineExtent = 0f
+        private set
 
     /** Rebuilds the reusable shell path for [bounds] and returns its outline and path. */
     fun buildShell(
@@ -506,6 +507,7 @@ internal class EditDestinationCache {
         destination: TextLayoutResult?,
         editor: Rect,
         viewport: Rect,
+        shrinking: Boolean,
     ): Float? {
         val rtl = source.paragraphDirection == ResolvedTextDirection.Rtl
         if (destination != null && destination !== cachedDestLayout) {
@@ -531,6 +533,7 @@ internal class EditDestinationCache {
             if (rtl) text.right - bubble.left else bubble.right - text.left,
             if (rtl) editor.right - viewport.left else viewport.right - editor.left,
             lineExtent,
+            shrinking,
         )
     }
 }

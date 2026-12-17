@@ -446,6 +446,32 @@ class ComposerMotionHandoffTest {
         return open
     }
 
+    /** Recents already have cells on the first, transparent frame. Only the field can take input then. */
+    @Test fun resultTapsWaitForTheFirstVisibleSearchFrame() {
+        var picks = 0
+        val open = mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            ComposerSearchOverlay(
+                open.value,
+                true,
+                Modifier.size(64.dp).testTag("searchArea"),
+                search = { visible -> Box(Modifier.size(64.dp).clickable(enabled = visible) { picks++ }) },
+            ) { browse -> Box(browse.size(64.dp)) }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            open.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(32L)
+        rule.onNodeWithTag("searchArea").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(0, picks) }
+        rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS + 100L)
+        rule.onNodeWithTag("searchArea").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(1, picks) }
+    }
+
     /** A tap on the category bar cannot delete a draft while the previous results are still visible. */
     @Test fun browseInputWaitsForVisibleControlsAfterSearch() {
         var deletions = 0

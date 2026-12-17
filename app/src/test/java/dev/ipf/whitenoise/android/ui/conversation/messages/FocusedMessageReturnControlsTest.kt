@@ -49,6 +49,26 @@ class FocusedMessageReturnControlsTest {
     private var rowVisible by mutableStateOf(true)
     private var drawPreview by mutableStateOf(true)
 
+    /** A row can return to A while the popup still shows the intervening location B. */
+    @Test
+    fun returnToAnEarlierPositionWaitsForThePopupToRepaintIt() {
+        val rect = Rect(16f, 60f, 140f, 100f)
+        val a = FocusedMessageSourceBounds(rect, rect)
+        val b = FocusedMessageSourceBounds(rect, rect.copy(top = 75f))
+        val landing = FocusedMessageLanding(a)
+        landing.acknowledge(a)
+        landing.present(a)
+        assertTrue(landing.canReveal(a))
+        assertFalse(landing.canReveal(b))
+        landing.acknowledge(b)
+        assertFalse(landing.canReveal(a))
+        landing.present(b)
+        landing.acknowledge(a)
+        assertFalse(landing.canReveal(a))
+        landing.present(a)
+        assertTrue(landing.canReveal(a))
+    }
+
     /** The transition clock can reach full presence while the popup is still preparing its first draw. */
     @Test
     fun animatedEntryWaitsForThePopupDraw() = checkDelayedPreview(motionEnabled = true)

@@ -54,7 +54,7 @@ internal class FocusedMessageLanding(
     fun canReveal(current: FocusedMessageSourceBounds?): Boolean {
         if (current == null) return false
         bounds = current
-        return current == presentedBounds
+        return current == presentedBounds && current == drawnBounds
     }
 
     /** Accept the exact bounds the popup just drew, which may be older than the row. */

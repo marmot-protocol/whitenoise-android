@@ -2,7 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditPreviewCapture
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditSource
@@ -138,7 +139,10 @@ internal fun rememberFocusedEditHandoff(
             lift.handoffPending = true
             editMotion.attachHandoffScrim(scrimColor)
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                lift.editControlsAlpha.animateTo(0f, tween(EDIT_CONTROLS_EXIT_MILLIS, easing = LinearOutSlowInEasing))
+                // A slow first editor layout can otherwise consume the entire fade between two popup draws.
+                withTransitionClock {
+                    lift.editControlsAlpha.animateTo(0f, tween(EDIT_CONTROLS_EXIT_MILLIS, easing = LinearEasing))
+                }
             }
             scope.launch {
                 flight.preview.awaitRelease()

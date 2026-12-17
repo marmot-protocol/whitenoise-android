@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -111,6 +112,7 @@ internal class ComposerEditFlight(
     initialScrimColor: Color = Color.Transparent,
 ) {
     val preview = BubbleFrameHandoff()
+    var reflowStart by mutableStateOf<Float?>(null)
     var fromPopup = false
     var scrimColor by mutableStateOf(initialScrimColor)
 }
@@ -196,7 +198,8 @@ internal class ComposerEditMotion {
         val lift = if (metrics != null && state != null) state.effectiveLiftPx(metrics, live.top) else 0f
         val target = live.translate(0f, -lift)
         val vertical = state?.verticalProgress(source, target, live, verticalProgress, metrics) ?: verticalProgress
-        return editFlightBounds(source, target, handoffProgress, vertical)
+        val height = editHeightProgress(source, target, handoffProgress, vertical, flight?.reflowStart)
+        return editFlightBounds(source, target, handoffProgress, vertical, height)
     }
 
     /** Computes the live graphics-layer transform keeping composer chrome aligned inside the morphing pill. */
@@ -278,7 +281,7 @@ internal class ComposerEditMotion {
         leaseFlightBackdrop(active, progress, imeState, sendMotion, readMetrics)
         launchFlightAnimation(active, progress, imeState, readMetrics)
         val view = LocalView.current
-        val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
+        val fallbackColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         val targetCache = remember(active) { EditDestinationCache() }
         val shielding = rememberEditFlightShielding(active, progress)
@@ -300,7 +303,7 @@ internal class ComposerEditMotion {
                 progress = progress.value.coerceIn(0f, 1f),
                 imeState = imeState,
                 metrics = readMetrics(),
-                fallbackDestTextColor = fallbackDestTextColor,
+                fallbackColor = fallbackColor,
                 targetCache = targetCache,
                 onRendered = {
                     lastRenderedGeometry = it
@@ -341,6 +344,9 @@ internal class ComposerEditMotion {
             try {
                 withTransitionClock {
                     if (active.fromPopup) active.preview.awaitEditStart(imeState, progress, readMetrics)
+                    if (flight !== active || (active.fromPopup && !active.preview.isReleased)) {
+                        return@withTransitionClock
+                    }
                     if (runUnifiedEditFlight(progress, imeState, readMetrics)) {
                         awaitEditLandingDraw(readMetrics) { lastRenderedGeometry }
                     }
@@ -398,7 +404,7 @@ private fun DrawScope.drawEditFlightFrame(
     progress: Float,
     imeState: EditFlightImeState,
     metrics: EditImeMetrics,
-    fallbackDestTextColor: Color,
+    fallbackColor: Color,
     targetCache: EditDestinationCache,
     onRendered: (ComposerEditFlightGeometry) -> Unit,
     geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
@@ -412,14 +418,17 @@ private fun DrawScope.drawEditFlightFrame(
     val targetViewport = if (liftPx != 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
     val origin = source.frameBoundsOnScreen
     val vertical = imeState.verticalProgress(origin, targetSurface, resolved.surface, progress, metrics)
-    val bounds = editFlightBounds(origin, targetSurface, progress, vertical)
+    val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
+    val shrinking = targetSurface.height < origin.height
+    val reflow = targetCache.reflowStart(source, destLayout, targetEditor, targetViewport, shrinking)
+    active.reflowStart = reflow
+    val height = editHeightProgress(origin, targetSurface, progress, vertical, reflow)
+    val bounds = editFlightBounds(origin, targetSurface, progress, vertical, height)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
     val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
     val shellAlpha = editShellAlpha(progress)
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
-    val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
-    val reflow = targetCache.reflowStart(source, destLayout, targetEditor, targetViewport)
     val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, reflow == null, reflow ?: 1f)
     val rewrapped = useEditorWrapping(reflow == null, progress, reflow ?: 1f)
     val geometry =
@@ -434,17 +443,7 @@ private fun DrawScope.drawEditFlightFrame(
             metrics,
             liftPx,
         )
-    val anchorX =
-        editTextAnchorX(
-            origin,
-            source.textBoundsOnScreen,
-            targetSurface,
-            targetEditor,
-            bounds,
-            source.paragraphDirection == ResolvedTextDirection.Rtl,
-            progress,
-        )
-    val textOrigin = Offset(anchorX, lerpFloat(source.textBoundsOnScreen.top, targetEditor.top, vertical))
+    val textOrigin = source.editTextOrigin(targetSurface, targetEditor, bounds, progress, height)
     translate(-canvasOrigin.x, -canvasOrigin.y) {
         if (shellAlpha > 0f) {
             drawPath(path, fill, alpha = shellAlpha)
@@ -454,7 +453,8 @@ private fun DrawScope.drawEditFlightFrame(
         if (progress < 1f) {
             clipPath(path) {
                 clipRect(textClip.left, textClip.top, textClip.right, textClip.bottom) {
-                    drawEditText(source, destLayout, rewrapped, textOrigin, fill, fallbackDestTextColor)
+                    val extent = if (shrinking && rewrapped) targetCache.lineExtent else 0f
+                    drawEditText(source, destLayout, rewrapped, textOrigin, fill, fallbackColor, textClip, extent)
                 }
             }
         }
@@ -536,6 +536,20 @@ private fun DrawScope.drawEditBorder(
     )
 }
 
+/**
+ * A shorter pill must start closing before the last frame. Fit a wide editor line from its
+ * leading edge until it has room at full size, keeping the font's aspect ratio intact.
+ */
+internal fun editLineScale(
+    clip: Rect,
+    anchor: Float,
+    rtl: Boolean,
+    extent: Float,
+): Float {
+    val space = if (rtl) anchor - clip.left else clip.right - anchor
+    return if (extent > 0f) (space / extent).coerceIn(0f, 1f) else 1f
+}
+
 /** Draw one readable layout per frame, even when the editor wraps the draft at different words. */
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditText(
@@ -544,7 +558,9 @@ private fun DrawScope.drawEditText(
     rewrapped: Boolean,
     textOrigin: Offset,
     fill: Color,
-    fallbackDestTextColor: Color,
+    fallbackColor: Color,
+    clip: Rect,
+    extent: Float,
 ) {
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val sourceColor =
@@ -553,33 +569,18 @@ private fun DrawScope.drawEditText(
     val targetLayout = destinationLayout ?: source.layout
     val targetColor =
         targetLayout.layoutInput.style.color
-            .takeOrElse { fallbackDestTextColor }
+            .takeOrElse { fallbackColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
     val layout = if (rewrapped) targetLayout else source.layout
     val left = textOrigin.x - if (rightAnchored) layout.size.width else 0
-    drawText(layout, color = foreground, topLeft = Offset(left, textOrigin.y))
+    val topLeft = Offset(left, textOrigin.y)
+    val fit = editLineScale(clip, textOrigin.x, rightAnchored, extent)
+    if (fit < 1f) {
+        scale(fit, pivot = textOrigin) { drawText(layout, color = foreground, topLeft = topLeft) }
+    } else {
+        drawText(layout, color = foreground, topLeft = topLeft)
+    }
 }
-
-/** Rewrap once, when the moving viewport can fit the editor lines. */
-internal fun useEditorWrapping(
-    sameWrap: Boolean,
-    progress: Float,
-    reflowStart: Float = EDIT_TEXT_REFLOW_PROGRESS,
-): Boolean = !sameWrap && progress >= reflowStart
-
-internal fun sameLineWrapping(
-    source: TextLayoutResult,
-    destination: TextLayoutResult?,
-): Boolean =
-    destination == null ||
-        (
-            destination.layoutInput.text.text == source.layoutInput.text.text &&
-                destination.lineCount == source.lineCount &&
-                (0 until source.lineCount).all { line ->
-                    destination.getLineStart(line) == source.getLineStart(line) &&
-                        destination.getLineEnd(line, visibleEnd = true) == source.getLineEnd(line, visibleEnd = true)
-                }
-        )
 
 /** Read the edit id here so switching drafts does not rebuild the whole conversation. */
 @Composable

@@ -161,7 +161,7 @@ class ComposerEditStartCoverageTest {
         val ime = mutableStateOf(EditImeMetrics(0, 0, 24, null))
         val popup = ComposerEditPopupFixture(composeRule) { ime.value }
         val commit = popup.tapEditAndHoldCommit()
-        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.mainClock.advanceTimeBy(224)
         popup.assertWaitingForCommit()
         assertEquals(1f, popup.motion.popupChromeAlpha(), 0f)
         val source = checkNotNull(popup.motion.lastRenderedGeometry).bounds
@@ -186,6 +186,20 @@ class ComposerEditStartCoverageTest {
         assertEquals(1f, popup.motion.handoffProgress, 0f)
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeBottomPx = 220) }
         composeRule.mainClock.advanceTimeBy(64)
+        popup.assertClosedOnce()
+    }
+
+    /** If the renderer never commits, the native editor takes over without a second flight. */
+    @Test
+    fun lostCommitRevealsTheEditorAndIgnoresALateCallback() {
+        val popup = ComposerEditPopupFixture(composeRule)
+        val commit = popup.tapEditAndHoldCommit()
+        composeRule.mainClock.advanceTimeBy(224)
+        popup.assertWaitingForCommit()
+        composeRule.mainClock.advanceTimeBy(192)
+        popup.assertClosedOnce()
+        composeRule.publishEditMotionState { commit.run() }
+        composeRule.mainClock.advanceTimeBy(160)
         popup.assertClosedOnce()
     }
 
