@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.util.Log
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +31,7 @@ internal const val ERASE_ALL_APP_DATA_CONFIRM_TAG = "settings.erase_all_app_data
 internal class EraseAllAppDataUiState {
     var sheet by mutableStateOf(false)
     var confirm by mutableStateOf(false)
-    var input by mutableStateOf("")
+    var input by mutableStateOf(TextFieldState())
 
     fun open() {
         sheet = true
@@ -70,7 +71,7 @@ internal fun EraseAllAppDataFlow(
         EraseAllAppDataSheet(
             onConfirm = {
                 ui.sheet = false
-                ui.input = ""
+                ui.input = TextFieldState()
                 ui.confirm = true
             },
             onDismiss = { ui.sheet = false },
@@ -79,14 +80,13 @@ internal fun EraseAllAppDataFlow(
     if (ui.confirm) {
         ProfileKeyWipeConfirmationDialog(
             input = ui.input,
-            onInputChange = { ui.input = it },
             onDismiss = {
                 ui.confirm = false
-                ui.input = ""
+                ui.input = TextFieldState()
             },
             onConfirm = {
                 ui.confirm = false
-                ui.input = ""
+                ui.input = TextFieldState()
                 onConfirmed()
             },
             title = stringResource(R.string.erase_all_app_data_confirm_title),

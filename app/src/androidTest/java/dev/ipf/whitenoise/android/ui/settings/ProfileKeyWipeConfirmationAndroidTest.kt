@@ -9,8 +9,8 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -53,7 +53,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
     fun amoled200PercentRtlKeywordGateAndSeparateActions() = exerciseDialog(largeRtl = true)
 
     private fun exerciseDialog(largeRtl: Boolean) {
-        val input = mutableStateOf("")
+        val input = TextFieldState()
         var confirmed = 0
         var dismissed = 0
         val context = composeRule.activity
@@ -65,8 +65,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
             ) {
                 WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
                     ProfileKeyWipeConfirmationDialog(
-                        input = input.value,
-                        onInputChange = { input.value = it },
+                        input = input,
                         onConfirm = { confirmed++ },
                         onDismiss = { dismissed++ },
                     )

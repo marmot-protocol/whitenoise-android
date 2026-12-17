@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +43,7 @@ import dev.ipf.whitenoise.android.state.opaqueArgbToHsv
 import dev.ipf.whitenoise.android.state.parseOpaqueColorHex
 import dev.ipf.whitenoise.android.state.tonalBubbleColorPresets
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
@@ -64,8 +68,10 @@ internal fun FullSpectrumColorPicker(
     var hue by rememberSaveable(initial) { mutableFloatStateOf(initialHsv.hue) }
     var saturation by rememberSaveable(initial) { mutableFloatStateOf(initialHsv.saturation) }
     var brightness by rememberSaveable(initial) { mutableFloatStateOf(initialHsv.value) }
-    var hex by rememberSaveable(initial) { mutableStateOf(formatColorHex(initial)) }
-    val parsedHex = parseOpaqueColorHex(hex)
+    val hex = rememberSaveable(initial, saver = TextFieldState.Saver) { TextFieldState(formatColorHex(initial)) }
+    val text = hex.text.toString()
+    val parsedHex = parseOpaqueColorHex(text)
+    var lastApplied by remember(hex) { mutableStateOf(text) }
     val sliderArgb = HsvColor(hue, saturation, brightness).toOpaqueArgb()
 
     /** Seeds the sliders from an ARGB colour. */
@@ -76,6 +82,24 @@ internal fun FullSpectrumColorPicker(
         brightness = hsv.value
     }
 
+    // Only manual edits need to feed the sliders. Presets and slider gestures already publish their colour.
+    if (text != lastApplied) {
+        SideEffect {
+            lastApplied = text
+            onValidityChanged(parsedHex != null)
+            parsedHex?.let { color ->
+                onColorSelected(color)
+                applyHsv(color)
+            }
+        }
+    }
+
+    /** Updates the displayed value without reporting a second edit. */
+    fun displayHex(color: Long) {
+        lastApplied = formatColorHex(color)
+        hex.setTextAndPlaceCursorAtEnd(lastApplied)
+    }
+
     /** Recomputes the colour from the slider values. */
     fun updateFromSliders(
         h: Float = hue,
@@ -83,7 +107,7 @@ internal fun FullSpectrumColorPicker(
         v: Float = brightness,
     ) {
         val color = HsvColor(h, s, v).toOpaqueArgb()
-        hex = formatColorHex(color)
+        displayHex(color)
         onValidityChanged(true)
         onColorSelected(color)
     }
@@ -93,7 +117,7 @@ internal fun FullSpectrumColorPicker(
             selectedArgb = parsedHex,
             onSelect = { argb ->
                 applyHsv(argb)
-                hex = formatColorHex(argb)
+                displayHex(argb)
                 onValidityChanged(true)
                 onColorSelected(argb)
             },
@@ -131,30 +155,32 @@ internal fun FullSpectrumColorPicker(
                 updateFromSliders(v = it)
             },
         )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ColorPickerDefaults.Gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ColorSwatch(argb = parsedHex ?: sliderArgb, selected = false, modifier = Modifier.testTag("color.swatch"))
-            OutlinedTextField(
-                value = hex,
-                onValueChange = { value ->
-                    hex = value
-                    val parsed = parseOpaqueColorHex(value)
-                    onValidityChanged(parsed != null)
-                    parsed?.let { color ->
-                        onColorSelected(color)
-                        applyHsv(color)
-                    }
-                },
-                label = { Text(stringResource(R.string.color_hex)) },
-                supportingText = if (parsedHex == null) ({ Text(stringResource(R.string.color_hex_error)) }) else null,
-                isError = parsedHex == null,
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("color.hex"),
-            )
-        }
+        ColorHexField(hex, parsedHex, sliderArgb)
+    }
+}
+
+/** Keep the last slider colour visible while the user is editing an incomplete value. */
+@Composable
+private fun ColorHexField(
+    hex: TextFieldState,
+    parsedHex: Long?,
+    sliderArgb: Long,
+) {
+    val error = if (parsedHex == null) stringResource(R.string.color_hex_error) else null
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ColorPickerDefaults.Gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ColorSwatch(argb = parsedHex ?: sliderArgb, selected = false, modifier = Modifier.testTag("color.swatch"))
+        WhiteNoiseTextField(
+            state = hex,
+            label = { Text(stringResource(R.string.color_hex)) },
+            supportingText = if (error == null) null else ({ Text(error) }),
+            errorMessage = error,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.weight(1f).testTag("color.hex"),
+        )
     }
 }
 

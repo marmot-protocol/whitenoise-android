@@ -342,44 +342,7 @@ internal fun SmartFolderConditionDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    TextButton(
-                        onClick = { optionsExpanded = !optionsExpanded },
-                        modifier =
-                            Modifier
-                                .testTag("folder.conditionOptions")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.more_options),
-                                        stringResource(R.string.explanation_organize_cond_options),
-                                    ),
-                                ),
-                    ) {
-                        FolderButtonLabel(
-                            stringResource(R.string.more_options),
-                            R.drawable.ic_expand_more,
-                            optionsExpanded,
-                        )
-                    }
-                    if (optionsExpanded) {
-                        val negateLabel =
-                            if (not) {
-                                stringResource(R.string.smart_folder_negate_condition)
-                            } else {
-                                stringResource(R.string.smart_folder_include_match)
-                            }
-                        FolderChoice(
-                            negateLabel,
-                            listOf(
-                                false to stringResource(R.string.smart_folder_include_match),
-                                true to stringResource(R.string.smart_folder_negate_condition),
-                            ),
-                            "folder.conditionNot",
-                            Explanation(negateLabel, stringResource(R.string.explanation_organize_cond_not)),
-                        ) {
-                            not =
-                                it
-                        }
-                    }
+                    FolderConditionOptions(optionsExpanded, { optionsExpanded = !optionsExpanded }, not) { not = it }
                     onRemove?.let { remove ->
                         TextButton(
                             onClick = remove,
@@ -470,3 +433,34 @@ internal fun conditionModeLabel(
             if (mode == FolderMode.NONE) R.string.no else R.string.yes
         else -> modeLabel(mode)
     }
+
+/** Both condition editors expose the same disclosure and match polarity. */
+@Composable
+internal fun FolderConditionOptions(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    negated: Boolean,
+    onNegatedChange: (Boolean) -> Unit,
+) {
+    val more = stringResource(R.string.more_options)
+    TextButton(
+        onClick = onToggle,
+        modifier =
+            Modifier
+                .testTag("folder.conditionOptions")
+                .explainOnLongPress(Explanation(more, stringResource(R.string.explanation_organize_cond_options))),
+    ) {
+        FolderButtonLabel(more, R.drawable.ic_expand_more, expanded)
+    }
+    if (!expanded) return
+    val include = stringResource(R.string.smart_folder_include_match)
+    val exclude = stringResource(R.string.smart_folder_negate_condition)
+    val label = if (negated) exclude else include
+    FolderChoice(
+        label,
+        listOf(false to include, true to exclude),
+        "folder.conditionNot",
+        Explanation(label, stringResource(R.string.explanation_organize_cond_not)),
+        onNegatedChange,
+    )
+}

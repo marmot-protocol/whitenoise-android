@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
@@ -23,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.state.POLL_WEEK_SECONDS
 import dev.ipf.whitenoise.android.ui.common.ProseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerExplanation
@@ -86,13 +87,13 @@ internal fun PollCreateDialog(
     var multiple by rememberSaveable { mutableStateOf(false) }
     var presetDurationSeconds by rememberSaveable { mutableStateOf<Long?>(null) }
     var customSelected by rememberSaveable { mutableStateOf(false) }
-    var customValue by rememberSaveable { mutableStateOf("") }
+    val customValue = rememberTextFieldState()
     var customUnitIndex by rememberSaveable { mutableStateOf(PollDurationUnit.MINUTES.ordinal) }
     val deadlineSelection =
         PollDeadlineSelection(
             presetSeconds = presetDurationSeconds,
             customSelected = customSelected,
-            customValue = customValue,
+            customValue = customValue.text.toString(),
             customUnit = PollDurationUnit.entries[customUnitIndex],
         )
     var submitting by remember { mutableStateOf(false) }
@@ -116,6 +117,7 @@ internal fun PollCreateDialog(
                 options = options,
                 multiple = multiple,
                 deadlineSelection = deadlineSelection,
+                customDuration = customValue,
                 enabled = !submitting,
                 issue = issue,
                 deadlineIssue =
@@ -138,7 +140,6 @@ internal fun PollCreateDialog(
                 onDeadlineChange = {
                     presetDurationSeconds = it.presetSeconds
                     customSelected = it.customSelected
-                    customValue = it.customValue
                     customUnitIndex = it.customUnit.ordinal
                 },
             )
@@ -180,6 +181,7 @@ internal fun PollCreateForm(
     options: List<TextFieldState>,
     multiple: Boolean,
     deadlineSelection: PollDeadlineSelection,
+    customDuration: TextFieldState,
     enabled: Boolean,
     issue: PollDraftIssue? = null,
     deadlineIssue: PollDeadlineIssue? = null,
@@ -202,7 +204,7 @@ internal fun PollCreateForm(
             state = question,
             label = { Text(stringResource(R.string.poll_question)) },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             enabled = enabled,
             errorMessage = questionIssue,
         )
@@ -220,7 +222,7 @@ internal fun PollCreateForm(
                         state = field,
                         label = { Text(stringResource(R.string.poll_option, index + 1)) },
                         containerModifier = Modifier.weight(1f),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         enabled = enabled,
                     )
                     if (index >= 2) {
@@ -285,7 +287,7 @@ internal fun PollCreateForm(
                 enabled = enabled,
             )
         }
-        PollDeadlineChoices(deadlineSelection, enabled, deadlineIssue, onDeadlineChange)
+        PollDeadlineChoices(deadlineSelection, customDuration, enabled, deadlineIssue, onDeadlineChange)
     }
 }
 
@@ -295,6 +297,7 @@ internal fun PollCreateForm(
 @Suppress("FunctionNaming", "LongMethod") // The picker keeps its preset and custom controls together.
 private fun PollDeadlineChoices(
     selection: PollDeadlineSelection,
+    customDuration: TextFieldState,
     enabled: Boolean,
     issue: PollDeadlineIssue?,
     onSelect: (PollDeadlineSelection) -> Unit,
@@ -332,15 +335,14 @@ private fun PollDeadlineChoices(
         )
     }
     if (selection.customSelected) {
-        OutlinedTextField(
-            value = selection.customValue,
-            onValueChange = { onSelect(selection.copy(customValue = it)) },
+        WhiteNoiseTextField(
+            state = customDuration,
             label = { Text(stringResource(R.string.poll_custom_duration)) },
             modifier = Modifier.fillMaxWidth().testTag("poll-custom-duration"),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             enabled = enabled,
-            isError = issue != null,
+            errorMessage = if (issue != null) stringResource(R.string.poll_custom_duration_error) else null,
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

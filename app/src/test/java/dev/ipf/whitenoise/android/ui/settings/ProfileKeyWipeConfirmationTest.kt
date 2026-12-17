@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -91,7 +93,7 @@ class ProfileKeyWipeConfirmationTest {
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
-                    ProfileKeyWipeConfirmationDialog(input = "", onInputChange = {}, onConfirm = {}, onDismiss = {})
+                    ProfileKeyWipeConfirmationDialog(input = remember { TextFieldState() }, onConfirm = {}, onDismiss = {})
                 }
             }
         }
