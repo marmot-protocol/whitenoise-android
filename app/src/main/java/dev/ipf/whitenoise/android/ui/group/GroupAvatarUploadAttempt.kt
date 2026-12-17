@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 
@@ -56,7 +57,7 @@ internal class GroupAvatarUploadAttempt(
      */
     suspend fun run(
         prepare: suspend () -> ImageUploadDraft,
-        upload: suspend (ImageUploadDraft) -> String,
+        upload: suspend (ImageUploadDraft) -> String?,
         publish: suspend (String) -> Boolean,
         finished: () -> Unit = {},
     ): Boolean {
@@ -74,7 +75,7 @@ internal class GroupAvatarUploadAttempt(
     /** Runs the stages in order, wrapping any failure with the stage and its elapsed time. */
     private suspend fun runStages(
         prepare: suspend () -> ImageUploadDraft,
-        upload: suspend (ImageUploadDraft) -> String,
+        upload: suspend (ImageUploadDraft) -> String?,
         publish: suspend (String) -> Boolean,
     ): Boolean {
         if (!isCurrent()) return false
@@ -85,7 +86,7 @@ internal class GroupAvatarUploadAttempt(
             if (!isCurrent()) return@runCatchingCancellable false
             stage = GroupAvatarUploadStage.Upload
             started = clockMillis()
-            val uploaded = upload(draft)
+            val uploaded = upload(draft) ?: return@runCatchingCancellable false
             if (!isCurrent()) return@runCatchingCancellable false
             stage = GroupAvatarUploadStage.ValidateUrl
             started = clockMillis()
@@ -99,6 +100,17 @@ internal class GroupAvatarUploadAttempt(
         }
     }
 }
+
+/** Uploads [draft] on `marmotTransfer`, rechecking [isCurrent] once a transfer slot is acquired. */
+internal suspend fun WhiteNoiseAppState.uploadGroupAvatarIfCurrent(
+    accountRef: String,
+    draft: ImageUploadDraft,
+    isCurrent: () -> Boolean,
+): String? =
+    marmotTransfer {
+        if (!isCurrent()) return@marmotTransfer null
+        uploadProfileImage(accountRef, draft.plaintext, draft.mediaType, null)
+    }
 
 /** The failure title: preparation failures blame the image, every later stage blames the upload. */
 internal fun groupAvatarFailureTitle(stage: GroupAvatarUploadStage?): Int =

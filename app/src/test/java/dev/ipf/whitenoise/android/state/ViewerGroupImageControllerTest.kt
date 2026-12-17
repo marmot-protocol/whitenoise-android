@@ -37,6 +37,7 @@ class ViewerGroupImageControllerTest {
                         activeAccountRef = ACCOUNT,
                         initialMarmotRuntime = AppMarmotRuntime("test", native.proxy()),
                         marmotIoDispatcher = StandardTestDispatcher(testScheduler),
+                        marmotTransferDispatcher = StandardTestDispatcher(testScheduler),
                     )
                 val controller = ConversationController(state, native.group, conversationTimelineMemberSnapshot())
                 val draft = ImageUploadDraft(PICTURE, "image/jpeg", null, "20x20", null)
@@ -79,6 +80,7 @@ class ViewerGroupImageControllerTest {
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("test", native.proxy()),
                     marmotIoDispatcher = StandardTestDispatcher(testScheduler),
+                    marmotTransferDispatcher = StandardTestDispatcher(testScheduler),
                 )
             val controller = ConversationController(state, native.group, conversationTimelineMemberSnapshot())
             val draft = ImageUploadDraft(PICTURE, "image/jpeg", null, "20x20", null)

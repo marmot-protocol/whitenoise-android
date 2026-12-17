@@ -200,6 +200,7 @@ class ForwardDiagnosticsProductionPathTest {
         }
     }
 
+    /** Builds a single-account `WhiteNoiseAppState` sharing [ioDispatcher] across short IO and transfer lanes. */
     private fun appState(ioDispatcher: CoroutineDispatcher = Dispatchers.IO): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -208,6 +209,7 @@ class ForwardDiagnosticsProductionPathTest {
             accounts = listOf(account()),
             activeAccountRef = ACCOUNT,
             marmotIoDispatcher = ioDispatcher,
+            marmotTransferDispatcher = ioDispatcher,
         ).also { state ->
             fixtureState = state
             WhiteNoiseAppState::class.java

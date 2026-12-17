@@ -158,7 +158,7 @@ internal suspend fun ConversationController.performMediaUpload(
                             } else {
                                 mediaUploader?.invoke(account, group.groupIdHex, request)
                                     ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
-                                        appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
+                                        appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
                                             uploadComposerMediaWithToken(
                                                 account,
                                                 group.groupIdHex,
