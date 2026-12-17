@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -70,6 +72,8 @@ internal fun ConfigureReactionsSheet(
     onDismiss: () -> Unit,
     onApply: (List<String>) -> Unit,
     onPickSlot: (Int, List<String>) -> Unit,
+    doubleTapReaction: String? = null,
+    onDoubleTapChange: (String?) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
@@ -91,51 +95,24 @@ internal fun ConfigureReactionsSheet(
                     stringResource(R.string.configure_reactions_guidance),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                ) {
-                    draft.forEachIndexed { index, emoji ->
-                        if (index < RecentEmojiList.QuickLimit) {
-                            ReactionSlot(
-                                index = index,
-                                emoji = emoji,
-                                onClick = {
-                                    terminal.close(
-                                        index to draft,
-                                    ) { (slot, choices) -> onPickSlot(slot, choices) }
-                                },
-                            )
-                        } else {
-                            OptionalReactionSlot(
-                                index = index,
-                                emoji = emoji,
-                                onReplace = {
-                                    terminal.close(
-                                        index to draft,
-                                    ) { (slot, choices) -> onPickSlot(slot, choices) }
-                                },
-                                onRemove = { draft = RecentEmojiList.withoutQuickChoiceAt(draft, index) },
-                            )
-                        }
-                    }
-                    if (draft.size < RecentEmojiList.QuickMaximum) {
-                        AddReactionSlot(
-                            onClick = {
-                                terminal.close(
-                                    draft.size to draft,
-                                ) { (slot, choices) -> onPickSlot(slot, choices) }
-                            },
-                        )
-                    }
-                }
+                ReactionSlots(
+                    draft = draft,
+                    pick = { index -> terminal.close(index to draft) { (slot, choices) -> onPickSlot(slot, choices) } },
+                    remove = { slot ->
+                        draft = RecentEmojiList.withoutQuickChoiceAt(draft, slot)
+                        if (doubleTapReaction != null && doubleTapReaction !in draft) onDoubleTapChange(null)
+                    },
+                )
+                DoubleTapReactionMenu(draft, doubleTapReaction?.takeIf { it in draft }, onDoubleTapChange)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
                 ) {
                     TextButton(
-                        onClick = { draft = RecentEmojiList.DefaultQuickChoices },
+                        onClick = {
+                            draft = RecentEmojiList.DefaultQuickChoices
+                            onDoubleTapChange(null)
+                        },
                         modifier = Modifier.weight(1f).heightIn(min = ConfigureReactionsButtonHeight),
                     ) {
                         Text(stringResource(R.string.reset))
@@ -146,6 +123,84 @@ internal fun ConfigureReactionsSheet(
                 }
             }
         }
+    }
+}
+
+/** Preserves the six standard slots and exposes remove only on optional slots. */
+@Composable
+private fun ReactionSlots(
+    draft: List<String>,
+    pick: (Int) -> Unit,
+    remove: (Int) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        draft.forEachIndexed { index, emoji ->
+            if (index < RecentEmojiList.QuickLimit) {
+                ReactionSlot(
+                    index = index,
+                    emoji = emoji,
+                    onClick = { pick(index) },
+                )
+            } else {
+                OptionalReactionSlot(
+                    index = index,
+                    emoji = emoji,
+                    onReplace = { pick(index) },
+                    onRemove = { remove(index) },
+                )
+            }
+        }
+        if (draft.size < RecentEmojiList.QuickMaximum) {
+            AddReactionSlot(onClick = { pick(draft.size) })
+        }
+    }
+}
+
+/** Chooses a shortcut without changing the reaction bar order or sending a reaction. */
+@Composable
+private fun DoubleTapReactionMenu(
+    choices: List<String>,
+    selected: String?,
+    onChange: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val off = stringResource(R.string.gestures_off)
+    Box(Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.double_tap_reaction),
+                modifier = Modifier.weight(1f).padding(end = WhiteNoiseSpacing.Related),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (selected == null) {
+                Text(off)
+            } else {
+                val label = emojiPlainLabel(selected)
+                EmojiGlyph(selected, modifier = Modifier.clearAndSetSemantics { contentDescription = label })
+            }
+        }
+        WhiteNoiseDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            items =
+                buildList {
+                    add(WhiteNoiseMenuItem(label = off, onClick = { onChange(null) }, selected = selected == null))
+                    choices.forEach { emoji ->
+                        add(
+                            WhiteNoiseMenuItem(
+                                label = emoji,
+                                onClick = { onChange(emoji) },
+                                selected = selected == emoji,
+                                emojiLabel = true,
+                            ),
+                        )
+                    }
+                },
+        )
     }
 }
 

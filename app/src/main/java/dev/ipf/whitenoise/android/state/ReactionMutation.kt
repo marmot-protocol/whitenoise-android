@@ -25,10 +25,11 @@ internal data class OptimisticReactionChange(
     val add: Boolean,
 )
 
-/** Latest optimistic intent for one message and emoji. */
+/** Keep the target check and desired state from the same tap, even when another caller drains it. */
 internal data class ReactionIntentSnapshot(
     val desiredMine: Boolean,
     val revision: Long,
+    val owner: ReactionMutationTarget,
 )
 
 /** Result of submitting a reaction intent; only the first caller drains the shared state. */
@@ -41,31 +42,22 @@ internal data class ReactionIntentSubmission(
  * caller owns native convergence; later callers update the intent and return immediately.
  */
 internal class ReactionIntentConflator {
-    private data class State(
-        var desiredMine: Boolean,
-        var revision: Long,
-    )
+    private val states = mutableMapOf<Pair<String, String>, ReactionIntentSnapshot>()
 
-    private val states = mutableMapOf<Pair<String, String>, State>()
-
-    /** Publishes [desiredMine] and reports whether this caller must start the drain loop. */
+    /** Publishes the newest tap with its own availability check. Only the first caller drains the key. */
     fun submit(
         key: Pair<String, String>,
         desiredMine: Boolean,
+        owner: ReactionMutationTarget,
     ): ReactionIntentSubmission =
         synchronized(states) {
-            val shouldDrain = key !in states
-            val state = states.getOrPut(key) { State(desiredMine, revision = 0L) }
-            state.desiredMine = desiredMine
-            state.revision += 1L
-            ReactionIntentSubmission(shouldDrain)
+            val previous = states[key]
+            states[key] = ReactionIntentSnapshot(desiredMine, (previous?.revision ?: 0L) + 1L, owner)
+            ReactionIntentSubmission(shouldDrain = previous == null)
         }
 
     /** Returns the newest intent while the key has an active drain owner. */
-    fun latest(key: Pair<String, String>): ReactionIntentSnapshot? =
-        synchronized(states) {
-            states[key]?.let { ReactionIntentSnapshot(it.desiredMine, it.revision) }
-        }
+    fun latest(key: Pair<String, String>): ReactionIntentSnapshot? = synchronized(states) { states[key] }
 
     /** Finishes only when no newer tap superseded [revision]. */
     fun finishIfCurrent(
@@ -107,7 +99,7 @@ internal suspend fun drainReactionIntent(
     conflator: ReactionIntentConflator,
     initialMine: Boolean,
     settleDelayMillis: Long = 150L,
-    commit: suspend (desiredMine: Boolean) -> Unit,
+    commit: suspend (ReactionIntentSnapshot) -> Unit,
 ): ReactionIntentDrainOutcome =
     try {
         drainReactionIntentLoop(key, conflator, initialMine, settleDelayMillis, commit)
@@ -122,7 +114,7 @@ private suspend fun drainReactionIntentLoop(
     conflator: ReactionIntentConflator,
     initialMine: Boolean,
     settleDelayMillis: Long,
-    commit: suspend (desiredMine: Boolean) -> Unit,
+    commit: suspend (ReactionIntentSnapshot) -> Unit,
 ): ReactionIntentDrainOutcome {
     var committedMine = initialMine
     var mutated = false
@@ -136,7 +128,7 @@ private suspend fun drainReactionIntentLoop(
         } else {
             var supersededFailure = false
             if (intent.desiredMine != committedMine) {
-                val failure = runReactionIntentCommit(intent.desiredMine, commit).exceptionOrNull()
+                val failure = runReactionIntentCommit(intent, commit).exceptionOrNull()
                 if (failure == null) {
                     committedMine = intent.desiredMine
                     mutated = true
@@ -161,11 +153,11 @@ private suspend fun drainReactionIntentLoop(
 /** Converts a native reaction failure to a value while preserving structured cancellation. */
 @Suppress("TooGenericExceptionCaught")
 private suspend fun runReactionIntentCommit(
-    desiredMine: Boolean,
-    commit: suspend (desiredMine: Boolean) -> Unit,
+    intent: ReactionIntentSnapshot,
+    commit: suspend (ReactionIntentSnapshot) -> Unit,
 ): Result<Unit> =
     try {
-        commit(desiredMine)
+        commit(intent)
         Result.success(Unit)
     } catch (cancel: CancellationException) {
         throw cancel

@@ -491,6 +491,7 @@
     <string name="open_emoji_picker">Открыть выбор эмодзи</string>
     <string name="show_keyboard">Показать клавиатуру</string>
     <string name="emoji_backspace">Удалить эмодзи</string>
+    <string name="double_tap_reaction">Реакция на двойное нажатие</string>
     <string name="configure_reactions">Настроить реакции</string>
     <string name="configure_reactions_guidance">Нажмите на эмодзи, чтобы заменить его.</string>
     <string name="reset">Сбросить</string>

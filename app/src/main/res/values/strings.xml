@@ -584,6 +584,7 @@
     <string name="open_emoji_picker">Open emoji picker</string>
     <string name="show_keyboard">Show keyboard</string>
     <string name="emoji_backspace">Delete emoji</string>
+    <string name="double_tap_reaction">Double-tap reaction</string>
     <string name="configure_reactions">Configure reactions</string>
     <string name="configure_reactions_guidance">Tap an emoji to replace it.</string>
     <string name="reset">Reset</string>
