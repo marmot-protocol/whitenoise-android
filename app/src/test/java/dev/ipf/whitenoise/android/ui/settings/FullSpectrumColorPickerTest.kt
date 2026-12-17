@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsSelected
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +31,25 @@ class FullSpectrumColorPickerTest {
     val composeRule = createComposeRule()
     private var latest: Long? = null
     private val validity = mutableListOf<Boolean>()
+
+    /** The hex field sits on a group panel in both colour editors, away from the settings canvas. */
+    @Test fun panelRestoresTheSharedFieldFill() {
+        var panelFieldColor: Color? = null
+        composeRule.setUiOtherContent(darkTheme = false) {
+            SettingsScaffold(title = "Colors", onBack = {}) {
+                val canvasFieldColor = LocalWhiteNoiseTextFieldContainerColor.current
+                SettingsGroup {
+                    row("picker") { context ->
+                        SettingsGroupPanel(context) {
+                            assertEquals(context.containerColor, canvasFieldColor)
+                            panelFieldColor = LocalWhiteNoiseTextFieldContainerColor.current
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { assertEquals(Color.Unspecified, panelFieldColor) }
+    }
 
     /** A preset swatch reports its colour, marks itself selected and rewrites the hex field. */
     @Test fun presetSwatchSelectsAndFillsHex() {
