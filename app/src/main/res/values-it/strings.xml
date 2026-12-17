@@ -467,6 +467,7 @@
     <string name="open_emoji_picker">Apri selettore emoji</string>
     <string name="show_keyboard">Mostra tastiera</string>
     <string name="emoji_backspace">Elimina emoji</string>
+    <string name="double_tap_reaction">Reazione al doppio tocco</string>
     <string name="configure_reactions">Configura reazioni</string>
     <string name="configure_reactions_guidance">Tocca un emoji per sostituirlo.</string>
     <string name="reset">Ripristina</string>
@@ -953,7 +954,8 @@
     <string name="sole_admin_transfer_hint">Sei l’unico admin. Trasferisci l’admin per uscire o dimetterti.</string>
     <string name="sole_admin_leave_blocked_title">Trasferisci prima l’admin</string>
     <string name="sole_admin_leave_blocked_message">Sei l’unico admin di questo gruppo. Trasferisci l’admin a un altro membro prima di uscire.</string>
-    <string name="transfer_admin_picker_subtitle">Scegli un membro da rendere admin. Ti dimetterai subito.</string>
+    <string name="transfer_admin_picker_title">Scegli un admin</string>
+    <string name="transfer_admin_picker_subtitle">Dopo la conferma non sarai più admin.</string>
     <string name="transfer_admin_no_candidates">Nessun altro membro a cui trasferire l’admin.</string>
     <string name="toast_couldnt_load_mls_state">Impossibile caricare lo stato MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Impossibile caricare le informazioni di consegna push</string>
@@ -1517,9 +1519,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Chiavi di invito sui relay che permettono ad altri di aggiungerti ai gruppi.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Puoi riaccedere con la stessa chiave, ma gruppi, messaggi e media passati non saranno più su questo dispositivo. Per rientrare nei gruppi servono nuovi inviti.</string>
     <string name="sign_out_and_wipe_sheet_intro">Rimuove definitivamente questo account da questo dispositivo.</string>
-    <string name="sign_out_sheet_changes_body">Le notifiche si interrompono e i dati temporanei vengono cancellati. Facoltativamente rimuovi dai relay le tue chiavi di invito pubblicate.</string>
+    <string name="sign_out_sheet_changes_body">Le notifiche si interrompono, i dati temporanei vengono cancellati e i messaggi vocali non inviati vengono eliminati. Facoltativamente rimuovi dai relay le tue chiavi di invito pubblicate.</string>
     <string name="sign_out_sheet_changes_heading">Cosa cambia</string>
-    <string name="sign_out_sheet_stays_body">Gruppi, cronologia e bozze restano. L’identità resta nel portachiavi del dispositivo, così puoi riaccedere dal selettore account.</string>
+    <string name="sign_out_sheet_stays_body">Gruppi, cronologia e bozze di testo restano. L’identità resta nel portachiavi del dispositivo, così puoi riaccedere dal selettore account.</string>
     <string name="sign_out_sheet_stays_heading">Resta su questo dispositivo</string>
     <string name="toast_signed_out_and_wiped">Account cancellato da questo dispositivo</string>
     <string name="toast_couldnt_wipe_account">Impossibile cancellare l\'account</string>
@@ -1610,7 +1612,7 @@
     <string name="disappearing_1_hour">1 ora</string>
     <string name="disappearing_5_minutes">5 minuti</string>
     <string name="disappearing_30_seconds">30 secondi</string>
-    <string name="disappearing_explainer">I messaggi ricevuti non letti avviano il timer quando li leggi. Gli altri nuovi messaggi vengono eliminati definitivamente per tutti dopo la durata scelta.</string>
+    <string name="disappearing_offline_notice">Se qualcuno resta offline dall’invio di un messaggio fino alla scadenza del suo timer, potrebbe non riceverlo.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d secondo</item>
         <item quantity="other">%d secondi</item>
@@ -2960,12 +2962,7 @@
     <string name="first_run_instant_setup">Puoi già chattare. Sì, tutto qui.</string>
     <string name="first_run_quick_tour">Fai un breve tour</string>
     <string name="first_run_learn_title">Messaggi privati senza complicazioni</string>
-    <string name="first_run_learn_intro">Chatta con gli amici o crea un gruppo. I tuoi messaggi sono protetti dalla crittografia end-to-end. Non servono né numero di telefono né email.</string>
     <string name="learn_example_coffee">Prenoto un tavolo per noi.</string>
-    <string name="first_run_learn_share">Mostra il tuo codice QR o invia il link al tuo profilo. Così i tuoi amici possono scriverti senza conoscere il tuo numero di telefono.</string>
-    <string name="first_run_learn_find">Tocca «Trova persone» nella schermata iniziale per scansionare un codice QR, incollare un link o cercare per nome.</string>
-    <string name="first_run_learn_groups">Organizzi una festa a sorpresa? Tocca «Nuovo gruppo» e scegli chi invitare. Solo i membri del gruppo possono leggere i messaggi.</string>
-    <string name="first_run_learn_actions">%1$s per rispondere. Tieni premuto per reagire.</string>
     <string name="first_run_change_name">Cambia nome</string>
     <string name="first_run_find_people">Trova persone</string>
     <string name="first_run_share_contact">Condividi il tuo contatto</string>

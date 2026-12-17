@@ -21,7 +21,11 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
         if (!ownsNotificationDeliveryMode(owner)) return@withLock
         previous.forEach { (account, settings) ->
             if (!ownsNotificationDeliveryMode(owner)) return@withLock
-            if (settings.nativePushEnabled && account in pushTokenStore.pendingNativePushOff()) return@forEach
+            val blockedByPendingOff =
+                settings.nativePushEnabled &&
+                    withContext(pushWakeStorageDispatcher) { account in pushTokenStore.pendingNativePushOff() }
+            if (!ownsNotificationDeliveryMode(owner)) return@withLock
+            if (blockedByPendingOff) return@forEach
             val restored =
                 runCatchingCancellable {
                     withContext(Dispatchers.IO) {

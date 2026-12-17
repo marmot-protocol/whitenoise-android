@@ -36,6 +36,22 @@
         "test_ids": [
           "MSG-005"
         ]
+      },
+      {
+        "surface": "ReactionSlots",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+        "anchor": "fun ReactionSlots(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "DoubleTapReactionMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+        "anchor": "fun DoubleTapReactionMenu(",
+        "test_ids": [
+          "MSG-005"
+        ]
       }
     ],
     "settings_controls": [
@@ -93,6 +109,22 @@
         "anchor": "R.string.reset",
         "test_ids": [
           "MSG-001"
+        ]
+      },
+      {
+        "surface": "string:double_tap_reaction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+        "anchor": "R.string.double_tap_reaction",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
+        "surface": "string:gestures_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ConfigureReactionsSheet.kt",
+        "anchor": "R.string.gestures_off",
+        "test_ids": [
+          "MSG-005"
         ]
       }
     ],

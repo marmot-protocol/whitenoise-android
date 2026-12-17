@@ -8,6 +8,17 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
+/** Publish the applied roster for other screens and request the members' display profiles. */
+internal fun cacheAppliedGroupMembers(
+    appState: WhiteNoiseAppState,
+    account: String,
+    groupIdHex: String,
+    members: List<AppGroupMemberRecordFfi>,
+) {
+    appState.cacheGroupMemberSnapshot(account, groupIdHex, members)
+    appState.requestProfiles(members.map { it.memberIdHex })
+}
+
 /** Invalidates authoritative roster state while retaining display-only continuity; false when nothing was held. */
 internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): Boolean {
     val hasSnapshot =
@@ -21,6 +32,7 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
         presentationMembersByGroup =
             presentationMembersByGroup +
             (groupIdHex to chatListMemberPresentation(members, activeAccountIdHex))
+        memberSnapshotEvictions.forEach { it(groupIdHex, members) }
         memberCacheByGroup = memberCacheByGroup - groupIdHex
     }
     memberCacheLifetime.advance()

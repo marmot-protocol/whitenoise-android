@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import java.io.ByteArrayOutputStream
 
 internal const val GROUP_EMOJI_IMAGE_SIZE_PX = 512
+
 internal const val GROUP_EMOJI_IMAGE_MAX_SELECTION = 2
 
 internal sealed class GroupEmojiImageException : Exception() {

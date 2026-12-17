@@ -121,11 +121,8 @@ class TtsHistorySession internal constructor(
         }
         pending.invalidate()
         conversation =
-            TtsConversationSource(
-                accountRef = sourceAccount,
-                groupIdHex = sourceGroup,
-                sessionId = sessionId,
-            ).also { mutableConversationSource.value = it }
+            TtsConversationSource(sourceAccount, sourceGroup, sessionId)
+                .also { mutableConversationSource.value = it }
         val tail =
             resolveInitialLiveTail(
                 pager = resolvePager(sourceAccount, sourceGroup),
@@ -311,15 +308,10 @@ class TtsHistorySession internal constructor(
         TtsHistoryNavigation(
             conversation = { conversation },
             beforeNavigate = {
-                if (_edgeState.value is TtsHistoryEdgeState.Loading) {
-                    if (pending.targetSeek) {
-                        cancelPendingSeek()
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    true
+                when {
+                    _edgeState.value !is TtsHistoryEdgeState.Loading -> true
+                    pending.targetSeek -> true.also { cancelPendingSeek() }
+                    else -> false
                 }
             },
             startEdgeLoad = ::startEdgeLoad,

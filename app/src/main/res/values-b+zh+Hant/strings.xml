@@ -452,6 +452,7 @@
     <string name="open_emoji_picker">開啟表情符號選擇器</string>
     <string name="show_keyboard">顯示鍵盤</string>
     <string name="emoji_backspace">刪除表情符號</string>
+    <string name="double_tap_reaction">點兩下回應</string>
     <string name="configure_reactions">設定回應</string>
     <string name="configure_reactions_guidance">點按表情符號即可替換。</string>
     <string name="reset">重設</string>
@@ -933,7 +934,8 @@
     <string name="sole_admin_transfer_hint">你是唯一的管理員。請先轉讓管理員才能離開或卸任。</string>
     <string name="sole_admin_leave_blocked_title">請先轉讓管理員</string>
     <string name="sole_admin_leave_blocked_message">你是該群組的唯一管理員。離開前請先把管理員轉讓給其他成員。</string>
-    <string name="transfer_admin_picker_subtitle">選擇一名成員設為管理員。你將立即卸任。</string>
+    <string name="transfer_admin_picker_title">選擇管理員</string>
+    <string name="transfer_admin_picker_subtitle">確認後，你將卸任管理員。</string>
     <string name="transfer_admin_no_candidates">沒有其他成員可以轉讓管理員。</string>
     <string name="toast_couldnt_load_mls_state">無法載入 MLS 狀態</string>
     <string name="toast_couldnt_load_push_debug_info">無法載入推播送達資訊</string>
@@ -1483,9 +1485,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中繼上讓他人把你加入群組的邀請金鑰。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一把金鑰重新登入，但過往群組、訊息和媒體將從此裝置消失。重新加入群組需要新的邀請。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久從此裝置移除該帳戶。</string>
-    <string name="sign_out_sheet_changes_body">通知會停止，暫存資料會被清除。你也可以選擇從中繼移除已發布的邀請金鑰。</string>
+    <string name="sign_out_sheet_changes_body">通知會停止，暫存資料會被清除，未傳送的語音訊息會被刪除。你也可以選擇從中繼移除已發布的邀請金鑰。</string>
     <string name="sign_out_sheet_changes_heading">將發生的變化</string>
-    <string name="sign_out_sheet_stays_body">群組、歷史紀錄和草稿會保留。身分仍在裝置鑰匙圈中，因此可從帳戶選擇器重新登入。</string>
+    <string name="sign_out_sheet_stays_body">群組、歷史紀錄和文字草稿會保留。身分仍在裝置鑰匙圈中，因此可從帳戶選擇器重新登入。</string>
     <string name="sign_out_sheet_stays_heading">保留在本裝置上</string>
     <string name="toast_signed_out_and_wiped">帳戶已從本裝置清除</string>
     <string name="toast_couldnt_wipe_account">無法清除帳戶</string>
@@ -1570,7 +1572,7 @@
     <string name="disappearing_1_hour">1 小時</string>
     <string name="disappearing_5_minutes">5 分鐘</string>
     <string name="disappearing_30_seconds">30 秒</string>
-    <string name="disappearing_explainer">未讀的已接收訊息會在你閱讀時開始計時。其他新訊息會在你設定的時長後對所有人永久刪除。</string>
+    <string name="disappearing_offline_notice">如果有人從訊息傳送起一直離線到計時結束，可能會錯過這則訊息。</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="other">%d 秒</item>
     </plurals>
@@ -2897,12 +2899,7 @@
     <string name="first_run_instant_setup">可以聊天了。沒錯，就是這麼快。</string>
     <string name="first_run_quick_tour">快速導覽</string>
     <string name="first_run_learn_title">輕鬆私聊</string>
-    <string name="first_run_learn_intro">和朋友聊天或建立群組。訊息採用端對端加密，不需要電話號碼或電子郵件地址。</string>
     <string name="learn_example_coffee">我先去佔位子。</string>
-    <string name="first_run_learn_share">向朋友出示你的 QR 碼，或傳送你的個人檔案連結。朋友不用知道你的手機號碼，也能傳訊息給你。</string>
-    <string name="first_run_learn_find">在歡迎畫面點選「尋找聯絡人」，即可掃描 QR 碼、貼上連結或依姓名搜尋。</string>
-    <string name="first_run_learn_groups">想辦一場驚喜派對嗎？點選「新增群組」，選擇想邀請的人。只有群組成員能看到群組裡的訊息。</string>
-    <string name="first_run_learn_actions">%1$s即可回覆，長按即可加上表情回應。</string>
     <string name="first_run_change_name">修改名稱</string>
     <string name="first_run_find_people">尋找聯絡人</string>
     <string name="first_run_share_contact">分享你的聯絡方式</string>

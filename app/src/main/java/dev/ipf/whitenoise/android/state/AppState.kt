@@ -2369,7 +2369,7 @@ class WhiteNoiseAppState private constructor(
         onAutomaticNotQueued: (() -> Unit)? = null,
     ) {
         if (priority == AttachmentDownloadPriority.Interactive) {
-            attachmentDownloadIntents.setInteractive(request, interactive = true)
+            attachmentDownloadIntents.armInteractive(request)
             downloads.attachmentDownloadGate.promote(request.cacheKey())
         } else if (attachmentDownloadIntents.isAutomaticSuppressed(request)) {
             onAutomaticNotQueued?.invoke()
@@ -3847,13 +3847,13 @@ class WhiteNoiseAppState private constructor(
                         if (retireSession) retainRemotePreviewConsent(successfulAccounts)
                     }
                 }
-            refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
-                retainProfileAlertsForAccounts(successfulAccounts) {
-                    accountListLifetime.isCurrent(retainedAccountGeneration)
+            val residueFailure =
+                refreshedAccountsResult.getOrNull()?.let { refreshed ->
+                    retainPostWipeAccountState(refreshed, wipedRef, retainedAccountGeneration)
                 }
-            }
             refreshAccountUnreadCounts(refreshedAccounts)
-            val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure, editorFailure))
+            val completion =
+                AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure, editorFailure, residueFailure))
             if (!retireSession) return completion
             val next = nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)
             activeAccountRef = next

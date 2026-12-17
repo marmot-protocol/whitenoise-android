@@ -1640,9 +1640,10 @@
     "reactions-configure-reset-back": {
       "suite": "reactions",
       "manual_ids": [
-        "MSG-001"
+        "MSG-001",
+        "MSG-005"
       ],
-      "assertions": "The quick-reaction configuration reset-back path cancels without reacting to or deleting the original message.",
+      "assertions": "Reset shows the default double-tap choices. Back dismisses the menu, then closes the editor without reacting to or deleting the original message.",
       "postcondition": "none"
     },
     "reactions-configure-rotation": {

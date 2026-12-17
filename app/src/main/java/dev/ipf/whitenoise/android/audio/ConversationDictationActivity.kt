@@ -14,20 +14,22 @@ internal enum class ConversationDictationActivity {
 internal fun ConversationDictationController.chatListActivity(
     accountRef: String,
     groupIdHex: String,
-): ConversationDictationActivity? {
-    if (!isOwnedBy(accountRef, groupIdHex)) return null
-    return when (state) {
-        is ConversationDictationState.Starting,
-        is ConversationDictationState.Listening,
-        is ConversationDictationState.Processing,
-        ->
-            when {
-                captureInProgress -> ConversationDictationActivity.Listening
-                deliveryInProgress -> null
-                else -> ConversationDictationActivity.Transcribing
-            }
-        is ConversationDictationState.ProviderActivityActive -> ConversationDictationActivity.Listening
-        // Provider checks and pending launches have not opened capture yet.
-        else -> null
+): ConversationDictationActivity? =
+    if (!isOwnedBy(accountRef, groupIdHex)) {
+        null
+    } else {
+        when (state) {
+            is ConversationDictationState.Starting,
+            is ConversationDictationState.Listening,
+            is ConversationDictationState.Processing,
+            ->
+                when {
+                    captureInProgress -> ConversationDictationActivity.Listening
+                    deliveryInProgress -> null
+                    else -> ConversationDictationActivity.Transcribing
+                }
+            is ConversationDictationState.ProviderActivityActive -> ConversationDictationActivity.Listening
+            // Provider checks and pending launches have not opened capture yet.
+            else -> null
+        }
     }
-}

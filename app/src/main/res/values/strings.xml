@@ -584,6 +584,7 @@
     <string name="open_emoji_picker">Open emoji picker</string>
     <string name="show_keyboard">Show keyboard</string>
     <string name="emoji_backspace">Delete emoji</string>
+    <string name="double_tap_reaction">Double-tap reaction</string>
     <string name="configure_reactions">Configure reactions</string>
     <string name="configure_reactions_guidance">Tap an emoji to replace it.</string>
     <string name="reset">Reset</string>
@@ -966,9 +967,9 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_and_wipe">Sign out &amp; wipe</string>
     <string name="sign_out_sheet_stays_heading">Stays on this device</string>
-    <string name="sign_out_sheet_stays_body">Groups, history and drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
+    <string name="sign_out_sheet_stays_body">Groups, history and text drafts stay. The identity stays in the device keychain, so you can sign back in from the account picker.</string>
     <string name="sign_out_sheet_changes_heading">What changes</string>
-    <string name="sign_out_sheet_changes_body">Notifications stop and temporary data is cleared. Optionally remove your published invitation keys from relays.</string>
+    <string name="sign_out_sheet_changes_body">Notifications stop, temporary data is cleared and unsent voice messages are deleted. Optionally remove your published invitation keys from relays.</string>
     <string name="sign_out_and_wipe_sheet_intro">Permanently removes this account from this device.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">What gets destroyed</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Messages and group encryption data.</string>
@@ -1283,7 +1284,8 @@
     <string name="sole_admin_transfer_hint">You\'re the only admin. Transfer admin to leave or step down.</string>
     <string name="sole_admin_leave_blocked_title">Transfer admin first</string>
     <string name="sole_admin_leave_blocked_message">You\'re the only admin of this group. Transfer admin to another member before you leave.</string>
-    <string name="transfer_admin_picker_subtitle">Pick a member to make admin. You\'ll step down right away.</string>
+    <string name="transfer_admin_picker_title">Choose an admin</string>
+    <string name="transfer_admin_picker_subtitle">You’ll step down when you confirm.</string>
     <string name="transfer_admin_no_candidates">No other members to transfer admin to.</string>
     <string name="toast_couldnt_load_mls_state">Couldn\'t load MLS state</string>
     <string name="toast_couldnt_load_push_debug_info">Couldn\'t load push delivery info</string>
@@ -1890,7 +1892,7 @@
     <string name="disappearing_1_hour">1 hour</string>
     <string name="disappearing_5_minutes">5 minutes</string>
     <string name="disappearing_30_seconds">30 seconds</string>
-    <string name="disappearing_explainer">New messages are deleted for everyone after this time. Unread messages start counting once read.</string>
+    <string name="disappearing_offline_notice">If someone stays offline from the time a message is sent until its timer runs out, they may miss it.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
@@ -3164,13 +3166,7 @@
     <string name="first_run_instant_setup">You’re ready to chat. Yes, already.</string>
     <string name="first_run_quick_tour">Take a quick tour</string>
     <string name="first_run_learn_title">Private messaging, made simple</string>
-    <string name="first_run_learn_intro">Chat with friends or start a group. Your messages are end-to-end encrypted. No phone number or email required.</string>
     <string name="learn_example_coffee">I’ll save us a table.</string>
-    <string name="first_run_learn_share">Show a friend your QR code or send them your profile link. They can message you without knowing your phone number.</string>
-    <string name="first_run_learn_find">Tap Find people on the welcome screen to scan a QR code, paste a link or search by name.</string>
-    <string name="first_run_learn_groups">Planning a surprise party? Tap New group and choose who to invite. Only group members can read the messages.</string>
-    <!-- %1$s is the localized Swipe right or Swipe left instruction. -->
-    <string name="first_run_learn_actions">%1$s to reply. Touch and hold to react.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_find_people">Find people</string>
     <string name="first_run_share_contact">Share your contact</string>

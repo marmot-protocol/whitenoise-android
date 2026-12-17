@@ -48,8 +48,8 @@ internal inline fun <T> tracedPagingSection(
 ): T {
     val cookie = pagingTraceCookies.incrementAndGet()
     Trace.beginAsyncSection(name, cookie)
-    try {
-        return block()
+    return try {
+        block()
     } finally {
         Trace.endAsyncSection(name, cookie)
     }

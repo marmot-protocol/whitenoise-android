@@ -284,6 +284,19 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         captureDetailsSubpage("chat_info.group_management", "group_management_member_light.png", admin = false)
     }
 
+    /** A member who cannot edit an active timer still reads its offline risk on the read-only row (#5408). */
+    @Test fun groupManagementMemberActiveTimerLight() {
+        renderGroupDetails(
+            group(admin = false).copy(disappearingMessageSecs = 86_400uL),
+            groupMembers(),
+            darkTheme = false,
+        )
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(app.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_management_member_active_timer_light.png")
+    }
+
     /** Full-viewport view of the Layer 2 Chat settings sub-page. */
     @Test fun chatSettingsLight() = captureDetailsSubpage("chat_info.chat_settings", "chat_settings_light.png")
 

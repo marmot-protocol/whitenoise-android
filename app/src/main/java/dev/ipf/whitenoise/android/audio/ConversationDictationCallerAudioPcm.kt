@@ -5,8 +5,11 @@ import kotlin.math.abs
 import kotlin.math.max
 
 private const val PCM16_BYTES_PER_FRAME = 2
+
 private const val PROGRESS_INTERVAL_MILLIS = 1_000L
+
 private const val BYTE_MASK = 0xFF
+
 private const val HIGH_BYTE_SHIFT = 8
 
 /** Privacy-safe running totals for one logical capture. */

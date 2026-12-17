@@ -1,0 +1,51 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LearnTopicRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "fun LearnTopicRow(",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "LearnTopicsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "fun LearnTopicsSheet(",
+        "test_ids": [
+          "SET-123"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.learn_all_topics",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "R.string.learn_all_topics",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_topic_current",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "R.string.learn_topic_current",
+        "test_ids": [
+          "SET-123"
+        ]
+      },
+      {
+        "surface": "R.string.learn_topic_seen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+        "anchor": "R.string.learn_topic_seen",
+        "test_ids": [
+          "SET-123"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

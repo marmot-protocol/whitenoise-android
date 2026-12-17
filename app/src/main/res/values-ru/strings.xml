@@ -491,6 +491,7 @@
     <string name="open_emoji_picker">Открыть выбор эмодзи</string>
     <string name="show_keyboard">Показать клавиатуру</string>
     <string name="emoji_backspace">Удалить эмодзи</string>
+    <string name="double_tap_reaction">Реакция на двойное нажатие</string>
     <string name="configure_reactions">Настроить реакции</string>
     <string name="configure_reactions_guidance">Нажмите на эмодзи, чтобы заменить его.</string>
     <string name="reset">Сбросить</string>
@@ -995,7 +996,8 @@
     <string name="sole_admin_transfer_hint">Вы единственный админ. Передайте админа, чтобы выйти или сложить полномочия.</string>
     <string name="sole_admin_leave_blocked_title">Сначала передайте админа</string>
     <string name="sole_admin_leave_blocked_message">Вы единственный админ этой группы. Передайте админа другому участнику, прежде чем выйти.</string>
-    <string name="transfer_admin_picker_subtitle">Выберите участника, которого сделать админом. Вы сразу сложите полномочия.</string>
+    <string name="transfer_admin_picker_title">Выберите админа</string>
+    <string name="transfer_admin_picker_subtitle">После подтверждения вы перестанете быть админом.</string>
     <string name="transfer_admin_no_candidates">Нет других участников для передачи админа.</string>
     <string name="toast_couldnt_load_mls_state">Не удалось загрузить состояние MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Не удалось загрузить сведения о доставке push</string>
@@ -1583,9 +1585,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Ключи приглашений на реле, позволяющие другим добавлять вас в группы.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Вы сможете снова войти с тем же ключом, но прежние группы, сообщения и медиа исчезнут с устройства. Для возвращения в группы нужны новые приглашения.</string>
     <string name="sign_out_and_wipe_sheet_intro">Безвозвратно удаляет этот аккаунт с устройства.</string>
-    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются. По желанию удалите с реле опубликованные ключи приглашений.</string>
+    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются, а неотправленные голосовые сообщения удаляются. По желанию удалите с реле опубликованные ключи приглашений.</string>
     <string name="sign_out_sheet_changes_heading">Что изменится</string>
-    <string name="sign_out_sheet_stays_body">Группы, история и черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
+    <string name="sign_out_sheet_stays_body">Группы, история и текстовые черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
     <string name="sign_out_sheet_stays_heading">Остаётся на этом устройстве</string>
     <string name="toast_signed_out_and_wiped">Аккаунт стёрт с этого устройства</string>
     <string name="toast_couldnt_wipe_account">Не удалось стереть аккаунт</string>
@@ -1688,7 +1690,7 @@
     <string name="disappearing_1_hour">1 час</string>
     <string name="disappearing_5_minutes">5 минут</string>
     <string name="disappearing_30_seconds">30 секунд</string>
-    <string name="disappearing_explainer">Таймер непрочитанных входящих сообщений запускается, когда вы их читаете. Остальные новые сообщения навсегда удаляются у всех по истечении выбранного срока.</string>
+    <string name="disappearing_offline_notice">Если человек не в сети с момента отправки сообщения до истечения его таймера, он может его не получить.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d сек.</item>
         <item quantity="few">%d сек.</item>
@@ -3078,12 +3080,7 @@
     <string name="first_run_instant_setup">Уже можно общаться. Да, так быстро.</string>
     <string name="first_run_quick_tour">Краткий обзор</string>
     <string name="first_run_learn_title">Личные сообщения без лишних хлопот</string>
-    <string name="first_run_learn_intro">Общайтесь с друзьями или создайте группу. Сообщения защищены сквозным шифрованием. Номер телефона и электронная почта не нужны.</string>
     <string name="learn_example_coffee">Займу нам столик.</string>
-    <string name="first_run_learn_share">Покажите другу свой QR-код или отправьте ссылку на профиль. Он сможет написать вам, даже если не знает ваш номер телефона.</string>
-    <string name="first_run_learn_find">Нажмите «Найти людей» на первом экране, чтобы отсканировать QR-код, вставить ссылку или найти человека по имени.</string>
-    <string name="first_run_learn_groups">Готовите вечеринку-сюрприз? Нажмите «Новая группа» и выберите, кого пригласить. Читать сообщения могут только участники группы.</string>
-    <string name="first_run_learn_actions">%1$s для ответа. Нажмите и удерживайте сообщение, чтобы поставить реакцию.</string>
     <string name="first_run_change_name">Изменить имя</string>
     <string name="first_run_find_people">Найти людей</string>
     <string name="first_run_share_contact">Поделиться контактом</string>

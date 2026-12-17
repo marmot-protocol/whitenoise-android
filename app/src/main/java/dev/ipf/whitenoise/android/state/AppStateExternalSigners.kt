@@ -453,10 +453,9 @@ internal suspend fun WhiteNoiseAppState.repairRemoteSigner(
 }
 
 /** MDK's account reference (its label) for [accountIdHex]; the hex itself when the account is not listed. */
-internal fun WhiteNoiseAppState.accountRefFor(accountIdHex: String): String {
-    val account = accounts.firstOrNull { it.accountIdHex == accountIdHex }
-    return account?.label ?: accountIdHex
-}
+internal fun WhiteNoiseAppState.accountRefFor(accountIdHex: String): String =
+    accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
+        ?: accountIdHex
 
 private const val REMOTE_SIGNER_ACCOUNTS_KEY = "remote_signer_accounts"
 
@@ -465,10 +464,10 @@ private const val REMOTE_SIGNER_ACCOUNTS_KEY = "remote_signer_accounts"
  * the account signs out, so this non-secret list keeps such an account from being taken for an Amber account after
  * a restart.
  */
-internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> {
-    val stored = preferences.getStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, null)
-    return stored.orEmpty()
-}
+internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> =
+    preferences
+        .getStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, null)
+        .orEmpty()
 
 /** Records whether [accountIdHex] signs with a remote signer; Amber sign-in clears the record durably. */
 internal fun WhiteNoiseAppState.rememberRemoteSignerAccount(
@@ -516,5 +515,49 @@ internal fun WhiteNoiseAppState.removeRemoteSignerAccounts(match: AccountResidue
             editor.putStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, HashSet(remaining))
         }
         check(editor.commit()) { "remote signer account cleanup not saved" }
+    }
+}
+
+/**
+ * In-memory signer selection held for one mounted setup session so returning from Amber's public-key prompt
+ * under App Lock = Immediately lets the user unlock and resume directly at proof-of-possession signing (#5126).
+ * Never persisted until the challenge signature verifies.
+ */
+internal class PendingAmberReconnectSelection {
+    @Volatile
+    private var selected: Selected? = null
+
+    private data class Selected(
+        val account: String,
+        val signerPackage: String,
+        val certificatePin: String,
+    )
+
+    /** Remembers the signer package and certificate pin chosen for [account]. */
+    fun remember(
+        account: String,
+        signerPackage: String,
+        certificatePin: String,
+    ) {
+        selected = Selected(account, signerPackage, certificatePin)
+    }
+
+    /** The remembered signer for [account] while its certificate verifies; forgets it when the check fails. */
+    fun matching(
+        account: String,
+        verifyCertificate: (signerPackage: String, expectedPin: String) -> Boolean,
+    ): String? {
+        val current = selected?.takeIf { it.account == account } ?: return null
+        return if (verifyCertificate(current.signerPackage, current.certificatePin)) {
+            current.signerPackage
+        } else {
+            selected = null
+            null
+        }
+    }
+
+    /** Forgets the remembered signer. */
+    fun clear() {
+        selected = null
     }
 }

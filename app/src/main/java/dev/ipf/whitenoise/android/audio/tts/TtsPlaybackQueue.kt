@@ -121,9 +121,7 @@ internal class TtsPlaybackQueue(
         if (_state.value !is TtsState.Preparing || _state.value.chunkCount != 0) {
             playbackSessionId = nextPlaybackSessionId++
         }
-        rangeTracker.clear()
-        bufferedCompletions.clear()
-        refreshAtNextBoundary = false
+        clearPlaybackBuffers()
         replaceMessages(messages)
         conversationMemberCount = messages.firstOrNull()?.conversationMemberCount
         lastSpokenSenderKey = null
@@ -223,9 +221,7 @@ internal class TtsPlaybackQueue(
     fun pauseParked() {
         val parked = _state.value as? TtsState.Preparing ?: return
         if (parked.retained !is TtsState.Speaking) return
-        edgeRequestGeneration = null
-        targetSeekGeneration = null
-        parkedTerminalGeneration = null
+        clearPendingRequests()
         pauseAt(currentIndex)
     }
 
@@ -243,10 +239,7 @@ internal class TtsPlaybackQueue(
             }
         playbackCallbacks.advance()
         if (stopEngineNow) stopEngine()
-        progress.clearSpokenPayloads()
-        rangeTracker.clear()
-        bufferedCompletions.clear()
-        refreshAtNextBoundary = false
+        clearPlaybackBuffers()
         currentIndex = chunkIndex
         nextEnqueueIndex = 0
         pendingResumeAnnouncement = null
@@ -398,9 +391,7 @@ internal class TtsPlaybackQueue(
                 ?: return TtsSeekResult.SentenceOutOfRange
         // An explicit seek supersedes any in-flight history-edge request. Its
         // eventual settlement must not move the freshly chosen cursor.
-        edgeRequestGeneration = null
-        targetSeekGeneration = null
-        parkedTerminalGeneration = null
+        clearPendingRequests()
         val crossedMessage = projection.messageIndexForChunk(currentIndex) != targetMessage
         val announcement = if (crossedMessage) SenderAnnouncement.Announce else SenderAnnouncement.Suppress
         if (_state.value is TtsState.Paused) {
@@ -464,12 +455,7 @@ internal class TtsPlaybackQueue(
             if (targetMessageIdHex == currentMessageId) SenderAnnouncement.Suppress else SenderAnnouncement.Announce
         if (current is TtsState.Paused) {
             currentIndex = targetChunk
-            pendingResumeAnnouncement =
-                when {
-                    announcement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
-                    pendingResumeAnnouncement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
-                    else -> SenderAnnouncement.Suppress
-                }
+            mergeResumeAnnouncement(announcement)
             publishPaused(targetChunk, error = null)
         } else {
             requeueFrom(targetChunk, announcement)
@@ -522,9 +508,7 @@ internal class TtsPlaybackQueue(
     fun settleEdgeRequest(settlement: TtsEdgeSettlement) {
         if (edgeRequestGeneration != generation) return
         val parked = parkedTerminalGeneration == generation
-        edgeRequestGeneration = null
-        targetSeekGeneration = null
-        parkedTerminalGeneration = null
+        clearPendingRequests()
         when (settlement) {
             TtsEdgeSettlement.RestartedWindow -> moveTo(0, announcementForTarget(0))
             TtsEdgeSettlement.CompletedSession -> completeThroughNavigation()
@@ -785,12 +769,7 @@ internal class TtsPlaybackQueue(
             // pending resume announcement.
             if (index == currentIndex) return
             currentIndex = index
-            pendingResumeAnnouncement =
-                when {
-                    announcement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
-                    pendingResumeAnnouncement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
-                    else -> SenderAnnouncement.Suppress
-                }
+            mergeResumeAnnouncement(announcement)
             publishPaused(index, error = null)
         } else {
             requeueFrom(index, announcement)
@@ -852,10 +831,7 @@ internal class TtsPlaybackQueue(
         if (hadEdgeRequest) edgeRequestGeneration = generation
         if (hadTargetSeek) targetSeekGeneration = generation
         stopEngine()
-        progress.clearSpokenPayloads()
-        rangeTracker.clear()
-        bufferedCompletions.clear()
-        refreshAtNextBoundary = false
+        clearPlaybackBuffers()
         currentIndex = index
         announceSenderForCurrentMessage = announcement == SenderAnnouncement.Announce
         senderAnnouncedAtMessageIndex =
@@ -872,6 +848,30 @@ internal class TtsPlaybackQueue(
         nextEnqueueIndex = currentIndex
         publishSpeaking(currentIndex)
         topUpEnqueuedChunks()
+    }
+
+    /** Drops pending edge, seek and parked terminal requests. */
+    private fun clearPendingRequests() {
+        edgeRequestGeneration = null
+        targetSeekGeneration = null
+        parkedTerminalGeneration = null
+    }
+
+    /** Drops spoken payloads, tracked ranges and buffered completions. */
+    private fun clearPlaybackBuffers() {
+        progress.clearSpokenPayloads()
+        rangeTracker.clear()
+        bufferedCompletions.clear()
+        refreshAtNextBoundary = false
+    }
+
+    /** Keeps a pending sender announcement if either request asked for one. */
+    private fun mergeResumeAnnouncement(announcement: SenderAnnouncement) {
+        val announce =
+            announcement == SenderAnnouncement.Announce ||
+                pendingResumeAnnouncement == SenderAnnouncement.Announce
+        pendingResumeAnnouncement =
+            if (announce) SenderAnnouncement.Announce else SenderAnnouncement.Suppress
     }
 
     /** Submits chunks up to `[currentIndex, currentIndex + TTS_ENQUEUE_LOOKAHEAD_CHUNKS)` in one rate batch. */

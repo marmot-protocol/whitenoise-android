@@ -77,7 +77,8 @@ class MediaAvDecodeService : Service() {
 
     /** Encode codec failures without letting one source's refusal become another source's result. */
     private fun decode(data: Bundle): Bundle {
-        val response = isolation(data)
+        // Collects only fixed isolation and debug denial diagnostics, without user media or account data.
+        val response = MediaDecodeReply.workerIsolationBundle(this, data.getString("canaryPath"))
         return try {
             execute(data, response)
         } catch (_: java.io.IOException) {
@@ -127,7 +128,9 @@ class MediaAvDecodeService : Service() {
                 }
                 val mode = Os.fcntlInt(input.fileDescriptor, OsConstants.F_GETFL, 0) and OsConstants.O_ACCMODE
                 if (mode != OsConstants.O_RDONLY) return result
-                result.putInt("inputWriteErrno", readOnlyErrno(input))
+                // Checks the selected descriptor write denial only for debug qualification; release builds do not
+                // write.
+                result.putInt("inputWriteErrno", MediaDecodeReply.readOnlyInputErrno(input))
                 NativeMediaEngine.ensureLoaded()
                 val handle = NativeMediaEngine.nativeOpen(input.fd, offset, length, edge, playbackColors)
                 if (handle <= 0L) return result
@@ -249,19 +252,6 @@ class MediaAvDecodeService : Service() {
         return null
     }
 
-    /** Collects only fixed isolation and debug denial diagnostics, without user media or account data. */
-    private fun isolation(data: Bundle): Bundle =
-        Bundle().apply {
-            putBoolean("isolated", Process.isIsolated())
-            val internet = checkSelfPermission(android.Manifest.permission.INTERNET)
-            putBoolean("internetGranted", internet == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            val app = application as dev.ipf.whitenoise.android.WhiteNoiseApplication
-            putBoolean("runtimeInitialized", app.initializedAppState() != null)
-            val errno = canaryErrno(data)
-            putInt("privateCanaryErrno", errno)
-            putBoolean("privateCanaryDenied", errno in setOf(OsConstants.EACCES, OsConstants.EPERM, OsConstants.ENOENT))
-        }
-
     /** Stops worker executors and terminates the disposable isolated process rather than reusing parser state. */
     override fun onDestroy() {
         codec.shutdownNow()
@@ -287,29 +277,6 @@ private fun playbackColorsFor(data: Bundle): Boolean? =
 /** Leave the final watchdog armed through receipt acknowledgment and process retirement. */
 private fun ScheduledExecutorService.armWatchdog(limit: Long): ScheduledFuture<*> =
     schedule({ Process.killProcess(Process.myPid()) }, limit, TimeUnit.MILLISECONDS)
-
-/** Checks the selected descriptor write denial only for debug qualification; release builds do not write. */
-private fun readOnlyErrno(input: ParcelFileDescriptor): Int {
-    if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
-    return try {
-        Os.write(input.fileDescriptor, byteArrayOf(0), 0, 1)
-        0
-    } catch (failure: android.system.ErrnoException) {
-        failure.errno
-    }
-}
-
-/** Tests only the fixed debug canary suffix and reports a bounded errno without disclosing file contents. */
-private fun canaryErrno(data: Bundle): Int {
-    val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-    if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-    return try {
-        Os.close(Os.open(path, OsConstants.O_RDONLY, 0))
-        0
-    } catch (failure: android.system.ErrnoException) {
-        failure.errno
-    }
-}
 
 /** Requires a real bounded selected file and an offset/length wholly inside that descriptor. */
 private fun validSelectedMediaRange(

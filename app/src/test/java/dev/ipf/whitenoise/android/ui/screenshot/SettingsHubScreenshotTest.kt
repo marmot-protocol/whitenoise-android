@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
@@ -33,11 +35,16 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
+import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REACT_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
+import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationDeliveryScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationSoundsScreen
 import dev.ipf.whitenoise.android.ui.settings.VoiceLanguageScreen
 import dev.ipf.whitenoise.android.ui.settings.VoiceNoteSettingsScreen
+import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -115,9 +122,11 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
             "learn_white_noise_amoled",
             ShotsLook.Amoled,
             afterCapture = {
-                advanceWalkthrough("Find someone", "learn_white_noise_connect_amoled")
-                advanceWalkthrough("Make a private group", "learn_white_noise_groups_amoled")
-                advanceWalkthrough("Reply or react", "learn_white_noise_actions_amoled")
+                advanceWalkthrough("Find your people")
+                advanceWalkthrough("Talk in groups")
+                advanceWalkthrough("Reply, react and more")
+                composeRule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performClick()
+                composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("I’ll save us a table.").assertExists()
                 composeRule.onNodeWithText("10:24", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("10:25", useUnmergedTree = true).assertExists()
@@ -144,27 +153,33 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Demo contact").assertDoesNotExist()
                 example.performTouchInput { swipeRight() }
                 composeRule.onNodeWithText("Demo contact").assertExists()
-                advanceWalkthrough("Chat across apps", "learn_white_noise_marmot_amoled")
+                composeRule.onNodeWithContentDescription("Close").performClick()
+                composeRule.mainClock.advanceTimeBy(600)
+                advanceWalkthrough("Send more than text")
+                composeRule.onNodeWithText("All topics").performClick()
+                composeRule.mainClock.advanceTimeBy(600)
+                composeRule
+                    .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
+                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)))
+                composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)).performClick()
+                composeRule.mainClock.advanceTimeBy(600)
+                composeRule.onNodeWithText("Built on Marmot").assertExists()
             },
         ) {
-            LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {})
+            LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
         }
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
     fun firstRunWalkthroughRtlLargeFont() =
         capture("learn_white_noise_rtl_large_font", ShotsLook.LargeRtl) {
-            LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {})
+            LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
         }
 
-    private fun advanceWalkthrough(
-        label: String,
-        snapshot: String,
-    ) {
-        composeRule.onNodeWithText("Next").performClick()
+    private fun advanceWalkthrough(title: String) {
+        composeRule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText(label).assertExists()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
+        composeRule.onNodeWithText(title).assertExists()
     }
 
     @Test fun soundsLight() = capture("notification_sounds_light") { NotificationSoundsScreen(it, {}) }

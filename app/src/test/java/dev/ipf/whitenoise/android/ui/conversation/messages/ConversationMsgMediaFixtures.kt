@@ -356,6 +356,7 @@ internal object ConversationMsgMediaFixtures {
         val readOnly: Boolean = false,
         val ttsHighlightPassage: TtsPassage? = null,
         val ttsReadAloudProgress: TtsReadAloudProgress? = null,
+        val quickReactionEmojis: List<String> = emptyList(),
     ) {
         @Composable
         fun Content() =
@@ -376,7 +377,7 @@ internal object ConversationMsgMediaFixtures {
                 onDragSelection = onDragSelection,
                 onDragSelectionEnd = onDragSelectionEnd,
                 onDragSelectionCancel = onDragSelectionCancel,
-                quickReactionEmojis = emptyList(),
+                quickReactionEmojis = quickReactionEmojis,
                 recentEmojis = emptyList(),
                 onEmojiUsed = {},
                 isActionMenuOpen = isActionMenuOpen,

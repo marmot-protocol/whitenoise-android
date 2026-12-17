@@ -106,12 +106,11 @@ internal class ConversationDictationForegroundService(
             if (isStaleCompletionCommand(intent, controller)) return Service.START_NOT_STICKY
             if (isDictationCommandBlockedByDeviceLock(this, intent)) return Service.START_NOT_STICKY
             when (intent.action) {
-                ACTION_CANCEL -> controller.cancel()
+                ACTION_CANCEL, ACTION_DISCARD_RECOVERY -> controller.cancel()
                 ACTION_PASTE -> controller.paste()
                 // Past the App Lock boundary the transcript stays in the draft instead of being sent.
                 ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else controller.paste()
                 ACTION_RETRY_AUDIO -> controller.retryRetainedAudioIfAvailable()
-                ACTION_DISCARD_RECOVERY -> controller.cancel()
             }
             // A completion received before the queued start must not promote stale controls
             // or open the microphone. Android posts foreground notifications asynchronously.
@@ -176,13 +175,8 @@ internal class ConversationDictationForegroundService(
             val callbackSession = sessionToken.substringAfterLast(':').toLongOrNull() ?: 0L
             conversationDictationDiagnostic("event=foreground_service_promoted callback_session=$callbackSession")
             true
-        } catch (_: SecurityException) {
-            conversationDictationDiagnostic("event=foreground_service_promotion_rejected type=SecurityException")
-            removeForegroundNotification(startId, satisfyStartDeadline)
-            controller.onDurableServiceStartFailed(sessionToken)
-            false
         } catch (error: RuntimeException) {
-            if (!error.isForegroundServiceStartRejection()) throw error
+            if (error !is SecurityException && !error.isForegroundServiceStartRejection()) throw error
             conversationDictationDiagnostic(
                 "event=foreground_service_promotion_rejected type=${error.javaClass.simpleName}",
             )
@@ -261,11 +255,8 @@ internal class ConversationDictationForegroundService(
             service.foreground.updateDictationNotification(
                 buildConversationDictationNotification(this, controller, ::actionIntent),
             )
-        } catch (_: SecurityException) {
-            controller.onDurableServiceDestroyed(sessionToken)
-            removeForegroundNotification()
         } catch (error: RuntimeException) {
-            if (!error.isForegroundServiceStartRejection()) throw error
+            if (error !is SecurityException && !error.isForegroundServiceStartRejection()) throw error
             controller.onDurableServiceDestroyed(sessionToken)
             removeForegroundNotification()
         }

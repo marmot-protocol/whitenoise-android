@@ -452,6 +452,7 @@
     <string name="open_emoji_picker">打开表情选择器</string>
     <string name="show_keyboard">显示键盘</string>
     <string name="emoji_backspace">删除表情</string>
+    <string name="double_tap_reaction">双击回应</string>
     <string name="configure_reactions">配置回应</string>
     <string name="configure_reactions_guidance">点按表情即可替换。</string>
     <string name="reset">重置</string>
@@ -933,7 +934,8 @@
     <string name="sole_admin_transfer_hint">你是唯一的管理员。请先转让管理员才能退出或卸任。</string>
     <string name="sole_admin_leave_blocked_title">请先转让管理员</string>
     <string name="sole_admin_leave_blocked_message">你是该群组的唯一管理员。退出前请先把管理员转让给其他成员。</string>
-    <string name="transfer_admin_picker_subtitle">选择一名成员设为管理员。你将立即卸任。</string>
+    <string name="transfer_admin_picker_title">选择管理员</string>
+    <string name="transfer_admin_picker_subtitle">确认后，你将卸任管理员。</string>
     <string name="transfer_admin_no_candidates">没有其他成员可以转让管理员。</string>
     <string name="toast_couldnt_load_mls_state">无法加载 MLS 状态</string>
     <string name="toast_couldnt_load_push_debug_info">无法加载推送送达信息</string>
@@ -1483,9 +1485,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中继上让他人把你加入群组的邀请密钥。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一密钥重新登录，但过往群组、消息和媒体将从此设备消失。重新加入群组需要新的邀请。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久从此设备移除该账户。</string>
-    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除。你也可以选择从中继移除已发布的邀请密钥。</string>
+    <string name="sign_out_sheet_changes_body">通知会停止，临时数据会被清除，未发送的语音消息会被删除。你也可以选择从中继移除已发布的邀请密钥。</string>
     <string name="sign_out_sheet_changes_heading">将发生的变化</string>
-    <string name="sign_out_sheet_stays_body">群组、历史记录和草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
+    <string name="sign_out_sheet_stays_body">群组、历史记录和文字草稿会保留。身份仍在设备钥匙串中，因此可从账户选择器重新登录。</string>
     <string name="sign_out_sheet_stays_heading">保留在本设备上</string>
     <string name="toast_signed_out_and_wiped">账户已从本设备清除</string>
     <string name="toast_couldnt_wipe_account">无法清除账户</string>
@@ -1570,7 +1572,7 @@
     <string name="disappearing_1_hour">1 小时</string>
     <string name="disappearing_5_minutes">5 分钟</string>
     <string name="disappearing_30_seconds">30 秒</string>
-    <string name="disappearing_explainer">未读的已接收消息会在你阅读时开始计时。其他新消息会在你设定的时长后对所有人永久删除。</string>
+    <string name="disappearing_offline_notice">如果有人从消息发送起一直离线到计时结束，可能会错过这条消息。</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="other">%d 秒</item>
     </plurals>
@@ -2897,12 +2899,7 @@
     <string name="first_run_instant_setup">可以聊天了。没错，就是这么快。</string>
     <string name="first_run_quick_tour">快速了解</string>
     <string name="first_run_learn_title">轻松私聊</string>
-    <string name="first_run_learn_intro">和朋友聊天或创建群聊。消息采用端到端加密，无需手机号或邮箱。</string>
     <string name="learn_example_coffee">我先去占个座。</string>
-    <string name="first_run_learn_share">向朋友出示你的二维码，或发送你的个人资料链接。即使不知道你的手机号，朋友也能给你发消息。</string>
-    <string name="first_run_learn_find">在欢迎页点按“查找联系人”，即可扫描二维码、粘贴链接或按姓名搜索。</string>
-    <string name="first_run_learn_groups">想办一场惊喜派对？点按“新建群组”，选择要邀请的人。只有群成员能看到群里的消息。</string>
-    <string name="first_run_learn_actions">%1$s即可回复，长按即可添加表情回应。</string>
     <string name="first_run_change_name">修改名字</string>
     <string name="first_run_find_people">查找联系人</string>
     <string name="first_run_share_contact">分享你的联系方式</string>

@@ -15,6 +15,12 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.audio.DictationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
+import dev.ipf.whitenoise.android.diagnostics.DmCreationOutcome
+import dev.ipf.whitenoise.android.diagnostics.DmCreationPhase
+import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticFileStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -44,6 +50,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
@@ -148,6 +156,162 @@ class AccountResidueCleanupTest {
             assertTrue(LEGACY_BUBBLE_GLOBAL in state.preferences.all)
             assertFalse(exports.exists())
             assertFalse(capture.exists())
+        }
+
+    /**
+     * Wiping one account of several clears staged audit exports while preserving device-wide diagnostics and
+     * notification emoji artwork for the surviving account; wiping the last account clears every device-wide
+     * diagnostic store and notification emoji cache (#5398).
+     */
+    @Test
+    fun lastAccountWipeClearsDiagnosticsAndNotificationEmojiWhileNonLastPreservesDeviceCaches() =
+        runBlocking {
+            DictationDiagnostics.attach(context)
+            DmCreationDiagnostics.attach(context)
+            val dirs = deviceDiagnosticDirs()
+            try {
+                DictationDiagnostics.setEnabled(true)
+                DmCreationDiagnostics.setEnabled(true)
+                val emojiFile = seedDeviceDiagnostics(dirs, session = 1)
+                assertNotNull(prepareAuditAndDictationLogArchive(context, emptyList(), performanceLogBytes = null))
+
+                // Non-last account wipe clears staged exports while preserving surviving device-wide diagnostics.
+                val multiState = appState(accounts = listOf(account(LEAVING), account(STAYING)))
+                multiState.clearWipedAccountResidue(
+                    LEAVING,
+                    wipedShareAccount = accountId(LEAVING),
+                    knownGroupIds = setOf(GROUP),
+                )
+                assertFalse(dirs.auditExports.exists())
+                assertTrue(
+                    "surviving account keeps dictation diagnostics",
+                    dirs.dictation.listFiles()?.isNotEmpty() == true,
+                )
+                assertTrue(
+                    "surviving account keeps DM-create diagnostics",
+                    dirs.dmCreate.listFiles()?.isNotEmpty() == true,
+                )
+                assertTrue(
+                    "surviving account keeps performance diagnostics",
+                    File(dirs.performance, "performance-session.log").isFile,
+                )
+                assertTrue("surviving account keeps startup diagnostics", File(dirs.startupFiles, "latest.txt").isFile)
+                assertTrue("surviving account keeps notification emoji artwork", emojiFile.isFile)
+
+                // Wiping the final account removes every device-wide diagnostic store and notification emoji cache.
+                val lastState = appState(accounts = listOf(account(STAYING)))
+                assertNull(
+                    lastState.clearWipedAccountResidue(
+                        STAYING,
+                        wipedShareAccount = accountId(STAYING),
+                        knownGroupIds = setOf(GROUP),
+                    ),
+                )
+
+                assertFalse("dictation diagnostics must be removed on last-account wipe", dirs.dictation.exists())
+                assertFalse("DM-create diagnostics must be removed on last-account wipe", dirs.dmCreate.exists())
+                assertFalse("performance diagnostics must be removed on last-account wipe", dirs.performance.exists())
+                assertFalse("startup files diagnostics must be removed", dirs.startupFiles.exists())
+                assertFalse("startup cache diagnostics must be removed", dirs.startupCache.exists())
+                assertFalse(
+                    "notification emoji cache must be removed on last-account wipe",
+                    dirs.notificationEmoji.exists(),
+                )
+                assertFalse("staged audit exports must be removed on last-account wipe", dirs.auditExports.exists())
+                assertNull(prepareAuditAndDictationLogArchive(context, emptyList(), performanceLogBytes = null))
+            } finally {
+                DictationDiagnostics.setEnabled(false)
+                DmCreationDiagnostics.setEnabled(false)
+                dirs.all.forEach { it.deleteRecursively() }
+            }
+        }
+
+    /** App-private diagnostic and notification-emoji directories checked by last-account wipe tests. */
+    private class DeviceDiagnosticDirs(
+        val dictation: File,
+        val dmCreate: File,
+        val performance: File,
+        val startupFiles: File,
+        val startupCache: File,
+        val notificationEmoji: File,
+        val auditExports: File,
+    ) {
+        val all = listOf(dictation, dmCreate, performance, startupFiles, startupCache, notificationEmoji, auditExports)
+    }
+
+    /** Resolves the app-private diagnostic and notification-emoji directories under the test context. */
+    private fun deviceDiagnosticDirs() =
+        DeviceDiagnosticDirs(
+            dictation = File(context.noBackupFilesDir, "dictation-diagnostics"),
+            dmCreate = File(context.noBackupFilesDir, "dm-create-diagnostics"),
+            performance = File(context.filesDir, "diagnostics"),
+            startupFiles = File(context.filesDir, "startup_diagnostics"),
+            startupCache = File(context.cacheDir, "startup_diagnostics"),
+            notificationEmoji = File(context.cacheDir, "notification_emoji"),
+            auditExports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY),
+        )
+
+    /** Seeds every device-wide diagnostic store and cached notification emoji directory for wipe assertions. */
+    private fun seedDeviceDiagnostics(
+        dirs: DeviceDiagnosticDirs,
+        session: Int,
+    ): File {
+        DictationDiagnostics.record("event=session_started session=$session")
+        DmCreationInteraction().nextAttempt().record(DmCreationPhase.CREATE, DmCreationOutcome.START)
+        dirs.performance.mkdirs()
+        File(dirs.performance, "performance-session.log").writeText("schema=2 op=app_start\n")
+        dirs.startupFiles.mkdirs()
+        File(dirs.startupFiles, "latest.txt").writeText("startup trace")
+        dirs.startupCache.mkdirs()
+        File(dirs.startupCache, "startup-$session.txt").writeText("startup export")
+        dirs.notificationEmoji.mkdirs()
+        dirs.auditExports.mkdirs()
+        File(dirs.auditExports, "staged.zip").writeText("audit copy")
+        return File(dirs.notificationEmoji, "${UUID.randomUUID()}.png").apply { writeBytes(byteArrayOf(1)) }
+    }
+
+    /**
+     * Startup file store clear and last-account cleanup remove files without following nested symbolic links in
+     * either `notification_emoji` or `audit_logs` (#5398).
+     */
+    @Test
+    fun lastAccountCleanupRemovesStartupStoreAndDoesNotFollowSymlinks() =
+        runBlocking {
+            val outsideDir = File(context.cacheDir, "symlink-target-${System.nanoTime()}").apply { mkdirs() }
+            val outsideFile = File(outsideDir, "keep.txt").apply { writeText("must survive") }
+            val startupFilesDir = File(context.filesDir, "startup_diagnostics").apply { mkdirs() }
+            val notificationEmojiDir = File(context.cacheDir, "notification_emoji").apply { mkdirs() }
+            val auditLogsDir = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
+            try {
+                val store = StartupDiagnosticFileStore(startupFilesDir)
+                store.offer("startup-snapshot")
+                withTimeout(5_000) {
+                    while (!File(startupFilesDir, "latest.txt").isFile) delay(10)
+                }
+                assertTrue("startup store clear must report removal", store.clear())
+                assertFalse("startup store clear must remove directory", startupFilesDir.exists())
+
+                Files.createSymbolicLink(File(notificationEmojiDir, "escape").toPath(), outsideDir.toPath())
+                Files.createSymbolicLink(File(auditLogsDir, "escape").toPath(), outsideDir.toPath())
+                File(startupFilesDir.apply { mkdirs() }, "latest.txt").writeText("leftover")
+
+                val lastState = appState(accounts = listOf(account(LEAVING)))
+                lastState.clearWipedAccountResidue(
+                    LEAVING,
+                    wipedShareAccount = accountId(LEAVING),
+                    knownGroupIds = setOf(GROUP),
+                )
+
+                assertFalse("notification_emoji directory must be removed", notificationEmojiDir.exists())
+                assertFalse("audit_logs directory must be removed", auditLogsDir.exists())
+                assertFalse("startup_diagnostics directory must be removed", startupFilesDir.exists())
+                assertTrue("symlink target outside private directory must remain intact", outsideFile.isFile)
+            } finally {
+                outsideDir.deleteRecursively()
+                startupFilesDir.deleteRecursively()
+                notificationEmojiDir.deleteRecursively()
+                auditLogsDir.deleteRecursively()
+            }
         }
 
     /** A wipe removes the shared legacy entry after saving the choice for the remaining account. */

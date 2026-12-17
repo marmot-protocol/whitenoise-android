@@ -10,18 +10,23 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** Diagnostic-build-only host capture, attached before any AppState or native runtime is created. */
 internal object StartupDiagnostics {
     private const val MAX_OS_BUILD_LENGTH = 160
+    private const val STARTUP_DIAGNOSTICS_DIRECTORY = "startup_diagnostics"
 
     @Volatile private var recorder: StartupDiagnosticRecorder? = null
+
+    @Volatile private var fileStore: StartupDiagnosticFileStore? = null
     private var header = ""
 
     val enabled: Boolean get() = BuildConfig.STARTUP_DIAGNOSTICS_ENABLED
@@ -50,8 +55,36 @@ internal object StartupDiagnostics {
             "os_build=${DiagnosticFormatter.redactError(Build.FINGERPRINT.take(MAX_OS_BUILD_LENGTH))}\n" +
             "app_sha=${AppRevision.SHORT_SHA}\nmdk_sha=${BuildConfig.MARMOT_SOURCE_SHA}\n" +
             "process_started_utc=${Instant.now()}\n"
-        val store = StartupDiagnosticFileStore(File(context.filesDir, "startup_diagnostics"))
+        val store = StartupDiagnosticFileStore(File(context.filesDir, STARTUP_DIAGNOSTICS_DIRECTORY))
+        fileStore = store
         recorder = StartupDiagnosticRecorder(SystemClock::elapsedRealtime) { store.offer(header + it) }
+    }
+
+    /**
+     * Resets in-memory stage history, drops queued startup writes, and deletes both retained receipts
+     * (`filesDir/startup_diagnostics`) and staged share copies (`cacheDir/startup_diagnostics`) without following
+     * symbolic links. Attempts every deletion before rethrowing the first failure (#5398).
+     */
+    fun clear(context: Context): Boolean {
+        recorder?.reset()
+        val bound = runCatching { fileStore?.clear() ?: false }
+        val filesDir = File(context.filesDir, STARTUP_DIAGNOSTICS_DIRECTORY)
+        val files =
+            runCatching {
+                if (fileStore == null || bound.isFailure || filesDir.exists()) {
+                    deleteDirectorySafely(filesDir)
+                } else {
+                    false
+                }
+            }
+        val cache = runCatching { deleteDirectorySafely(File(context.cacheDir, STARTUP_DIAGNOSTICS_DIRECTORY)) }
+        val failure = bound.exceptionOrNull() ?: files.exceptionOrNull() ?: cache.exceptionOrNull()
+        if (failure != null) {
+            files.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            cache.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            throw failure
+        }
+        return bound.getOrThrow() || files.getOrThrow() || cache.getOrThrow()
     }
 
     /** Records a genuinely new bootstrap; Retry merely observes the existing attempt. */
@@ -91,6 +124,8 @@ internal object StartupDiagnostics {
 internal class StartupDiagnosticFileStore(
     private val directory: File,
 ) {
+    private val writeLock = Any()
+    private val generation = AtomicLong(0L)
     private val writer =
         ThreadPoolExecutor(
             1,
@@ -104,19 +139,31 @@ internal class StartupDiagnosticFileStore(
 
     /** Replaces the bounded current-process receipt off the observed operation's thread. */
     fun offer(snapshot: String) {
+        val capturedGeneration = generation.get()
         writer.execute {
-            runCatching {
-                check(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_STARTUP_REPORT_BYTES)
-                safeStartupDirectory(directory)
-                val target = File(directory, "latest.txt")
-                check(!Files.isSymbolicLink(target.toPath()))
-                target.writeText(snapshot)
+            synchronized(writeLock) {
+                if (generation.get() != capturedGeneration) return@execute
+                runCatching {
+                    check(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_STARTUP_REPORT_BYTES)
+                    safeStartupDirectory(directory)
+                    val target = File(directory, "latest.txt")
+                    check(!Files.isSymbolicLink(target.toPath()))
+                    target.writeText(snapshot)
+                }
             }
         }
     }
+
+    /** Invalidates queued snapshots and removes the private startup diagnostics directory (#5398). */
+    fun clear(): Boolean =
+        synchronized(writeLock) {
+            generation.incrementAndGet()
+            deleteDirectorySafely(directory)
+        }
 }
 
 internal const val MAX_STARTUP_REPORT_BYTES = 32 * 1024
+private const val STARTUP_DIAGNOSTICS_SHARE_DIRECTORY = "startup_diagnostics"
 
 /** Creates one explicit read-only share grant; it never invokes audit upload or native log enumeration. */
 internal fun createStartupDiagnosticShareIntent(
@@ -124,7 +171,7 @@ internal fun createStartupDiagnosticShareIntent(
     snapshot: String,
 ): Intent {
     require(snapshot.toByteArray(Charsets.UTF_8).size <= MAX_STARTUP_REPORT_BYTES)
-    val directory = File(context.cacheDir, "startup_diagnostics")
+    val directory = File(context.cacheDir, STARTUP_DIAGNOSTICS_SHARE_DIRECTORY)
     safeStartupDirectory(directory)
     // Three immutable copies are sufficient for repeated user shares; skip any unexpected file.
     directory

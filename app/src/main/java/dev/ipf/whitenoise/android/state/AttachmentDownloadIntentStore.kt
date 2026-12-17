@@ -16,14 +16,9 @@ private const val INSTALLER_HANDOFF_INDEX = "attachment_installer_handoff_index"
 private const val INSTALLER_HANDOFF_SOURCE_EPOCH = "attachment_installer_handoff_source_epoch"
 private const val INSTALLER_HANDOFF_PHASE = "attachment_installer_handoff_phase"
 
-private enum class InstallerHandoffPhase {
-    Fresh,
-    InstallPermissionRecovery,
-}
-
 private data class PersistedInstallerHandoff(
     val request: AttachmentInstallerHandoffRequest,
-    val phase: InstallerHandoffPhase,
+    val phase: AttachmentOpenIntentClaim,
 )
 
 /**
@@ -32,7 +27,7 @@ private data class PersistedInstallerHandoff(
  */
 @Suppress("TooManyFunctions") // Cohesive persistence boundary for one attachment-intent record type.
 internal class AttachmentDownloadIntentStore(
-    private val preferences: SharedPreferences,
+    internal val preferences: SharedPreferences,
     private val installerHandoffRecords: AttachmentInstallerHandoffRecordStore =
         VolatileAttachmentInstallerHandoffRecordStore(),
 ) {
@@ -45,7 +40,7 @@ internal class AttachmentDownloadIntentStore(
     fun setInteractive(
         request: AttachmentTransferRequest,
         interactive: Boolean,
-    ) = updateOwned(INTERACTIVE_IDENTITIES, request, interactive)
+    ) = setInteractiveState(request, interactive)
 
     fun isInteractive(request: AttachmentTransferRequest) = requestToken(request) in readSet(INTERACTIVE_IDENTITIES)
 
@@ -128,29 +123,21 @@ internal class AttachmentDownloadIntentStore(
         synchronized(LOCK) {
             if (superseded()) return@synchronized false
             val current = readInstallerHandoff()
-            if (
-                current?.phase == InstallerHandoffPhase.InstallPermissionRecovery &&
-                requestToken(current.request.transfer) in ACTIVE_INSTALLER_PERMISSION_HANDOFFS
-            ) {
+            if (current?.isActivePermissionRecovery() == true) {
                 return@synchronized current.request == request
             }
-            commitInstallerHandoff(PersistedInstallerHandoff(request, InstallerHandoffPhase.Fresh)).also { committed ->
-                if (committed) {
-                    current?.request?.let {
-                        ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= requestToken(it.transfer)
+            commitInstallerHandoff(PersistedInstallerHandoff(request, AttachmentOpenIntentClaim.Fresh))
+                .also { committed ->
+                    if (committed) {
+                        current?.request?.let { ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= requestToken(it.transfer) }
                     }
                 }
-            }
         }
 
     /** Returns the app-owned handoff that a process owner may currently resume. */
     fun pendingInstallerHandoff(): AttachmentInstallerHandoffRequest? =
         synchronized(LOCK) {
-            readInstallerHandoff()
-                ?.takeUnless { handoff ->
-                    handoff.phase == InstallerHandoffPhase.InstallPermissionRecovery &&
-                        requestToken(handoff.request.transfer) in ACTIVE_INSTALLER_PERMISSION_HANDOFFS
-                }?.request
+            readInstallerHandoff()?.takeUnless { it.isActivePermissionRecovery() }?.request
         }
 
     /** True while this exact APK request still owns the one-shot handoff. */
@@ -160,21 +147,9 @@ internal class AttachmentDownloadIntentStore(
     fun claimInstallerHandoff(request: AttachmentInstallerHandoffRequest): AttachmentOpenIntentClaim? =
         synchronized(LOCK) {
             val current = readInstallerHandoff()?.takeIf { it.request == request } ?: return@synchronized null
-            val token = requestToken(request.transfer)
-            if (
-                current.phase == InstallerHandoffPhase.InstallPermissionRecovery &&
-                token in ACTIVE_INSTALLER_PERMISSION_HANDOFFS
-            ) {
-                return@synchronized null
-            }
-            if (!commitInstallerHandoff(null)) return@synchronized null
-            ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= token
-            when (current.phase) {
-                InstallerHandoffPhase.Fresh -> AttachmentOpenIntentClaim.Fresh
-                InstallerHandoffPhase.InstallPermissionRecovery -> {
-                    AttachmentOpenIntentClaim.InstallPermissionRecovery
-                }
-            }
+            if (current.isActivePermissionRecovery() || !commitInstallerHandoff(null)) return@synchronized null
+            ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= requestToken(request.transfer)
+            current.phase
         }
 
     /** Persists ownership before the unknown-sources Settings activity starts. */
@@ -183,7 +158,7 @@ internal class AttachmentDownloadIntentStore(
             if (readInstallerHandoff() != null) return@synchronized false
             val committed =
                 commitInstallerHandoff(
-                    PersistedInstallerHandoff(request, InstallerHandoffPhase.InstallPermissionRecovery),
+                    PersistedInstallerHandoff(request, AttachmentOpenIntentClaim.InstallPermissionRecovery),
                 )
             if (committed) ACTIVE_INSTALLER_PERMISSION_HANDOFFS += requestToken(request.transfer)
             committed
@@ -196,7 +171,7 @@ internal class AttachmentDownloadIntentStore(
             val committed =
                 if (
                     current?.request == request &&
-                    current.phase == InstallerHandoffPhase.InstallPermissionRecovery
+                    current.phase == AttachmentOpenIntentClaim.InstallPermissionRecovery
                 ) {
                     commitInstallerHandoff(null)
                 } else {
@@ -208,9 +183,7 @@ internal class AttachmentDownloadIntentStore(
 
     /** Releases only the in-process Settings owner so recreation may recover it. */
     fun abandonInstallerPermissionHandoff(request: AttachmentInstallerHandoffRequest) {
-        synchronized(LOCK) {
-            ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= requestToken(request.transfer)
-        }
+        synchronized(LOCK) { ACTIVE_INSTALLER_PERMISSION_HANDOFFS -= requestToken(request.transfer) }
     }
 
     /** Restores a launch that failed before Android accepted the external activity. */
@@ -218,8 +191,13 @@ internal class AttachmentDownloadIntentStore(
         synchronized(LOCK) {
             val current = readInstallerHandoff()
             if (current != null) return@synchronized current.request == request
-            commitInstallerHandoff(PersistedInstallerHandoff(request, InstallerHandoffPhase.Fresh))
+            commitInstallerHandoff(PersistedInstallerHandoff(request, AttachmentOpenIntentClaim.Fresh))
         }
+
+    /** Whether this handoff is an install-permission recovery this process still tracks. */
+    private fun PersistedInstallerHandoff.isActivePermissionRecovery(): Boolean =
+        phase == AttachmentOpenIntentClaim.InstallPermissionRecovery &&
+            requestToken(request.transfer) in ACTIVE_INSTALLER_PERMISSION_HANDOFFS
 
     /** Consumes cancellation or a deterministic terminal transfer/launch result. */
     fun consumeInstallerHandoff(request: AttachmentInstallerHandoffRequest): Boolean =
@@ -271,13 +249,7 @@ internal class AttachmentDownloadIntentStore(
     }
 
     /** Atomically retires a finished in-place download, so only one owner settles it. */
-    fun consumeDownloadIntent(request: AttachmentOpenRequest): Boolean =
-        synchronized(LOCK) {
-            val current = readSet(DOWNLOAD_IDENTITIES)
-            val token = openRequestToken(request)
-            if (token !in current) return@synchronized false
-            commitRemoval(DOWNLOAD_IDENTITIES, current, token)
-        }
+    fun consumeDownloadIntent(request: AttachmentOpenRequest): Boolean = consumeIdentity(DOWNLOAD_IDENTITIES, request)
 
     /**
      * A permission handoff remains durable while Settings owns the foreground.
@@ -359,13 +331,7 @@ internal class AttachmentDownloadIntentStore(
     }
 
     /** A failed final launch becomes a normal retry unless a permission handoff is already durable. */
-    fun restoreOpenIntent(request: AttachmentOpenRequest) {
-        synchronized(LOCK) {
-            val token = openRequestToken(request)
-            if (token in readSet(INSTALL_PERMISSION_IDENTITIES)) return
-            preferences.edit().putStringSet(OPEN_IDENTITIES, readSet(OPEN_IDENTITIES) + token).apply()
-        }
-    }
+    fun restoreOpenIntent(request: AttachmentOpenRequest) = markOpenIntent(request)
 
     /**
      * Drops a cancelled viewer handoff unless [superseded] reports that a newer
@@ -388,12 +354,17 @@ internal class AttachmentDownloadIntentStore(
         }
 
     /** Atomically fences repeated/late viewer dispatch before the external launch. */
-    fun consumeOpenIntent(request: AttachmentOpenRequest): Boolean =
+    fun consumeOpenIntent(request: AttachmentOpenRequest): Boolean = consumeIdentity(OPEN_IDENTITIES, request)
+
+    /** Removes [request]'s token from the set at [key], returning true when it was present and removed. */
+    private fun consumeIdentity(
+        key: String,
+        request: AttachmentOpenRequest,
+    ): Boolean =
         synchronized(LOCK) {
-            val current = readSet(OPEN_IDENTITIES)
+            val current = readSet(key)
             val token = openRequestToken(request)
-            if (token !in current) return@synchronized false
-            commitRemoval(OPEN_IDENTITIES, current, token)
+            token in current && commitRemoval(key, current, token)
         }
 
     /**
@@ -475,7 +446,7 @@ internal class AttachmentDownloadIntentStore(
         val sourceEpoch = values[INSTALLER_HANDOFF_SOURCE_EPOCH]?.toULongOrNull()
         val phase =
             values[INSTALLER_HANDOFF_PHASE]?.let {
-                runCatching { InstallerHandoffPhase.valueOf(it) }.getOrNull()
+                runCatching { AttachmentOpenIntentClaim.valueOf(it) }.getOrNull()
             }
         val validIdentity =
             account.isNotBlank() &&
@@ -502,7 +473,7 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
-    private fun readSet(key: String): Set<String> = preferences.getStringSet(key, emptySet()).orEmpty().toSet()
+    internal fun readSet(key: String): Set<String> = preferences.getStringSet(key, emptySet()).orEmpty().toSet()
 
     private fun updateSet(
         key: String,
@@ -540,7 +511,7 @@ internal class AttachmentDownloadIntentStore(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "AttachmentIntentStore"
         val LOCK = Any()
         const val PAUSED_ACCOUNTS = "attachment_download_paused_accounts"
@@ -576,10 +547,10 @@ private fun PersistedInstallerHandoff.toPersistedValues(): Map<String, String> =
     )
 
 /** Hides a raw account reference before it enters ordinary preferences. */
-private fun accountToken(accountRef: String): String = attachmentIdentityDigest(accountRef)
+internal fun accountToken(accountRef: String): String = attachmentIdentityDigest(accountRef)
 
 /** Produces the opaque token shared by transfer-intent sets. */
-private fun requestToken(request: AttachmentTransferRequest): String = attachmentIdentityTag(request)
+internal fun requestToken(request: AttachmentTransferRequest): String = attachmentIdentityTag(request)
 
 /** Scopes a viewer handoff to one account, group, and navigation session. */
 private fun destinationToken(destination: AttachmentOpenDestination): String =
@@ -593,8 +564,4 @@ private fun destinationToken(destination: AttachmentOpenDestination): String =
 
 /** Combines route and attachment identity so stale destinations cannot claim a launch. */
 private fun openRequestToken(request: AttachmentOpenRequest): String =
-    buildString {
-        append(destinationToken(request.destination))
-        append(OPEN_TOKEN_SEPARATOR)
-        append(requestToken(request.transferRequest))
-    }
+    "${destinationToken(request.destination)}$OPEN_TOKEN_SEPARATOR${requestToken(request.transferRequest)}"

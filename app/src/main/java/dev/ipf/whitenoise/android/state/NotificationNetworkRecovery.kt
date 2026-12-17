@@ -45,10 +45,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
             if (generation <= newestGeneration) return@synchronized false
             newestGeneration = generation
             val active = activeGeneration
-            traces.keys.removeAll { existing -> existing != active }
-            recordedPhases.keys.removeAll { existing -> existing != active }
-            catchUpReturnedGenerations.removeAll { existing -> existing != active }
-            firstVisibleGenerations.removeAll { existing -> existing != active }
+            prune { it != active }
             traces[generation] = create()
             true
         }
@@ -58,11 +55,16 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
         synchronized(lock) {
             if (!traces.containsKey(generation)) return
             activeGeneration = generation
-            traces.keys.removeAll { existing -> existing < generation }
-            recordedPhases.keys.removeAll { existing -> existing < generation }
-            catchUpReturnedGenerations.removeAll { existing -> existing < generation }
-            firstVisibleGenerations.removeAll { existing -> existing < generation }
+            prune { it < generation }
         }
+    }
+
+    /** Drops every per-generation record whose generation matches [predicate]. */
+    private fun prune(predicate: (Long) -> Boolean) {
+        traces.keys.removeAll(predicate)
+        recordedPhases.keys.removeAll(predicate)
+        catchUpReturnedGenerations.removeAll(predicate)
+        firstVisibleGenerations.removeAll(predicate)
     }
 
     /** Returns the trace owned by [generation], if diagnostics were active at its edge. */
@@ -233,36 +235,23 @@ internal class NotificationNetworkRecoveryDiagnostics(
         attempt: Int,
         outcome: NotificationNetworkRecoveryOutcome,
     ) {
-        record(
-            generation = generation,
-            phase = PerformancePhase.RECOVERY_RETRY_EXHAUSTED,
-            result = PerformanceResult.FAILURE,
-            layer =
-                if (outcome == NotificationNetworkRecoveryOutcome.ReceiverUnavailable) {
-                    PerformanceLayer.ANDROID
-                } else {
-                    PerformanceLayer.MDK
-                },
-            attempt = attempt,
-        )
+        val layer =
+            if (outcome == NotificationNetworkRecoveryOutcome.ReceiverUnavailable) {
+                PerformanceLayer.ANDROID
+            } else {
+                PerformanceLayer.MDK
+            }
+        record(generation, PerformancePhase.RECOVERY_RETRY_EXHAUSTED, PerformanceResult.FAILURE, layer, attempt)
         traces.abandon(generation)
     }
 
     /** Attributes the first chat-list subscription update after recovery. */
     fun chatListSubscriptionReceived(count: Int = 1): Long? =
-        recordCurrentOnce(
-            phase = PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+        recordCurrentOnce(PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED, PerformanceLayer.ANDROID, count)
 
     /** Attributes the first timeline subscription update after recovery. */
     fun timelineSubscriptionReceived(count: Int = 1): Long? =
-        recordCurrentOnce(
-            phase = PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+        recordCurrentOnce(PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED, PerformanceLayer.ANDROID, count)
 
     /** Records publication of the authoritative chat-list projection. */
     fun chatListProjectionPublished(
@@ -270,32 +259,21 @@ internal class NotificationNetworkRecoveryDiagnostics(
         count: Int,
     ): Boolean =
         recordOnce(
-            generation = generation,
-            phase = PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
+            generation,
+            PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED,
+            PerformanceLayer.ANDROID,
+            count,
         )
 
     /** Records publication of the authoritative timeline projection. */
     fun timelineProjectionPublished(
         generation: Long,
         count: Int,
-    ): Boolean =
-        recordOnce(
-            generation = generation,
-            phase = PerformancePhase.TIMELINE_PROJECTION_PUBLISHED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+    ): Boolean = recordOnce(generation, PerformancePhase.TIMELINE_PROJECTION_PUBLISHED, PerformanceLayer.ANDROID, count)
 
     /** Records the first Compose frame containing a recovered projection. */
     fun firstVisibleFrame(generation: Long): Boolean {
-        val recorded =
-            recordOnce(
-                generation = generation,
-                phase = PerformancePhase.RECOVERY_FIRST_VISIBLE_FRAME,
-                layer = PerformanceLayer.ANDROID,
-            )
+        val recorded = recordOnce(generation, PerformancePhase.RECOVERY_FIRST_VISIBLE_FRAME, PerformanceLayer.ANDROID)
         if (recorded) traces.markFirstVisible(generation)
         return recorded
     }
@@ -362,6 +340,7 @@ internal enum class NotificationNetworkRecoveryOutcome {
     Success,
     ReceiverUnavailable,
     CatchUpFailed,
+    Deferred,
 }
 
 /** Pair of monotonic network and durable-wake generations sharing one recovery budget. */
@@ -455,7 +434,7 @@ internal class NotificationNetworkRecoveryCoordinator(
     private val catchUpAccounts: suspend () -> AccountCatchUpResult,
     private val awaitRetry: suspend (generation: Long, attempt: Int) -> Unit,
     private val onDrainCompleted: () -> Unit,
-    private val onRecoveryAttemptStarted: (generation: Long) -> Unit = {},
+    private val onRecoveryAttemptStarted: suspend (generation: Long) -> Unit = {},
     private val onRecoveryExhausted: (
         generation: Long,
         outcome: NotificationNetworkRecoveryOutcome,
@@ -569,71 +548,62 @@ internal class NotificationNetworkRecoveryCoordinator(
         attempt: Int,
     ): NotificationNetworkRecoveryOutcome {
         onRecoveryAttemptStarted(generation)
-        recordAttemptStart(generation, attempt)
+        if (!currentCoroutineContext().isActive || !shouldContinue() || requestedGeneration.get() != generation) {
+            return NotificationNetworkRecoveryOutcome.Deferred
+        }
+        diagnostics.attemptStarted(generation, attempt)
         return RecoveryTrace.networkRecoveryAttempt {
             runNotificationReconnectOnNetworkRestore(
                 wakeDurableOutbound = {
                     if (attempt == 1) {
-                        val succeeded = wakeDurableOutbound()
+                        val result =
+                            if (wakeDurableOutbound()) PerformanceResult.SUCCESS else PerformanceResult.FAILURE
                         diagnostics.attemptPhase(
-                            generation = generation,
-                            phase = PerformancePhase.CONNECTIVITY_WAKE_READY,
-                            result = if (succeeded) PerformanceResult.SUCCESS else PerformanceResult.FAILURE,
-                            layer = PerformanceLayer.MDK,
-                            attempt = attempt,
+                            generation,
+                            PerformancePhase.CONNECTIVITY_WAKE_READY,
+                            result,
+                            PerformanceLayer.MDK,
+                            attempt,
                         )
                     }
                 },
                 ensureNotificationReceiverActive = {
                     val ready = ensureNotificationReceiverActive()
-                    diagnostics.attemptPhase(
-                        generation = generation,
-                        phase =
-                            if (ready) {
-                                PerformancePhase.NOTIFICATION_RECEIVER_READY
-                            } else {
-                                PerformancePhase.NOTIFICATION_RECEIVER_RETRY
-                            },
-                        result = if (ready) PerformanceResult.SUCCESS else PerformanceResult.PENDING,
-                        layer = PerformanceLayer.ANDROID,
-                        attempt = attempt,
-                    )
+                    val phase =
+                        if (ready) {
+                            PerformancePhase.NOTIFICATION_RECEIVER_READY
+                        } else {
+                            PerformancePhase.NOTIFICATION_RECEIVER_RETRY
+                        }
+                    val result = if (ready) PerformanceResult.SUCCESS else PerformanceResult.PENDING
+                    diagnostics.attemptPhase(generation, phase, result, PerformanceLayer.ANDROID, attempt)
                     ready
                 },
                 catchUpAccounts = {
                     diagnostics.attemptPhase(
-                        generation = generation,
-                        phase = PerformancePhase.ACCOUNT_CATCH_UP_START,
-                        result = PerformanceResult.PENDING,
-                        layer = PerformanceLayer.MDK,
-                        attempt = attempt,
+                        generation,
+                        PerformancePhase.ACCOUNT_CATCH_UP_START,
+                        PerformanceResult.PENDING,
+                        PerformanceLayer.MDK,
+                        attempt,
                     )
                     val result = catchUpAccounts()
                     when (result.outcome) {
                         AccountCatchUpOutcome.Succeeded -> diagnostics.catchUpReturned(generation, attempt)
-                        AccountCatchUpOutcome.Failed -> {
+                        AccountCatchUpOutcome.Failed ->
                             diagnostics.attemptPhase(
-                                generation = generation,
-                                phase = PerformancePhase.ACCOUNT_CATCH_UP_RETRY,
-                                result = PerformanceResult.PENDING,
-                                layer = PerformanceLayer.MDK,
-                                attempt = attempt,
+                                generation,
+                                PerformancePhase.ACCOUNT_CATCH_UP_RETRY,
+                                PerformanceResult.PENDING,
+                                PerformanceLayer.MDK,
+                                attempt,
                             )
-                        }
                         AccountCatchUpOutcome.Superseded -> Unit
                     }
                     result
                 },
             )
         }
-    }
-
-    /** Activates the generation trace before recording its next retry attempt. */
-    private fun recordAttemptStart(
-        generation: Long,
-        attempt: Int,
-    ) {
-        diagnostics.attemptStarted(generation, attempt)
     }
 }
 
@@ -706,6 +676,7 @@ internal suspend fun drainNotificationNetworkRecovery(
                 attemptGeneration = null
                 attempt = 1
             }
+            NotificationNetworkRecoveryOutcome.Deferred -> Unit
             NotificationNetworkRecoveryOutcome.ReceiverUnavailable,
             NotificationNetworkRecoveryOutcome.CatchUpFailed,
             -> {

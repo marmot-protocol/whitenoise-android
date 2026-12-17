@@ -31,31 +31,7 @@ internal object CodeSyntaxRules {
             "powershell",
         )
     val noBlockCommentLanguages = noSlashLineCommentLanguages - "nix"
-    val hashCommentLanguages =
-        setOf(
-            "py",
-            "python",
-            "python3",
-            "sh",
-            "bash",
-            "zsh",
-            "fish",
-            "shell",
-            "rb",
-            "ruby",
-            "yaml",
-            "yml",
-            "toml",
-            "make",
-            "makefile",
-            "pl",
-            "perl",
-            "r",
-            "dockerfile",
-            "nix",
-            "ps1",
-            "powershell",
-        )
+    val hashCommentLanguages = noSlashLineCommentLanguages
     val dashCommentLanguages =
         setOf("sql", "postgres", "postgresql", "sqlite", "mysql", "lua", "hs", "haskell", "elm", "ada", "vhdl")
     val rawBacktickLanguages = setOf("go", "golang", "sql")

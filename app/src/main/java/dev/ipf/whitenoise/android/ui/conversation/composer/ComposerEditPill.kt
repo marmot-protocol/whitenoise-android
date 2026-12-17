@@ -3,20 +3,17 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -24,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -33,7 +29,7 @@ internal const val COMPOSER_EDIT_CANCEL_TAG = "conversation.composer.edit.cancel
 internal const val COMPOSER_EDIT_PENCIL_TAG = "conversation.composer.edit.pencil"
 private val PencilSize = 16.dp
 
-/** Quiet "Edit message" pill that sits beside Send, as tall as the Send disc, with its cancel X. */
+/** The pill announces edit mode even when the pencil is hidden. Cancel remains a separate action on narrow screens. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ComposerEditPill(
@@ -41,20 +37,18 @@ internal fun ComposerEditPill(
     modifier: Modifier = Modifier,
 ) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier =
-            modifier
-                .heightIn(min = 32.dp)
-                .clip(CircleShape)
-                // A faint tint over the composer surface keeps Send the strongest control in the row.
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                .padding(start = 12.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val editMode = stringResource(R.string.edit_message)
+    Box(
+        modifier.size(width = 66.dp, height = ComposerActionRowHeight).semantics { contentDescription = editMode },
+        contentAlignment = Alignment.Center,
     ) {
-        // Weighted children measure last, so a narrow pill drops the pencil and label before Cancel.
-        Row(
-            modifier = Modifier.weight(1f, fill = false),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), CircleShape)
+                .padding(start = 6.dp, end = 36.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Icon(
                 painterResource(R.drawable.ic_edit),
@@ -62,24 +56,15 @@ internal fun ComposerEditPill(
                 modifier = Modifier.testTag(COMPOSER_EDIT_PENCIL_TAG).wholeOrNothing(PencilSize).size(PencilSize),
                 tint = color,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.edit_message),
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelLarge,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.width(2.dp))
         }
         val description = stringResource(R.string.cancel_edit)
-        // Compose extends this small target to the 48dp minimum for touch without growing the pill.
+        // Anchor a real target against Send. On narrow rows the extra touch area extends toward the pencil.
         Box(
             modifier =
                 Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
+                    .align(Alignment.CenterEnd)
+                    .wrapContentWidth(Alignment.End, unbounded = true)
+                    .size(ComposerActionRowHeight)
                     .clickable(role = Role.Button, onClick = onCancelEdit)
                     .semantics { contentDescription = description }
                     .testTag(COMPOSER_EDIT_CANCEL_TAG),

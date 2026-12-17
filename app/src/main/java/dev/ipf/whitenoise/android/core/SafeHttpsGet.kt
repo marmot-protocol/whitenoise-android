@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -325,31 +326,26 @@ object SafeHttpsGet {
      * certificate hostname check ([pinnedHostnameVerifier]) all carry the
      * original hostname.
      */
-    private fun pinnedConnection(
+    internal fun pinnedConnection(
         parsed: URL,
         address: InetAddress,
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
         requestHeaders: Map<String, String>,
-    ): HttpsURLConnection? {
-        val host = parsed.host ?: return null
-        val pinned = pinnedUrl(parsed, address) ?: return null
-        val connection =
-            (runCatching { pinned.openConnection() }.getOrNull() as? HttpsURLConnection) ?: return null
-        connection.connectTimeout = connectTimeoutMillis
-        connection.readTimeout = readTimeoutMillis
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "GET"
-        requestHeaders.forEach { (name, value) ->
-            connection.setRequestProperty(name, value)
+    ): HttpsURLConnection? =
+        parsed.host?.let { host ->
+            pinnedUrl(parsed, address)
+                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.apply {
+                    connectTimeout = connectTimeoutMillis
+                    readTimeout = readTimeoutMillis
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    applyPinnedRequestHeaders(host, requestHeaders)
+                    sslSocketFactory = SniPinningSslSocketFactory(sslSocketFactory, host)
+                    hostnameVerifier = pinnedHostnameVerifier(host)
+                }
         }
-        // The URL authority is the IP literal, so restore the real virtual
-        // host at the HTTP layer. Set last so no caller header can shadow it.
-        connection.setRequestProperty("Host", host)
-        connection.sslSocketFactory = SniPinningSslSocketFactory(connection.sslSocketFactory, host)
-        connection.hostnameVerifier = pinnedHostnameVerifier(host)
-        return connection
-    }
 
     /**
      * [parsed] with its authority swapped for [address]'s literal, keeping
@@ -514,17 +510,13 @@ internal class SniPinnedSslSocket(
 
     override fun getEnabledCipherSuites(): Array<String> = delegate.enabledCipherSuites
 
-    override fun setEnabledCipherSuites(suites: Array<String>?) {
-        delegate.enabledCipherSuites = suites
-    }
+    override fun setEnabledCipherSuites(suites: Array<String>?) = delegate.setEnabledCipherSuites(suites)
 
     override fun getSupportedProtocols(): Array<String> = delegate.supportedProtocols
 
     override fun getEnabledProtocols(): Array<String> = delegate.enabledProtocols
 
-    override fun setEnabledProtocols(protocols: Array<String>?) {
-        delegate.enabledProtocols = protocols
-    }
+    override fun setEnabledProtocols(protocols: Array<String>?) = delegate.setEnabledProtocols(protocols)
 
     override fun getSession(): SSLSession = delegate.session
 
@@ -538,31 +530,21 @@ internal class SniPinnedSslSocket(
         delegate.removeHandshakeCompletedListener(listener)
     }
 
-    override fun startHandshake() {
-        delegate.startHandshake()
-    }
+    override fun startHandshake() = delegate.startHandshake()
 
-    override fun setUseClientMode(mode: Boolean) {
-        delegate.useClientMode = mode
-    }
+    override fun setUseClientMode(mode: Boolean) = delegate.setUseClientMode(mode)
 
     override fun getUseClientMode(): Boolean = delegate.useClientMode
 
-    override fun setNeedClientAuth(need: Boolean) {
-        delegate.needClientAuth = need
-    }
+    override fun setNeedClientAuth(need: Boolean) = delegate.setNeedClientAuth(need)
 
     override fun getNeedClientAuth(): Boolean = delegate.needClientAuth
 
-    override fun setWantClientAuth(want: Boolean) {
-        delegate.wantClientAuth = want
-    }
+    override fun setWantClientAuth(want: Boolean) = delegate.setWantClientAuth(want)
 
     override fun getWantClientAuth(): Boolean = delegate.wantClientAuth
 
-    override fun setEnableSessionCreation(flag: Boolean) {
-        delegate.enableSessionCreation = flag
-    }
+    override fun setEnableSessionCreation(flag: Boolean) = delegate.setEnableSessionCreation(flag)
 
     override fun getEnableSessionCreation(): Boolean = delegate.enableSessionCreation
 
@@ -572,20 +554,14 @@ internal class SniPinnedSslSocket(
 
     // Socket surface: the wrapper must proxy the connected delegate, not the
     // unconnected base-class state.
-    override fun connect(endpoint: SocketAddress?) {
-        delegate.connect(endpoint)
-    }
+    override fun connect(endpoint: SocketAddress?) = delegate.connect(endpoint)
 
     override fun connect(
         endpoint: SocketAddress?,
         timeout: Int,
-    ) {
-        delegate.connect(endpoint, timeout)
-    }
+    ) = delegate.connect(endpoint, timeout)
 
-    override fun bind(bindpoint: SocketAddress?) {
-        delegate.bind(bindpoint)
-    }
+    override fun bind(bindpoint: SocketAddress?) = delegate.bind(bindpoint)
 
     override fun getInetAddress(): InetAddress? = delegate.inetAddress
 
@@ -605,78 +581,52 @@ internal class SniPinnedSslSocket(
 
     override fun getOutputStream(): OutputStream = delegate.outputStream
 
-    override fun setTcpNoDelay(on: Boolean) {
-        delegate.tcpNoDelay = on
-    }
+    override fun setTcpNoDelay(on: Boolean) = delegate.setTcpNoDelay(on)
 
     override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
 
     override fun setSoLinger(
         on: Boolean,
         linger: Int,
-    ) {
-        delegate.setSoLinger(on, linger)
-    }
+    ) = delegate.setSoLinger(on, linger)
 
     override fun getSoLinger(): Int = delegate.soLinger
 
-    override fun sendUrgentData(data: Int) {
-        delegate.sendUrgentData(data)
-    }
+    override fun sendUrgentData(data: Int) = delegate.sendUrgentData(data)
 
-    override fun setOOBInline(on: Boolean) {
-        delegate.setOOBInline(on)
-    }
+    override fun setOOBInline(on: Boolean) = delegate.setOOBInline(on)
 
     override fun getOOBInline(): Boolean = delegate.getOOBInline()
 
-    override fun setSoTimeout(timeout: Int) {
-        delegate.soTimeout = timeout
-    }
+    override fun setSoTimeout(timeout: Int) = delegate.setSoTimeout(timeout)
 
     override fun getSoTimeout(): Int = delegate.soTimeout
 
-    override fun setSendBufferSize(size: Int) {
-        delegate.sendBufferSize = size
-    }
+    override fun setSendBufferSize(size: Int) = delegate.setSendBufferSize(size)
 
     override fun getSendBufferSize(): Int = delegate.sendBufferSize
 
-    override fun setReceiveBufferSize(size: Int) {
-        delegate.receiveBufferSize = size
-    }
+    override fun setReceiveBufferSize(size: Int) = delegate.setReceiveBufferSize(size)
 
     override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
 
-    override fun setKeepAlive(on: Boolean) {
-        delegate.keepAlive = on
-    }
+    override fun setKeepAlive(on: Boolean) = delegate.setKeepAlive(on)
 
     override fun getKeepAlive(): Boolean = delegate.keepAlive
 
-    override fun setTrafficClass(tc: Int) {
-        delegate.trafficClass = tc
-    }
+    override fun setTrafficClass(tc: Int) = delegate.setTrafficClass(tc)
 
     override fun getTrafficClass(): Int = delegate.trafficClass
 
-    override fun setReuseAddress(on: Boolean) {
-        delegate.reuseAddress = on
-    }
+    override fun setReuseAddress(on: Boolean) = delegate.setReuseAddress(on)
 
     override fun getReuseAddress(): Boolean = delegate.reuseAddress
 
-    override fun close() {
-        delegate.close()
-    }
+    override fun close() = delegate.close()
 
-    override fun shutdownInput() {
-        delegate.shutdownInput()
-    }
+    override fun shutdownInput() = delegate.shutdownInput()
 
-    override fun shutdownOutput() {
-        delegate.shutdownOutput()
-    }
+    override fun shutdownOutput() = delegate.shutdownOutput()
 
     override fun isConnected(): Boolean = delegate.isConnected
 
@@ -692,9 +642,40 @@ internal class SniPinnedSslSocket(
         connectionTime: Int,
         latency: Int,
         bandwidth: Int,
-    ) {
-        delegate.setPerformancePreferences(connectionTime, latency, bandwidth)
-    }
+    ) = delegate.setPerformancePreferences(connectionTime, latency, bandwidth)
 
     override fun toString(): String = delegate.toString()
 }
+
+/**
+ * Reads up to [limit] response bytes while checking cancellation and the monotonic [deadlineNanos]
+ * both before and immediately after every blocking read, including EOF.
+ */
+internal fun HttpURLConnection.readBoundedBody(
+    limit: Int,
+    deadlineNanos: Long,
+    nanoTime: () -> Long,
+    cancellation: ActiveConnectionCancellation,
+): ByteArray? =
+    inputStream.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        var failed = false
+        var eof = false
+        while (!failed && !eof) {
+            val stopBefore = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
+            val read = if (stopBefore) -1 else input.read(buffer)
+            val stopAfter = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
+            when {
+                stopBefore || stopAfter -> failed = true
+                read == -1 -> eof = true
+                total + read > limit -> failed = true
+                else -> {
+                    total += read
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        if (failed) null else output.toByteArray()
+    }

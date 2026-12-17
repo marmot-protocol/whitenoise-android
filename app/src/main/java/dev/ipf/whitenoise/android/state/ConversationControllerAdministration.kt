@@ -85,8 +85,7 @@ internal fun ConversationController.presentInviteFailure(
     throwable: Throwable,
     refs: List<String>,
 ): Boolean {
-    val rawMessage = throwable.message.orEmpty()
-    return if (isDuplicateSignatureKeyError(rawMessage)) {
+    if (isDuplicateSignatureKeyError(throwable.message.orEmpty())) {
         // MLS rejected the add commit because the proposed member
         // already holds a seat (or their signing key collides with
         // an existing member's). The UI pre-checks membership, but a
@@ -94,31 +93,27 @@ internal fun ConversationController.presentInviteFailure(
         // language with the resolved name instead of the raw
         // CreateCommitError(ProposalValidationError(...)) enum (#899).
         val name = duplicateSignatureKeyDisplayName(refs, appState::displayName)
-        val friendly = copy.couldntAddMemberDuplicate(name)
         recordMutationFailure(
             R.string.toast_couldnt_add_members,
             "GROUP_INVITE_DUPLICATE_MEMBER",
             throwable,
-            AppText.Plain(friendly),
+            AppText.Plain(copy.couldntAddMemberDuplicate(name)),
         )
-        false
     } else {
+        val singleName =
+            if (throwable is MarmotKitException.InvalidKeyPackageEvent) {
+                refs.singleOrNull()?.let(appState::displayName)
+            } else {
+                null
+            }
         recordMutationFailure(
             R.string.toast_couldnt_add_members,
             "GROUP_INVITE_MEMBER",
             throwable,
-            inviteFailureDetail(
-                throwable,
-                appState::displayName,
-                if (throwable is MarmotKitException.InvalidKeyPackageEvent) {
-                    refs.singleOrNull()?.let(appState::displayName)
-                } else {
-                    null
-                },
-            ),
+            inviteFailureDetail(throwable, appState::displayName, singleName),
         )
-        false
     }
+    return false
 }
 
 /** A newer details read requires a fresh native snapshot after this commit, not its older result. */
@@ -246,10 +241,7 @@ internal fun ConversationController.outboundRefusal(): Int? =
 /** Matches the blocked-leave notice: a cancelled or cleared block that only awaits readback asks for Refresh. */
 @StringRes
 internal fun ConversationController.blockedLeaveHint(): Int =
-    when {
-        blockedLeaveNeedsReadback -> R.string.group_leave_refresh_hint
-        else -> R.string.group_leave_blocked_hint
-    }
+    if (blockedLeaveNeedsReadback) R.string.group_leave_refresh_hint else R.string.group_leave_blocked_hint
 
 /** Check the action owner again under the native group lock before canceling or retrying readback. */
 internal suspend fun ConversationController.cancelNativeBlockedLeave(

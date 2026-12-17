@@ -660,7 +660,7 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
 
         override suspend fun restoreStatus(): BackupRestoreStatusFfi = idleRestoreStatus()
 
-        override suspend fun followRestore(onStatus: (BackupRestoreStatusFfi) -> Unit) = Unit
+        override suspend fun followRestore(onStatus: (BackupRestoreStatusFfi, Boolean) -> Unit) = Unit
     }
 
     private class FakeLifecycleOwner(
