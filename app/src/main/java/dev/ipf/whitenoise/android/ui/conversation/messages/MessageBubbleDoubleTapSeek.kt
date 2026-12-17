@@ -10,10 +10,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Kind of an ordinary text message that can own an edit or reaction shortcut. */
+private const val DOUBLE_TAP_TEXT_KIND = 9uL
+
+/** Only ordinary, addressable text bubbles support the edit and quick reaction gestures. */
+internal fun AppMessageRecordFfi.supportsTextShortcut(): Boolean {
+    val ordinaryText = kind == DOUBLE_TAP_TEXT_KIND && sticker == null
+    return ordinaryText && messageIdHex.isNotBlank()
+}
 
 /** Defers link activation only while read-aloud owns the conversation. */
 internal class TtsLinkTapCoordinator(
@@ -58,7 +68,7 @@ internal class TtsLinkTapCoordinator(
 /**
  * Observes unconsumed taps after child controls have had their turn. This keeps
  * links, mentions, media controls, scrolling, and reply swipes authoritative;
- * only two ordinary text taps close enough in time and space become a seek, or an edit of your own message (#3388).
+ * only nearby taps on the same row may seek, edit or react.
  */
 @Composable
 @Suppress("ComplexCondition", "CyclomaticComplexMethod", "LongMethod")
@@ -68,6 +78,7 @@ internal fun Modifier.observeMessageTextDoubleTap(
     onPointerDown: (Offset) -> Unit,
     onPointerFinished: () -> Unit,
     onDoubleTap: (Offset) -> Unit,
+    owner: Any? = null,
 ): Modifier {
     val currentAllowConsumedTapAt = rememberUpdatedState(allowConsumedTapAt)
     val currentOnPointerDown = rememberUpdatedState(onPointerDown)
@@ -78,7 +89,8 @@ internal fun Modifier.observeMessageTextDoubleTap(
     // restart gesture recognition or leave a stale closure behind. The node also
     // stays mounted while disabled, so toggling availability never restructures
     // the row's modifier chain beneath an active hold.
-    return pointerInput(Unit) {
+    // Discard a half-completed gesture when the same row is rebound to another owner.
+    return pointerInput(owner) {
         var previousTapAt = 0L
         var previousTapPosition: Offset? = null
         awaitEachGesture {
@@ -142,5 +154,22 @@ internal fun Modifier.observeMessageTextDoubleTap(
             // gestures are ignored except links, whose activation is
             // deliberately deferred so the second tap can become a seek.
         }
+    }
+}
+
+/** Active playback owns seeking. Only two ordinary text taps may edit or toggle a reaction. */
+internal fun MessageBubbleReadAloud.handleTextDoubleTap(
+    press: Offset,
+    actions: MessageBubbleActions,
+    canEdit: Boolean,
+    reaction: String?,
+    runtime: Int,
+    hitText: () -> Boolean,
+) {
+    when {
+        (reaction == null && !canEdit) || ownsActiveReadAloud() -> seekSpeakAloudAt(press)
+        !hitText() -> Unit
+        reaction != null -> actions.reactToDoubleTap(reaction, runtime)
+        else -> actions.beginEdit()
     }
 }
