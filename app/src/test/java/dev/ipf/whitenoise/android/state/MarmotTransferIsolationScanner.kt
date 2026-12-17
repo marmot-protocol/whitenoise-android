@@ -73,16 +73,42 @@ internal object MarmotTransferIsolationScanner {
 
     /** Finds local or private helper functions in [source] whose expression body delegates directly to `marmotIo`. */
     private fun findMarmotIoWrapperNames(source: String): Set<String> {
-        val wrapperPattern =
-            Regex(
-                """(?m)\bfun\s+(?:<[^>]+>\s+)?(\w+)\s*\((?:[^()]|\([^()]*\))*\)""" +
-                    """(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo\b""",
-            )
-        return wrapperPattern
+        val headerPattern = Regex("""(?m)\bfun\s+(?:<[^>]+>\s+)?(\w+)\s*\(""")
+        val bodyPrefixPattern = Regex("""^(?:\s*:\s*[^={]+)?\s*=\s*(?:\w+\.)?marmotIo\b""")
+        val excluded = setOf("marmotIo", "marmotTransfer", "dispatchMarmot")
+        return headerPattern
             .findAll(source)
-            .map { it.groupValues[1] }
-            .filter { it !in setOf("marmotIo", "marmotTransfer", "dispatchMarmot") }
-            .toSet()
+            .mapNotNull { match ->
+                val name = match.groupValues[1]
+                val closeParen =
+                    if (name in excluded) null else findBalancedCloseIndex(source, match.range.last + 1, '(', ')')
+                val tail = closeParen?.let { source.substring((it + 1).coerceAtMost(source.length)) }
+                if (tail != null && bodyPrefixPattern.containsMatchIn(tail)) name else null
+            }.toSet()
+    }
+
+    /** Finds the matching [closeChar] for an already-opened [openChar] at [startIndex], using O(1) stack space. */
+    private fun findBalancedCloseIndex(
+        source: String,
+        startIndex: Int,
+        openChar: Char,
+        closeChar: Char,
+    ): Int? {
+        var depth = 1
+        var index = startIndex
+        while (index < source.length && depth > 0) {
+            val next = skipCommentOrString(source, index)
+            if (next != null) {
+                index = next
+            } else {
+                when (source[index]) {
+                    openChar -> depth++
+                    closeChar -> depth--
+                }
+                index++
+            }
+        }
+        return if (depth == 0) index - 1 else null
     }
 
     /** True when [cleanedBody] calls [method] (unqualified or qualified) outside nested `marmotTransfer` blocks. */
