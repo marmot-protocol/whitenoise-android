@@ -361,7 +361,7 @@ internal fun MainShell(
 
     /** Releases the process-owned priority window, only for [requestId] when one is given. */
     fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
-        shellStateHolder.notificationFirstFrame.release(requestId)
+        shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
     }
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
@@ -1352,7 +1352,7 @@ internal fun MainShell(
             conversationController?.terminalConversationUnavailable == true ||
             conversationController?.transcriptPresentationNeedsRetry == true
         ) {
-            shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
+            releaseNotificationFirstFrameGate(requestId)
             NotificationRouteTrace.finishRequest(requestId)
             return@LaunchedEffect
         }
@@ -1481,9 +1481,9 @@ internal fun MainShell(
             fun finishAbandonedNotificationOpen(requestId: Long?) {
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
-                requestId?.let {
-                    releaseNotificationFirstFrameGate(it)
-                    NotificationRouteTrace.finishRequest(it)
+                if (requestId != null) {
+                    shellStateHolder.notificationFirstFrame.release(requestId)
+                    NotificationRouteTrace.finishRequest(requestId)
                 }
             }
 
@@ -1891,7 +1891,7 @@ internal fun MainShell(
                                     },
                                     onFirstFrameCommitted = {
                                         content.openContext.notificationRouteTraceRequestId?.let { requestId ->
-                                            shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
+                                            releaseNotificationFirstFrameGate(requestId)
                                             NotificationRouteTrace.endPhase(
                                                 requestId = requestId,
                                                 sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,

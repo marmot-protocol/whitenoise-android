@@ -77,8 +77,11 @@ internal class NotificationFirstFramePriority(
     }
 
     /** Records that the notification destination for [requestId] committed its first readable frame. */
-    fun markFirstFrameCommitted(requestId: Long) {
-        committedFrameRequestId = requestId
+    fun markFirstFrameCommitted(requestId: Long? = null) {
+        val current = held
+        if (requestId != null && (current == null || current.gate.requestId == requestId)) {
+            committedFrameRequestId = requestId
+        }
         release(requestId)
     }
 
