@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -6,10 +8,12 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
 import dev.ipf.whitenoise.android.media.rebindSharedMediaMessageId
 import dev.ipf.whitenoise.android.media.recordPendingSharedMediaRebind
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -138,11 +142,27 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     }
 }
 
-/** Flushes pending drafts and reaps aged `shared_media/` copies when the app leaves the foreground. */
+/** Releases any user-paused voice player so its ephemeral plaintext does not linger in the background. */
+internal fun stopPausedVoicePlayback() {
+    VoicePlaybackController.stopIfPaused()
+}
+
+/** Flushes drafts, reaps aged `shared_media/` copies, and sweeps ephemeral playback files on app background. */
 internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
+    // Fence in-flight playback publications and stop paused players synchronously before the async IO sweep runs.
+    val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(appContext.cacheDir)
+    stopPausedVoicePlayback()
     mutationsScope.launch {
         draftWriter.flush()
-        withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
+        withContext(Dispatchers.IO) {
+            sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS)
+            sweepEphemeralPlaybackPlaintext(
+                cacheRoot = appContext.cacheDir,
+                retireHeld = true,
+                maxGeneration = sweepGeneration,
+                fencePending = false,
+            )
+        }
     }
 }
 

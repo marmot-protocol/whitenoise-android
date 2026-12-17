@@ -467,12 +467,9 @@ class ShapedTouchFeedbackCoverageTest {
         val sharedFeedbackDeclaration =
             Regex("""\bfun\s+(?:[\w.<>]+\.)?(?:shapedTouchTarget|shapedPressFeedback|pressFeedbackInsideClip)\s*\(""")
 
-        /** The rectangular video tile and profile banner each contain a round status or camera glyph. */
+        /** The rectangular profile banner contains a round camera glyph. */
         val allowed =
             listOf(
-                "conversation/media/MediaVideoGridTile.kt: $ROUND_CHILD: " +
-                    "MediaVideoGridTile: testTag(videoAttachmentOpenTestTag(messageIdHex,attachmentIndex)): " +
-                    "combinedClickable(onLongClick=onLongPress,onClick={onTileTap()})",
                 "profile/ProfileEditScreen.kt: $ROUND_CHILD: ProfileBannerControl: " +
                     "testTag(PROFILE_BANNER_CONTROL_TAG): " +
                     "clickable(enabled=!isUploading&&isProfileLoaded," +

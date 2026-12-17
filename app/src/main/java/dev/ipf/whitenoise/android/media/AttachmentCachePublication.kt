@@ -79,7 +79,7 @@ internal object AttachmentCachePublication {
 
     /**
      * Capture a publication permit before any retained/controller plaintext load.
-     * Returns null when the stripe is mid-invalidation.
+     * Returns null when a wipe or same-stripe invalidation is in progress.
      */
     fun capturePermit(
         attachmentKey: String,
@@ -94,10 +94,10 @@ internal object AttachmentCachePublication {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
                 return Permit(
-                    wipeLifetime.capture(),
-                    stripe.lifetime.capture(),
-                    messageFence.capture(),
-                    ciphertextSha256,
+                    wipeGeneration = wipeLifetime.capture(),
+                    stripeGeneration = stripe.lifetime.capture(),
+                    messageGeneration = messageFence.capture(),
+                    ciphertextSha256 = ciphertextSha256,
                 )
             }
         }
