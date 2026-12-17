@@ -6,9 +6,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
-import dev.ipf.whitenoise.android.state.isTimelineMessageVisible
 import java.util.Locale
 
 /** Where a global-search result lands once its conversation is open (#1945). */
@@ -53,50 +51,6 @@ internal fun searchTargetLanding(
 /** Whether a loaded row may no longer be presented as the message search found. */
 internal fun TimelineMessageRecordFfi.isNoLongerShowableAt(nowMillis: Long): Boolean =
     deleted || invalidationStatus != null || isRetentionExpiredForSearch(this, nowMillis)
-
-/**
- * Whether a profile-sheet last-message jump (#4892) must refuse its target: gone, deleted locally,
- * hidden on this device, or no longer showable under the search-expiry rules. Kind checks are not
- * repeated — the row already proved the message kind eligible when it was shown.
- */
-internal fun isNoLongerShowableForProfileJump(
-    record: TimelineMessageRecordFfi?,
-    deletedLocally: Boolean,
-    hiddenIds: Set<String>,
-    nowMillis: Long,
-): Boolean =
-    record == null ||
-        deletedLocally ||
-        !isTimelineMessageVisible(record.messageIdHex, hiddenIds) ||
-        record.isNoLongerShowableAt(nowMillis)
-
-/** The published-row gate behind [isNoLongerShowableForProfileJump], reading hides and local deletes fresh. */
-internal fun ConversationController.isProfileJumpTargetUnavailable(
-    appState: WhiteNoiseAppState,
-    targetId: String,
-    nowMillis: Long = System.currentTimeMillis(),
-): Boolean {
-    val projected = timeline.firstOrNull { it.record.messageIdHex.equals(targetId, ignoreCase = true) }?.projected
-    val deletedLocally = deletedMessageIds.any { it.equals(targetId, ignoreCase = true) }
-    val hiddenIds = appState.hiddenMessageIdsInGroup(boundAccountRef, group.groupIdHex)
-    return isNoLongerShowableForProfileJump(projected, deletedLocally, hiddenIds, nowMillis)
-}
-
-/**
- * The ordinary focus path's #4892 gate: only a flagged profile jump outside a read-aloud session
- * refuses a stale target; every other destination keeps its existing landing. Null target or an
- * unflagged/TTS destination never blocks here (the caller's missing-target handling owns those).
- */
-internal fun ConversationController.profileJumpBlocked(
-    appState: WhiteNoiseAppState,
-    targetId: String?,
-    requiresShowableTarget: Boolean,
-    ttsFocusSessionId: Long?,
-): Boolean =
-    requiresShowableTarget &&
-        ttsFocusSessionId == null &&
-        targetId != null &&
-        isProfileJumpTargetUnavailable(appState, targetId)
 
 /**
  * Predictive-gesture counterpart of the plain BackHandler's #4892 return (see ConversationScreen):
@@ -154,9 +108,8 @@ internal fun latestFocusId(
 internal fun canonicalMessageId(messageIdHex: String): String = messageIdHex.trim().lowercase(Locale.ROOT)
 
 /**
- * Whether an opened conversation lands its focus target as a global-search result. Only an open that came from
- * search does; a voice, playback or attachment-speech destination keeps its own landing and wording, even though it
- * also names a message to focus.
+ * Whether a focused conversation uses search-result landing. Search results and profile last-message
+ * jumps share it; voice, playback and attachment-speech destinations keep their own landing and wording.
  */
 internal fun landsAsSearchResult(
     focusMessageId: String?,

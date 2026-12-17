@@ -162,10 +162,8 @@ internal fun ConversationScreen(
     // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
     // briefly highlight once the timeline has paged it in. Null for every normal open path.
     focusMessageId: String? = null,
-    // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
+    // Search results (#1945) and profile last-message jumps (#4892) share the search landing rules.
     focusFromSearch: Boolean = false,
-    // True only for a profile-sheet last-message jump (#4892), which must refuse stale targets.
-    focusRequiresShowableTarget: Boolean = false,
     // Advances for repeated shell-level focus requests to the same message.
     focusMessageRequestId: Long = 0L,
     // Non-null only for a transport-body return to a live TTS session.
@@ -1951,7 +1949,6 @@ internal fun ConversationScreen(
             controller,
             focusMessageId,
             focusFromSearch,
-            focusRequiresShowableTarget,
             focusMessageRequestId,
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
@@ -1986,10 +1983,7 @@ internal fun ConversationScreen(
             }
             if (ttsFocusSessionId != null && latestFocusMessageId() != focus) return@LaunchedEffect
             val timelineIndex = target?.let(::currentTimelineListIndex)
-            if (target == null ||
-                timelineIndex == null ||
-                controller.profileJumpBlocked(appState, target, focusRequiresShowableTarget, ttsFocusSessionId)
-            ) {
+            if (target == null || timelineIndex == null) {
                 if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
                 appState.present(R.string.toast_original_message_unavailable)
                 return@LaunchedEffect

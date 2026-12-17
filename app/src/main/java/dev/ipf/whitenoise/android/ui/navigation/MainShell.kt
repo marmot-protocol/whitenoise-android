@@ -361,6 +361,10 @@ internal fun MainShell(
     // Process-owned, so unmounting the shell for a frame cannot release the route's priority window (#586).
     val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate
 
+    /** Releases the process-owned priority window, only for [requestId] when one is given. */
+    fun releaseNotificationFirstFrameGate(requestId: Long? = null) =
+        shellStateHolder.notificationFirstFrame.release(requestId)
+
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
         shellNavState =
@@ -1344,7 +1348,7 @@ internal fun MainShell(
             conversationController?.terminalConversationUnavailable == true ||
             conversationController?.transcriptPresentationNeedsRetry == true
         ) {
-            shellStateHolder.releaseNotificationFirstFrameGate(requestId)
+            releaseNotificationFirstFrameGate(requestId)
             NotificationRouteTrace.finishRequest(requestId)
             return@LaunchedEffect
         }
@@ -1474,7 +1478,7 @@ internal fun MainShell(
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
                 requestId?.let {
-                    shellStateHolder.releaseNotificationFirstFrameGate(it)
+                    releaseNotificationFirstFrameGate(it)
                     NotificationRouteTrace.finishRequest(it)
                 }
             }
@@ -1862,7 +1866,6 @@ internal fun MainShell(
                                             selectedChat?.id == chat.id,
                                     focusMessageId = content.openContext.focusMessageId,
                                     focusFromSearch = content.openContext.focusFromSearch,
-                                    focusRequiresShowableTarget = content.openContext.focusRequiresShowableTarget,
                                     focusMessageRequestId = content.openContext.focusMessageRequestId,
                                     ttsFocusSessionId = content.openContext.ttsFocusSessionId,
                                     notificationOpenRequestId = content.openContext.notificationOpenRequestId,
@@ -1884,7 +1887,7 @@ internal fun MainShell(
                                     },
                                     onFirstFrameCommitted = {
                                         content.openContext.notificationRouteTraceRequestId?.let { requestId ->
-                                            shellStateHolder.releaseNotificationFirstFrameGate(requestId)
+                                            releaseNotificationFirstFrameGate(requestId)
                                             NotificationRouteTrace.endPhase(
                                                 requestId = requestId,
                                                 sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,

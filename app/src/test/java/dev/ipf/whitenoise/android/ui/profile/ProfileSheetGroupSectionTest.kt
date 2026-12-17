@@ -6,11 +6,10 @@ import org.junit.Test
 
 /** The latest-message row leaves the sheet only while it still describes the open profile (#4892). */
 class ProfileSheetGroupSectionTest {
-    @Test fun openRequiresCurrentPresentationContextFoundMessageAndGroupRow() {
+    @Test fun openRequiresCurrentPresentationContextAndFoundMessage() {
         assertTrue(canOpen(found = FOUND))
         assertFalse(canOpen(isCurrent = false, found = FOUND))
         assertFalse(canOpen(contextMatches = false, found = FOUND))
-        assertFalse(canOpen(hasGroupRow = false, found = FOUND))
         assertFalse(canOpen(messageIdHex = OTHER_MESSAGE_ID, found = FOUND))
         assertFalse(canOpen(found = LOADING))
         assertFalse(canOpen(found = ProfileGroupLastMessageUiState.Exhausted))
@@ -20,7 +19,6 @@ class ProfileSheetGroupSectionTest {
     private fun canOpen(
         isCurrent: Boolean = true,
         contextMatches: Boolean = true,
-        hasGroupRow: Boolean = true,
         messageIdHex: String = FOUND_ID,
         found: ProfileGroupLastMessageUiState,
     ): Boolean =
@@ -29,7 +27,6 @@ class ProfileSheetGroupSectionTest {
             contextMatches = contextMatches,
             state = found,
             messageIdHex = messageIdHex,
-            hasGroupRow = hasGroupRow,
         )
 
     private companion object {

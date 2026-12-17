@@ -1,11 +1,12 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import dev.ipf.whitenoise.android.ui.conversation.landsAsSearchResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A profile-sheet latest-message jump lands as a focused message, not as a search result (#4892). */
+/** Profile last-message jumps reuse search-result availability, Retry and landing behavior (#4892). */
 class ProfileLastMessageNavigationTest {
     @Test fun noFocusOpensPlainly() {
         assertEquals(ConversationOpenContext(), profileConversationOpenContext(focusMessageId = null))
@@ -16,8 +17,8 @@ class ProfileLastMessageNavigationTest {
         val second = profileConversationOpenContext("abcdef0123")
 
         assertEquals("abcdef0123", first.focusMessageId)
-        assertFalse(first.focusFromSearch)
-        assertTrue(first.focusRequiresShowableTarget)
+        assertTrue(first.focusFromSearch)
+        assertTrue(landsAsSearchResult(first.focusMessageId, first.focusFromSearch, first.ttsFocusSessionId))
         assertFalse(first.chatListOpen)
         assertTrue(first.focusMessageRequestId > 0L)
         assertTrue(second.focusMessageRequestId > first.focusMessageRequestId)

@@ -14,6 +14,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Latest-message jump resolves off-window groups and rejects stale completions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "suspend fun openProfileLastMessageGroup(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
         "surface": "Latest-message row open gate",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
         "anchor": "canOpenProfileLastMessage(",

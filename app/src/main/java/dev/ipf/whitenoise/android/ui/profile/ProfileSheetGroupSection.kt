@@ -3,28 +3,45 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.pendingProfileGroupContext
+import kotlinx.coroutines.launch
 
 /**
  * Whether the latest-message row may leave the sheet for [messageIdHex] right now (#4892). The
  * presentation owner must still be current, this row must still describe the open profile, the
- * lookup must still answer with that message, and the group must still have a list row to open.
+ * lookup must still answer with that message.
  */
 internal fun canOpenProfileLastMessage(
     isCurrent: Boolean,
     contextMatches: Boolean,
     state: ProfileGroupLastMessageUiState,
     messageIdHex: String,
-    hasGroupRow: Boolean,
 ): Boolean =
     isCurrent &&
         contextMatches &&
-        hasGroupRow &&
         (state as? ProfileGroupLastMessageUiState.Found)?.messageIdHex == messageIdHex
+
+/** Resolves off-window groups on tap, without adding them to the loaded chat-list window. */
+internal suspend fun openProfileLastMessageGroup(
+    controller: ChatsController,
+    context: ProfileGroupContext,
+    canOpen: () -> Boolean,
+    onOpen: (ChatListItem) -> Unit,
+) {
+    if (!canOpen()) return
+    val owner =
+        controller.captureChatListActionOwner(canOpen)?.takeIf { it.accountRef == context.accountRef } ?: return
+    val item = controller.resolveChatListActionItem(context.groupIdHex, owner) ?: return
+    // A native keyed read can outlive this profile, its Found result, or its account binding.
+    if (controller.chatListActionIsCurrent(owner) && canOpen()) onOpen(item)
+}
 
 /**
  * The group-scoped half of a member profile: the member's latest locally stored message (#4892) and
@@ -47,6 +64,7 @@ internal fun ProfileSheetGroupSection(
     onOpenAtMessage: (ChatListItem, String) -> Unit,
 ) {
     val context = appState.pendingProfileGroupContext
+    val openScope = rememberCoroutineScope()
     val lastMessage =
         rememberProfileGroupLastMessageController(
             appState = appState,
@@ -58,18 +76,23 @@ internal fun ProfileSheetGroupSection(
         ProfileGroupLastMessageRow(
             state = lastMessage.state,
             onOpen = { messageIdHex ->
-                // The sheet may have moved on since composition: leave only while this row still
-                // describes the open profile and the group still has a list row to open.
-                val item = appState.chatsController?.chatItemForGroup(context.groupIdHex)
-                if (canOpenProfileLastMessage(
-                        isCurrent = isCurrent(),
-                        contextMatches = appState.pendingProfileGroupContext == context,
-                        state = lastMessage.state,
-                        messageIdHex = messageIdHex,
-                        hasGroupRow = item != null,
-                    )
-                ) {
-                    onOpenAtMessage(item!!, messageIdHex)
+                val chatsController = appState.chatsController
+                if (chatsController != null) {
+                    openScope.launch {
+                        openProfileLastMessageGroup(
+                            controller = chatsController,
+                            context = context,
+                            canOpen = {
+                                canOpenProfileLastMessage(
+                                    isCurrent = isCurrent(),
+                                    contextMatches = appState.pendingProfileGroupContext == context,
+                                    state = lastMessage.state,
+                                    messageIdHex = messageIdHex,
+                                )
+                            },
+                            onOpen = { onOpenAtMessage(it, messageIdHex) },
+                        )
+                    }
                 }
             },
             onRetry = lastMessage::retry,

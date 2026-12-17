@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Profile jump target showability gate",
+        "surface": "Shared search and profile-jump availability and Retry decision",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchResultLanding.kt",
-        "anchor": "isProfileJumpTargetUnavailable(",
+        "anchor": "fun searchTargetLanding(",
         "test_ids": [
           "PRO-016"
         ]
