@@ -2,7 +2,8 @@ package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.TtsAutoReadPreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
 import dev.ipf.whitenoise.android.state.saveTtsAutoReadInChat
 import dev.ipf.whitenoise.android.state.ttsAutoReadForDevice
 import dev.ipf.whitenoise.android.state.ttsAutoReadInGroup
@@ -65,7 +67,7 @@ class TtsAutoReadScreenIntegrationTest {
             appState.ttsAutoReadForDevice().source == SettingSource.Device
         }
         assertTrue(appState.ttsAutoReadForDevice().value)
-        composeRule.onNodeWithTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG).assertIsOn()
+        composeRule.awaitSavedSettingUi(hasTestTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG) and isOn())
     }
 
     /** A chat's choice belongs to the account that made it; the same group under another account inherits. */
