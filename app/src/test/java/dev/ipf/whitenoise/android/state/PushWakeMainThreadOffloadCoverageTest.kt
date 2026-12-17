@@ -636,7 +636,7 @@ private class TestHost : PushWakeRecoveryHost {
     override fun recordStartupRelayCatchUpReady() = Unit
 
     /** Executes native catch-up against the stub Marmot interface. */
-    override suspend fun <T> marmotIo(
+    override suspend fun <T> marmotTransfer(
         traceSection: String,
         block: suspend MarmotInterface.() -> T,
     ): T = stubMarmot.block()

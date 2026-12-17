@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
-import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
@@ -28,42 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-
-/** App-owned state and runtime hooks that push-wake recovery reads without owning. */
-internal interface PushWakeRecoveryHost {
-    val activeAccountRef: String?
-    val runtimeGeneration: Int
-    val phase: AppPhase
-    val appInForeground: Boolean
-    val bootstrapCompleted: Boolean
-    val networkNotificationRecoverySuppressed: Boolean
-    val validatedConnectivityRecoveryGeneration: Long
-    val networkRecoveryActive: Boolean
-
-    fun captureNetworkGeneration(): Long
-
-    fun isNetworkGenerationCurrent(generation: Long): Boolean
-
-    fun recordStartupRelayCatchUpReady()
-
-    /** Runs long-running catch-up work on the isolated transfer lane. */
-    suspend fun <T> marmotTransfer(
-        traceSection: String,
-        block: suspend MarmotInterface.() -> T,
-    ): T
-
-    fun notificationRuntimeRecoveryGeneration(): Long
-
-    fun notificationRuntimeRecoveryAllowed(generation: Long): Boolean
-
-    suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(): Boolean
-
-    suspend fun ensureNotificationRuntimeStarted(): Boolean
-
-    suspend fun syncNativePushRegistrationIfEnabled(): Boolean
-
-    suspend fun isNativePushAlreadySyncedForCurrentToken(token: String): Boolean = false
-}
 
 /**
  * Owns push-wake recovery and shared account catch-up.
