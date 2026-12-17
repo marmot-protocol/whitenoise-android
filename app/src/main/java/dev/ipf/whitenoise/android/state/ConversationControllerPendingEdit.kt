@@ -215,6 +215,7 @@ private suspend fun ConversationController.performPendingEdit(
     val attempt = OptimisticEditAttempts.begin(this, resolvedTarget, text, previous, intent)
     publishTimelineFromIndexes()
     var admissionDispatched = false
+    var restoredTarget: String? = null
     return try {
         runCatchingCancellable(
             onCancellation = {
@@ -222,7 +223,7 @@ private suspend fun ConversationController.performPendingEdit(
                     val rollback = OptimisticEditAttempts.rollbackBeforeDispatch(this, attempt)
                     if (rollback != null) {
                         publishTimelineFromIndexes()
-                        if (rollback.restoredFinishedDurable) recoverPendingEditStatus(rollback.targetKey)
+                        if (rollback.restoredFinishedDurable) restoredTarget = rollback.targetKey
                     }
                 } else {
                     OptimisticEditAttempts.markDispatchedCancelled(this, attempt)
@@ -246,6 +247,8 @@ private suspend fun ConversationController.performPendingEdit(
     } finally {
         pendingEditAdmissions.remove(intent.editClientToken)
         pendingEditPublicationObserved.remove(intent.editClientToken)
+        // A same-text replacement can hold the restored edit's token until this cleanup.
+        restoredTarget?.let(::recoverPendingEditStatus)
         if (admissionDispatched) optimisticEditEntry(intent)?.key?.let(::recoverPendingEditStatus)
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,7 +21,14 @@ import org.robolectric.annotation.Config
 internal class OptimisticEditRollbackTest : ConversationSendRetryIntegrationFixture() {
     /** The first admission has returned, but its publication can finish while a newer edit is queued. */
     @Test
-    fun cancellingReplacementResumesTrackingAnAdmittedEdit() =
+    fun cancellingReplacementResumesTrackingAnAdmittedEdit() = checkRestoredPublication("replacement")
+
+    /** Submitting the same text reuses the token that the restored edit needs for its status check. */
+    @Test
+    fun cancellingSameTextReplacementResumesTrackingAfterTokenRelease() = checkRestoredPublication("first")
+
+    /** Publish the earlier edit while its replacement waits, then verify the original token is checked. */
+    private fun checkRestoredPublication(replacementText: String) =
         runMainFixtureTest { fixture ->
             var published = false
             val reads = mutableListOf<String>()
@@ -46,9 +54,12 @@ internal class OptimisticEditRollbackTest : ConversationSendRetryIntegrationFixt
             controller.pendingEditAdmissionMutex.withLock {
                 val replacement =
                     launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.admitPendingEdit(target, target, "replacement")
+                        controller.admitPendingEdit(target, target, replacementText)
                     }
-                assertEquals("replacement", controller.optimisticEdits[target]?.text)
+                val queued = requireNotNull(controller.optimisticEdits[target])
+                assertNotEquals(admitted.attemptId, queued.attemptId)
+                assertEquals(replacementText, queued.text)
+                assertEquals(replacementText == "first", queued.durableIntent == admitted.durableIntent)
                 published = true
                 replacement.cancelAndJoin()
             }
