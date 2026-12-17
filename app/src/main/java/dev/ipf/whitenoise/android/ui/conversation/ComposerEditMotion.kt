@@ -429,8 +429,8 @@ private fun DrawScope.drawEditFlightFrame(
     val bounds = editFlightBounds(origin, targetSurface, progress, vertical, height)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
-    // Meet the editor's palette before exposing the real surface underneath the traveling shell.
-    val tone = 1f - editBackdropPresence(handoff)
+    // Keep the original fill and border until the bubble moves, then match the editor before reveal.
+    val tone = 1f - editBackdropPresence(progress)
     val fill = lerpColor(source.fill, sendMotion.sourceFill, tone)
     val shellAlpha = editShellAlpha(progress)
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)

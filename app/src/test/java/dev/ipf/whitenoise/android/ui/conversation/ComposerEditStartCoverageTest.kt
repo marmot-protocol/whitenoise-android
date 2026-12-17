@@ -348,9 +348,9 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
-    /** The tone changes while the destination is unknown, even when no keyboard appears. */
+    /** A missing keyboard leaves the bubble intact until it moves to the resting editor. */
     @Test
-    fun missingKeyboardChangesToneThenMovesOnceToTheRestingEditor() {
+    fun missingKeyboardKeepsBubbleColorThenMovesOnceToTheRestingEditor() {
         val send = ComposerSendMotion()
         val editing = mutableStateOf<String?>(null)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
@@ -370,7 +370,6 @@ class ComposerEditStartCoverageTest {
         composeRule.onRoot().captureToImage()
         val start = source.frameBoundsOnScreen
         var lastChrome = 1f
-        var lastFill = source.fill
         repeat(5) { sample ->
             if (sample > 0) {
                 composeRule.mainClock.advanceTimeBy(112)
@@ -378,16 +377,16 @@ class ComposerEditStartCoverageTest {
             }
             val frame = frames.last()
             assertEquals("No false start", start, frame.bounds)
-            assertTrue("Surface tone keeps changing", frame.fill != lastFill)
+            assertEquals("Bubble changed color before moving", source.fill, frame.fill)
             assertTrue("Controls keep fading", motion.popupChromeAlpha() in 0f..<lastChrome)
             assertEquals(0f, motion.composerSurfaceAlpha, 0f)
             lastChrome = motion.popupChromeAlpha()
-            lastFill = frame.fill
         }
         composeRule.mainClock.advanceTimeBy(EDIT_COLD_DOCK_LIMIT_MILLIS - 528 + 80)
         composeRule.onRoot().captureToImage()
         val moving = frames.last()
         assertTrue(moving.bounds.top > start.top + 1f && moving.bounds.width > start.width + 1f)
+        assertTrue("Bubble changes color while moving", moving.fill != source.fill)
         assertHorizontalEdges(start, checkNotNull(send.sourceSurface?.screenBounds()), moving)
         composeRule.mainClock.advanceTimeBy(400)
         assertFalse("The direct fallback must complete without a keyboard", motion.hidesEditorText)
@@ -396,7 +395,7 @@ class ComposerEditStartCoverageTest {
     /** Both axes move on the first frame with a known destination. */
     @Test
     fun coldKeyboardDoesNotDelayOrSplitTheFlight() {
-        val send = ComposerSendMotion()
+        val send = ComposerSendMotion().apply { sourceFill = Color.DarkGray }
         val editing = mutableStateOf<String?>(null)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = mountEditHost(send, editing, frames)
@@ -415,18 +414,19 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(64)
         composeRule.onRoot().captureToImage()
         val start = source.frameBoundsOnScreen
-        val departure = frames.last()
+        assertTrue("Bubble changed color while waiting", frames.all { it.fill == source.fill })
         val live = checkNotNull(send.sourceSurface?.screenBounds())
-        assertEquals("No width-only prelude", start, departure.bounds)
+        assertEquals("No width-only prelude", start, frames.last().bounds)
         assertTrue("Respond before the keyboard", motion.handoffProgress > 0f)
-        var previousTop = departure.bounds.top
-        var previousBottom = departure.bounds.bottom
+        var previousTop = start.top
+        var previousBottom = start.bottom
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = live.translate(0f, -220f)
         composeRule.onRoot().captureToImage()
         val first = frames.last()
         assertTrue("Move and resize together", first.bounds.width > start.width && first.bounds.top > start.top)
+        assertTrue("Color follows the first movement", first.fill != source.fill)
         assertEquals(lerp(start.bottom, target.bottom, first.progress), first.bounds.bottom, 0.5f)
         var previous = first.progress
         repeat(4) {

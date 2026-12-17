@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-/** Surface tone and backdrop respond while the keyboard supplies a destination for both axes. */
+/** The backdrop fades while the keyboard supplies a destination for both axes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ComposerEditKeyboardStartTest {
@@ -48,7 +48,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(48)
         assertFalse(started)
-        assertTrue("Surface transition begins before the dock arrives", progress.value > 0f)
+        assertTrue("Backdrop starts fading before the dock arrives", progress.value > 0f)
         assertEquals(0f, flight.travelProgress(progress.value), 0f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 248) }
         rule.mainClock.advanceTimeByFrame()

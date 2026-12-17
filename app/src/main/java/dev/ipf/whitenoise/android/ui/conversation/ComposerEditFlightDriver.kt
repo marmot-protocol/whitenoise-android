@@ -59,7 +59,7 @@ internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 // Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
 internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 
-// Keep clearing the backdrop and changing the surface tone until the cold keyboard reports.
+// Keep fading the backdrop while waiting for the keyboard to report its height.
 internal const val EDIT_COLD_DOCK_LIMIT_MILLIS = 672L
 private const val EDIT_FIRST_STEP = 0.025f
 private const val EDIT_LEAD_END = 0.40f
@@ -188,7 +188,7 @@ private fun EditImeMetrics.heldLandingAt(
     }
 }
 
-/** Both edges, text, corners and controls use this fraction so the bubble cannot inflate in place. */
+/** Both edges, text, corners, colors and controls follow the same movement. */
 internal fun EditFlightImeState.travelProgress(progress: Float): Float {
     val start = landingStartProgress ?: return 0f
     return ((progress - start) / (1f - start)).coerceIn(0f, 1f)
@@ -200,7 +200,7 @@ internal class EditFlightImeState(
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
-    /** The palette and backdrop can change before either axis has a reliable destination. */
+    /** Only the backdrop and menu fade before the destination is known. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
 
     private var aligned by mutableStateOf(!imeCoupled)
@@ -338,7 +338,7 @@ private suspend fun BubbleFrameHandoff.awaitEditDock(
 /**
  * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
  * A menu that reserved keyboard space already has a destination for both axes. With no reserved
- * space, soften the scrim and surface without guessing the direction of travel.
+ * space, soften the scrim without guessing the direction of travel.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,
