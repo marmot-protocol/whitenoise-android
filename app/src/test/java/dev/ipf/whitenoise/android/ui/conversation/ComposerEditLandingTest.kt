@@ -11,18 +11,24 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWPORT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_HANDLE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -48,6 +54,53 @@ class ComposerEditLandingTest {
     private val editingId = mutableStateOf<String?>(null)
     private val frames = mutableListOf<ComposerEditFlightGeometry>()
     private lateinit var motion: ComposerEditMotion
+    private lateinit var measurer: TextMeasurer
+
+    /** A short window keeps Send inline, so the editor can be narrower than the lifted message. */
+    @Test
+    fun compactEditorKeepsBothEndsOfTheVisibleLineUntilRewrap() {
+        verifyCompactEditor("A\nKeep every letter on screen", rtl = false)
+    }
+
+    /** The leading edge stays fixed on the right when the editor narrows. */
+    @Test
+    fun compactEditorKeepsRightAlignedTextInsideTheClip() {
+        verifyCompactEditor("س\nهذا نص طويل يمتد عبر السطر", rtl = true)
+    }
+
+    /** Replay the narrowing viewport with the editor absent, unchanged and wrapped onto more lines. */
+    private fun verifyCompactEditor(
+        text: String,
+        rtl: Boolean,
+    ) {
+        val direction = if (rtl) TextDirection.Rtl else TextDirection.Ltr
+        val source = mountEmptyComposer(text, direction = direction)
+        assertEquals(rtl, source.paragraphDirection == ResolvedTextDirection.Rtl)
+        val bubble = source.frameBoundsOnScreen
+        val pill = bubble.inflate(8f)
+        val editor = Rect(pill.left + 12f, pill.top, pill.center.x, pill.bottom)
+        val width = Constraints(maxWidth = editor.width.toInt())
+        val destination = measurer.measure(text, style = source.layout.layoutInput.style, constraints = width)
+        assertTrue(destination.lineCount > source.layout.lineCount)
+        val cache = EditDestinationCache()
+        val extent = if (rtl) source.layout.size.width - source.layout.getLineLeft(1) else source.layout.getLineRight(1)
+        for (layout in listOf(null, source.layout, destination)) {
+            val start = cache.reflowStart(source, layout, editor, editor, shrinking = false)
+            assertEquals(layout === destination, start != null)
+            for (frame in 0..99) {
+                val p = frame / 100f
+                val bounds = editFlightBounds(bubble, pill, p, p)
+                val clip = editTextViewport(bounds, pill, editor, p, start == null)
+                val x = editTextAnchorX(bubble, source.textBoundsOnScreen, pill, editor, bounds, rtl, p)
+                val rewrapped = useEditorWrapping(start == null, p, start ?: 1f)
+                val visible = if (rewrapped) destination else source.layout
+                val scale = cache.lineScale(visible, clip, x, rtl)
+                val space = if (rtl) x - clip.left else clip.right - x
+                val expected = if (rewrapped) 1f else minOf(1f, space / extent)
+                assertEquals("Frame $frame, rtl=$rtl", expected, scale, 0.001f)
+            }
+        }
+    }
 
     /** A cached compact inset would move the text sideways as soon as the real editor starts drawing. */
     @Test
@@ -126,6 +179,11 @@ class ComposerEditLandingTest {
             rule.mainClock.advanceTimeByFrame()
             rule.onRoot().captureToImage()
             if (rule.runOnIdle { motion.flight == null }) return
+            if (motion.composerSurfaceAlpha > 0f) {
+                val handle = rule.onNodeWithTag(COMPOSER_RESIZE_HANDLE_TAG).fetchSemanticsNode().boundsInRoot
+                val top = rule.runOnIdle { checkNotNull(send.sourceSurface).positionInRoot().y }
+                assertEquals("Resize handle follows the moving top border", top, handle.center.y, 1.5f)
+            }
         }
         error("The overlay still owns the text after 24 frames")
     }
@@ -154,6 +212,7 @@ class ComposerEditLandingTest {
     private fun mountEmptyComposer(
         text: String,
         motionEnabled: Boolean = true,
+        direction: TextDirection = TextDirection.Unspecified,
     ): ComposerEditSource {
         lateinit var layout: TextLayoutResult
         rule.setContent {
@@ -164,7 +223,11 @@ class ComposerEditLandingTest {
                 ) {
                     ComposerMotionHost(send, editingId.value, motionEnabled = motionEnabled) {
                         motion = checkNotNull(LocalComposerEditMotion.current)
-                        layout = rememberTextMeasurer().measure(text, style = MaterialTheme.typography.bodyLarge)
+                        measurer = rememberTextMeasurer()
+                        val style = MaterialTheme.typography.bodyLarge
+                        val measuredStyle =
+                            if (direction == TextDirection.Unspecified) style else style.copy(textDirection = direction)
+                        layout = measurer.measure(text, style = measuredStyle)
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                             ComposerBar(
                                 replyingTo = null,

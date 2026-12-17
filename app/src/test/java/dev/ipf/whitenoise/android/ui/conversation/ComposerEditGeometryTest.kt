@@ -68,8 +68,8 @@ class ComposerEditGeometryTest {
     ) {
         for (rtl in listOf(false, true)) {
             val anchor = if (rtl) clip.right - 16f * (1f - p) else clip.left + 16f * (1f - p)
-            val scale = editLineScale(clip, anchor, rtl, extent)
             val space = if (rtl) anchor - clip.left else clip.right - anchor
+            val scale = editLineScale(space, extent)
             assertTrue(scale * extent <= space + 0.001f)
             if (p == 1f) assertEquals(1f, scale, 0f)
         }

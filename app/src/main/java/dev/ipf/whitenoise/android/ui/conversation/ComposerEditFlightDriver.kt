@@ -188,7 +188,8 @@ internal class EditFlightImeState(
 
     /** Start at the held or measured dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
-        initialDockPx = metrics.initialDockPx.toFloat()
+        // Preserve the menu height used by the first moving frame. A taller dock eases in from there.
+        if (initialDockPx == null) initialDockPx = metrics.initialDockPx.toFloat()
     }
 
     /** Pair inset changes with the composer position that applied them. A detached composer has no placement. */
@@ -299,13 +300,24 @@ internal fun editShellAlpha(progress: Float): Float {
     return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
 }
 
-/** Clear the backdrop before the real editor, which is inside the blurred layer, becomes visible. */
-internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REVEAL_START).coerceIn(0f, 1f)
+/** Only a committed cold start can keep waiting beyond the popup handoff deadline. */
+private suspend fun BubbleFrameHandoff.awaitEditDock(
+    cold: Boolean,
+    readMetrics: () -> EditImeMetrics,
+) {
+    val destination = snapshotFlow(readMetrics)
+    val dock = withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) { destination.first { it.destinationReady } }
+    if (dock == null && cold && isReleased) {
+        withTimeoutOrNull(EDIT_COLD_DOCK_LIMIT_MILLIS - EDIT_IME_START_BUDGET_MILLIS) {
+            destination.first { it.destinationReady }
+        }
+    }
+}
 
 /**
  * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
- * Once the replacement commits, widen immediately, even when the menu still holds an old keyboard height.
- * The vertical flight waits for real geometry or the timeout, and the draw still clears the live edge.
+ * A menu that reserved keyboard space already has a destination for both axes. With no reserved
+ * space, only widen until Android supplies the height or the timeout releases the flight.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,
@@ -317,22 +329,15 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
     val cold = state.imeCoupled && canLead && readMetrics().heldImeBottomPx == null
     val keyboard =
         launch(start = CoroutineStart.UNDISPATCHED) {
-            if (state.imeCoupled) {
-                val destination = snapshotFlow(readMetrics)
-                val dock = withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) { destination.first { it.destinationReady } }
-                if (dock == null && cold && isReleased) {
-                    withTimeoutOrNull(EDIT_COLD_DOCK_LIMIT_MILLIS - EDIT_IME_START_BUDGET_MILLIS) {
-                        destination.first { it.destinationReady }
-                    }
-                }
-            }
+            if (state.imeCoupled) awaitEditDock(cold, readMetrics)
         }
     withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) { awaitRelease() }
     if (!isReleased || !keyboard.isActive || !canLead) {
         keyboard.join()
         return@coroutineScope
     }
-    state.landingStartProgress = null
+    val reserved = readMetrics().takeIf { (it.heldImeBottomPx ?: 0) > it.navBottomPx }
+    if (reserved != null) state.prepare(reserved) else state.landingStartProgress = null
     val lead =
         launch(start = CoroutineStart.UNDISPATCHED) {
             // The wait budget is wall time. Leave enough distance for the measured landing.
@@ -345,7 +350,7 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
         }
     keyboard.join()
     lead.cancelAndJoin()
-    state.landingStartProgress = progress.value
+    if (reserved == null) state.landingStartProgress = progress.value
 }
 
 /** The popup, text and shell share one short flight. The editor takes input throughout settlement. */
@@ -453,8 +458,8 @@ internal class EditDestinationCache {
     val borderPath = Path()
     private var cachedDestLayout: TextLayoutResult? = null
     private var cachedSameWrap = true
-    var lineExtent = 0f
-        private set
+    private var editorExtent = 0f
+    private var sourceExtent: Float? = null
 
     /** Rebuilds the reusable shell path for [bounds] and returns its outline and path. */
     fun buildShell(
@@ -513,18 +518,7 @@ internal class EditDestinationCache {
         if (destination != null && destination !== cachedDestLayout) {
             cachedDestLayout = destination
             cachedSameWrap = sameLineWrapping(source.layout, destination)
-            lineExtent = 0f
-            if (!cachedSameWrap) {
-                for (line in 0 until destination.lineCount) {
-                    val extent =
-                        if (rtl) {
-                            destination.size.width - destination.getLineLeft(line)
-                        } else {
-                            destination.getLineRight(line)
-                        }
-                    lineExtent = maxOf(lineExtent, extent)
-                }
-            }
+            editorExtent = if (cachedSameWrap) 0f else destination.lineExtent(rtl)
         }
         if (destination == null || cachedSameWrap) return null
         val bubble = source.frameBoundsOnScreen
@@ -532,9 +526,36 @@ internal class EditDestinationCache {
         return editReflowStart(
             if (rtl) text.right - bubble.left else bubble.right - text.left,
             if (rtl) editor.right - viewport.left else viewport.right - editor.left,
-            lineExtent,
+            editorExtent,
             shrinking,
         )
+    }
+
+    /** Inline controls can narrow the clip before reflow, even while the pill grows taller. */
+    fun lineScale(
+        layout: TextLayoutResult,
+        clip: Rect,
+        anchor: Float,
+        rtl: Boolean,
+    ): Float {
+        val space = if (rtl) anchor - clip.left else clip.right - anchor
+        if (space >= layout.size.width) return 1f
+        val extent =
+            if (layout === cachedDestLayout && !cachedSameWrap) {
+                editorExtent
+            } else {
+                sourceExtent ?: layout.lineExtent(rtl).also { sourceExtent = it }
+            }
+        return editLineScale(space, extent)
+    }
+
+    /** Measure from the anchored edge once per layout, ignoring padding after short lines. */
+    private fun TextLayoutResult.lineExtent(rtl: Boolean): Float {
+        var extent = 0f
+        for (line in 0 until lineCount) {
+            extent = maxOf(extent, if (rtl) size.width - getLineLeft(line) else getLineRight(line))
+        }
+        return extent
     }
 }
 

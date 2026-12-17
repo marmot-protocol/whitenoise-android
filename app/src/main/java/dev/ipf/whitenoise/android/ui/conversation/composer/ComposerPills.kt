@@ -1825,7 +1825,7 @@ internal fun ComposerPill(
         if (inputContentVisible) {
             // Visual chrome has no pointer interceptor: the parent observes border drags.
             ComposerResizeGestureStrip(
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).composerEditActionHandoff(),
             )
         }
     }

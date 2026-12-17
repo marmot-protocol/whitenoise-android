@@ -391,6 +391,9 @@ internal class ComposerEditMotion {
     }
 }
 
+/** Clear the backdrop before the real editor, which is inside the blurred layer, becomes visible. */
+internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REVEAL_START).coerceIn(0f, 1f)
+
 private fun ComposerEditFlight.scrimAlpha(progress: Float): Float =
     if (scrimColor.alpha > 0f) (editBackdropPresence(progress) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f) else 0f
 
@@ -453,8 +456,7 @@ private fun DrawScope.drawEditFlightFrame(
         if (progress < 1f) {
             clipPath(path) {
                 clipRect(textClip.left, textClip.top, textClip.right, textClip.bottom) {
-                    val extent = if (shrinking && rewrapped) targetCache.lineExtent else 0f
-                    drawEditText(source, destLayout, rewrapped, textOrigin, fill, fallbackColor, textClip, extent)
+                    drawEditText(source, destLayout, rewrapped, textOrigin, fill, fallbackColor, textClip, targetCache)
                 }
             }
         }
@@ -536,19 +538,11 @@ private fun DrawScope.drawEditBorder(
     )
 }
 
-/**
- * A shorter pill must start closing before the last frame. Fit a wide editor line from its
- * leading edge until it has room at full size, keeping the font's aspect ratio intact.
- */
+/** Fit the visible layout uniformly about its leading edge until it has room at full size. */
 internal fun editLineScale(
-    clip: Rect,
-    anchor: Float,
-    rtl: Boolean,
+    space: Float,
     extent: Float,
-): Float {
-    val space = if (rtl) anchor - clip.left else clip.right - anchor
-    return if (extent > 0f) (space / extent).coerceIn(0f, 1f) else 1f
-}
+): Float = if (extent > 0f) (space / extent).coerceIn(0f, 1f) else 1f
 
 /** Draw one readable layout per frame, even when the editor wraps the draft at different words. */
 @Suppress("LongParameterList")
@@ -560,7 +554,7 @@ private fun DrawScope.drawEditText(
     fill: Color,
     fallbackColor: Color,
     clip: Rect,
-    extent: Float,
+    cache: EditDestinationCache,
 ) {
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val sourceColor =
@@ -574,7 +568,7 @@ private fun DrawScope.drawEditText(
     val layout = if (rewrapped) targetLayout else source.layout
     val left = textOrigin.x - if (rightAnchored) layout.size.width else 0
     val topLeft = Offset(left, textOrigin.y)
-    val fit = editLineScale(clip, textOrigin.x, rightAnchored, extent)
+    val fit = cache.lineScale(layout, clip, textOrigin.x, rightAnchored)
     if (fit < 1f) {
         scale(fit, pivot = textOrigin) { drawText(layout, color = foreground, topLeft = topLeft) }
     } else {

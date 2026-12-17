@@ -25,13 +25,15 @@ class ComposerEditKeyboardStartTest {
     private val picture = BubbleFrameHandoff()
     private val progress = AnimationState(0f)
     private var started = false
+    private lateinit var flight: EditFlightImeState
 
     /** Drive the two independent signals under the same test clock. */
     private fun start(coupled: Boolean = true) {
+        flight = EditFlightImeState(coupled)
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LaunchedEffect(Unit) {
-                picture.awaitEditStart(EditFlightImeState(coupled), progress) { metrics.value }
+                picture.awaitEditStart(flight, progress) { metrics.value }
                 started = true
             }
         }
@@ -46,6 +48,7 @@ class ComposerEditKeyboardStartTest {
         rule.mainClock.advanceTimeBy(48)
         assertFalse(started)
         assertTrue("The committed picture begins moving before its dock arrives", progress.value > 0f)
+        assertEquals(null, flight.landingStartProgress)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 248) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -92,7 +95,7 @@ class ComposerEditKeyboardStartTest {
         assertEquals("A lost commit cannot introduce a lead", 0f, progress.value, 0f)
     }
 
-    /** A held keyboard lets width change as soon as the picture commits. Height waits for the real destination. */
+    /** Both axes start together at the reserved height and keep moving when a taller keyboard reports. */
     @Test
     fun heldDockWaitsForANewTargetAfterCommit() {
         metrics.value = metrics.value.copy(heldImeBottomPx = 838)
@@ -102,9 +105,16 @@ class ComposerEditKeyboardStartTest {
         rule.mainClock.advanceTimeBy(96)
         assertFalse(started)
         assertTrue("Held progress after commit: ${progress.value}", progress.value in 0.1f..0.3f)
+        val bubble = Rect(36f, 974f, 340f, 1268f)
+        val editor = Rect(8f, 1136f, 352f, 1483f)
+        val p = progress.value
+        assertEquals(p, flight.verticalProgress(bubble, editor, editor, p, metrics.value), 0f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
+        flight.prepare(metrics.value)
+        assertEquals(0f, flight.effectiveLiftPx(metrics.value, editor.top), 0f)
+        assertEquals(p, flight.verticalProgress(bubble, editor, editor, p, metrics.value), 0f)
     }
 
     /** A suggestion strip can reappear after Android reports the plain keyboard height. */

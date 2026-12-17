@@ -503,7 +503,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** The bubble can widen against a held dock. Only the returning keyboard can set its vertical destination. */
+    /** Move toward the reserved space on both axes, then adjust smoothly for a taller keyboard. */
     @Test
     fun heldDockStartsWithTheReturningKeyboardAndTracksItsTallerTarget() {
         val send = ComposerSendMotion()
@@ -527,8 +527,8 @@ class ComposerEditStartCoverageTest {
         val departure = frames.last()
         val start = source.frameBoundsOnScreen
         assertTrue("Widen while the held keyboard wakes", departure.bounds.width > start.width + 1f)
-        assertEquals(start.top, departure.bounds.top, 0.5f)
-        assertEquals(start.bottom, departure.bounds.bottom, 0.5f)
+        val surface = checkNotNull(send.sourceSurface?.screenBounds())
+        assertEquals(editFlightBounds(start, surface, departure.progress, departure.progress), departure.bounds)
         assertTrue(motion.popupChromeAlpha() in 0f..<1f)
         val held = checkNotNull(send.sourceEditor?.screenBounds()).top
         assertEquals(held, frames.last().textTarget.top, 0.5f)
@@ -536,13 +536,12 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
         motion.assertDescentInProgress()
-        assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
-        val targetSurface = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -120f)
+        val lift = frames.last().liftPx
+        assertTrue("The taller dock should ease in", lift > 0f && lift < 120f)
+        assertEquals(held - lift, frames.last().textTarget.top, 0.5f)
         val p = frames.last().progress
-        val travel = (p - departure.progress) / (1f - departure.progress)
-        assertTrue("Keep moving from the last width", travel in 0.01f..<1f)
-        assertEquals(editFlightBounds(start, targetSurface, p, travel), frames.last().bounds)
-        val surface = checkNotNull(send.sourceSurface?.screenBounds())
+        assertTrue("Keep moving from the last width", p > departure.progress && p < 1f)
+        assertEquals(editFlightBounds(start, surface.translate(0f, -lift), p, p), frames.last().bounds)
         composeRule.publishEditMotionState { live.intValue = 310 }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onRoot().captureToImage()

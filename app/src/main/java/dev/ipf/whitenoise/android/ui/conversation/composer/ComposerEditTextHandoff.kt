@@ -55,7 +55,7 @@ internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
         .then(EditSurfaceAnchorElement)
         .then(EditSurfaceHandoffElement(action = false))
 
-/** Both trailing rows are siblings of the pill and must share its flight, including while hidden. */
+/** The action rows and resize grip sit outside the pill and share its pivot and opacity. */
 internal fun Modifier.composerEditActionHandoff(): Modifier = then(EditSurfaceHandoffElement(action = true))
 
 /**
