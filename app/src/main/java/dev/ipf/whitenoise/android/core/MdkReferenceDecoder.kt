@@ -81,6 +81,8 @@ internal object MdkReferenceDecoder {
             override fun removeEldestEntry(eldest: ReferenceCacheEntry?): Boolean = size > MAX_CACHE_ENTRIES
         }
     private val inFlight = LinkedHashSet<ReferenceCacheKey>()
+    private val overflowBuckets = LinkedHashSet<Int>()
+    private var overflowProse = false
     private val revisionBuckets = Array(REVISION_BUCKETS) { mutableIntStateOf(0) }
     private val proseRevision = mutableIntStateOf(0)
     private val warmGate = Semaphore(WARM_FANOUT)
@@ -152,7 +154,7 @@ internal object MdkReferenceDecoder {
         observeRevision(key)
         synchronized(lock) { cache[key] }?.let { return it }
         scheduleWarmKey(key)
-        return null
+        return synchronized(lock) { cache[key] }
     }
 
     /** Suspends off-main to decode [reference] under [context] without blocking the caller. */
@@ -238,17 +240,15 @@ internal object MdkReferenceDecoder {
         synchronized(lock) {
             cache.clear()
             inFlight.clear()
+            overflowBuckets.clear()
+            overflowProse = false
         }
     }
 
     /** Claims and runs at most one bounded off-main warm for [key], bumping Compose revisions on completion. */
     private fun scheduleWarmKey(key: ReferenceCacheKey) {
         val expectedGen = generation.get()
-        val claimed =
-            synchronized(lock) {
-                key !in cache && inFlight.size < MAX_IN_FLIGHT_WARMS && inFlight.add(key)
-            }
-        if (!claimed) return
+        if (!claimWarmSlot(key)) return
         warmScope.launch {
             var stored = false
             try {
@@ -264,12 +264,51 @@ internal object MdkReferenceDecoder {
                     }
                 }
             } finally {
-                synchronized(lock) { inFlight.remove(key) }
-            }
-            if (stored && generation.get() == expectedGen) {
-                bumpRevisionOnMain(key)
+                finishWarmSlot(key, expectedGen, stored)
             }
         }
+    }
+
+    /** Reserves an in-flight warm slot for [key], or records its bucket for retry when at capacity. */
+    private fun claimWarmSlot(key: ReferenceCacheKey): Boolean =
+        synchronized(lock) {
+            when {
+                key in cache || key in inFlight -> false
+                inFlight.size >= MAX_IN_FLIGHT_WARMS -> {
+                    overflowBuckets.add(bucketIndex(key))
+                    if (key.context == ReferenceContextFfi.PROSE) overflowProse = true
+                    false
+                }
+                else -> inFlight.add(key)
+            }
+        }
+
+    /** Releases [key]'s in-flight slot and bumps any settled or overflowed Compose revision buckets. */
+    private fun finishWarmSlot(
+        key: ReferenceCacheKey,
+        expectedGen: Long,
+        stored: Boolean,
+    ) {
+        val drainedBuckets: List<Int>
+        val drainedProse: Boolean
+        synchronized(lock) {
+            inFlight.remove(key)
+            val drain = generation.get() == expectedGen && overflowBuckets.isNotEmpty()
+            drainedBuckets = if (drain) overflowBuckets.toList() else emptyList()
+            drainedProse = drain && overflowProse
+            if (drain) {
+                overflowBuckets.clear()
+                overflowProse = false
+            }
+        }
+        if (generation.get() != expectedGen) return
+        val buckets =
+            buildList {
+                if (stored) add(bucketIndex(key))
+                drainedBuckets.forEach { bucket -> if (bucket !in this) add(bucket) }
+            }
+        val bumpProse = (stored && key.context == ReferenceContextFfi.PROSE) || drainedProse
+        if (buckets.isNotEmpty()) bumpRevisionsOnMain(buckets, bumpProse)
     }
 
     /** Calls the active native or test decoder and maps typed MDK errors without echoing input. */
@@ -298,13 +337,14 @@ internal object MdkReferenceDecoder {
     /** Reads the Compose revision bucket for [key] so callers recompose when [key] settles. */
     private fun observeRevision(key: ReferenceCacheKey): Int = revisionBuckets[bucketIndex(key)].intValue
 
-    /** Advances [key]'s revision bucket (and [proseRevision] for PROSE entries) on the Main looper. */
-    private fun bumpRevisionOnMain(key: ReferenceCacheKey) {
-        val index = bucketIndex(key)
-        val isProse = key.context == ReferenceContextFfi.PROSE
+    /** Advances every revision slot in [buckets] (and [proseRevision] when [includeProse]) on Main. */
+    private fun bumpRevisionsOnMain(
+        buckets: List<Int>,
+        includeProse: Boolean,
+    ) {
         val bump = {
-            revisionBuckets[index].intValue += 1
-            if (isProse) proseRevision.intValue += 1
+            buckets.forEach { index -> revisionBuckets[index].intValue += 1 }
+            if (includeProse) proseRevision.intValue += 1
         }
         val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
         if (mainLooper != null) {

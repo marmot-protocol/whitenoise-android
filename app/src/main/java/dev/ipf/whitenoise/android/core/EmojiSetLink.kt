@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.core
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
 
@@ -41,6 +44,42 @@ internal suspend fun resolveEmojiSetAddress(input: String): String? =
 internal suspend fun resolveEmojiSetSearchAddress(query: String): String? =
     query.takeIf { it.startsWith("30030:") }
         ?: query.takeIf(::mayBeEmojiSetAddress)?.let { resolveEmojiSetAddress(it) }
+
+/**
+ * Serializes emoji-set search address resolution so a slow off-main `naddr1` decode superseded by
+ * a newer search never navigates to or opens the stale set.
+ */
+internal class EmojiSetSearchCoordinator(
+    private val scope: CoroutineScope,
+    private val resolveAddress: suspend (String) -> String? = ::resolveEmojiSetSearchAddress,
+) {
+    private var generation = 0L
+    private var pendingResolveJob: Job? = null
+
+    /** Cancels any pending address decode and routes [query] if it is still the latest submission. */
+    fun submit(
+        query: String,
+        onDiscover: suspend (String) -> Unit,
+        onPreview: ((String) -> Unit)?,
+        onOpen: suspend (String) -> Unit,
+    ) {
+        val token = ++generation
+        pendingResolveJob?.cancel()
+        pendingResolveJob = null
+        val job =
+            scope.launch {
+                val address = resolveAddress(query)
+                if (token != generation) return@launch
+                pendingResolveJob = null
+                when {
+                    address == null -> onDiscover(query)
+                    onPreview != null -> onPreview(address)
+                    else -> onOpen(address)
+                }
+            }
+        pendingResolveJob = job.takeIf { it.isActive }
+    }
+}
 
 /** Unwraps an optional `nostr:` or `https://` wrapper and returns a bounded `naddr1` candidate, or null. */
 private fun extractEmojiSetCandidate(input: String): String? {

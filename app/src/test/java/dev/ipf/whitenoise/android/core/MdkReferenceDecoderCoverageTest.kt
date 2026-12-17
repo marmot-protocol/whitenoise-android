@@ -270,7 +270,18 @@ class MdkReferenceDecoderCoverageTest {
             "MarkdownRenderer must observe prose cache revisions for repeat memoization",
             "nostrEventRepeatRevision(" in markdownRenderer,
         )
+        assertUiAndSnapshotPathsAvoidSyncDecode()
 
+        val directFfiUiCallers =
+            appMainKotlinFiles()
+                .filter { it.invariantSeparatorsPath.contains("/dev/ipf/whitenoise/android/ui/") }
+                .filter { file -> "decodeReference(" in file.readText() }
+                .map { it.name }
+        assertEquals("UI files must never invoke decodeReference directly", emptyList<String>(), directFfiUiCallers)
+    }
+
+    /** Verifies share sheet, emoji sets screen, and card snapshot warming avoid Main-thread sync decode. */
+    private fun assertUiAndSnapshotPathsAvoidSyncDecode() {
         val shareDialog = appModuleSource("$UI_SRC/share/ShareChatPickerDialog.kt")
         assertFalse("ShareChatPickerDialog must not call sync emojiSetAddress", "emojiSetAddress" in shareDialog)
         assertTrue("ShareChatPickerDialog must resolve emoji sets off-main", "resolveEmojiSetAddress" in shareDialog)
@@ -278,8 +289,15 @@ class MdkReferenceDecoderCoverageTest {
         val emojiScreen = appModuleSource("$UI_SRC/settings/EmojiSetsScreen.kt")
         assertFalse("EmojiSetsScreen must not call sync emojiSetAddress", "emojiSetAddress(" in emojiScreen)
         assertTrue(
-            "EmojiSetsScreen must resolve emoji sets off-main",
-            "resolveEmojiSetSearchAddress(" in emojiScreen,
+            "EmojiSetsScreen must serialize off-main emoji set search",
+            "EmojiSetSearchCoordinator(" in emojiScreen,
+        )
+
+        val snapshots = appModuleSource("$UI_SRC/conversation/nostr/NostrEventCardSnapshots.kt")
+        val warmBody = snapshots.functionBody("warm")
+        assertTrue(
+            "NostrEventCardSnapshots.warm must decode occurrences off-main",
+            "withContext(Dispatchers.Default)" in warmBody,
         )
 
         val cardPresentation = appModuleSource("$STATE_SRC/ConversationEventCardPresentation.kt")
@@ -289,13 +307,6 @@ class MdkReferenceDecoderCoverageTest {
             "nostrEventReferences(" in needsReadBody,
         )
         assertTrue("needsEventCardRead must check uncached tokens", "hasUncachedNostrEventReference(" in needsReadBody)
-
-        val directFfiUiCallers =
-            appMainKotlinFiles()
-                .filter { it.invariantSeparatorsPath.contains("/dev/ipf/whitenoise/android/ui/") }
-                .filter { file -> "decodeReference(" in file.readText() }
-                .map { it.name }
-        assertEquals("UI files must never invoke decodeReference directly", emptyList<String>(), directFfiUiCallers)
     }
 
     /** Verifies MdkReferenceDecoder maps every ReferenceDecodeErrorFfi variant without leaking input. */
