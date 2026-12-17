@@ -40,8 +40,9 @@ class ProfileLaunchMotionDeviceTest {
         val scene = mount(foreground)
         val device = scene.device
         val open = By.res("profile.open")
-        val groups = By.res("person_profile.groups_hub")
-        val start = By.res("person_profile.start_group")
+        // The profile dialog has its own window, outside the activity’s resource ID semantics.
+        val groups = scene.text(R.string.profile_groups_section)
+        val start = scene.text(R.string.person_start_group)
         val picker = By.res("new_group.screen")
         val width = device.displayWidth
         val height = device.displayHeight
