@@ -40,7 +40,7 @@ import org.robolectric.shadows.ShadowToast
  * direct `onReceive` call.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationActionReceiverTest {
     private lateinit var application: WhiteNoiseApplication
 
