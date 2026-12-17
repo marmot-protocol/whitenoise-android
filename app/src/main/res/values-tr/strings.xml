@@ -465,6 +465,7 @@
     <string name="open_emoji_picker">Emoji seçiciyi aç</string>
     <string name="show_keyboard">Klavyeyi göster</string>
     <string name="emoji_backspace">Emojiyi sil</string>
+    <string name="double_tap_reaction">Çift dokunma tepkisi</string>
     <string name="configure_reactions">Tepkileri yapılandır</string>
     <string name="configure_reactions_guidance">Değiştirmek için bir emojiye dokun.</string>
     <string name="reset">Sıfırla</string>

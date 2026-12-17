@@ -467,6 +467,7 @@
     <string name="open_emoji_picker">Ouvrir le sélecteur d’émojis</string>
     <string name="show_keyboard">Afficher le clavier</string>
     <string name="emoji_backspace">Supprimer l’émoji</string>
+    <string name="double_tap_reaction">Réaction au double appui</string>
     <string name="configure_reactions">Configurer les réactions</string>
     <string name="configure_reactions_guidance">Touchez un émoji pour le remplacer.</string>
     <string name="reset">Réinitialiser</string>
