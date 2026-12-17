@@ -121,7 +121,7 @@ internal fun captureBulkLeaveKeepHistory(
 
 internal class BulkLeaveCallbacks(
     val prepare: suspend (String) -> BulkLeavePreparation,
-    val choose: suspend (ChatDepartureTarget, List<AppGroupMemberRecordFfi>) -> AppGroupMemberRecordFfi?,
+    val choose: suspend (ChatDepartureTarget, List<AppGroupMemberRecordFfi>) -> DepartureChoice?,
     val leave: suspend (ChatDepartureTarget, AppGroupMemberRecordFfi?) -> BulkLeaveExecutionResult,
     val onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
     val questionOpen: () -> Boolean = { false },
@@ -172,6 +172,7 @@ internal suspend fun runBulkLeaveKeepHistoryBatch(
     return ChatDepartureBatchResult(state.outcomes.toMap(), state.blockReasons.toMap())
 }
 
+/** Resolve this group’s handover or refreshed eligibility before the batch changes any group. */
 private suspend fun preflightBulkLeaveTarget(
     target: ChatDepartureTarget,
     isCurrent: () -> Boolean,
@@ -180,7 +181,15 @@ private suspend fun preflightBulkLeaveTarget(
 ) {
     val preflight = departureStep(callbacks.questionOpen) { callbacks.prepare(target.groupId) }
     if (!isCurrent()) return
-    val decision = preflight.getOrNull()
+    val initial = preflight.getOrNull()
+    val choice =
+        if (initial is BulkLeavePreparation.NeedsSuccessor) {
+            callbacks.choose(target, initial.candidates)
+        } else {
+            null
+        }
+    if (!isCurrent()) return
+    val decision = (choice as? DepartureChoice.Refreshed)?.preparation ?: initial
     when (decision) {
         null -> state.outcomes[target.groupId] = ChatDepartureOutcome.FAILED
         BulkLeavePreparation.Ready -> state.successors[target.groupId] = null
@@ -190,14 +199,11 @@ private suspend fun preflightBulkLeaveTarget(
             state.blockReasons[target.groupId] = decision.reason
         }
         is BulkLeavePreparation.NeedsSuccessor -> {
-            val successor = callbacks.choose(target, decision.candidates)
-            if (isCurrent()) {
-                if (successor == null) {
-                    state.outcomes[target.groupId] = ChatDepartureOutcome.BLOCKED
-                    state.blockReasons[target.groupId] = BulkLeaveBlockReason.SUCCESSOR_SKIPPED
-                } else {
-                    state.successors[target.groupId] = successor
-                }
+            if (choice is DepartureChoice.Selected) {
+                state.successors[target.groupId] = choice.member
+            } else {
+                state.outcomes[target.groupId] = ChatDepartureOutcome.BLOCKED
+                state.blockReasons[target.groupId] = BulkLeaveBlockReason.SUCCESSOR_SKIPPED
             }
         }
     }
@@ -225,6 +231,7 @@ private suspend fun executeBulkLeaveTarget(
     }
 }
 
+/** Binds bulk departure prompts to the current chat list and selection. */
 internal fun bulkLeaveCallbacks(
     controller: ChatsController,
     ui: ChatDepartureUi,
@@ -232,7 +239,7 @@ internal fun bulkLeaveCallbacks(
     questionOpen: () -> Boolean,
 ): BulkLeaveCallbacks =
     BulkLeaveCallbacks(
-        prepare = controller::prepareBulkLeaveKeepHistory,
+        prepare = ui.prepare(controller, { it }, controller::prepareBulkLeaveKeepHistory),
         choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         leave = { target, successor ->
             controller.leaveKeepHistoryFromChatList(target.groupId, successor) { stage ->

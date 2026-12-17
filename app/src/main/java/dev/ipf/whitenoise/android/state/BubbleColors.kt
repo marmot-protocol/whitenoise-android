@@ -46,6 +46,7 @@ internal enum class BubbleSide {
 internal object ActionColorPreferences {
     internal const val PREFIX = "action_color:"
 
+    /** Reads the account's action color for [theme], or null when unset. */
     fun readColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -59,6 +60,7 @@ internal object ActionColorPreferences {
         }
     }
 
+    /** Stores the account's action color for [theme], or clears it for null. */
     fun writeColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -115,17 +117,11 @@ internal fun Long.isBlueFreeAccentVisible(): Boolean =
     this and BLUE_CHANNEL_MASK == 0L &&
         contrastRatio(this, OPAQUE_BLACK_ARGB) >= WCAG_NON_TEXT_CONTRAST
 
-internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? {
-    val background = normalizeOpaqueArgb(backgroundArgb)?.withoutBlueChannel() ?: return null
-    val blackContrast = contrastRatio(OPAQUE_BLACK_ARGB, background)
-    val warmContrast = contrastRatio(BLUE_FREE_LIGHT_TEXT_ARGB, background)
-    return when {
-        blackContrast >= warmContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        warmContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> BLUE_FREE_LIGHT_TEXT_ARGB
-        blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        else -> null
+/** Black or the blue-free light text color, whichever reads on [backgroundArgb] without blue, or null. */
+internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? =
+    normalizeOpaqueArgb(backgroundArgb)?.withoutBlueChannel()?.let {
+        pickReadableTextArgb(it, BLUE_FREE_LIGHT_TEXT_ARGB)
     }
-}
 
 internal fun parseOpaqueColorHex(input: String): Long? {
     val rgb = input.trim().removePrefix("#")
@@ -180,13 +176,22 @@ private val GOLDEN_BUBBLE_COLOR_PRESETS =
 
 internal fun tonalBubbleColorPresets(): List<Long> = GOLDEN_BUBBLE_COLOR_PRESETS
 
-internal fun readableTextArgb(backgroundArgb: Long): Long? {
-    val background = normalizeOpaqueArgb(backgroundArgb) ?: return null
+/** Black or white, whichever reads on [backgroundArgb], or null when neither meets contrast. */
+internal fun readableTextArgb(backgroundArgb: Long): Long? =
+    normalizeOpaqueArgb(backgroundArgb)?.let {
+        pickReadableTextArgb(it, OPAQUE_WHITE_ARGB)
+    }
+
+/** Picks black or [lightTextArgb] for readable text on [background], or null when neither meets WCAG AA. */
+private fun pickReadableTextArgb(
+    background: Long,
+    lightTextArgb: Long,
+): Long? {
     val blackContrast = contrastRatio(OPAQUE_BLACK_ARGB, background)
-    val whiteContrast = contrastRatio(OPAQUE_WHITE_ARGB, background)
+    val lightContrast = contrastRatio(lightTextArgb, background)
     return when {
-        blackContrast >= whiteContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
-        whiteContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_WHITE_ARGB
+        blackContrast >= lightContrast && blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
+        lightContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> lightTextArgb
         blackContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST -> OPAQUE_BLACK_ARGB
         else -> null
     }

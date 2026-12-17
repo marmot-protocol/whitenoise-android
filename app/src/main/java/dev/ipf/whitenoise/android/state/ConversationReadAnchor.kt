@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+private const val OPTIMISTIC_TIMELINE_MESSAGE_ID_LENGTH = 36
 private val OPTIMISTIC_TIMELINE_MESSAGE_ID =
     Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -15,11 +16,8 @@ internal fun nextReadAnchor(
     currentAnchorId: String?,
     candidateIndex: Int,
 ): String? {
-    val candidate = timeline.getOrNull(candidateIndex)
-    val candidateId = candidate?.record?.messageIdHex
-    if (candidateId.isNullOrBlank()) {
-        return currentAnchorId
-    }
+    val candidateId = timeline.getOrNull(candidateIndex)?.record?.messageIdHex
+    if (candidateId.isNullOrBlank()) return currentAnchorId
     val anchorIdx = timeline.indexOfFirst { it.record.messageIdHex == currentAnchorId }
     return if (currentAnchorId == null || anchorIdx < 0 || candidateIndex > anchorIdx) candidateId else currentAnchorId
 }
@@ -39,37 +37,23 @@ internal fun advanceConversationReadAnchor(
     canRebaseMissingAnchor: Boolean = false,
 ): String? {
     val baseline = currentUiAnchorId ?: durableAnchorId
-    if (!baseline.isNullOrBlank() && timeline.none { it.record.messageIdHex == baseline }) {
+    return if (!baseline.isNullOrBlank() && timeline.none { it.record.messageIdHex == baseline }) {
         // A local send first renders with a UUID, then keeps the same list slot
         // while convergence replaces it with the confirmed 64-hex id. Rebase
         // that transient UI-only anchor through the durable watermark instead
         // of preserving a UUID that can never be found or marked read.
-        return when {
+        when {
             currentUiAnchorId != null && isOptimisticMessageId(currentUiAnchorId) ->
-                nextReadAnchor(
-                    timeline = timeline,
-                    currentAnchorId = durableAnchorId,
-                    candidateIndex = candidateIndex,
-                )
-            canRebaseMissingAnchor ->
-                nextReadAnchor(
-                    timeline = timeline,
-                    currentAnchorId = null,
-                    candidateIndex = candidateIndex,
-                )
+                nextReadAnchor(timeline, durableAnchorId, candidateIndex)
+            canRebaseMissingAnchor -> nextReadAnchor(timeline, null, candidateIndex)
             else -> baseline
         }
+    } else {
+        nextReadAnchor(timeline, baseline, candidateIndex)
     }
-    return nextReadAnchor(
-        timeline = timeline,
-        currentAnchorId = baseline,
-        candidateIndex = candidateIndex,
-    )
 }
 
 /** Returns whether [messageId] is the temporary UUID used before send convergence. */
 internal fun isOptimisticMessageId(messageId: String): Boolean =
     // Confirmed ids are 64 hex characters, so the length check rejects them without running the pattern.
     messageId.length == OPTIMISTIC_TIMELINE_MESSAGE_ID_LENGTH && OPTIMISTIC_TIMELINE_MESSAGE_ID.matches(messageId)
-
-private const val OPTIMISTIC_TIMELINE_MESSAGE_ID_LENGTH = 36

@@ -14,6 +14,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Transient presentation of completed native steps; never an alternate membership store. */
+enum class ChatDepartureStage { CHECKING, ADMIN_GRANTED, ADMIN_DEMOTED, LEFT, CLEANUP_PENDING, COMPLETED }
+
 /**
  * Leave `groupIdHex` from the chat-list long-press menu. Mirrors the
  * conversation-screen guard: a sole admin in a multi-member group is
@@ -52,11 +55,7 @@ internal suspend fun ChatsController.runChatListDeparture(
     }.onFailure {
         if (attempt.isCurrent()) {
             appState.presentFailure(
-                if (attempt.demoted) {
-                    R.string.toast_demoted_but_couldnt_leave
-                } else {
-                    R.string.toast_couldnt_leave_chat
-                },
+                if (attempt.demoted) R.string.toast_demoted_but_couldnt_leave else R.string.toast_couldnt_leave_chat,
                 if (attempt.demoted) "CHAT_LEAVE_AFTER_DEMOTE" else "CHAT_LEAVE",
                 it,
             )
@@ -233,10 +232,7 @@ internal suspend fun ChatsController.departCapturedChat(
             row == null -> departWithoutChatRow(attempt, deleteAfterLeave)
             row.leaveRequestPending -> {
                 foldChatRow(row)
-                appState.presentTransient(
-                    R.string.toast_leave_not_confirmed_history_kept,
-                    kind = TransientNoticeKind.Information,
-                )
+                presentLeaveUnconfirmed()
                 false
             }
             row.selfMembership.isNonMember() -> {
@@ -299,10 +295,7 @@ internal suspend fun ChatsController.departResolvedChat(
 ): Boolean {
     val group = resolution.applied.group
     if (group.leaveRequestPending) {
-        appState.presentTransient(
-            R.string.toast_leave_not_confirmed_history_kept,
-            kind = TransientNoticeKind.Information,
-        )
+        presentLeaveUnconfirmed()
         return false
     }
     attempt.members = resolution.applied.members
@@ -473,13 +466,13 @@ internal suspend fun ChatsController.confirmChatListDeparture(
     departureRow?.let { foldChatRow(it) }
     val confirmed =
         departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember()
-    if (!confirmed) {
-        appState.presentTransient(
-            R.string.toast_leave_not_confirmed_history_kept,
-            kind = TransientNoticeKind.Information,
-        )
-    }
+    if (!confirmed) presentLeaveUnconfirmed()
     return confirmed
+}
+
+/** Tells the user the leave was not confirmed and the history was kept. */
+private fun ChatsController.presentLeaveUnconfirmed() {
+    appState.presentTransient(R.string.toast_leave_not_confirmed_history_kept, kind = TransientNoticeKind.Information)
 }
 
 /** Retire presentation snapshots only after the native departure settles on the current bind. */
@@ -516,7 +509,7 @@ internal suspend fun ChatsController.requireLocalDeleteEligibility(
 ) {
     if (!required) return
     val row =
-        kotlinx.coroutines.withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
+        withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
             liveSubscriptions.presentedRowByGroup?.invoke(account, groupIdHex)
         }
     if (!isCurrent()) throw CancellationException("Account replaced")

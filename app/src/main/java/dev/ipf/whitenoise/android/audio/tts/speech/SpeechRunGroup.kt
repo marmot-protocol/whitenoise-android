@@ -151,21 +151,10 @@ internal class SpeechRunGroup(
     }
 
     /** Locates the pre-lexed line covering [offset] in [source] via binary search. */
-    private fun findLexLine(offset: Int): CodeLineLex {
-        var low = 0
-        var high = codeLexed.lastIndex
-        var answer = 0
-        while (low <= high) {
-            val mid = (low + high) ushr 1
-            if (codeLexed[mid].lineStart <= offset) {
-                answer = mid
-                low = mid + 1
-            } else {
-                high = mid - 1
-            }
-        }
-        return codeLexed[answer]
-    }
+    private fun findLexLine(offset: Int): CodeLineLex =
+        codeLexed[
+            lastIndexAtOrBefore(codeLexed.size, offset) { codeLexed[it].lineStart },
+        ]
 
     /** Shifts leaf-local source spans of a single inline-code slice by [delta]. */
     private fun shiftRunSources(
@@ -245,13 +234,20 @@ internal class SpeechRunGroup(
     }
 
     /** Binary search for the last run whose start offset is at or before [offset]. */
-    private fun firstRunIndexCovering(offset: Int): Int {
+    private fun firstRunIndexCovering(offset: Int): Int = lastIndexAtOrBefore(starts.size, offset) { starts[it] }
+
+    /** Binary search for the last index whose start is at or before [offset], or 0 when none is. */
+    private inline fun lastIndexAtOrBefore(
+        size: Int,
+        offset: Int,
+        startAt: (Int) -> Int,
+    ): Int {
         var low = 0
-        var high = starts.size - 1
+        var high = size - 1
         var answer = 0
         while (low <= high) {
             val mid = (low + high) ushr 1
-            if (starts[mid] <= offset) {
+            if (startAt(mid) <= offset) {
                 answer = mid
                 low = mid + 1
             } else {

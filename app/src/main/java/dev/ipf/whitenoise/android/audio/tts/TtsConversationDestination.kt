@@ -20,23 +20,9 @@ internal fun ttsConversationDestination(
     source: TtsConversationSource?,
     state: TtsState,
 ): TtsConversationDestination? {
-    val passage = state.passage
+    val passage = state.passage?.takeIf { it.messageIdHex.isNotBlank() } ?: return null
     val active = state is TtsState.Speaking || state is TtsState.Paused
-    val valid =
-        active &&
-            source != null &&
-            source.sessionId == state.sessionId &&
-            passage?.messageIdHex?.isNotBlank() == true
-    return if (valid) {
-        val validSource = requireNotNull(source)
-        val validPassage = requireNotNull(passage)
-        TtsConversationDestination(
-            accountRef = validSource.accountRef,
-            groupIdHex = validSource.groupIdHex,
-            sessionId = validSource.sessionId,
-            passage = validPassage,
-        )
-    } else {
-        null
-    }
+    return source
+        ?.takeIf { active && it.sessionId == state.sessionId }
+        ?.let { TtsConversationDestination(it.accountRef, it.groupIdHex, it.sessionId, passage) }
 }

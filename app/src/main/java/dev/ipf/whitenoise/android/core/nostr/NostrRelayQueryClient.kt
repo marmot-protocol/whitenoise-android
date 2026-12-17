@@ -214,25 +214,19 @@ internal class NostrRelayQueryClient(
                         webSocket: WebSocket,
                         t: Throwable,
                         response: Response?,
-                    ) {
-                        finish(Result.failure(IOException("Relay request failed", t)))
-                    }
+                    ) = finish(Result.failure(IOException("Relay request failed", t)))
 
                     override fun onClosing(
                         webSocket: WebSocket,
                         code: Int,
                         reason: String,
-                    ) {
-                        finishOnClose(reason)
-                    }
+                    ) = finishOnClose(reason)
 
                     override fun onClosed(
                         webSocket: WebSocket,
                         code: Int,
                         reason: String,
-                    ) {
-                        finishOnClose(reason)
-                    }
+                    ) = finishOnClose(reason)
                 }
 
             val request =

@@ -86,14 +86,13 @@ private class PreparationTraversal(
 
     private val resumeUnit: Int get() = if (runIndex == cursor?.runIndex) cursor.unitIndex else 0
 
+    /** The prepared message built from the sentences emitted so far. */
     private fun message() =
         PreparedSpeechMessage(
             request.messageIdHex,
             output.toList(),
             provenance,
-            request.runs.joinToString("") {
-                it.text
-            },
+            request.runs.joinToString("") { it.text },
             request.runs.toList(),
         )
 
@@ -119,9 +118,7 @@ private class PreparationTraversal(
     ): SpeechPreparationResult? {
         val preparedSentence = prepareSentence(request, provenance, value, role, current)
         val spoken = preparedSentence.utterance.engineText
-        if (used + spoken.length > budget &&
-            output.isNotEmpty()
-        ) {
+        if (used + spoken.length > budget && output.isNotEmpty()) {
             return SpeechPreparationResult.Continuation(
                 message(),
                 SpeechPreparationCursor(
@@ -137,7 +134,20 @@ private class PreparationTraversal(
             )
         }
         return if (spoken.length > budget) {
-            splitSentence(preparedSentence, offset, current, leaf)
+            splitWithinBudget(preparedSentence) { remainder, boundary ->
+                SpeechPreparationCursor(
+                    request.sourceRevisionId,
+                    offset,
+                    current + 1,
+                    leaf,
+                    provenance,
+                    runIndex,
+                    unitIndex + 1,
+                    absoluteOffset,
+                    remainder,
+                    boundary,
+                )
+            }
         } else {
             used += spoken.length
             output += preparedSentence
@@ -145,31 +155,19 @@ private class PreparationTraversal(
         }
     }
 
-    private fun splitSentence(
-        preparedSentence: PreparedSentence,
-        offset: Int,
-        current: Int,
-        leaf: String,
+    /** Emits the longest grapheme-safe prefix of [sentence] that fits the budget and continues with the rest. */
+    private fun splitWithinBudget(
+        sentence: PreparedSentence,
+        nextCursor: (remainder: PreparedSentence, boundary: Int) -> SpeechPreparationCursor,
     ): SpeechPreparationResult {
-        val spoken = preparedSentence.utterance.engineText
+        val spoken = sentence.utterance.engineText
         val boundary =
             graphemeBoundaries(spoken).lastOrNull { it in 1..budget }
                 ?: return unavailable(SpeechUnavailableReason.UnsupportedInput)
-        output += preparedSentence.slice(0, boundary)
+        output += sentence.slice(0, boundary)
         return SpeechPreparationResult.Continuation(
             message(),
-            SpeechPreparationCursor(
-                request.sourceRevisionId,
-                offset,
-                current + 1,
-                leaf,
-                provenance,
-                runIndex,
-                unitIndex + 1,
-                absoluteOffset,
-                preparedSentence.slice(boundary, spoken.length),
-                boundary,
-            ),
+            nextCursor(sentence.slice(boundary, spoken.length), boundary),
         )
     }
 
@@ -200,30 +198,18 @@ private class PreparationTraversal(
         val pending = cursor?.pendingSentence ?: return null
         val length = pending.utterance.engineText.length
         return if (length > budget) {
-            splitPending(pending, length)
+            val resume = requireNotNull(cursor)
+            splitWithinBudget(pending) { remainder, boundary ->
+                resume.copy(
+                    pendingSentence = remainder,
+                    pendingSpokenOffset = resume.pendingSpokenOffset + boundary,
+                )
+            }
         } else {
             output += pending
             used += length
             null
         }
-    }
-
-    private fun splitPending(
-        pending: PreparedSentence,
-        length: Int,
-    ): SpeechPreparationResult {
-        val boundary =
-            graphemeBoundaries(pending.utterance.engineText).lastOrNull { it in 1..budget }
-                ?: return unavailable(SpeechUnavailableReason.UnsupportedInput)
-        output += pending.slice(0, boundary)
-        val resume = requireNotNull(cursor)
-        return SpeechPreparationResult.Continuation(
-            message(),
-            resume.copy(
-                pendingSentence = pending.slice(boundary, length),
-                pendingSpokenOffset = resume.pendingSpokenOffset + boundary,
-            ),
-        )
     }
 
     /** Prepares one table scoped by [SpeechStructure.tableId], including inline code and header-only tables. */
@@ -295,9 +281,7 @@ private class PreparationTraversal(
         val narration = DiagramSpeech.narrate(run.text, run.leafId, run.languageTag, request.context)
         val ranges =
             narration.relations.map { it.spoken }.ifEmpty {
-                listOf(
-                    TtsTextRange(0, narration.verbalized.text.length),
-                )
+                listOf(TtsTextRange(0, narration.verbalized.text.length))
             }
         for ((relationIndex, range) in ranges.withIndex()) {
             if (relationIndex < resumeUnit) continue
@@ -306,9 +290,7 @@ private class PreparationTraversal(
             accept(
                 VerbalizedText(
                     value.text.substring(range.start, range.end),
-                    value.runs.mapNotNull {
-                        it.slice(range, range.start)
-                    },
+                    value.runs.mapNotNull { it.slice(range, range.start) },
                 ),
                 run.role,
                 run.leafId,
@@ -403,9 +385,7 @@ private fun buildHeaderOnlyTable(
 ): VerbalizedText {
     val builder = NarrationBuilder()
     for (headerRuns in headers.toSortedMap().values) {
-        val group = SpeechRunGroup(headerRuns, context)
-        builder.append(group.narrateInlineRange(0, group.source.length))
-        builder.add(". ")
+        builder.appendInlineGroup(headerRuns, context, ". ")
     }
     return builder.build()
 }
@@ -419,17 +399,21 @@ private fun buildTableRow(
     val builder = NarrationBuilder()
     val columns = rowRuns.groupBy { (it.structure as SpeechStructure.TableCell).column }.toSortedMap()
     for ((column, cellRuns) in columns) {
-        val headerRuns = headers[column]
-        if (headerRuns != null) {
-            val headerGroup = SpeechRunGroup(headerRuns, context)
-            builder.append(headerGroup.narrateInlineRange(0, headerGroup.source.length))
-            builder.add(": ")
-        }
-        val cellGroup = SpeechRunGroup(cellRuns, context)
-        builder.append(cellGroup.narrateInlineRange(0, cellGroup.source.length))
-        builder.add(". ")
+        headers[column]?.let { builder.appendInlineGroup(it, context, ": ") }
+        builder.appendInlineGroup(cellRuns, context, ". ")
     }
     return builder.build()
+}
+
+/** Narrates [runs] as one inline group, then appends [suffix]. */
+private fun NarrationBuilder.appendInlineGroup(
+    runs: List<SpeechSourceRun>,
+    context: SpeechContext,
+    suffix: String,
+) {
+    val group = SpeechRunGroup(runs, context)
+    append(group.narrateInlineRange(0, group.source.length))
+    add(suffix)
 }
 
 /** Narrates one line of a LiteralCode block, announcing line breaks and preserving blank lines. */
@@ -491,10 +475,7 @@ private fun prepareSentence(
             spoken.text,
             spoken.runs,
             provenance,
-            sender
-                ?.let {
-                    TtsTextRange(0, it.length)
-                },
+            sender?.let { TtsTextRange(0, it.length) },
         ),
         role,
     )

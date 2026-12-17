@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.media.editor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -14,6 +15,9 @@ import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.preferSmallerStrippedJpeg
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
+import dev.ipf.whitenoise.android.media.sandbox.MediaImageRegion
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.CancellationException
@@ -225,25 +229,11 @@ internal class PhotoEditorRenderer(
             } else {
                 MediaPipeline.RenderedImageFormat.Jpeg
             }
-        val profileName =
-            when (quality) {
-                MediaQuality.Low,
-                MediaQuality.Standard,
-                -> "Standard"
-                MediaQuality.High,
-                MediaQuality.Original,
-                -> "HD"
-            }
+        val profileName = if (quality == MediaQuality.Low || quality == MediaQuality.Standard) "Standard" else "HD"
         return PhotoEditorOutputPlan(
             quality = quality,
             geometry = geometry,
-            pipelinePlan =
-                MediaPipeline.OutputPlan(
-                    maxEdgePx = maxEdge,
-                    maxPixels = MediaPipeline.EDITED_MAX_PIXELS,
-                    format = format,
-                    jpegQuality = jpegQuality,
-                ),
+            pipelinePlan = MediaPipeline.OutputPlan(maxEdge, MediaPipeline.EDITED_MAX_PIXELS, format, jpegQuality),
             effectiveLabel = "$profileName · ${geometry.outputSize.width} × ${geometry.outputSize.height}",
         )
     }
@@ -251,31 +241,27 @@ internal class PhotoEditorRenderer(
     /** The render dispatcher, declaring [domain] as the worker domain on whichever thread decodes. */
     private fun renderContext(domain: MediaTrustDomain) = renderDispatcher + MediaTrustScope.element(domain)
 
+    /** Checks that [sourceBytes] is a static, supported image within the size limits and reads its info. */
     @Suppress("CyclomaticComplexMethod") // Fail-closed source validation is intentionally centralized.
     private fun inspectNow(sourceBytes: ByteArray): PhotoEditorInspectResult {
-        if (sourceBytes.isEmpty()) return PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.Empty)
+        fun fail(reason: PhotoEditorSourceFailure) = PhotoEditorInspectResult.Failure(reason)
+        if (sourceBytes.isEmpty()) return fail(PhotoEditorSourceFailure.Empty)
         val mediaType =
-            MediaPipeline.sniffImageMediaType(sourceBytes)
-                ?: return PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.Unsupported)
+            MediaPipeline.sniffImageMediaType(sourceBytes) ?: return fail(PhotoEditorSourceFailure.Unsupported)
         if (MediaPipeline.imageAnimationStatus(sourceBytes) != ImageAnimationStatus.STATIC) {
-            return PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.Animated)
+            return fail(PhotoEditorSourceFailure.Animated)
         }
-        val info =
-            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                .inspect(sourceBytes)
-                ?: return PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.InvalidBounds)
+        val info = IsolatedMediaDecoder.inspect(sourceBytes) ?: return fail(PhotoEditorSourceFailure.InvalidBounds)
         return try {
             val width = info.width
             val height = info.height
             when {
-                width <= 0 || height <= 0 ->
-                    PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.InvalidBounds)
+                width <= 0 || height <= 0 -> fail(PhotoEditorSourceFailure.InvalidBounds)
                 width > MAX_SOURCE_EDGE_PX || height > MAX_SOURCE_EDGE_PX ->
-                    PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.DimensionLimit)
-                width.toLong() * height.toLong() > MAX_SOURCE_PIXELS ->
-                    PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.PixelLimit)
+                    fail(PhotoEditorSourceFailure.DimensionLimit)
+                width.toLong() * height.toLong() > MAX_SOURCE_PIXELS -> fail(PhotoEditorSourceFailure.PixelLimit)
                 max(width, height).toDouble() / min(width, height).toDouble() > MAX_SOURCE_ASPECT_RATIO ->
-                    PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.AspectRatioLimit)
+                    fail(PhotoEditorSourceFailure.AspectRatioLimit)
                 else -> {
                     val orientation = info.orientation
                     val oriented = MediaPipeline.orientedSourceDimensions(width, height, orientation)
@@ -291,16 +277,16 @@ internal class PhotoEditorRenderer(
                 }
             }
         } catch (_: RuntimeException) {
-            PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.InvalidBounds)
+            fail(PhotoEditorSourceFailure.InvalidBounds)
         } catch (_: OutOfMemoryError) {
-            PhotoEditorInspectResult.Failure(PhotoEditorSourceFailure.InvalidBounds)
+            fail(PhotoEditorSourceFailure.InvalidBounds)
         }
     }
 
     private suspend fun renderPixels(
         decoded: Bitmap,
         geometry: PhotoEditGeometry,
-        region: dev.ipf.whitenoise.android.media.sandbox.MediaImageRegion? = null,
+        region: MediaImageRegion? = null,
     ): Bitmap? {
         var output: Bitmap? = null
         return try {
@@ -312,7 +298,7 @@ internal class PhotoEditorRenderer(
                         Bitmap.Config.ARGB_8888,
                     ).apply { setHasAlpha(true) }
             val canvas = Canvas(output)
-            canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
             val matrix = photoMatrix(decoded.width, decoded.height, geometry, region)
             canvas.save()
             canvas.concat(matrix)
@@ -341,11 +327,12 @@ internal class PhotoEditorRenderer(
         }
     }
 
+    /** The matrix that maps decoded pixels into the output for [geometry] and the optional [region]. */
     private fun photoMatrix(
         decodedWidth: Int,
         decodedHeight: Int,
         geometry: PhotoEditGeometry,
-        region: dev.ipf.whitenoise.android.media.sandbox.MediaImageRegion?,
+        region: MediaImageRegion?,
     ): Matrix {
         val affine =
             if (region == null) {
@@ -370,6 +357,7 @@ internal class PhotoEditorRenderer(
         }
     }
 
+    /** Draws the recipe's strokes onto [outputCanvas]. */
     @Suppress("LongMethod", "NestedBlockDepth") // Tile nesting bounds peak memory for large edited images.
     private suspend fun renderMarks(
         outputCanvas: Canvas,
@@ -408,7 +396,7 @@ internal class PhotoEditorRenderer(
                             ).apply { setHasAlpha(true) }
                     try {
                         val tileCanvas = Canvas(tile)
-                        tileCanvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                        tileCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
                         tileCanvas.translate(-expandedLeft.toFloat(), -expandedTop.toFloat())
                         intersecting.forEach { stroke ->
                             if (stroke.singlePoint != null) {
@@ -429,12 +417,7 @@ internal class PhotoEditorRenderer(
                                 right - expandedLeft,
                                 bottom - expandedTop,
                             )
-                        outputCanvas.drawBitmap(
-                            tile,
-                            sourceRect,
-                            Rect(left, top, right, bottom),
-                            null,
-                        )
+                        outputCanvas.drawBitmap(tile, sourceRect, Rect(left, top, right, bottom), null)
                     } finally {
                         tile.recycle()
                     }
@@ -528,7 +511,7 @@ internal class PhotoEditorRenderer(
         const val PREVIEW_MAX_EDGE_PX = 1536
         const val PREVIEW_MAX_PIXELS = 4_000_000L
         const val MAX_SOURCE_EDGE_PX = 32_768
-        const val MAX_SOURCE_PIXELS = dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy.MAX_SOURCE_PIXELS
+        const val MAX_SOURCE_PIXELS = MediaDecodePolicy.MAX_SOURCE_PIXELS
         const val MAX_SOURCE_ASPECT_RATIO = 100.0
         private const val BYTES_PER_PIXEL = 4L
         private const val MARK_TILE_CORE_PX = 512
@@ -547,8 +530,5 @@ private fun recipeMeetsMinimumCrop(
         recipe.crop.height * orientedSize.height >= minimumPixels
 }
 
-private fun defaultEditorMemoryBudgetBytes(): Long =
-    min(
-        128L * 1024L * 1024L,
-        Runtime.getRuntime().maxMemory() / 3L,
-    )
+/** The editor memory budget: a third of the heap, capped at 128 MiB. */
+private fun defaultEditorMemoryBudgetBytes(): Long = min(128L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 3L)

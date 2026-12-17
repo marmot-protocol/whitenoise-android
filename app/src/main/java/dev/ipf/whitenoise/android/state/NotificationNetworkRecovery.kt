@@ -45,10 +45,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
             if (generation <= newestGeneration) return@synchronized false
             newestGeneration = generation
             val active = activeGeneration
-            traces.keys.removeAll { existing -> existing != active }
-            recordedPhases.keys.removeAll { existing -> existing != active }
-            catchUpReturnedGenerations.removeAll { existing -> existing != active }
-            firstVisibleGenerations.removeAll { existing -> existing != active }
+            prune { it != active }
             traces[generation] = create()
             true
         }
@@ -58,11 +55,16 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
         synchronized(lock) {
             if (!traces.containsKey(generation)) return
             activeGeneration = generation
-            traces.keys.removeAll { existing -> existing < generation }
-            recordedPhases.keys.removeAll { existing -> existing < generation }
-            catchUpReturnedGenerations.removeAll { existing -> existing < generation }
-            firstVisibleGenerations.removeAll { existing -> existing < generation }
+            prune { it < generation }
         }
+    }
+
+    /** Drops every per-generation record whose generation matches [predicate]. */
+    private fun prune(predicate: (Long) -> Boolean) {
+        traces.keys.removeAll(predicate)
+        recordedPhases.keys.removeAll(predicate)
+        catchUpReturnedGenerations.removeAll(predicate)
+        firstVisibleGenerations.removeAll(predicate)
     }
 
     /** Returns the trace owned by [generation], if diagnostics were active at its edge. */
@@ -233,36 +235,23 @@ internal class NotificationNetworkRecoveryDiagnostics(
         attempt: Int,
         outcome: NotificationNetworkRecoveryOutcome,
     ) {
-        record(
-            generation = generation,
-            phase = PerformancePhase.RECOVERY_RETRY_EXHAUSTED,
-            result = PerformanceResult.FAILURE,
-            layer =
-                if (outcome == NotificationNetworkRecoveryOutcome.ReceiverUnavailable) {
-                    PerformanceLayer.ANDROID
-                } else {
-                    PerformanceLayer.MDK
-                },
-            attempt = attempt,
-        )
+        val layer =
+            if (outcome == NotificationNetworkRecoveryOutcome.ReceiverUnavailable) {
+                PerformanceLayer.ANDROID
+            } else {
+                PerformanceLayer.MDK
+            }
+        record(generation, PerformancePhase.RECOVERY_RETRY_EXHAUSTED, PerformanceResult.FAILURE, layer, attempt)
         traces.abandon(generation)
     }
 
     /** Attributes the first chat-list subscription update after recovery. */
     fun chatListSubscriptionReceived(count: Int = 1): Long? =
-        recordCurrentOnce(
-            phase = PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+        recordCurrentOnce(PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED, PerformanceLayer.ANDROID, count)
 
     /** Attributes the first timeline subscription update after recovery. */
     fun timelineSubscriptionReceived(count: Int = 1): Long? =
-        recordCurrentOnce(
-            phase = PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+        recordCurrentOnce(PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED, PerformanceLayer.ANDROID, count)
 
     /** Records publication of the authoritative chat-list projection. */
     fun chatListProjectionPublished(
@@ -270,32 +259,21 @@ internal class NotificationNetworkRecoveryDiagnostics(
         count: Int,
     ): Boolean =
         recordOnce(
-            generation = generation,
-            phase = PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
+            generation,
+            PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED,
+            PerformanceLayer.ANDROID,
+            count,
         )
 
     /** Records publication of the authoritative timeline projection. */
     fun timelineProjectionPublished(
         generation: Long,
         count: Int,
-    ): Boolean =
-        recordOnce(
-            generation = generation,
-            phase = PerformancePhase.TIMELINE_PROJECTION_PUBLISHED,
-            layer = PerformanceLayer.ANDROID,
-            count = count,
-        )
+    ): Boolean = recordOnce(generation, PerformancePhase.TIMELINE_PROJECTION_PUBLISHED, PerformanceLayer.ANDROID, count)
 
     /** Records the first Compose frame containing a recovered projection. */
     fun firstVisibleFrame(generation: Long): Boolean {
-        val recorded =
-            recordOnce(
-                generation = generation,
-                phase = PerformancePhase.RECOVERY_FIRST_VISIBLE_FRAME,
-                layer = PerformanceLayer.ANDROID,
-            )
+        val recorded = recordOnce(generation, PerformancePhase.RECOVERY_FIRST_VISIBLE_FRAME, PerformanceLayer.ANDROID)
         if (recorded) traces.markFirstVisible(generation)
         return recorded
     }
@@ -569,7 +547,8 @@ internal class NotificationNetworkRecoveryCoordinator(
         attempt: Int,
     ): NotificationNetworkRecoveryOutcome {
         onRecoveryAttemptStarted(generation)
-        recordAttemptStart(generation, attempt)
+        // Activates the generation trace before recording its next retry attempt.
+        diagnostics.attemptStarted(generation, attempt)
         return RecoveryTrace.networkRecoveryAttempt {
             runNotificationReconnectOnNetworkRestore(
                 wakeDurableOutbound = {
@@ -626,14 +605,6 @@ internal class NotificationNetworkRecoveryCoordinator(
                 },
             )
         }
-    }
-
-    /** Activates the generation trace before recording its next retry attempt. */
-    private fun recordAttemptStart(
-        generation: Long,
-        attempt: Int,
-    ) {
-        diagnostics.attemptStarted(generation, attempt)
     }
 }
 
