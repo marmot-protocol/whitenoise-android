@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 
 private const val THUMBNAIL_MAX_EDGE_PX = 256
@@ -85,6 +86,7 @@ internal fun MediaPreviewPager(
     onIncludedChange: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     HorizontalPager(
         state = pagerState,
@@ -102,6 +104,7 @@ internal fun MediaPreviewPager(
             page = page,
             metadata = metadata[item.uri],
             prepared = (item as? StagedPreviewItem.Media)?.let { prepared[it.slot.id] },
+            savedMediaType = preparedMedia[item.pick]?.attachment?.mediaType,
             included = key !in excluded,
             active = pagerState.settledPage == page && !pagerState.isScrollInProgress,
             onIncludedChange = { included -> onIncludedChange(key, included) },
@@ -148,6 +151,23 @@ private fun rememberPreviewDismissGesture(
     }
 }
 
+/** Only documents have meaningful filenames. Media URIs can end in private cache IDs. */
+@Composable
+internal fun StagedPreviewItem.previewLabel(
+    metadata: LocalPreviewMetadata?,
+    savedMediaType: String?,
+    documentName: String? = null,
+): String =
+    when (this) {
+        is StagedPreviewItem.Media -> {
+            val video = savedMediaType?.let(::isVideoMediaType) ?: (metadata?.isVideo == true)
+            stringResource(if (video) R.string.reply_media_video else R.string.reply_media_photo)
+        }
+        is StagedPreviewItem.Document ->
+            documentName ?: metadata?.displayName ?: uri.lastPathSegment
+                ?: stringResource(R.string.reply_media_document)
+    }
+
 /** One staged frame: a video plays in place, a still is letterboxed, a document shows its name. */
 @Composable
 @Suppress("LongParameterList")
@@ -156,11 +176,12 @@ private fun MediaPreviewPage(
     page: Int,
     metadata: LocalPreviewMetadata?,
     prepared: PreparedPhotoPreview?,
+    savedMediaType: String?,
     included: Boolean,
     active: Boolean,
     onIncludedChange: (Boolean) -> Unit,
 ) {
-    val label = metadata?.displayName ?: item.uri.lastPathSegment.orEmpty()
+    val label = item.previewLabel(metadata, savedMediaType ?: prepared?.mediaType)
     Box(
         Modifier
             .fillMaxSize()
@@ -218,7 +239,7 @@ private fun MediaPreviewImagePage(
                     )
                     return@BoxWithConstraints
                 }
-                // A refused or unreadable source gets the stable filename card, never a spinner that cannot end.
+                // A refused or unreadable source gets a stable media label, never a spinner that cannot end.
                 MediaPreviewImage.Failed -> {
                     MediaPreviewDocumentPage(label)
                     MediaPreviewInclusionButton(included, label, onIncludedChange, Modifier.align(Alignment.BottomEnd))

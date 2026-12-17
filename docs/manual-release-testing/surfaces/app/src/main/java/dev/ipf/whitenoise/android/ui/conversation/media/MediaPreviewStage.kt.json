@@ -34,7 +34,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
         "anchor": "fun MediaPreviewInclusionButton(",
         "test_ids": [
-          "MED-001"
+          "MED-001",
+          "MED-003"
         ]
       },
       {
@@ -42,7 +43,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
         "anchor": "fun MediaPreviewPage(",
         "test_ids": [
-          "MED-001"
+          "MED-001",
+          "MED-003"
         ]
       },
       {
@@ -51,6 +53,7 @@
         "anchor": "fun MediaPreviewPager(",
         "test_ids": [
           "MED-001",
+          "MED-003",
           "MED-026"
         ]
       },
@@ -60,6 +63,17 @@
         "anchor": "fun MediaPreviewThumb(",
         "test_ids": [
           "MED-001"
+        ]
+      },
+      {
+        "surface": "StagedPreviewItem.previewLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
+        "anchor": "fun StagedPreviewItem.previewLabel(",
+        "test_ids": [
+          "MED-003",
+          "MED-009",
+          "MED-026",
+          "MED-031"
         ]
       }
     ],
@@ -94,6 +108,39 @@
         "anchor": "R.string.photo_editor_prepared",
         "test_ids": [
           "MED-001"
+        ]
+      },
+      {
+        "surface": "string:reply_media_document",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
+        "anchor": "R.string.reply_media_document",
+        "test_ids": [
+          "MED-003",
+          "MED-009",
+          "MED-026",
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "string:reply_media_video",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
+        "anchor": "R.string.reply_media_video",
+        "test_ids": [
+          "MED-003",
+          "MED-009",
+          "MED-026",
+          "MED-031"
+        ]
+      },
+      {
+        "surface": "string:reply_media_photo",
+        "anchor": "R.string.reply_media_photo",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewStage.kt",
+        "test_ids": [
+          "MED-003",
+          "MED-009",
+          "MED-026",
+          "MED-031"
         ]
       }
     ]
