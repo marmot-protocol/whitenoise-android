@@ -455,15 +455,8 @@ object VoicePlaybackController {
 
     /** Remembers the interrupted playback intent while pausing the exact focus-losing player. */
     private fun pauseForTransientAudioFocusLoss() {
-        val mp = player ?: return
-        val wasPlaying =
-            runCatching { mp.isPlaying }.getOrElse {
-                releaseAfterPlayerControlFailure("Voice playback state query failed during transient focus loss")
-                return
-            }
-        if (!wasPlaying) return
-        val pauseFailure = runCatching { mp.pause() }.exceptionOrNull()
-        if (pauseFailure != null) {
+        val mp = playingPlayerOrNull("Voice playback state query failed during transient focus loss") ?: return
+        if (runCatching { mp.pause() }.isFailure) {
             releaseAfterPlayerControlFailure("Voice playback transient pause failed")
             return
         }
@@ -480,13 +473,7 @@ object VoicePlaybackController {
      * Attempts temporary volume reduction and falls back to the transient-pause policy if the player refuses.
      */
     private fun duckForTransientAudioFocusLoss() {
-        val mp = player ?: return
-        val wasPlaying =
-            runCatching { mp.isPlaying }.getOrElse {
-                releaseAfterPlayerControlFailure("Voice playback state query failed while ducking")
-                return
-            }
-        if (!wasPlaying) return
+        val mp = playingPlayerOrNull("Voice playback state query failed while ducking") ?: return
         if (runCatching { mp.setVolume(DUCK_VOLUME, DUCK_VOLUME) }.isSuccess) {
             duckedForAudioFocusLoss = true
         } else {
@@ -501,11 +488,7 @@ object VoicePlaybackController {
     private fun restoreAfterAudioFocusGain() {
         val mp = player
         if (duckedForAudioFocusLoss) {
-            val restoreFailure = mp?.runCatching { setVolume(1f, 1f) }?.exceptionOrNull()
-            if (restoreFailure != null) {
-                releaseAfterPlayerControlFailure("Voice playback volume restore failed")
-                return
-            }
+            if (!restoreDuckedVolume(mp)) return
             duckedForAudioFocusLoss = false
         }
         if (!resumeOnAudioFocusGain) return
@@ -521,15 +504,30 @@ object VoicePlaybackController {
 
     /** Revokes saved transient-focus state so a later gain cannot restart obsolete playback. */
     private fun clearAudioFocusInterruption(restoreVolume: Boolean) {
-        if (restoreVolume && duckedForAudioFocusLoss) {
-            val restoreFailure = player?.runCatching { setVolume(1f, 1f) }?.exceptionOrNull()
-            if (restoreFailure != null) {
-                releaseAfterPlayerControlFailure("Voice playback volume restore failed")
-                return
-            }
-        }
+        if (restoreVolume && duckedForAudioFocusLoss && !restoreDuckedVolume(player)) return
         resumeOnAudioFocusGain = false
         duckedForAudioFocusLoss = false
+    }
+
+    /** Returns the player only while it is playing, releasing it if the state query fails. */
+    private fun playingPlayerOrNull(queryFailureMessage: String): VoicePlaybackPlayer? {
+        val mp = player ?: return null
+        return runCatching { mp.isPlaying }.fold(
+            onSuccess = { playing -> mp.takeIf { playing } },
+            onFailure = {
+                releaseAfterPlayerControlFailure(queryFailureMessage)
+                null
+            },
+        )
+    }
+
+    /** Restores full volume after ducking; false means the player was released on failure. */
+    private fun restoreDuckedVolume(mp: VoicePlaybackPlayer?): Boolean {
+        if (mp?.runCatching { setVolume(1f, 1f) }?.isFailure == true) {
+            releaseAfterPlayerControlFailure("Voice playback volume restore failed")
+            return false
+        }
+        return true
     }
 
     private fun releaseAfterPlayerControlFailure(message: String) {

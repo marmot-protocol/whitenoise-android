@@ -4,7 +4,7 @@ import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.MediaQuality
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -57,13 +57,9 @@ internal class PhotoEditorCommitter(
             dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
     ): PhotoEditorCommitResult {
         val sourceBytes =
-            try {
+            runCatchingException {
                 withContext(sourceDispatcher) { sources.bytes(sourceLeaseId) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            } ?: return PhotoEditorCommitResult.SourceUnavailable
+            }.getOrNull() ?: return PhotoEditorCommitResult.SourceUnavailable
         currentCoroutineContext().ensureActive()
         // The render runs in the pick's draft's shared outgoing worker, which only that draft's picks reach.
         val rendered = renderer.render(sourceBytes, recipe, quality, domain)

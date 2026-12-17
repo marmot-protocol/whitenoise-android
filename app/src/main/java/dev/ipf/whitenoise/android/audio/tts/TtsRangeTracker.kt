@@ -166,14 +166,8 @@ private class SpokenSpanIndex(
         end: Int,
     ): List<TtsVisibleTextSpan>? {
         val visible = ArrayList<TtsVisibleTextSpan>(2)
-        var cursor = start
-        var index = firstOverlappingIndex(start)
-        while (index < spans.size && spans[index].spoken.start < end) {
-            val span = spans[index]
-            val overlapStart = maxOf(start, span.spoken.start)
-            val overlapEnd = minOf(end, span.spoken.end)
-            if (overlapStart < overlapEnd) {
-                if (overlapStart != cursor) return null
+        val covered =
+            walkContiguous(start, end) { span, overlapStart, overlapEnd ->
                 val visibleStart = span.visible.start + (overlapStart - span.spoken.start)
                 val next =
                     TtsVisibleTextSpan(
@@ -187,17 +181,21 @@ private class SpokenSpanIndex(
                 } else {
                     visible += next
                 }
-                cursor = overlapEnd
             }
-            index++
-        }
-        return visible.takeIf { cursor == end && it.isNotEmpty() }
+        return visible.takeIf { covered && it.isNotEmpty() }
     }
 
     /** True when indexed spans cover `[start, end)` contiguously without gaps. */
     fun coversSpokenRange(
         start: Int,
         end: Int,
+    ): Boolean = walkContiguous(start, end) { _, _, _ -> }
+
+    /** Visits spans overlapping `[start, end)` and returns whether they cover it without gaps. */
+    private inline fun walkContiguous(
+        start: Int,
+        end: Int,
+        onOverlap: (TtsSpokenTextSpan, Int, Int) -> Unit,
     ): Boolean {
         var cursor = start
         var index = firstOverlappingIndex(start)
@@ -207,6 +205,7 @@ private class SpokenSpanIndex(
             val overlapEnd = minOf(end, span.spoken.end)
             if (overlapStart < overlapEnd) {
                 if (overlapStart != cursor) return false
+                onOverlap(span, overlapStart, overlapEnd)
                 cursor = overlapEnd
             }
             index++
@@ -341,9 +340,15 @@ private fun Int.isVariationSelector(): Boolean =
 private fun Int.isEmojiModifier(): Boolean = this in EMOJI_MODIFIER_START..EMOJI_MODIFIER_END
 
 private const val ZERO_WIDTH_JOINER = 0x200D
+
 private const val VARIATION_SELECTOR_START = 0xFE00
+
 private const val VARIATION_SELECTOR_END = 0xFE0F
+
 private const val SUPPLEMENTARY_VARIATION_SELECTOR_START = 0xE0100
+
 private const val SUPPLEMENTARY_VARIATION_SELECTOR_END = 0xE01EF
+
 private const val EMOJI_MODIFIER_START = 0x1F3FB
+
 private const val EMOJI_MODIFIER_END = 0x1F3FF

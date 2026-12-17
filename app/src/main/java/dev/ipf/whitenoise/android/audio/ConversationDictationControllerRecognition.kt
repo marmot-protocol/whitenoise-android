@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.GENERATION_RESTART_DELAY_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.MAX_RETAINED_CALLER_AUDIO_RETRIES
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.MAX_SESSION_MILLIS
-import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.STARTING_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.SUCCESS_RESULT_RESTART_DELAY_MILLIS
 
@@ -134,15 +133,7 @@ internal fun ConversationDictationController.startRecognition(
                 when {
                     state is ConversationDictationState.Starting ||
                         state is ConversationDictationState.Listening -> {
-                        state = ConversationDictationState.Processing(sessionId, target)
-                        armGenerationTimeout(
-                            sessionId,
-                            generationId,
-                            PROCESSING_TIMEOUT_MILLIS,
-                            ConversationDictationRecognitionDeadlines.GenerationPhase.Processing,
-                        ) {
-                            failOrRetainTranscript(sessionId, target, ConversationDictationFailure.TimedOut)
-                        }
+                        enterGenerationProcessing(sessionId, target, generationId)
                     }
                 }
             }

@@ -31,7 +31,6 @@
     <ID>MissingUseCall:GroupInviteDeliveryUi.kt:subscribeEvents()</ID>
     <ID>MissingUseCall:IdentityImageCrop.kt:openInputStream(uri)</ID>
     <ID>MissingUseCall:IsolatedAnimationSession.kt:IsolatedAnimationSession.Companion$groupDemand()</ID>
-    <ID>MissingUseCall:IsolatedAutomaticAvTransport.kt:IsolatedAutomaticAvTransport$own(value)</ID>
     <ID>MissingUseCall:LocalNotificationPresenter.kt:LocalNotificationPresenter$prepareNotificationEmojiArtwork( emojiArtworkPreparer, notificationContent.body, update.previewText, emojiArtworkTimeoutMs, )</ID>
     <ID>MissingUseCall:MediaFileAccess.kt:attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)</ID>
     <ID>MissingUseCall:MediaPipeline.kt:MediaPipeline$openInputStream(uri)</ID>
@@ -153,8 +152,6 @@
     <ID>MissingUseCall:IsolatedAnimationSession.kt:IsolatedAnimationSession.Companion$createAdmitted(context, bytes, maxOf(it.width, it.height), false, null, it)</ID>
     <ID>MissingUseCall:IsolatedAnimationSession.kt:IsolatedAnimationSession.Companion$createGroup(context, bytes, edge, null)</ID>
     <ID>MissingUseCall:IsolatedAnimationSession.kt:IsolatedAnimationSession.Companion$openAdmitted(context, bytes, edge, lease, viewerOutput)</ID>
-    <ID>MissingUseCall:IsolatedAutomaticAvTransport.kt:IsolatedAutomaticAvTransport$create("media-av-pixels", bytes)</ID>
-    <ID>MissingUseCall:IsolatedAutomaticAvTransport.kt:IsolatedAutomaticAvTransport$create("media-av-waveform", Int.SIZE_BYTES)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$create(ctx, bytes, edge, decorative, waitForDecorativeAdmission)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$createGroup(it, bytes, edge, demand)</ID>
     <ID>MissingUseCall:IsolatedMediaDecoder.kt:IsolatedMediaDecoder$createViewer(context, bytes)</ID>

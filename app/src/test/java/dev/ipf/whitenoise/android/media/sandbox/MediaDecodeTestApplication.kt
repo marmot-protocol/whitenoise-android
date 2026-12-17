@@ -36,7 +36,7 @@ internal fun installLocalStoreTestKeys() {
 }
 
 /** JVM rendering tests use an explicit codec fixture. Only device tests attest process isolation. */
-class MediaDecodeTestApplication : WhiteNoiseApplication() {
+open class MediaDecodeTestApplication : WhiteNoiseApplication() {
     /**
      * Drops FileProvider roots cached from an earlier test's sandbox data directory, then enables the explicit JVM
      * SVG fixture and installs deterministic decoding after normal application initialization.

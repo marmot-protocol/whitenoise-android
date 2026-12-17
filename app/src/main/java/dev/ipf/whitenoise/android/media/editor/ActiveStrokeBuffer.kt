@@ -70,15 +70,6 @@ internal class ActiveStrokeBuffer(
         if (retained.last() != last) retained += last
     }
 
-    private fun squaredDistance(
-        first: NormalizedPoint,
-        second: NormalizedPoint,
-    ): Float {
-        val dx = first.x - second.x
-        val dy = first.y - second.y
-        return dx * dx + dy * dy
-    }
-
     private companion object {
         const val INITIAL_CAPACITY = 256
     }

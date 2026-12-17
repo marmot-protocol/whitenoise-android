@@ -408,7 +408,7 @@ class HistoryBackupsControllerTest {
 
         override suspend fun restoreStatus(): BackupRestoreStatusFfi = restoreStatus
 
-        override suspend fun followRestore(onStatus: (BackupRestoreStatusFfi) -> Unit) = Unit
+        override suspend fun followRestore(onStatus: (BackupRestoreStatusFfi, Boolean) -> Unit) = Unit
     }
 
     private companion object {

@@ -211,4 +211,5 @@ internal const val TTS_SENTENCE_BREATH_MS = 100L
 internal const val MIN_SEAM_SIGNIFICANCE = 4
 
 private const val SENTENCE_TERMINALS = ".?!…"
+
 private const val SENTENCE_TRAILING_WRAPPERS = ")]}\"'”’"

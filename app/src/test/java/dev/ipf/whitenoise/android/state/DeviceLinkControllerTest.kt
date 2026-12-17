@@ -128,6 +128,28 @@ class DeviceLinkControllerTest {
             assertEquals("a", controller.thisSlot)
         }
 
+    /** A read cancelled when the screen stops keeps the rows and clears the refreshing mark. */
+    @Test
+    fun aCancelledReadClearsRefreshingAndKeepsTheRows() =
+        runTest {
+            val native = Native(devices = { listOf(device("a", isThisDevice = true), device("b")) })
+            val controller = DeviceLinkController(ACCOUNT, native)
+            controller.refreshRoster()
+            val gate = CompletableDeferred<Unit>()
+            native.devices = {
+                gate.await()
+                emptyList()
+            }
+            val read = launch { controller.refreshRoster() }
+            runCurrent()
+            assertTrue(controller.roster.refreshing)
+            read.cancel()
+            read.join()
+            assertFalse(controller.roster.refreshing)
+            assertFalse(controller.roster.readFailed)
+            assertEquals(listOf("b"), controller.otherSlots)
+        }
+
     /** A read that returns after the controller retired is dropped. */
     @Test
     fun aReadFinishingAfterRetirementIsDropped() =

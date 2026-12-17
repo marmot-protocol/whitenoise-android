@@ -165,7 +165,7 @@ class MediaAvPlaybackService : Service() {
                 identityToken = tuple.first
                 identityCallback = callback
             }
-            sendIdentity(callback, tuple.first)
+            sendControlCallback(callback, tuple.first, AvStreamProtocol.IDENTITY, includeReadyErrnos = false)
             reply.writeInt(0)
             AvStreamProtocol.writeTuple(reply, tuple.first, tuple.second)
             AvStreamProtocol.writeValues(reply, longArrayOf())
@@ -178,9 +178,11 @@ class MediaAvPlaybackService : Service() {
     }
 
     /** Only fixed isolation primitives cross this synchronous, descriptor-free callback. */
-    private fun sendIdentity(
+    private fun sendControlCallback(
         callback: IBinder,
         nextToken: String,
+        transaction: Int,
+        includeReadyErrnos: Boolean,
     ) {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -193,12 +195,29 @@ class MediaAvPlaybackService : Service() {
             val runtime =
                 (application as dev.ipf.whitenoise.android.WhiteNoiseApplication).initializedAppState() != null
             data.writeInt(if (runtime) 1 else 0)
-            check(callback.transact(AvStreamProtocol.IDENTITY, data, reply, 0))
-            check(reply.dataAvail() == Int.SIZE_BYTES && !reply.hasFileDescriptors() && reply.readInt() == 1)
+            if (includeReadyErrnos) {
+                data.writeInt(privateCanaryErrno())
+                data.writeInt(inputWriteErrno())
+            }
+            check(callback.transact(transaction, data, reply, 0))
+            val noDescriptors = includeReadyErrnos || !reply.hasFileDescriptors()
+            check(reply.dataAvail() == Int.SIZE_BYTES && noDescriptors && reply.readInt() == 1)
         } finally {
             reply.recycle()
             data.recycle()
         }
+    }
+
+    /** Checks only the fixed debug private canary path and returns its denial errno. */
+    private fun privateCanaryErrno(): Int {
+        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
+        return MediaDecodeReply.readDebugCanaryErrno(applicationInfo.dataDir + "/files/media-containment-canary")
+    }
+
+    /** Verifies debug selected-FD write denial without acquiring any additional file-opening authority. */
+    private fun inputWriteErrno(): Int {
+        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
+        return MediaDecodeReply.readOnlyInputErrno(checkNotNull(selectedInput))
     }
 
     /** Owns the one selected FD and output mappings; refuses any generation lacking identity. */
@@ -232,7 +251,8 @@ class MediaAvPlaybackService : Service() {
         }
         val ready = checkNotNull(data.readStrongBinder())
         require(data.dataAvail() == 0 && ready == identityCallback)
-        sendReady(ready, nextToken)
+        // Synchronously confirms source write denial and isolation to the same pre-admitted parent generation.
+        sendControlCallback(ready, nextToken, AvStreamProtocol.READY, includeReadyErrnos = true)
         edge = nextEdge
         NativeMediaEngine.ensureLoaded()
         handle = NativeMediaEngine.nativeOpen(input.fd, 0, input.statSize, edge, playbackColors = true)
@@ -241,55 +261,6 @@ class MediaAvPlaybackService : Service() {
         return NativeMediaEngine.nativeInfo(handle).also { info ->
             val admittedInfo = avStreamInfo(info)
             require((wantVideo && admittedInfo.hasVideo) || (wantAudio && admittedInfo.hasAudio))
-        }
-    }
-
-    /** Synchronously confirms source write denial and isolation to the same pre-admitted parent generation. */
-    private fun sendReady(
-        callback: IBinder,
-        nextToken: String,
-    ) {
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
-        try {
-            data.writeInterfaceToken(AvStreamProtocol.READY_DESCRIPTOR)
-            data.writeString(nextToken)
-            data.writeInt(if (Process.isIsolated()) 1 else 0)
-            val network = checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
-            data.writeInt(if (network) 1 else 0)
-            val runtime =
-                (application as dev.ipf.whitenoise.android.WhiteNoiseApplication).initializedAppState() != null
-            data.writeInt(if (runtime) 1 else 0)
-            data.writeInt(privateCanaryErrno())
-            data.writeInt(inputWriteErrno())
-            check(callback.transact(AvStreamProtocol.READY, data, reply, 0))
-            check(reply.dataAvail() == Int.SIZE_BYTES && reply.readInt() == 1)
-        } finally {
-            reply.recycle()
-            data.recycle()
-        }
-    }
-
-    /** Checks only the fixed debug private canary path and returns its denial errno. */
-    private fun privateCanaryErrno(): Int {
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
-        val path = applicationInfo.dataDir + "/files/media-containment-canary"
-        return try {
-            Os.close(Os.open(path, OsConstants.O_RDONLY, 0))
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
-        }
-    }
-
-    /** Verifies debug selected-FD write denial without acquiring any additional file-opening authority. */
-    private fun inputWriteErrno(): Int {
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
-        return try {
-            Os.write(checkNotNull(selectedInput).fileDescriptor, byteArrayOf(0), 0, 1)
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
         }
     }
 

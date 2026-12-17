@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -120,6 +121,16 @@ internal class DictationDiagnosticStore(
             check(it.delete())
             removed = true
         }
+        rotations = 0
+        expiredFiles = 0
+        invalidFiles = 0
+        return removed
+    }
+
+    /** Deletes the diagnostic directory without following symbolic links and resets in-process counters (#5398). */
+    @Synchronized
+    fun wipeDirectory(): Boolean {
+        val removed = deleteDirectorySafely(directory)
         rotations = 0
         expiredFiles = 0
         invalidFiles = 0

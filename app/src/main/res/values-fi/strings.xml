@@ -571,6 +571,7 @@
     <string name="open_emoji_picker">Avaa emojivalitsin</string>
     <string name="show_keyboard">Näytä näppäimistö</string>
     <string name="emoji_backspace">Poista emoji</string>
+    <string name="double_tap_reaction">Kaksoisnapautuksen reaktio</string>
     <string name="configure_reactions">Muokkaa reaktioita</string>
     <string name="configure_reactions_guidance">Napauta emojia vaihtaaksesi sen.</string>
     <string name="reset">Nollaa</string>
@@ -902,9 +903,9 @@
     <string name="sign_out">Kirjaudu ulos</string>
     <string name="sign_out_and_wipe">Kirjaudu ulos ja tyhjennä</string>
     <string name="sign_out_sheet_stays_heading">Säilyy tällä laitteella</string>
-    <string name="sign_out_sheet_stays_body">Ryhmät, historia ja luonnokset säilyvät. Identiteetti säilyy laitteen avainnipussa, joten voit kirjautua takaisin tilinvalitsimesta.</string>
+    <string name="sign_out_sheet_stays_body">Ryhmät, historia ja tekstiluonnokset säilyvät. Identiteetti säilyy laitteen avainnipussa, joten voit kirjautua takaisin tilinvalitsimesta.</string>
     <string name="sign_out_sheet_changes_heading">Mikä muuttuu</string>
-    <string name="sign_out_sheet_changes_body">Ilmoitukset loppuvat ja väliaikaiset tiedot tyhjennetään. Voit myös poistaa julkaistut kutsuavaimesi releistä.</string>
+    <string name="sign_out_sheet_changes_body">Ilmoitukset loppuvat, väliaikaiset tiedot tyhjennetään ja lähettämättömät ääniviestit poistetaan. Voit myös poistaa julkaistut kutsuavaimesi releistä.</string>
     <string name="sign_out_and_wipe_sheet_intro">Poistaa tämän tilin pysyvästi tältä laitteelta.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">Mitä tuhotaan</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Viestit ja ryhmien salaustiedot.</string>
@@ -1803,7 +1804,7 @@
     <string name="disappearing_1_hour">1 tunti</string>
     <string name="disappearing_5_minutes">5 minuuttia</string>
     <string name="disappearing_30_seconds">30 sekuntia</string>
-    <string name="disappearing_explainer">Uudet viestit poistetaan kaikilta tämän ajan kuluttua. Lukemattomien viestien aika alkaa kulua, kun ne luetaan.</string>
+    <string name="disappearing_offline_notice">Jos joku on poissa linjoilta viestin lähettämisestä sen ajastimen päättymiseen asti, viesti voi jäädä häneltä saamatta.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d sekunti</item>
         <item quantity="other">%d sekuntia</item>
@@ -3045,12 +3046,7 @@
     <string name="first_run_instant_setup">Voit alkaa jutella. Kyllä, näin nopeasti.</string>
     <string name="first_run_quick_tour">Tutustu sovellukseen</string>
     <string name="first_run_learn_title">Yksityisviestit helposti</string>
-    <string name="first_run_learn_intro">Juttele ystävien kanssa tai luo ryhmä. Viestisi salataan päästä päähän. Et tarvitse puhelinnumeroa tai sähköpostiosoitetta.</string>
     <string name="learn_example_coffee">Varaan meille pöydän.</string>
-    <string name="first_run_learn_share">Näytä kaverille QR-koodisi tai lähetä linkki profiiliisi. Näin hän voi lähettää sinulle viestejä ilman puhelinnumeroasi.</string>
-    <string name="first_run_learn_find">Napauta aloitusnäytössä ”Etsi ihmisiä”. Voit skannata QR-koodin, liittää linkin tai hakea nimellä.</string>
-    <string name="first_run_learn_groups">Suunnitteletko yllätysjuhlia? Napauta Uusi ryhmä ja valitse, kenet haluat kutsua. Vain ryhmän jäsenet voivat lukea viestit.</string>
-    <string name="first_run_learn_actions">%1$s vastataksesi. Reagoi painamalla viestiä pitkään.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>
     <string name="first_run_share_contact">Jaa yhteystietosi</string>

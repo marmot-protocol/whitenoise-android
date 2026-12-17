@@ -12,6 +12,8 @@ import org.junit.Test
 
 /** Regression coverage for #1835 and #1840's reaction window during roster hydration. */
 class CanAcceptReactionTest {
+    private val owner = ReactionMutationTarget("account", TARGET) { true }
+
     @Test
     fun acceptsPositiveMembershipSeedBeforeLiveRosterHydrates() {
         assertTrue(acceptsReaction(membersVerified = false, isSelfMember = false, seededSelfMember = true))
@@ -59,7 +61,7 @@ class CanAcceptReactionTest {
             val key = TARGET to "👍"
             val conflator = ReactionIntentConflator()
             val commits = mutableListOf<Boolean>()
-            val first = conflator.submit(key, desiredMine = true)
+            val first = conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     drainReactionIntent(
@@ -67,12 +69,12 @@ class CanAcceptReactionTest {
                         conflator = conflator,
                         initialMine = false,
                         settleDelayMillis = 1L,
-                    ) { desiredMine ->
-                        commits += desiredMine
+                    ) { intent ->
+                        commits += intent.desiredMine
                     }
                 }
             assertTrue(first.shouldDrain)
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
             assertTrue(commits.isEmpty())
             assertFalse(outcome.mutated)
@@ -87,7 +89,7 @@ class CanAcceptReactionTest {
             val conflator = ReactionIntentConflator()
             val commitStarted = CompletableDeferred<Unit>()
             val releaseFailure = CompletableDeferred<Unit>()
-            conflator.submit(key, desiredMine = true)
+            conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     drainReactionIntent(key = key, conflator = conflator, initialMine = false, settleDelayMillis = 0L) {
@@ -97,7 +99,7 @@ class CanAcceptReactionTest {
                     }
                 }
             commitStarted.await()
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             releaseFailure.complete(Unit)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
             assertFalse(outcome.finalMine)
@@ -113,7 +115,7 @@ class CanAcceptReactionTest {
             val addStarted = CompletableDeferred<Unit>()
             val releaseAdd = CompletableDeferred<Unit>()
             val commits = mutableListOf<Boolean>()
-            conflator.submit(key, desiredMine = true)
+            conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     drainReactionIntent(
@@ -121,16 +123,16 @@ class CanAcceptReactionTest {
                         conflator = conflator,
                         initialMine = false,
                         settleDelayMillis = 0L,
-                    ) { desiredMine ->
-                        commits += desiredMine
-                        if (desiredMine) {
+                    ) { intent ->
+                        commits += intent.desiredMine
+                        if (intent.desiredMine) {
                             addStarted.complete(Unit)
                             releaseAdd.await()
                         }
                     }
                 }
             addStarted.await()
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             releaseAdd.complete(Unit)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
             assertEquals(listOf(true, false), commits)

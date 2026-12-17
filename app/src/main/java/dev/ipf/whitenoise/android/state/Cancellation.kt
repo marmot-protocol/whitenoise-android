@@ -25,6 +25,21 @@ internal inline fun <T> runCatchingCancellable(
     }
 
 /**
+ * Like [runCatchingCancellable], but only [Exception]s become a failed [Result].
+ * JVM [Error]s such as OutOfMemoryError still propagate.
+ */
+internal inline fun <T> runCatchingException(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (
+        @Suppress("TooGenericExceptionCaught") failure: Exception,
+    ) {
+        Result.failure(failure)
+    }
+
+/**
  * Rethrow [throwable] when it is a coroutine cancellation, so structured
  * concurrency is preserved and a cancelled operation (screen rotation,
  * navigating away, an account switch) is never reported to the user as a
