@@ -488,7 +488,9 @@ private class ShareChatPickerState(
     fun filtered(presentedTargets: List<ShareChatPickerTargetPresentation>): List<ShareChatPickerTargetPresentation> {
         val search = PickerQuery(query)
         if (search.empty) return presentedTargets
-        return presentedTargets.filter { search.matchesFolded(it.foldedHumanSearchValues, it.foldedIdentitySearchValues) }
+        return presentedTargets.filter {
+            search.matchesFolded(it.foldedHumanSearchValues, it.foldedIdentitySearchValues)
+        }
     }
 
     var isCommitting: () -> Boolean = { false }

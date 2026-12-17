@@ -33,7 +33,8 @@ internal class PickerQuery(
     fun matchesKey(value: String): Boolean = identity && value.contains(needle, ignoreCase = true)
 
     /** Decode a pasted npub once so a contact with no cached key label still matches. */
-    fun matchesAccount(value: String): Boolean = matchesKey(value) || (hex != null && value.equals(hex, ignoreCase = true))
+    fun matchesAccount(value: String): Boolean =
+        matchesKey(value) || (hex != null && value.equals(hex, ignoreCase = true))
 
     /** Share already folds the search values when the row presentation changes. */
     fun matchesFolded(
