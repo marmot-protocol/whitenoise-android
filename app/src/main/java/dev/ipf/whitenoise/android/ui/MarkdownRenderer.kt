@@ -187,15 +187,14 @@ internal fun MarkdownMessageBody(
             }
         }
     val bodyContext =
-        remember(linkListener, mentionDisplayName, useDecorativeBackgrounds, hiddenEventIds, inAppLinks) {
-            MarkdownBodyContext(
-                linkListener,
-                mentionDisplayName,
-                useDecorativeBackgrounds,
-                hiddenEventIds,
-                inAppLinks?.chatTitle,
-            )
-        }
+        rememberMarkdownBodyContext(
+            document,
+            linkListener,
+            mentionDisplayName,
+            useDecorativeBackgrounds,
+            hiddenEventIds,
+            inAppLinks,
+        )
     CompositionLocalProvider(
         LocalSelectableTextLayoutReporter provides onSelectableTextLayoutChanged,
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
@@ -240,15 +239,6 @@ internal val MARKDOWN_BLANK_LINE_HEIGHT = Dimens.spaceMd
  * tall (#1719).
  */
 internal const val MARKDOWN_MAX_EXTRA_BLANK_LINES = 6
-
-/** Per-document inputs threaded through every block view. */
-private data class MarkdownBodyContext(
-    val linkListener: LinkInteractionListener,
-    val mentionDisplayName: ((String) -> String?)?,
-    val useDecorativeBackgrounds: Boolean,
-    val hiddenEventIds: Set<String> = emptySet(),
-    val chatLinkTitle: ((String) -> String?)? = null,
-)
 
 internal typealias SelectableTextLayoutReporter =
     (key: Any, layoutResult: TextLayoutResult?, coordinates: LayoutCoordinates?) -> Unit

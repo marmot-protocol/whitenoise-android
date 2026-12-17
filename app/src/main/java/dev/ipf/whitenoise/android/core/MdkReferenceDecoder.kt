@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.core
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotApplyResult
 import dev.ipf.marmotkit.DecodedReferenceFfi
 import dev.ipf.marmotkit.ReferenceContextFfi
 import dev.ipf.marmotkit.ReferenceDecodeErrorFfi
@@ -348,15 +350,33 @@ internal object MdkReferenceDecoder {
         buckets: List<Int>,
         includeProse: Boolean,
     ) {
-        val bump = {
-            buckets.forEach { index -> revisionBuckets[index].intValue += 1 }
-            if (includeProse) proseRevision.intValue += 1
-        }
+        val bump = { applyRevisionBump(buckets, includeProse) }
         val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
         if (mainLooper != null) {
             Handler(mainLooper).post(bump)
         } else {
             bump()
+        }
+    }
+
+    /** Publishes revision increments in a fresh mutable snapshot so observers always receive apply notifications. */
+    private fun applyRevisionBump(
+        buckets: List<Int>,
+        includeProse: Boolean,
+    ) {
+        while (true) {
+            val snapshot = Snapshot.takeMutableSnapshot()
+            val applied =
+                try {
+                    snapshot.enter {
+                        buckets.forEach { index -> revisionBuckets[index].intValue += 1 }
+                        if (includeProse) proseRevision.intValue += 1
+                    }
+                    snapshot.apply() is SnapshotApplyResult.Success
+                } finally {
+                    snapshot.dispose()
+                }
+            if (applied) return
         }
     }
 

@@ -14,14 +14,29 @@ private val NIP19_EVENT_SEGMENT =
     Regex("(?i)(?<![$NIP19_BODY_CHARS])(?:note|nevent|naddr)1[$NIP19_BODY_CHARS]+(?![$NIP19_BODY_CHARS])")
 
 /**
- * Cache-only event reference extraction for Compose/Main paths. Schedules bounded off-main warms
- * solely for public-event candidate tokens in [doc] (card targets and repeat aliases), then reads
- * resolved occurrences from cache without queueing arbitrary link destinations.
+ * Schedules bounded off-main warms for public-event candidate tokens in [doc] without queueing
+ * arbitrary web link destinations. Card candidates are warmed in their own bounded pass ahead of
+ * repeat-wrapper aliases so non-card labeled Nostr links cannot starve card previews.
  */
-internal fun nostrEventReferencesCachedOrScheduleWarm(doc: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
-    collectCandidateEventTokens(doc, includeRepeatWrappers = true).forEach { token ->
+internal fun scheduleNostrEventReferenceWarms(doc: MarkdownDocumentFfi) {
+    val candidates = collectCandidateEventTokens(doc, includeRepeatWrappers = true)
+    candidates.cardTokens.forEach { token ->
         MdkReferenceDecoder.decodeCachedOrScheduleWarm(token, ReferenceContextFfi.PROSE)
     }
+    candidates.repeatAliasTokens.forEach { token ->
+        if (token !in candidates.cardTokens) {
+            MdkReferenceDecoder.decodeCachedOrScheduleWarm(token, ReferenceContextFfi.PROSE)
+        }
+    }
+}
+
+/**
+ * Cache-only event reference extraction for Compose/Main paths. Schedules bounded off-main warms
+ * for card candidates first and repeat aliases second, then reads resolved occurrences from cache
+ * without queueing arbitrary link destinations.
+ */
+internal fun nostrEventReferencesCachedOrScheduleWarm(doc: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
+    scheduleNostrEventReferenceWarms(doc)
     return collectNostrEventReferences(doc, NostrEventReferenceDecoder::cachedEventReference)
 }
 
@@ -34,16 +49,18 @@ internal fun nostrEventRepeatRevision(hiddenEventIds: Set<String>): Int {
     return MdkReferenceDecoder.observeProseRevision()
 }
 
-/** Collects every bounded public-event candidate token in [document] (cards and repeat wrappers) for warming. */
-internal fun nostrEventReferenceTokens(document: MarkdownDocumentFfi): Set<String> =
-    collectCandidateEventTokens(
-        document = document,
-        includeRepeatWrappers = true,
-    )
+/** Collects bounded card candidates first, then bounded repeat-wrapper tokens from [document]. */
+internal fun nostrEventReferenceTokens(document: MarkdownDocumentFfi): Set<String> {
+    val candidates = collectCandidateEventTokens(document, includeRepeatWrappers = true)
+    return LinkedHashSet<String>(candidates.cardTokens.size + candidates.repeatAliasTokens.size).apply {
+        addAll(candidates.cardTokens)
+        addAll(candidates.repeatAliasTokens)
+    }
+}
 
 /** True when any candidate card-reference token in [document] is not yet decoded in cache. */
 internal fun hasUncachedNostrEventReference(document: MarkdownDocumentFfi): Boolean =
-    collectCandidateEventTokens(document, includeRepeatWrappers = false).any { token ->
+    collectCandidateEventTokens(document, includeRepeatWrappers = false).cardTokens.any { token ->
         MdkReferenceDecoder.decodeCached(token, ReferenceContextFfi.PROSE) == null
     }
 
@@ -66,24 +83,38 @@ internal fun MarkdownDocumentFfi.onlyRepeatsRepresentedEventsCached(represented:
 internal fun List<MarkdownInlineFfi>.withoutRepeatsOfCached(represented: Set<String>): List<MarkdownInlineFfi> =
     withoutRepeatsOf(represented, ::cachedNostrEventStableId)
 
-/** Walks [document] collecting up to [MAX_CANDIDATE_TOKENS_PER_DOCUMENT] card and optional repeat tokens. */
+/** Separate bounded candidate pools so repeat aliases never exhaust the card-preview warm budget. */
+private data class CandidateEventTokens(
+    val cardTokens: Set<String>,
+    val repeatAliasTokens: Set<String>,
+)
+
+/** Walks [document] collecting separate bounded pools of card candidates and optional repeat aliases. */
 private fun collectCandidateEventTokens(
     document: MarkdownDocumentFfi,
     includeRepeatWrappers: Boolean,
-): Set<String> {
-    val tokens = LinkedHashSet<String>()
-    CandidateEventTokenWalker(tokens, includeRepeatWrappers).walkBlocks(document.blocks)
-    return tokens
+): CandidateEventTokens {
+    val cardTokens = LinkedHashSet<String>()
+    val repeatAliasTokens = LinkedHashSet<String>()
+    CandidateEventTokenWalker(cardTokens, repeatAliasTokens, includeRepeatWrappers).walkBlocks(document.blocks)
+    return CandidateEventTokens(cardTokens, repeatAliasTokens)
 }
 
 private class CandidateEventTokenWalker(
-    private val out: MutableSet<String>,
+    private val cardTokens: MutableSet<String>,
+    private val repeatAliasTokens: MutableSet<String>,
     private val includeRepeatWrappers: Boolean,
 ) {
-    /** Traverses [blocks] until the per-document candidate cap is reached. */
+    /** True once every requested candidate pool has reached [MAX_CANDIDATE_TOKENS_PER_DOCUMENT]. */
+    private val isFull: Boolean
+        get() =
+            cardTokens.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT &&
+                (!includeRepeatWrappers || repeatAliasTokens.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT)
+
+    /** Traverses [blocks] until every active candidate pool is full. */
     fun walkBlocks(blocks: List<MarkdownBlockFfi>) {
         for (block in blocks) {
-            if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
+            if (isFull) break
             walkBlock(block)
         }
     }
@@ -98,11 +129,8 @@ private class CandidateEventTokenWalker(
                 walkInlines(block.summary)
                 walkBlocks(block.body)
             }
-            is MarkdownBlockFfi.ListBlock -> block.items.forEach { walkBlocks(it.blocks) }
-            is MarkdownBlockFfi.Table -> {
-                block.header.forEach { walkInlines(it.inlines) }
-                block.rows.flatten().forEach { walkInlines(it.inlines) }
-            }
+            is MarkdownBlockFfi.ListBlock -> block.items.forEach { if (!isFull) walkBlocks(it.blocks) }
+            is MarkdownBlockFfi.Table -> walkTable(block)
             is MarkdownBlockFfi.CodeBlock,
             is MarkdownBlockFfi.MathBlock,
             MarkdownBlockFfi.ThematicBreak,
@@ -110,10 +138,18 @@ private class CandidateEventTokenWalker(
         }
     }
 
-    /** Traverses [inlines] until the per-document candidate cap is reached. */
+    /** Traverses table headers and cells while any active candidate pool has room. */
+    private fun walkTable(table: MarkdownBlockFfi.Table) {
+        table.header.forEach { if (!isFull) walkInlines(it.inlines) }
+        table.rows.forEach { row ->
+            row.forEach { if (!isFull) walkInlines(it.inlines) }
+        }
+    }
+
+    /** Traverses [inlines] until every active candidate pool is full. */
     private fun walkInlines(inlines: List<MarkdownInlineFfi>) {
         for (inline in inlines) {
-            if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
+            if (isFull) break
             walkInline(inline)
         }
     }
@@ -144,7 +180,7 @@ private class CandidateEventTokenWalker(
         link.webDestinationOrNull()?.let(::addHttpTokens)
         if (includeRepeatWrappers && addNostrRepeatToken(link.dest)) {
             link.children.forEach { child ->
-                if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) return@forEach
+                if (repeatAliasTokens.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) return@forEach
                 if (child is MarkdownInlineFfi.Text) addNostrRepeatToken(child.content)
             }
         }
@@ -163,16 +199,19 @@ private class CandidateEventTokenWalker(
         if (includeRepeatWrappers) addNostrRepeatToken(autolink.url)
     }
 
-    /** Adds [bech32] when [hrp] names a public event. */
+    /** Adds [bech32] to the card pool when [hrp] names a public event. */
     private fun addEntity(
         hrp: MarkdownNostrHrpFfi,
         bech32: String,
     ) {
-        if (hrp.isPublicEventHrp()) out += bech32.trim()
+        if (hrp.isPublicEventHrp() && cardTokens.size < MAX_CANDIDATE_TOKENS_PER_DOCUMENT) {
+            cardTokens += bech32.trim()
+        }
     }
 
-    /** Extracts bounded NIP-19 event segments from an HTTP(S) [destination]. */
+    /** Extracts bounded NIP-19 card segments from an HTTP(S) [destination]. */
     private fun addHttpTokens(destination: String) {
+        if (cardTokens.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) return
         val uri =
             destination
                 .takeIf { it.length <= MAX_HTTP_DESTINATION_LENGTH }
@@ -183,17 +222,20 @@ private class CandidateEventTokenWalker(
                 } ?: return
         val searchable = listOfNotNull(uri.rawPath, uri.rawQuery, uri.rawFragment).joinToString("&")
         for (match in NIP19_EVENT_SEGMENT.findAll(searchable)) {
-            out += match.value.trim()
-            if (out.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
+            cardTokens += match.value.trim()
+            if (cardTokens.size >= MAX_CANDIDATE_TOKENS_PER_DOCUMENT) break
         }
     }
 
-    /** Records a bare/nostr:-wrapped public event token (never an HTTP URL), returning true when matched. */
+    /** Records a bare/nostr:-wrapped public event alias in the repeat pool, returning true when matched. */
     private fun addNostrRepeatToken(raw: String): Boolean {
         val bare = stripEventNostrScheme(raw)
-        if (bare.length > MAX_HTTP_DESTINATION_LENGTH || !bare.startsWithPublicEventHrp()) return false
-        out += bare
-        return true
+        val valid =
+            repeatAliasTokens.size < MAX_CANDIDATE_TOKENS_PER_DOCUMENT &&
+                bare.length <= MAX_HTTP_DESTINATION_LENGTH &&
+                bare.startsWithPublicEventHrp()
+        if (valid) repeatAliasTokens += bare
+        return valid
     }
 }
 

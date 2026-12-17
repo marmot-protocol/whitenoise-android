@@ -265,6 +265,58 @@ class MdkReferenceDecoderEdgeCasesTest {
         }
     }
 
+    /** Verifies 16 labeled Nostr links cannot starve a trailing card-bearing HTTPS link warm. */
+    @Test
+    fun labeledNostrLinksCannotStarveCardBearingHttpsLinkWarm() {
+        val cardNote = noteForIndex(850)
+        val labeledLinkParagraphs =
+            (0 until LABELED_NOSTR_LINK_COUNT).map { idx ->
+                val aliasNote = noteForIndex(800 + idx)
+                MarkdownBlockFfi.Paragraph(
+                    listOf(
+                        linkFixture(
+                            dest = "nostr:$aliasNote",
+                            title = null,
+                            children = listOf(MarkdownInlineFfi.Text("Reference $idx")),
+                            classification = MarkdownLinkDestinationKindFfi.NOSTR,
+                        ),
+                    ),
+                )
+            }
+        val cardLinkParagraph =
+            MarkdownBlockFfi.Paragraph(
+                listOf(
+                    linkFixture(
+                        dest = "https://njump.me/$cardNote",
+                        title = null,
+                        children = listOf(MarkdownInlineFfi.Text("Open card")),
+                        classification = MarkdownLinkDestinationKindFfi.WEB,
+                    ),
+                ),
+            )
+        val document =
+            MarkdownDocumentFfi(
+                blocks = labeledLinkParagraphs + cardLinkParagraph,
+                truncated = false,
+                blankLinesBefore = ByteArray(labeledLinkParagraphs.size + 1) { 1 },
+            )
+        val orderedTokens = nostrEventReferenceTokens(document).toList()
+        assertEquals("card candidate must be scheduled ahead of repeat aliases", cardNote, orderedTokens.first())
+        assertEquals(LABELED_NOSTR_LINK_COUNT + 1, orderedTokens.size)
+
+        MdkReferenceDecoder.withBackendForTest(testBackend::decode) {
+            assertNull(MdkReferenceDecoder.decodeCached(cardNote, ReferenceContextFfi.PROSE))
+            nostrEventReferencesCachedOrScheduleWarm(document)
+            awaitCondition {
+                ShadowLooper.idleMainLooper()
+                MdkReferenceDecoder.decodeCached(cardNote, ReferenceContextFfi.PROSE) != null
+            }
+            val resolved = nostrEventReferencesCachedOrScheduleWarm(document)
+            assertEquals("trailing HTTPS card candidate must resolve on cold cache", 1, resolved.size)
+            assertEquals(cardNote, resolved.single().authoredReference)
+        }
+    }
+
     /** Verifies an unexpected non-cancellation backend exception in a background warm is contained cleanly. */
     @Test
     fun backgroundWarmContainsUnexpectedBackendFailureAndReleasesSlot() {
@@ -395,6 +447,7 @@ class MdkReferenceDecoderEdgeCasesTest {
         const val MAX_IN_FLIGHT = 256
         const val WARM_FANOUT = 4
         const val ORDINARY_LINK_COUNT = 600
+        const val LABELED_NOSTR_LINK_COUNT = 16
         const val WAIT_SECONDS = 10L
         const val POLL_MILLIS = 10L
         val SAMPLE_EVENT =
