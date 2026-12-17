@@ -65,16 +65,7 @@ private fun NewGroupRecipientAccountScreen(
     val resultLabel = stringResource(R.string.user_search_result)
     val account = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
-    val owner =
-        remember {
-            GroupCreationSession {
-                account != null &&
-                    appState.activeAccountRef == account &&
-                    appState.runtimeGeneration == runtime &&
-                    !appState.signOutInProgress &&
-                    !appState.wipeInProgress
-            }
-        }
+    val owner = remember { GroupCreationSession { appState.ownsRecipientPicker(account, runtime) } }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
     val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()

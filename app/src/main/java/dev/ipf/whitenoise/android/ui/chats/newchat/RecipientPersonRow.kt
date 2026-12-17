@@ -60,6 +60,17 @@ internal fun RecipientPersonRow(
     )
 }
 
+/** Reject callbacks from an old picker even before Compose disposes it. */
+internal fun WhiteNoiseAppState.ownsRecipientPicker(
+    account: String?,
+    runtime: Int,
+): Boolean =
+    account != null &&
+        activeAccountRef == account &&
+        runtimeGeneration == runtime &&
+        !signOutInProgress &&
+        !wipeInProgress
+
 /** Keep the row origin and discovery context while a missing display key resolves off the main thread. */
 internal fun WhiteNoiseAppState.presentCandidateProfile(
     candidate: RecipientSearch.Candidate,

@@ -19,7 +19,9 @@ import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationCardContent
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSession
 import dev.ipf.whitenoise.android.ui.chats.newchat.isPlainNameQuery
+import dev.ipf.whitenoise.android.ui.chats.newchat.ownsRecipientPicker
 import dev.ipf.whitenoise.android.ui.chats.newchat.presentCandidateProfile
 import dev.ipf.whitenoise.android.ui.chats.newchat.usesRecipientDirectorySearch
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentMessageTarget
@@ -99,6 +101,46 @@ class MainThreadNpubUiRegressionTest {
                 }
                 assertNull(app.pendingProfileNpub)
             }
+        }
+
+    /** A cached row can receive a long press before the old account leaves composition. */
+    @Test
+    fun staleContactRowCannotOpenACachedProfile() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val account = app.activeAccountRef
+            val runtime = app.runtimeGeneration
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", PEER_NPUB)
+            assertTrue(app.ownsRecipientPicker(account, runtime))
+            assertFalse(app.ownsRecipientPicker(account, runtime + 1))
+            app.switchMediaSessionForTest("second")
+            app.presentCandidateProfile(candidate, null) { app.ownsRecipientPicker(account, runtime) }
+            assertNull(app.pendingProfileNpub)
+        }
+
+    /** Friends shares the account and query with New Message, but each visit owns its own profile taps. */
+    @Test
+    fun backFromFriendsDropsPendingProfileEvenAfterReentry() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val session = NewMessageSession { true }
+            session.friendsOpen = true
+            val visit = session.capturePage()
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", "")
+            assertTrue(visit())
+            app.presentCandidateProfile(candidate, null, visit)
+            session.friendsOpen = false
+            assertFalse(visit())
+            session.friendsOpen = true
+            awaitMainSettled {
+                app.profileScope.coroutineContext.job.children
+                    .none { it.isActive }
+            }
+            assertNull(app.pendingProfileNpub)
+            assertFalse(visit())
+            app.presentCandidateProfile(candidate, null, session.capturePage())
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_NPUB, app.pendingProfileNpub)
         }
 
     /** The profile loader accepts the account id as its fallback reference when encoding fails. */

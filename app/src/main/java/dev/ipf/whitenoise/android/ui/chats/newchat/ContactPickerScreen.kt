@@ -541,7 +541,11 @@ private fun rememberCandidateProfileClick(
     candidate: RecipientSearch.Candidate,
 ): Pair<Modifier, () -> Unit> {
     val row = rememberCoroutineScope()
+    val account = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
     return rememberMeasuredControlClick { origin ->
-        appState.presentCandidateProfile(candidate, origin) { row.isActive }
+        appState.presentCandidateProfile(candidate, origin) {
+            row.isActive && appState.ownsRecipientPicker(account, runtime)
+        }
     }
 }

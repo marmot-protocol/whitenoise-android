@@ -145,15 +145,10 @@ private fun NewMessageAccountScreen(
     }
     val accountRef = appState.activeAccountRef
     val runtimeGeneration = remember { appState.runtimeGeneration }
+    val friendsPage = rememberSaveable { mutableStateOf(false) }
     val session =
         remember(accountRef) {
-            NewMessageSession {
-                val sameOwner =
-                    accountRef != null &&
-                        appState.activeAccountRef == accountRef &&
-                        appState.runtimeGeneration == runtimeGeneration
-                sameOwner && !appState.signOutInProgress && !appState.wipeInProgress
-            }
+            NewMessageSession(friendsPage) { appState.ownsRecipientPicker(accountRef, runtimeGeneration) }
         }
     val preparationCoordinator = remember(session) { NewMessageRecipientPreparationCoordinator() }
     val contactsLoadAttempt =
@@ -168,7 +163,7 @@ private fun NewMessageAccountScreen(
     var agentSettingsOpen by rememberSaveable { mutableStateOf(false) }
     // AI Agents opened from a new chat has no Settings back stack, so its key review is a step of this flow.
     var agentKeyReviewOpen by rememberSaveable { mutableStateOf(false) }
-    var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    val friendsOpen = session.friendsOpen
     val friends = rememberFriendsOnMarmot(appState, accountRef)
     var nextScannerSession by remember { mutableStateOf(0L) }
     var creatingHex by remember { mutableStateOf<String?>(null) }
@@ -486,16 +481,18 @@ private fun NewMessageAccountScreen(
             !agentSettingsOpen &&
             queryState.text.toString() == query
 
+    val onCurrentPage = session.capturePage()
+
     /** Opens the candidate's profile, discovered or known. */
     fun presentPerson(
         candidate: RecipientSearch.Candidate,
         origin: Rect?,
     ) {
-        appState.presentCandidateProfile(candidate, origin, ::canInteract)
+        appState.presentCandidateProfile(candidate, origin) { onCurrentPage() && canInteract() }
     }
     val actions =
         NewMessageActions(
-            back = { if (friendsOpen) friendsOpen = false else leaveScreen(onBack) },
+            back = { if (session.friendsOpen) session.friendsOpen = false else leaveScreen(onBack) },
             newGroup = { leaveScreen(onNewGroup) },
             scanQr = {
                 if (canInteract() && myQrContent != null) {
@@ -528,7 +525,7 @@ private fun NewMessageAccountScreen(
             friends = {
                 if (canInteract()) {
                     startChatError = null
-                    friendsOpen = true
+                    session.friendsOpen = true
                 }
             },
         )

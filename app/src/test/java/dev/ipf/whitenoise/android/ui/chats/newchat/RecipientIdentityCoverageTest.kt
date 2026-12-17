@@ -18,6 +18,7 @@ class RecipientIdentityCoverageTest {
         for (picker in listOf("ContactPickerScreen", "NewChatFlow", "NewGroupRecipientPickerScreen")) {
             val source = mainSource("ui/chats/newchat/$picker.kt")
             assertTrue(picker, ".presentCandidateProfile(" in source)
+            assertTrue(picker, ".ownsRecipientPicker(" in source)
             assertFalse(picker, "presentProfile(candidate.npub" in source)
             assertFalse(picker, "presentDiscoveredProfile(candidate.npub" in source)
         }
