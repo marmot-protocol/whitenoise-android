@@ -220,13 +220,18 @@ internal class PushWakeRecoveryController(
             }
         }
 
-    /** Runs native catch-up only after admission and settles the same durable reservation. */
+    /** Runs native catch-up only after admission and settles or releases the same durable reservation. */
     private suspend fun performAdmittedAccountCatchUp(
         key: AccountCatchUpKey,
         trigger: PerformanceTrigger,
         claim: PushWakeAttemptClaim?,
     ): Boolean {
-        val nativeSucceeded = instrumentedCatchUpAccounts(key, trigger)
+        val outcome = instrumentedCatchUpAccounts(key, trigger)
+        if (outcome == AccountCatchUpAttemptOutcome.SkippedBeforeNative) {
+            claim?.let { reserved -> observePushState { pushWakeAttemptBudget().release(reserved) } }
+            return false
+        }
+        val nativeSucceeded = outcome == AccountCatchUpAttemptOutcome.Succeeded
         var settlementSucceeded = nativeSucceeded && isCatchUpKeyCurrent(key)
         if (claim != null) {
             settlementSucceeded =
@@ -275,7 +280,7 @@ internal class PushWakeRecoveryController(
     private suspend fun instrumentedCatchUpAccounts(
         key: AccountCatchUpKey,
         trigger: PerformanceTrigger,
-    ): Boolean {
+    ): AccountCatchUpAttemptOutcome {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = PerformanceDiagnostics.begin(PerformanceOperation.SYNC_CATCH_UP, trigger)
         PerformanceDiagnostics.record(
@@ -285,22 +290,22 @@ internal class PushWakeRecoveryController(
             result = PerformanceResult.PENDING,
             layer = PerformanceLayer.MDK,
         )
-        val succeeded = RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp { isCatchUpKeyCurrent(key) } }
+        val outcome = RecoveryTrace.catchUp(trigger) { host.runBestEffortCatchUp { isCatchUpKeyCurrent(key) } }
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         PerformanceDiagnostics.record(
             trace = trace,
             phase =
-                if (succeeded) {
+                if (outcome == AccountCatchUpAttemptOutcome.Succeeded) {
                     PerformancePhase.ACCOUNT_CATCH_UP_RETURNED
                 } else {
                     PerformancePhase.ACCOUNT_CATCH_UP_RETRY
                 },
             elapsedMs = elapsedMs,
             durationMs = elapsedMs,
-            result = if (succeeded) PerformanceResult.SUCCESS else PerformanceResult.FAILURE,
+            result = outcome.performanceResult(),
             layer = PerformanceLayer.MDK,
         )
-        return succeeded
+        return outcome
     }
 
     /**

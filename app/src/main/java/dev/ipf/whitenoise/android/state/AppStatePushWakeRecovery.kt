@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -41,14 +42,30 @@ internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt(): Boolean =
         withContext(NonCancellable) { retentionWakes.afterBackgroundChange(this@runPushWakeRecoveryAttempt) }
     }
 
+/** Outcome of one best-effort native catch-up attempt on `marmotTransfer`. */
+internal enum class AccountCatchUpAttemptOutcome {
+    Succeeded,
+    Failed,
+    SkippedBeforeNative,
+}
+
+/** Maps a catch-up attempt outcome to the corresponding performance diagnostic result. */
+internal fun AccountCatchUpAttemptOutcome.performanceResult(): PerformanceResult =
+    when (this) {
+        AccountCatchUpAttemptOutcome.Succeeded -> PerformanceResult.SUCCESS
+        AccountCatchUpAttemptOutcome.Failed -> PerformanceResult.FAILURE
+        AccountCatchUpAttemptOutcome.SkippedBeforeNative -> PerformanceResult.DROPPED
+    }
+
 /** Runs native catch-up on `marmotTransfer`, rechecking [stillCurrent] once a transfer slot is acquired. */
-internal suspend fun PushWakeRecoveryHost.runBestEffortCatchUp(stillCurrent: () -> Boolean): Boolean =
+@Suppress("MaxLineLength") // Kept on one line by ktlint's signature rule.
+internal suspend fun PushWakeRecoveryHost.runBestEffortCatchUp(stillCurrent: () -> Boolean): AccountCatchUpAttemptOutcome =
     runCatchingCancellable {
         marmotTransfer(MarmotTraceSection.CATCH_UP) {
-            if (!stillCurrent()) return@marmotTransfer false
+            if (!stillCurrent()) return@marmotTransfer AccountCatchUpAttemptOutcome.SkippedBeforeNative
             catchUpAccounts()
-            true
+            AccountCatchUpAttemptOutcome.Succeeded
         }
     }.onFailure {
         appStateDebug(it) { "catchUpAccounts failed: ${it.readableMessage()}" }
-    }.getOrDefault(false)
+    }.getOrDefault(AccountCatchUpAttemptOutcome.Failed)

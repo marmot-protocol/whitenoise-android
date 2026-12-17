@@ -185,7 +185,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationSubscriber: suspend (MarmotInterface) -> AppNotificationSubscription,
     internal val notificationDispatcher: CoroutineDispatcher,
     private val marmotIoDispatcher: CoroutineDispatcher,
-    internal val marmotTransferDispatcher: CoroutineDispatcher,
+    private val marmotTransferDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
     internal val notificationReceiverTimeoutMillis: () -> Long,
     private val pushWakeNowMs: () -> Long,
@@ -2323,7 +2323,8 @@ class WhiteNoiseAppState private constructor(
     ): T = dispatchMarmot(marmotIoDispatcher, traceSection, block)
 
     /** Runs long-running media transfer or relay catch-up FFI work on [marmotTransferDispatcher]. */
-    suspend fun <T> marmotTransfer(block: suspend MarmotInterface.() -> T): T = runMarmotTransfer(block)
+    @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
+    suspend fun <T> marmotTransfer(block: suspend MarmotInterface.() -> T): T = dispatchMarmot(marmotTransferDispatcher, block)
 
     /** Measures one transfer or catch-up FFI attempt on [marmotTransferDispatcher] under the analytics permission. */
     suspend fun <T> marmotTransfer(

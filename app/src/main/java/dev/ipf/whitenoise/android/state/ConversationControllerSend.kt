@@ -168,7 +168,8 @@ internal suspend fun ConversationController.keepDraftFiles(
 ) {
     val directory = uploadSourcesDirectory(appState.appContext.cacheDir)
     retained.keepDraftCopies(appState::closeStagedUploadSourceOffMain) { copies ->
-        appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
+        // Runs under the commit lock on stale-epoch refusal; stay on marmotIo so saturated transfers cannot block.
+        appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
             copyDraftFiles(account, group.groupIdHex, retained.attachments, directory, copies)
         }
     }

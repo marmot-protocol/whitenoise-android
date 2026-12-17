@@ -61,6 +61,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Invariant gate for #5387: long-running media uploads, Blossom downloads, sticker/emoji-set network transfers,
@@ -200,14 +201,26 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         runBlocking {
             val nativeCalls = AtomicInteger(0)
             val stall = CountDownLatch(1)
+            val occupied = CountDownLatch(1)
+            val queuedDispatches = CountDownLatch(2)
             val transferExecutor = Executors.newSingleThreadExecutor { Thread(it, TRANSFER_THREAD_NAME) }
+            val transferDelegate = transferExecutor.asCoroutineDispatcher()
+            val countingTransferDispatcher =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        transferDelegate.dispatch(context, block)
+                        if (occupied.count == 0L) queuedDispatches.countDown()
+                    }
+                }
             val state =
                 testAppState(
                     runtime = AppMarmotRuntime("test-stale", marmotProxy(onCall = { nativeCalls.incrementAndGet() })),
                     marmotIoDispatcher = MarmotDispatchers.marmotIo,
-                    marmotTransferDispatcher = transferExecutor.asCoroutineDispatcher(),
+                    marmotTransferDispatcher = countingTransferDispatcher,
                 )
-            val occupied = CountDownLatch(1)
             val blocker =
                 launch(Dispatchers.Default) {
                     state.marmotTransfer {
@@ -232,10 +245,17 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                             ): T = state.marmotTransfer(traceSection, block)
                         }.runBestEffortCatchUp(stillCurrent::get)
                     }
+                assertTrue(
+                    "both callers must queue on the occupied transfer lane before ownership goes stale",
+                    queuedDispatches.await(5, TimeUnit.SECONDS),
+                )
                 stillCurrent.set(false)
                 stall.countDown()
                 assertNull(withTimeout(5_000) { queuedUpload.await() })
-                assertFalse(withTimeout(5_000) { queuedCatchUp.await() })
+                assertEquals(
+                    AccountCatchUpAttemptOutcome.SkippedBeforeNative,
+                    withTimeout(5_000) { queuedCatchUp.await() },
+                )
                 assertEquals("stale queued transfers must not invoke native FFI", 0, nativeCalls.get())
             } finally {
                 stall.countDown()
@@ -418,6 +438,9 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         assertTrue("marmotIo(MarmotTraceSection.TEXT_SEND)" in mainSource("state/DurableLocalSends.kt"))
         assertTrue("marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(" in mainSource("state/AppState.kt"))
         assertTrue(".async { marmotIo(block) }" in mainSource("state/AppStateForwardTransport.kt"))
+        assertTrue(
+            "appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {" in mainSource("state/ConversationControllerSend.kt"),
+        )
     }
 
     /** Builds a `WhiteNoiseAppState` wired to [runtime] with explicit `marmotIo` and `marmotTransfer` lanes. */

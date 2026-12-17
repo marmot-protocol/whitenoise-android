@@ -18,7 +18,6 @@ internal object MarmotTransferIsolationScanner {
             "uploadMediaWithClientToken",
             "uploadMediaFilesWithClientToken",
             "uploadMessageDraftAttachments",
-            "copyDraftFiles",
             "uploadMediaFiles",
             "uploadMedia",
             "uploadEmojiArtwork",
