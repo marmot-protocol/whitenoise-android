@@ -35,10 +35,9 @@ internal class PickerQuery(
         title: String,
         account: String?,
     ): Boolean {
-        if (empty) return true
         if (!matchesName(title)) return false
         val shortHex = title.endsWith("…") && account?.startsWith(title.dropLast(1), ignoreCase = true) == true
-        return identity || !(shortHex || IdentityFormatter.isNostrIdentityFallback(title))
+        return empty || identity || !(shortHex || IdentityFormatter.isNostrIdentityFallback(title))
     }
 
     /** Group names remain ordinary text even when they resemble a key. */
