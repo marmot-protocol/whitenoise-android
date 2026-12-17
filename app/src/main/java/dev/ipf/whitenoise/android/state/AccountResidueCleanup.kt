@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY = "last_account_device_residue_pending"
 private const val DEVICE_RESIDUE_FAILURE_REASON =
     "Some local diagnostics or notification cache files could not be removed"
 
@@ -61,7 +60,6 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     val wipingLastAccount = accounts.none { !departing.label(it.label) }
     var deviceResidueFailure: WipeFailureItem? = null
     withContext(NonCancellable + Dispatchers.IO) {
-        markLastAccountDeviceResiduePending()
         attemptResidueCleanup("notification routing") {
             val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
             conversationNotificationRouting.forgetShortcuts(groupChannelShortcutIds(wipedRef, groupIds))
@@ -75,10 +73,13 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
         if (wipingLastAccount) {
             if (clearLastAccountDeviceResidue(appContext)) {
-                preferences.edit().remove(LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY).commit()
+                settleDeviceResidueInWipeJournal(wipedRef)
             } else {
+                recordWipedAccountDeviceResidueCleanup(wipedRef)
                 deviceResidueFailure = WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
             }
+        } else {
+            recordWipedAccountDeviceResidueCleanup(wipedRef)
         }
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
         attemptResidueCleanup("finished work") {
@@ -142,35 +143,22 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     }
 }
 
-/** Records a durable retry marker so process death or stale account lists never skip last-account device cleanup. */
-internal fun WhiteNoiseAppState.markLastAccountDeviceResiduePending() {
-    runCatching { preferences.edit().putBoolean(LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY, true).commit() }
-}
-
 /**
- * Reconciles a pending last-account device-residue wipe against a confirmed native account inventory.
- * Clears the marker when accounts remain; when the confirmed inventory is empty and still current, runs
- * [clearLastAccountDeviceResidue] and clears the marker only if every store succeeds (#5398).
+ * Retains profile alerts and settles any deferred last-account device-residue wipe against MDK's confirmed post-wipe
+ * inventory. Returns a [WipeFailureItem] when confirmed-empty device-residue deletion fails, while keeping the
+ * wipe-journal entry for retry (#5398).
  */
-internal fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue(
-    confirmedAccounts: List<AccountSummaryFfi>,
+internal suspend fun WhiteNoiseAppState.retainPostWipeAccountState(
+    successfulAccounts: List<AccountSummaryFfi>,
     isCurrent: () -> Boolean,
-): Boolean =
-    when {
-        !preferences.getBoolean(LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY, false) -> true
-        !isCurrent() -> false
-        confirmedAccounts.isNotEmpty() -> {
-            preferences.edit().remove(LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY).commit()
-            true
-        }
-        else -> {
-            val cleared = clearLastAccountDeviceResidue(appContext)
-            if (cleared && isCurrent()) {
-                preferences.edit().remove(LAST_ACCOUNT_DEVICE_RESIDUE_PENDING_KEY).commit()
-            }
-            cleared
-        }
+): WipeFailureItem? {
+    retainProfileAlertsForAccounts(successfulAccounts, isCurrent)
+    return if (reconcilePendingLastAccountDeviceResidue(successfulAccounts, isCurrent)) {
+        null
+    } else {
+        WipeFailureItem(subject = null, reason = DEVICE_RESIDUE_FAILURE_REASON)
     }
+}
 
 /**
  * Clears device-wide diagnostic stores and cached notification emoji artwork once the last account is wiped (#5398).

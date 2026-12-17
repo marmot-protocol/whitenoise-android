@@ -1,6 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
@@ -11,33 +16,46 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticFileStore
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticRecorder
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.lang.reflect.Proxy
 import java.util.UUID
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
- * Verifies durable last-account device-residue reconciliation against stale cached account inventories, late
- * startup/DM diagnostic callbacks after wipe, and active performance session shutdown (#5398).
+ * Verifies durable last-account device-residue reconciliation in the wipe journal across pre-removal refreshes,
+ * stale cached inventories with deletion failures reported in the wipe receipt, late startup/DM diagnostic callbacks
+ * after wipe, and active performance session shutdown (#5398).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LastAccountDeviceResidueTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
+
     private val context: Application = RuntimeEnvironment.getApplication()
 
     @Before
     fun setUp() {
         clearAllDiagnosticDirs()
+        File(context.noBackupFilesDir, "account-wipe-cleanup").deleteRecursively()
         context
             .getSharedPreferences("whitenoise", android.content.Context.MODE_PRIVATE)
             .edit()
@@ -51,43 +69,49 @@ class LastAccountDeviceResidueTest {
         DmCreationDiagnostics.setEnabled(false)
         PerformanceDiagnostics.stop()
         clearAllDiagnosticDirs()
+        File(context.noBackupFilesDir, "account-wipe-cleanup").deleteRecursively()
     }
 
     /**
-     * When cached memory still holds a stale ghost account during wipe, a confirmed empty native inventory finishes
-     * clearing device-wide diagnostics and notification emoji artwork via the pending marker.
+     * An independent account refresh listing the departing account before native removal finishes must keep the
+     * wipe-journal device-residue obligation intact so a restart before Android cleanup still deletes diagnostics.
      */
     @Test
-    fun staleCachedInventoryCompletesDeviceResidueWipeOnConfirmedEmptyList() =
+    fun preRemovalRefreshPreservesWipeJournalObligationAcrossRestartBeforeAndroidCleanup() =
         runBlocking {
-            DictationDiagnostics.attach(context)
-            DmCreationDiagnostics.attach(context)
-            DictationDiagnostics.setEnabled(true)
-            DmCreationDiagnostics.setEnabled(true)
-            DictationDiagnostics.record("event=session_started session=1")
-            DmCreationInteraction().nextAttempt().record(DmCreationPhase.CREATE, DmCreationOutcome.START)
-            val dirs = allDirs()
-            dirs.performance.mkdirs()
-            File(dirs.performance, "performance-session.log").writeText("schema=2 op=app_start\n")
-            dirs.startupFiles.mkdirs()
-            File(dirs.startupFiles, "latest.txt").writeText("startup trace")
-            dirs.notificationEmoji.mkdirs()
-            File(dirs.notificationEmoji, "${UUID.randomUUID()}.png").writeBytes(byteArrayOf(1))
-
-            // Cached accounts still contain a ghost account, so direct wipe defers device-wide deletion.
-            val state =
+            val dirs = seedAllDeviceDiagnostics()
+            val beforeCrash =
                 WhiteNoiseAppState(
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { null },
-                    accounts = listOf(account("leaving"), account("ghost")),
-                    activeAccountRef = "leaving",
+                    accounts = listOf(account("only-account")),
+                    activeAccountRef = "only-account",
                 )
-            state.clearWipedAccountResidue("leaving", wipedShareAccount = null, knownGroupIds = emptySet())
-            assertTrue("ghost cached account defers startup wipe", dirs.startupFiles.exists())
+            assertTrue(beforeCrash.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
 
-            // Confirmed empty native inventory completes the pending device-wide cleanup.
-            assertTrue(state.reconcilePendingLastAccountDeviceResidue(emptyList()) { true })
+            // Pre-removal refresh still sees the departing account; it must not clear the journal obligation.
+            val refreshToken = beforeCrash.accountListLifetime.advance()
+            beforeCrash.scheduleAccountResidueReconciliation(listOf(account("only-account")), refreshToken)
+            assertTrue(beforeCrash.reconcilePendingLastAccountDeviceResidue(listOf(account("only-account"))) { true })
+            assertEqualsTrue(beforeCrash.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
+            assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
+
+            // Simulate process restart after native removal committed and before Android cleanup ran.
+            val restarted =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = null,
+                )
+            val restartToken = restarted.accountListLifetime.advance()
+            restarted.scheduleAccountResidueReconciliation(emptyList(), restartToken)
+            withTimeout(5_000) {
+                while (restarted.readAccountWipeCleanup { pendingFor("only-account") } != null) delay(10)
+            }
             assertFalse(dirs.dictation.exists())
             assertFalse(dirs.dmCreate.exists())
             assertFalse(dirs.performance.exists())
@@ -96,8 +120,46 @@ class LastAccountDeviceResidueTest {
         }
 
     /**
-     * Empty-inventory reconciliation without a pending wipe marker clears stale `cacheDir/notification_emoji` while
-     * preserving startup diagnostics for a fresh install.
+     * When cached memory still holds a stale ghost account during Sign Out & Wipe and the native list confirms zero
+     * accounts, a deletion failure surfaces in the wipe receipt and retains the wipe-journal record until retry.
+     */
+    @Test
+    fun staleCachedInventoryDeletionFailureAppearsInWipeReceiptAndRetries() =
+        runBlocking {
+            val dirs = seedAllDeviceDiagnostics()
+            val state = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("leaving"), account("ghost")))
+
+            assertTrue(dirs.startupFiles.setWritable(false))
+            val completion =
+                try {
+                    checkNotNull(state.signOutAndWipeActiveAccount())
+                } finally {
+                    assertTrue(dirs.startupFiles.setWritable(true))
+                }
+
+            assertTrue(completion.native.localCleanup.completed)
+            assertFalse("failed deferred device-residue deletion must not yield a clean wipe", completion.report.clean)
+            val localStage = completion.report.stages.single { it.stage == WipeStage.WipingLocalData }
+            assertTrue("wipe receipt must report the local cleanup failure", localStage.failures.isNotEmpty())
+            assertTrue("undeleted startup file remains until retry", dirs.startupFiles.exists())
+            assertEqualsTrue(state.readAccountWipeCleanup { pendingFor("leaving")?.deviceResiduePending })
+
+            val retryToken = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(emptyList(), retryToken)
+            withTimeout(5_000) {
+                while (state.readAccountWipeCleanup { pendingFor("leaving") } != null) delay(10)
+            }
+            assertFalse(dirs.dictation.exists())
+            assertFalse(dirs.dmCreate.exists())
+            assertFalse(dirs.performance.exists())
+            assertFalse(dirs.startupFiles.exists())
+            assertFalse(dirs.notificationEmoji.exists())
+            assertNull(state.readAccountWipeCleanup { pendingFor("leaving") })
+        }
+
+    /**
+     * Empty-inventory reconciliation without a wipe-journal obligation clears stale `cacheDir/notification_emoji`
+     * while preserving startup diagnostics for a fresh install.
      */
     @Test
     fun emptyInventoryReconciliationClearsNotificationEmojiAndPreservesFreshStartupDiagnostics() =
@@ -184,6 +246,75 @@ class LastAccountDeviceResidueTest {
         assertFalse(perfDir.exists())
     }
 
+    /** Populates every device-wide diagnostic store and notification-emoji cache for wipe assertions. */
+    private fun seedAllDeviceDiagnostics(): Dirs {
+        DictationDiagnostics.attach(context)
+        DmCreationDiagnostics.attach(context)
+        DictationDiagnostics.setEnabled(true)
+        DmCreationDiagnostics.setEnabled(true)
+        DictationDiagnostics.record("event=session_started session=1")
+        DmCreationInteraction().nextAttempt().record(DmCreationPhase.CREATE, DmCreationOutcome.START)
+        val dirs = allDirs()
+        dirs.performance.mkdirs()
+        File(dirs.performance, "performance-session.log").writeText("schema=2 op=app_start\n")
+        dirs.startupFiles.mkdirs()
+        File(dirs.startupFiles, "latest.txt").writeText("startup trace")
+        dirs.notificationEmoji.mkdirs()
+        File(dirs.notificationEmoji, "${UUID.randomUUID()}.png").writeBytes(byteArrayOf(1))
+        return dirs
+    }
+
+    /** Builds an AppState backed by a fake runtime whose post-wipe `listAccounts()` confirms an empty device. */
+    @Suppress("UNCHECKED_CAST")
+    private fun appStateWithEmptyPostWipeRuntime(cachedAccounts: List<AccountSummaryFfi>): WhiteNoiseAppState {
+        var wiped = false
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "signOutAndWipe" -> {
+                        wiped = true
+                        WipeOutcomeFfi(
+                            groupsLeft = 0u,
+                            groupLeaveFailures = emptyList(),
+                            keyPackagesDeleted = 1u,
+                            keyPackageFailures = emptyList(),
+                            localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                            groupsLeftToSiblings = 0u,
+                            siblingsNotReached = false,
+                        )
+                    }
+                    "listAccounts" -> if (wiped) emptyList<Any>() else cachedAccounts
+                    "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                    "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                    "toString" -> "LastAccountDeviceResidueMarmotFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> {
+                        val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                        val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                        continuation.resumeWithException(failure)
+                        COROUTINE_SUSPENDED
+                    }
+                }
+            } as MarmotInterface
+        return WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = cachedAccounts,
+            activeAccountRef = cachedAccounts.first().label,
+            initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
+        )
+    }
+
+    private fun assertEqualsTrue(value: Boolean?) {
+        assertNotNull(value)
+        assertTrue(value == true)
+    }
+
     private class Dirs(
         val dictation: File,
         val dmCreate: File,
@@ -212,7 +343,10 @@ class LastAccountDeviceResidueTest {
             dirs.startupFiles,
             dirs.startupCache,
             dirs.notificationEmoji,
-        ).forEach { it.deleteRecursively() }
+        ).forEach {
+            it.setWritable(true)
+            it.deleteRecursively()
+        }
     }
 
     private fun account(label: String) =

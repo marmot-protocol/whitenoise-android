@@ -223,7 +223,7 @@ class AccountResidueCoverageTest {
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
             "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
-                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
+                Decision.Own("settleAccountWipeJournal("),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
             "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
@@ -403,7 +403,9 @@ class AccountResidueCoverageTest {
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
-        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        assertTrue("cleanup.copy(removed = true)" in cleanup && "deviceEmpty = accounts.isEmpty()" in cleanup)
+        assertTrue("retainPostWipeAccountState(" in wipe)
+        assertTrue("wipeReport(outcome, mediaFailure, editorFailure, residueFailure)" in wipe)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label,")
         val refuse = activation.indexOf("return null", startIndex = gate)
