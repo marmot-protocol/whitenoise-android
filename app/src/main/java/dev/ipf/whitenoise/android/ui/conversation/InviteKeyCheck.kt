@@ -14,15 +14,16 @@ import dev.ipf.marmotkit.PeerPqKeyAlertFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.blocksInvite
 import dev.ipf.whitenoise.android.state.peerKeyOwner
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 
 /** Only a successful read for the displayed invitation can enable Accept. */
 internal enum class InviteKeyCheck { CHECKING, BLOCKED, CLEAR, FAILED }
 
-/** A pending group's leaves can be reported at Welcome or on a later Commit. Ignore other groups and profile alerts. */
+/** Block only for the same live conflicts that the invitation's Review action prioritizes. */
 internal fun List<PeerPqKeyAlertFfi>.inviteKeyCheck(groupId: String): InviteKeyCheck =
-    if (any { it.groupIdHex == groupId }) InviteKeyCheck.BLOCKED else InviteKeyCheck.CLEAR
+    if (any { it.blocksInvite(groupId) }) InviteKeyCheck.BLOCKED else InviteKeyCheck.CLEAR
 
 /** Check even when the header is hidden. The native accept operation still checks the live leaves on tap. */
 @Composable

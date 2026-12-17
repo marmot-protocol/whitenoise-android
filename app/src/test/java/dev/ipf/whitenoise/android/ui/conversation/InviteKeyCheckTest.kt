@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.PeerPqKeyAlertSourceFfi
+import dev.ipf.whitenoise.android.state.noticeFor
 import dev.ipf.whitenoise.android.state.observedPeerKey
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -41,6 +42,36 @@ class InviteKeyCheckTest : ShotsComposeTest() {
         assertEquals(InviteKeyCheck.BLOCKED, (unrelated + commit).inviteKeyCheck(id))
         assertEquals(InviteKeyCheck.BLOCKED, (unrelated + welcome).inviteKeyCheck(id))
         assertEquals(InviteKeyCheck.CLEAR, unrelated.inviteKeyCheck(id))
+    }
+
+    /** Confirming the missing key clears this contact's pins but can leave their changed-key alert visible. */
+    @Test
+    fun unpinnedObservationDoesNotKeepAcceptBlocked() {
+        val changed = observedPeerKey()
+        val id = requireNotNull(changed.groupIdHex)
+        val missing = changed.copy(source = PeerPqKeyAlertSourceFfi.WELCOME, observedPqKeyHashHex = null)
+        val leftover = changed.copy(pinnedPqKeyHashHex = null)
+        val otherContact = missing.copy(accountIdHex = "e".repeat(64))
+        assertEquals(InviteKeyCheck.BLOCKED, listOf(missing, changed).inviteKeyCheck(id))
+        assertEquals(InviteKeyCheck.CLEAR, listOf(leftover).inviteKeyCheck(id))
+        assertEquals(InviteKeyCheck.BLOCKED, listOf(leftover, otherContact).inviteKeyCheck(id))
+    }
+
+    /** An older Welcome must not force a trust decision for someone other than the contact blocking Accept. */
+    @Test
+    fun reviewPrioritizesTheRemainingPinnedConflict() {
+        val changed = observedPeerKey()
+        val id = requireNotNull(changed.groupIdHex)
+        val leftover = changed.copy(pinnedPqKeyHashHex = null)
+        val blocker = changed.copy(accountIdHex = "e".repeat(64))
+        val welcome = blocker.copy(source = PeerPqKeyAlertSourceFfi.WELCOME, observedPqKeyHashHex = null)
+        for (source in listOf(PeerPqKeyAlertSourceFfi.WELCOME, PeerPqKeyAlertSourceFfi.COMMIT)) {
+            val alerts = listOf(leftover.copy(source = source), blocker)
+            assertEquals(InviteKeyCheck.BLOCKED, alerts.inviteKeyCheck(id))
+            assertEquals(blocker, alerts.noticeFor(id, null)?.alert)
+            assertEquals(welcome, (alerts + welcome).noticeFor(id, null)?.alert)
+        }
+        assertEquals(leftover, listOf(leftover).noticeFor(id, null)?.alert)
     }
 
     /** Failed reads can be retried. Review never joins on the recipient's behalf. */
