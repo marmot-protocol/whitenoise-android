@@ -350,17 +350,19 @@ class ConversationVoiceDownloadProductionAndroidTest {
                 )
             reconstructedFixture = rebuilt
             rebuilt.awaitLoaded()
-            // Leaving the conversation retired the ephemeral playback copy; seed retained local audio so the
-            // rebuilt owner rematerializes locally once without requesting a network download.
-            rebuilt.appState.cacheMediaPlaintext(
-                mediaCacheKey(
-                    requireNotNull(rebuilt.controller.boundAccountRef),
-                    rebuilt.chat.group.groupIdHex,
-                    voiceId,
-                    0,
-                ),
-                DEVICE_MINIMAL_AUDIO_BYTES.copyOf(),
-            )
+            // Leaving the conversation retired the ephemeral playback copy; seed retained local audio on the
+            // main thread so the rebuilt owner rematerializes locally once without requesting a network download.
+            composeRule.runOnIdle {
+                rebuilt.appState.cacheMediaPlaintext(
+                    mediaCacheKey(
+                        requireNotNull(rebuilt.controller.boundAccountRef),
+                        rebuilt.chat.group.groupIdHex,
+                        voiceId,
+                        0,
+                    ),
+                    DEVICE_MINIMAL_AUDIO_BYTES.copyOf(),
+                )
+            }
             val cacheControl = InstrumentedVoiceControl(voiceId, materializationAttemptCount = 1)
             val cacheRuntime = InstrumentedVoiceRuntime(mapOf(voiceId to cacheControl))
             reconstructedRuntime = cacheRuntime
