@@ -175,11 +175,7 @@ internal suspend fun MarmotInterface.sendComposerMedia(
 internal fun draftDescribes(
     draft: SelectedMessageDraftContentFfi,
     references: List<MediaAttachmentReferenceFfi>,
-): Boolean =
-    draft.mediaAttachments.size == references.size &&
-        draft.mediaAttachments.zip(references).all { (descriptor, reference) ->
-            descriptor.fileName == reference.fileName && descriptor.mediaType == reference.mediaType
-        }
+): Boolean = draftDescribesUpload(draft, references.map { it.fileName to it.mediaType })
 
 /** Whether an upload's ordered (file name, media type) descriptors are exactly those the selected draft owns. */
 internal fun draftDescribesUpload(
@@ -256,11 +252,11 @@ private suspend fun MarmotInterface.sendDraftOrNull(
 ): SendSummaryFfi? =
     try {
         sendMessageDraft(accountRef, revision, references)
-    } catch (conflict: MarmotKitException.MessageDraftRevisionConflict) {
-        null
-    } catch (invalid: MarmotKitException.InvalidMessageDraft) {
-        null
-    } catch (refused: MarmotKitException) {
-        if (!refused.isMediaReferenceRefusal()) throw refused
+    } catch (error: MarmotKitException) {
+        val fallback =
+            error is MarmotKitException.MessageDraftRevisionConflict ||
+                error is MarmotKitException.InvalidMessageDraft ||
+                error.isMediaReferenceRefusal()
+        if (!fallback) throw error
         null
     }

@@ -400,43 +400,47 @@ object MentionComposer {
         val originalLength: Int,
     ) {
         /** Map a cursor/selection offset in the stored `@npub…` text to the visible label text. */
-        fun originalToTransformed(offset: Int): Int {
-            val normalized = offset.coerceIn(0, originalLength)
-            var removedChars = 0
-            for (range in ranges) {
-                val originalStart = range.original.first
-                val originalEnd = range.original.last + 1
-                val transformedStart = range.transformed.first
-                val transformedEnd = range.transformed.last + 1
-                if (normalized <= originalStart) return (normalized - removedChars).coerceIn(0, text.length)
-                if (normalized < originalEnd) {
-                    val leftDistance = normalized - originalStart
-                    val rightDistance = originalEnd - normalized
-                    return if (leftDistance < rightDistance) transformedStart else transformedEnd
-                }
-                removedChars += (originalEnd - originalStart) - (transformedEnd - transformedStart)
-            }
-            return (normalized - removedChars).coerceIn(0, text.length)
-        }
+        fun originalToTransformed(offset: Int): Int =
+            mapOffset(
+                offset,
+                originalLength,
+                text.length,
+                ChipVisualRange::original,
+                ChipVisualRange::transformed,
+            )
 
         /** Map a cursor/selection offset in the visible label text back to the stored `@npub…` text. */
-        fun transformedToOriginal(offset: Int): Int {
-            val normalized = offset.coerceIn(0, text.length)
-            var removedChars = 0
+        fun transformedToOriginal(offset: Int): Int =
+            mapOffset(
+                offset,
+                text.length,
+                originalLength,
+                ChipVisualRange::transformed,
+                ChipVisualRange::original,
+            )
+
+        /** Maps [offset] across chip ranges, snapping an offset inside a chip to its nearer edge. */
+        private inline fun mapOffset(
+            offset: Int,
+            sourceLength: Int,
+            targetLength: Int,
+            sourceRange: (ChipVisualRange) -> IntRange,
+            targetRange: (ChipVisualRange) -> IntRange,
+        ): Int {
+            val normalized = offset.coerceIn(0, sourceLength)
+            var delta = 0
             for (range in ranges) {
-                val originalStart = range.original.first
-                val originalEnd = range.original.last + 1
-                val transformedStart = range.transformed.first
-                val transformedEnd = range.transformed.last + 1
-                if (normalized <= transformedStart) return (normalized + removedChars).coerceIn(0, originalLength)
-                if (normalized < transformedEnd) {
-                    val leftDistance = normalized - transformedStart
-                    val rightDistance = transformedEnd - normalized
-                    return if (leftDistance < rightDistance) originalStart else originalEnd
+                val src = sourceRange(range)
+                val dst = targetRange(range)
+                val srcEnd = src.last + 1
+                val dstEnd = dst.last + 1
+                if (normalized <= src.first) break
+                if (normalized < srcEnd) {
+                    return if (normalized - src.first < srcEnd - normalized) dst.first else dstEnd
                 }
-                removedChars += (originalEnd - originalStart) - (transformedEnd - transformedStart)
+                delta += (dstEnd - dst.first) - (srcEnd - src.first)
             }
-            return (normalized + removedChars).coerceIn(0, originalLength)
+            return (normalized + delta).coerceIn(0, targetLength)
         }
     }
 
@@ -474,12 +478,7 @@ object MentionComposer {
     ): ChipVisualText {
         val ranges = mentionChipRanges(text)
         if (ranges.isEmpty()) return ChipVisualText(text = text, ranges = emptyList(), originalLength = text.length)
-        val transformRanges =
-            if (ranges.last().last + 1 == text.length) {
-                ranges.subList(0, ranges.size - 1)
-            } else {
-                ranges
-            }
+        val transformRanges = if (ranges.last().last + 1 == text.length) ranges.dropLast(1) else ranges
         return buildMentionVisualText(text, transformRanges, candidatesByNpub)
     }
 

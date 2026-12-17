@@ -36,7 +36,7 @@ class ChatListLeaveAndDeleteTest {
                         },
                         { item, _ ->
                             log += "choose:${item.groupId}"
-                            if (item.groupId == "skip") null else member
+                            if (item.groupId == "skip") null else DepartureChoice.Selected(member)
                         },
                         { item, successor ->
                             log += "remove:${item.groupId}:${successor?.memberIdHex}"
@@ -126,7 +126,7 @@ class ChatListLeaveAndDeleteTest {
                     { true },
                     ChatDepartureCallbacks(
                         { if (granted || leaveConfirmed) emptyList() else listOf(member) },
-                        { _, candidates -> candidates.single() },
+                        { _, candidates -> DepartureChoice.Selected(candidates.single()) },
                         { _, successor ->
                             if (successor != null) {
                                 grants++

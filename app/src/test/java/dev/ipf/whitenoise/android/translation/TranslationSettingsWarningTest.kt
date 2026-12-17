@@ -16,11 +16,12 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +40,7 @@ import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.settingChatParent
 import dev.ipf.whitenoise.android.state.settingForChat
@@ -94,7 +96,7 @@ class TranslationSettingsWarningTest {
             .assertIsOff()
             .performClick()
         awaitSaved { state.translationSettings().enabled.explicitValue == true }
-        composeRule.onNodeWithTag("translation.automatic").assertIsOn()
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.automatic") and isOn())
     }
 
     /** The chat opt-in shows the same provider warning before enabling automatic translation. */
@@ -236,7 +238,7 @@ class TranslationSettingsWarningTest {
             .assertIsOff()
             .performClick()
         awaitSaved { state.translationSettings().enabled.value }
-        composeRule.onNodeWithTag("translation.automatic").assertIsOn()
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.automatic") and isOn())
     }
 
     /** The device target picker offers Slovak and saves the engine's own `sk` code. */
@@ -248,7 +250,7 @@ class TranslationSettingsWarningTest {
         globalTarget().assert(hasText("Spanish")).performClick()
         chooseLanguage("Slovak")
         awaitSaved { state.translationSettings().choice == TranslationChoice(true, "sk") }
-        globalTarget().assert(hasText("Slovak"))
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.target") and hasText("Slovak"))
     }
 
     /** An unsupported saved device target shows recovery, not English, until a catalog language replaces it. */
@@ -262,7 +264,7 @@ class TranslationSettingsWarningTest {
         globalTarget().assert(hasText("Choose a language")).performClick()
         chooseLanguage("Chinese (Traditional)")
         awaitSaved { state.translationSettings().target.value == "zh_hant" }
-        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
+        composeRule.awaitSavedSettingUi(hasTestTag("translation.target_recovery"), present = false)
     }
 
     /** Target pickers omit into-English-only languages and label Chinese and Norwegian variants distinctly. */

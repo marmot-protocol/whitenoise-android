@@ -13,23 +13,15 @@ class MicrophoneCaptureCoordinator {
     private val lock = Any()
     private var owner: Any? = null
 
+    /** Claims the microphone for [candidate] when free, and reports whether [candidate] owns it. */
     fun tryAcquire(candidate: Any): Boolean =
         synchronized(lock) {
-            when (owner) {
-                null -> {
-                    owner = candidate
-                    true
-                }
-                candidate -> true
-                else -> false
-            }
+            if (owner == null) owner = candidate
+            owner == candidate
         }
 
-    fun release(candidate: Any) {
-        synchronized(lock) {
-            if (owner === candidate) owner = null
-        }
-    }
+    /** Frees the microphone if [candidate] owns it. */
+    fun release(candidate: Any) = synchronized(lock) { if (owner === candidate) owner = null }
 
     internal fun isOwnedBy(candidate: Any): Boolean = synchronized(lock) { owner === candidate }
 }

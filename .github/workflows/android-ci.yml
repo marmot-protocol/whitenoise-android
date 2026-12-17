@@ -213,6 +213,26 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
 
+      # Fast, Gradle-free checks for develop PRs: at least 80% of the functions a PR
+      # touches carry KDoc or a docstring, and new or edited English strings pass
+      # SentenceCaseStringsTest, which ordinary PRs otherwise run only when the test changes.
+      # They run first so a failure shows within seconds, and the job keeps going so
+      # they hide no other contract; the last step turns their failure into the job's.
+      - name: Check touched-function KDoc and English sentence case
+        id: process_checks
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
+          TARGET_REF: ${{ github.base_ref }}
+        run: |
+          python3 -m unittest scripts/test_check_kdoc_coverage.py scripts/test_check_sentence_case_strings.py
+          if [[ "$TARGET_REF" == develop && -n "$PR_BASE_SHA" ]]; then
+            status=0
+            python3 scripts/check_kdoc_coverage.py --base "$PR_BASE_SHA" || status=1
+            python3 scripts/check_sentence_case_strings.py --base "$PR_BASE_SHA" || status=1
+            exit "$status"
+          fi
+
       - name: Validate committed dependency locks and supplier evidence
         run: python3 scripts/check_dependency_inputs.py
 
@@ -463,6 +483,12 @@ jobs:
           python3 -m unittest scripts/test_select_android_cmdline_tools.py
           python3 -m unittest scripts/test_check_instrumented_required_cases.py
           python3 -m unittest scripts/test_select_instrumented_lanes.py
+
+      - name: Fail on touched-function KDoc or English sentence case
+        if: ${{ !cancelled() && steps.process_checks.outcome == 'failure' }}
+        run: |
+          echo "::error::Touched-function KDoc or English sentence case failed; see the first step after checkout."
+          exit 1
 
   offline-zsp:
     needs: changes
@@ -1166,7 +1192,10 @@ jobs:
     name: Android lint (${{ matrix.flavor }})
     runs-on: ubuntu-latest
     # A full lint analysis without a cache hit runs 20 to 25 minutes, so 30 left no room for a slow runner.
-    timeout-minutes: 45
+    # Nightly and manual runs also lint test sources. Their analysis took 30 to 40 minutes on the last
+    # passing nights (2026-11-23 and 12-05), and both flavors hit 45 minutes every night from 12-06 to 12-16.
+    # Each limit adds 5 minutes to the lint budget below for runner setup, thread dumps and the upload.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 90 || 50 }}
     strategy:
       # Lint each distribution while build-contracts runs the shared style checks.
       # PRs lint Zapstore only; secondary-variant compiles Play.
@@ -1174,6 +1203,15 @@ jobs:
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
+      # Stop lint 5 minutes before the job timeout so a slow or stuck analysis fails with Gradle
+      # thread dumps in the uploaded reports instead of being cancelled with nothing to read.
+      - name: Reserve lint diagnostics and upload time
+        shell: bash
+        env:
+          LINT_BUDGET_MINUTES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 85 || 45 }}
+        run: |
+          python3 -c 'import os, time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + int(os.environ["LINT_BUDGET_MINUTES"]) * 60))' >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1223,7 +1261,8 @@ jobs:
           if [[ "$LINT_TEST_SOURCES" != true ]]; then
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
-          ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
+          python3 scripts/run_unit_tests_with_diagnostics.py -- \
+            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
 
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports

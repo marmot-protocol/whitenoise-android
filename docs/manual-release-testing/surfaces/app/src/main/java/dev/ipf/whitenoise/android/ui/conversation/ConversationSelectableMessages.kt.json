@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Batch selection projects copy text, forward text and eligibility per message",
+        "surface": "Starting a selection after new arrivals uses the current messages for copy and forward",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSelectableMessages.kt",
-        "anchor": "fun projectSelectableMessages(",
+        "anchor": "fun TimelineMessage.canJoinMessageBatch(",
         "test_ids": [
           "MSG-012"
         ]

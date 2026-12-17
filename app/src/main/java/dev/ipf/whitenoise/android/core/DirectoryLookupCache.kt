@@ -118,19 +118,11 @@ internal class DirectoryLookupCache<T>(
         val now = nowMillis()
         return synchronized(lock) {
             pruneExpiredLocked(now)
-            val cached = entries[key]
-            if (cached != null && now < cached.expiresAtMillis) {
-                LookupPlan.Cached(cached.outcome)
-            } else {
-                val existing = inFlight[key]
-                if (existing != null) {
-                    LookupPlan.Join(existing)
-                } else {
-                    CompletableDeferred<FlightOutcome<T>>().let { created ->
-                        inFlight[key] = created
-                        LookupPlan.Own(created)
-                    }
-                }
+            val cached = entries[key]?.takeIf { now < it.expiresAtMillis }
+            when {
+                cached != null -> LookupPlan.Cached(cached.outcome)
+                key in inFlight -> LookupPlan.Join(inFlight.getValue(key))
+                else -> LookupPlan.Own(CompletableDeferred<FlightOutcome<T>>().also { inFlight[key] = it })
             }
         }
     }
@@ -190,12 +182,7 @@ internal class DirectoryLookupCache<T>(
 
     /** Drops expired entries while holding [lock]. */
     private fun pruneExpiredLocked(nowMillis: Long) {
-        val iterator = entries.entries.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().value.expiresAtMillis <= nowMillis) {
-                iterator.remove()
-            }
-        }
+        entries.entries.removeAll { it.value.expiresAtMillis <= nowMillis }
     }
 
     /** Evicts least-recently-used entries while holding [lock] until size is within [maxEntries]. */
