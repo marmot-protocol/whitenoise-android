@@ -230,9 +230,7 @@ private fun ComposerAttachmentShelfItem(
         } else {
             null
         }
-    val label =
-        document?.attachment?.fileName ?: metadata?.displayName ?: item.uri.lastPathSegment
-            ?: stringResource(R.string.reply_media_document)
+    val label = item.previewLabel(metadata, document?.attachment?.fileName)
     val pdfMediaType = document?.attachment?.mediaType.orEmpty()
     val inspected = pdfs?.choices?.state(item.uri)?.metadata
     if (media == null && pdfs != null && isComposerPdf(pdfMediaType, label, inspected)) {
@@ -367,7 +365,7 @@ private fun ComposerAttachmentVisual(
                 )
             }
         }
-        if (video) {
+        if (video && bitmap != null) {
             Surface(
                 modifier = Modifier.align(Alignment.Center),
                 shape = CircleShape,
@@ -376,8 +374,8 @@ private fun ComposerAttachmentVisual(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_play_arrow),
-                    stringResource(R.string.reply_media_video),
-                    Modifier.padding(SHELF_GUTTER).size(20.dp),
+                    contentDescription = null,
+                    modifier = Modifier.padding(SHELF_GUTTER).size(20.dp),
                 )
             }
         }

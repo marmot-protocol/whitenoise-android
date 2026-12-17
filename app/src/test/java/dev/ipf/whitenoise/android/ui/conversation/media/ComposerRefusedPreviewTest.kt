@@ -7,6 +7,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * A staged GIF that content admission refuses ends on a stable filename card, never a spinner that cannot
+ * A staged GIF that content admission refuses ends on a stable media label, never a spinner that cannot
  * finish, and stays removable from the send through its include checkbox.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -43,8 +44,10 @@ class ComposerRefusedPreviewTest {
         bytes: ByteArray,
     ): Uri = Uri.fromFile(File(context.cacheDir, name).also { it.writeBytes(bytes) })
 
+    /** Show one staged item with the provider's metadata and the real preview controls. */
     private fun renderPager(
         uri: Uri,
+        isVideo: Boolean = false,
         onIncludedChange: (String, Boolean) -> Unit = { _, _ -> },
     ) {
         val item = StagedPreviewItem.Media(PendingMediaSlot("refused-slot", uri))
@@ -53,7 +56,7 @@ class ComposerRefusedPreviewTest {
                 MediaPreviewPager(
                     items = listOf(item),
                     pagerState = rememberPagerState { 1 },
-                    metadata = mapOf(uri to LocalPreviewMetadata(isVideo = false, displayName = null, isGif = true)),
+                    metadata = mapOf(uri to LocalPreviewMetadata(isVideo, displayName = null, isGif = !isVideo)),
                     prepared = emptyMap(),
                     excluded = emptySet(),
                     onIncludedChange = onIncludedChange,
@@ -63,7 +66,8 @@ class ComposerRefusedPreviewTest {
         }
     }
 
-    private fun awaitFilenameCard(label: String) {
+    /** Wait for the fallback text that replaces the loading indicator when a decode fails. */
+    private fun awaitMediaLabel(label: String) {
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -71,12 +75,12 @@ class ComposerRefusedPreviewTest {
 
     private fun progressNodes() = composeRule.onAllNodes(progressIndicator)
 
-    /** A GIF declaring a canvas past the admission limit shows its filename and no progress indicator. */
+    /** A GIF declaring a canvas past the admission limit shows the photo label and no progress indicator. */
     @Test
-    fun refusedGifShowsTheFilenameCardInsteadOfASpinner() {
+    fun refusedGifShowsThePhotoLabelInsteadOfASpinner() {
         renderPager(stage("oversized-canvas.gif", gif(width = 5000, height = 5000)))
-        awaitFilenameCard("oversized-canvas.gif")
-        composeRule.onNodeWithText("oversized-canvas.gif").assertExists()
+        awaitMediaLabel("Photo")
+        composeRule.onNodeWithText("oversized-canvas.gif").assertDoesNotExist()
         progressNodes().assertCountEquals(0)
     }
 
@@ -89,18 +93,30 @@ class ComposerRefusedPreviewTest {
             stage("truncated.gif", whole.copyOf(whole.size - 6)),
             onIncludedChange = { key, included -> changes += key to included },
         )
-        awaitFilenameCard("truncated.gif")
-        composeRule.onNodeWithTag("conversation.media.inclusion.target").performClick()
+        awaitMediaLabel("Photo")
+        composeRule
+            .onNodeWithTag("conversation.media.inclusion.target")
+            .assertContentDescriptionEquals("Photo")
+            .performClick()
         assertEquals(listOf("media:refused-slot" to false), changes)
         progressNodes().assertCountEquals(0)
     }
 
-    /** An unreadable source also ends on the filename card, not a permanent spinner. */
+    /** Unsupported video sources still use their media type for both the fallback and checkbox. */
     @Test
-    fun missingSourceShowsTheFilenameCardInsteadOfASpinner() {
+    fun unsupportedVideoUsesVideoLabel() {
+        renderPager(Uri.parse("https://example.invalid/1000012345"), isVideo = true)
+        composeRule.onNodeWithText("Video").assertExists()
+        composeRule.onNodeWithText("1000012345").assertDoesNotExist()
+        composeRule.onNodeWithTag("conversation.media.inclusion.target").assertContentDescriptionEquals("Video")
+    }
+
+    /** An unreadable source also shows the photo label, not a permanent spinner. */
+    @Test
+    fun missingSourceShowsThePhotoLabelInsteadOfASpinner() {
         renderPager(Uri.fromFile(File(context.cacheDir, "gone.gif").also { it.delete() }))
-        awaitFilenameCard("gone.gif")
-        composeRule.onNodeWithText("gone.gif").assertExists()
+        awaitMediaLabel("Photo")
+        composeRule.onNodeWithText("gone.gif").assertDoesNotExist()
         progressNodes().assertCountEquals(0)
     }
 }

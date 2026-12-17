@@ -148,6 +148,20 @@ private fun rememberPreviewDismissGesture(
     }
 }
 
+/** Only documents have meaningful filenames. Media URIs can end in private cache IDs. */
+@Composable
+internal fun StagedPreviewItem.previewLabel(
+    metadata: LocalPreviewMetadata?,
+    documentName: String? = null,
+): String =
+    when (this) {
+        is StagedPreviewItem.Media ->
+            stringResource(if (metadata?.isVideo == true) R.string.reply_media_video else R.string.reply_media_photo)
+        is StagedPreviewItem.Document ->
+            documentName ?: metadata?.displayName ?: uri.lastPathSegment
+                ?: stringResource(R.string.reply_media_document)
+    }
+
 /** One staged frame: a video plays in place, a still is letterboxed, a document shows its name. */
 @Composable
 @Suppress("LongParameterList")
@@ -160,7 +174,7 @@ private fun MediaPreviewPage(
     active: Boolean,
     onIncludedChange: (Boolean) -> Unit,
 ) {
-    val label = metadata?.displayName ?: item.uri.lastPathSegment.orEmpty()
+    val label = item.previewLabel(metadata)
     Box(
         Modifier
             .fillMaxSize()
@@ -218,7 +232,7 @@ private fun MediaPreviewImagePage(
                     )
                     return@BoxWithConstraints
                 }
-                // A refused or unreadable source gets the stable filename card, never a spinner that cannot end.
+                // A refused or unreadable source gets a stable media label, never a spinner that cannot end.
                 MediaPreviewImage.Failed -> {
                     MediaPreviewDocumentPage(label)
                     MediaPreviewInclusionButton(included, label, onIncludedChange, Modifier.align(Alignment.BottomEnd))
