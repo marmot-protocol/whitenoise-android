@@ -557,7 +557,7 @@ internal fun ProfileEditScreen(
                 activeAccountId,
                 ignoreCase = true,
             )
-    val currentMetadata = profileEditMetadata(displayName, about, picture, banner, nip05, lud16)
+    val currentMetadata = ProfileEditDraft(displayName, about, picture, banner, nip05, lud16).metadata(baselineDraft)
     val saveEnabled =
         isEditing &&
             !busy &&

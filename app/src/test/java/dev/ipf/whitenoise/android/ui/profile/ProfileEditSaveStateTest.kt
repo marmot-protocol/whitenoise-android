@@ -10,7 +10,13 @@ import org.junit.Test
 class ProfileEditSaveStateTest {
     /** Only the user-entered shorthand expands when publishing profile metadata. */
     @Test fun profilePublishesTheFullRootIdentifier() {
-        fun address(input: String) = profileEditMetadata("", "", "", "", input, "").nip05
+        val loaded = ProfileEditDraft(nip05 = "legacy.example")
+
+        fun address(input: String) = loaded.copy(nip05 = input).metadata(loaded).nip05
+
+        assertEquals("legacy.example", loaded.metadata().nip05)
+        assertEquals("legacy.example", address(" legacy.example "))
+        assertEquals("_@legacy.example", address("_@legacy.example"))
         assertEquals("_@example.com", address(" Example.COM. "))
         assertEquals("_x@Example.com", address("_x@Example.com"))
         assertNull(address("  "))
