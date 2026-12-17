@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
+import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -331,16 +332,7 @@ internal class EdgeClipViewerFixture(
             if (shellTransportShown) onMain { VoicePlaybackController.stop() }
         } finally {
             controller.onCleared()
-            EdgeClip.entries.forEach { clip ->
-                for (epoch in 1uL..sourceEpoch) {
-                    videoAttachmentCacheFileForTests(
-                        context,
-                        MESSAGE_ID,
-                        clip.ordinal,
-                        clip.reference().copy(sourceEpoch = epoch),
-                    ).delete()
-                }
-            }
+            purgeMessagePlaybackPlaintext(context.cacheDir, setOf(MESSAGE_ID))
             context.deleteSharedPreferences(PREFERENCES_NAME)
         }
     }

@@ -8,19 +8,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
-import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
@@ -109,35 +114,24 @@ internal suspend fun resolveVideoViewerFile(
 ): File = materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine, priority)
 
 /**
- * Publishes supplied video bytes through the legacy test seam into the
- * age-swept `video_attachments` cache.
+ * Publishes supplied video bytes through the test seam into an ephemeral randomized `video_attachments` file.
  */
 @VisibleForTesting
+@Suppress("MissingUseCall") // materializeVideoAttachmentSource closes the returned AttachmentPlaintext.
 internal suspend fun materializeVideoAttachment(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     resolveBytes: suspend () -> ByteArray,
-): java.io.File {
-    val file =
-        videoAttachmentCacheFile(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-        )
-    val attachmentKey =
-        AttachmentCachePublication.attachmentKey(
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            sourceEpoch = reference.sourceEpoch,
-        )
-
-    return videoMaterializations.run(file.absolutePath) {
-        materializeVideoAttachmentOnce(attachmentKey, file, reference.ciphertextSha256, resolveBytes)
-    }
-}
+): java.io.File =
+    materializeVideoAttachmentSource(
+        context = context,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        reference = reference,
+        resolveSource = { AttachmentPlaintext.Bytes(resolveBytes()) },
+    )
 
 /**
  * Explicit exports can stream a verified native lease directly, including opaque files that must never
@@ -220,13 +214,57 @@ internal suspend fun <T> withHeldMaterializedFile(
     }
 }
 
-/** Holds [file] in the attachment cache for as long as the calling composition shows or plays it. */
+/**
+ * Holds [file] in the attachment cache while the calling composition is started, and retires any tracked ephemeral
+ * playback copy on disposal or `ON_STOP` so plaintext video files never survive viewer exit or app backgrounding.
+ * Invokes [onRetiredOnResume] on the next `ON_START` if an ephemeral copy was retired on `ON_STOP`.
+ */
 @Suppress("FunctionNaming")
 @Composable
-internal fun HoldCacheFileWhileComposed(file: java.io.File) {
-    DisposableEffect(file) {
-        holdCacheFileInUse(file)
-        onDispose { releaseCacheFileInUse(file) }
+internal fun HoldCacheFileWhileComposed(
+    file: java.io.File,
+    onRetiredOnResume: (() -> Unit)? = null,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestOnRetired by rememberUpdatedState(onRetiredOnResume)
+    DisposableEffect(file, lifecycle) {
+        var holding = false
+        var retiredOnStop = false
+
+        fun acquire() {
+            if (!holding) {
+                holdCacheFileInUse(file)
+                holding = true
+            }
+        }
+
+        fun releaseAndRetire(): Boolean {
+            if (holding) {
+                releaseCacheFileInUse(file)
+                holding = false
+            }
+            return EphemeralPlaybackStore.retireIfTracked(file)
+        }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) acquire()
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> if (releaseAndRetire()) retiredOnStop = true
+                    Lifecycle.Event.ON_START ->
+                        if (retiredOnStop) {
+                            retiredOnStop = false
+                            latestOnRetired?.invoke()
+                        } else {
+                            acquire()
+                        }
+                    else -> Unit
+                }
+            }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            releaseAndRetire()
+        }
     }
 }
 
@@ -270,7 +308,7 @@ internal suspend fun materializeVideoAttachment(
     )
 }
 
-/** Publishes a closeable video source and reuses a complete stable playback file. */
+/** Publishes a closeable video source into a randomized ephemeral file and reuses a live in-session file. */
 @VisibleForTesting
 internal suspend fun materializeVideoAttachmentSource(
     context: android.content.Context,
@@ -279,58 +317,18 @@ internal suspend fun materializeVideoAttachmentSource(
     reference: MediaAttachmentReferenceFfi,
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
-    val file = videoAttachmentCacheFile(context, messageIdHex, attachmentIndex, reference)
+    val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    return videoMaterializations.run(file.absolutePath) {
-        withContext(Dispatchers.IO) {
-            file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
-        } ?: publishVideoSource(attachmentKey, file, reference.ciphertextSha256, resolveSource)
+    return videoMaterializations.run(slot.coordinationKey) {
+        withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
+            ?: publishEphemeralPlaybackSource(
+                slot = slot,
+                attachmentKey = attachmentKey,
+                ciphertextSha256 = reference.ciphertextSha256,
+                previewMediaType = "video/*",
+                loadSource = resolveSource,
+            )
     }
-}
-
-/** Preserve the native verdict past lease closure without writing sender metadata to disk. */
-private suspend fun publishVideoSource(
-    key: String,
-    file: File,
-    ciphertextSha256: String,
-    load: suspend () -> AttachmentPlaintext,
-): File {
-    val permit = AttachmentCachePublication.capturePermit(key, ciphertextSha256) ?: throw IOException("stale video")
-    return withContext(Dispatchers.IO) {
-        load().use { source ->
-            source.requirePreview("video/*")
-            if (!AttachmentCachePublication.publishSourceWithPermit(key, file, source, permit)) {
-                throw IOException("video cache publication aborted")
-            }
-            source.verification?.let { VerifiedDocument(file, it) } ?: file
-        }
-    }
-}
-
-private suspend fun materializeVideoAttachmentOnce(
-    attachmentKey: String,
-    file: java.io.File,
-    ciphertextSha256: String,
-    resolveBytes: suspend () -> ByteArray,
-): java.io.File {
-    val cachedFile =
-        withContext(Dispatchers.IO) {
-            file
-                .takeIf { it.isFile && it.length() > 0L }
-                ?.also(AttachmentPlaintextCache::touch)
-        }
-    if (cachedFile != null) return cachedFile
-    val published =
-        AttachmentCachePublication.publishAfterLoad(
-            attachmentKey = attachmentKey,
-            finalFile = file,
-            ciphertextSha256 = ciphertextSha256,
-            loadBytes = resolveBytes,
-        )
-    if (!published) {
-        throw IOException("attachment cache publication aborted for ${file.name}")
-    }
-    return file
 }
 
 @VisibleForTesting
@@ -366,15 +364,13 @@ internal suspend fun clearVideoAttachmentCacheAfterPlaybackFailure(
             attachmentIndex = attachmentIndex,
             sourceEpoch = resolvedReference.sourceEpoch,
         )
+    val slot = videoEphemeralSlot(context, messageIdHex, attachmentIndex, resolvedReference)
+    val detached =
+        EphemeralPlaybackStore.detachForInvalidation(slot)
+            ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
     invalidateVideoAttachmentCacheAfterPlaybackFailure(
         attachmentKey = attachmentKey,
-        file =
-            videoAttachmentCacheFile(
-                context = context,
-                messageIdHex = messageIdHex,
-                attachmentIndex = attachmentIndex,
-                reference = resolvedReference,
-            ),
+        file = detached,
     ) {
         controller.evictCachedAttachment(messageIdHex, attachmentIndex)
     }
@@ -412,15 +408,7 @@ internal fun cachedVideoAttachmentFile(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): java.io.File? =
-    validatedAttachmentCacheFile(
-        videoAttachmentCacheFile(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-        ),
-    )
+): java.io.File? = EphemeralPlaybackStore.lookup(videoEphemeralSlot(context, messageIdHex, attachmentIndex, reference))
 
 /**
  * Retains validated bytes across metadata-only epoch changes without crossing content identity.
@@ -452,6 +440,7 @@ internal fun rememberCachedVideoAttachmentFileState(
         publishVideoAttachmentCacheProbe(cachedFile, expectedFile, file ?: retained)
         resolved.value = true
     }
+    RetireEphemeralPlaybackFileOnDispose(cachedFile.value)
     return remember(cachedFile, resolved) { VideoCacheAvailability(cachedFile, resolved) }
 }
 
@@ -503,37 +492,18 @@ internal fun ConversationController.isSendingFromStagedFile(
     mine: Boolean,
 ): Boolean = mine && pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.isFileBacked == true
 
-/** The stable playback copy path of one video attachment, named so a purge can find it by message or ciphertext. */
-private fun videoAttachmentCacheFile(
+/** In-memory ephemeral slot for one video attachment; never serialized into a filename. */
+private fun videoEphemeralSlot(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): java.io.File {
-    val dir = java.io.File(context.cacheDir, MediaCacheDirs.VIDEO)
-    return java.io.File(
-        dir,
-        playbackPlaintextFileName(
-            messageIdHex,
-            attachmentIndex,
-            reference.sourceEpoch,
-            videoAttachmentExtension(reference),
-            reference.ciphertextSha256,
-        ),
+): EphemeralPlaybackSlot =
+    EphemeralPlaybackSlot(
+        cacheRoot = context.cacheDir,
+        directoryName = MediaCacheDirs.VIDEO,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        sourceEpoch = reference.sourceEpoch,
+        ciphertextSha256 = reference.ciphertextSha256,
     )
-}
-
-@VisibleForTesting
-internal fun videoAttachmentCacheFileForTests(
-    context: android.content.Context,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    reference: MediaAttachmentReferenceFfi,
-): java.io.File = videoAttachmentCacheFile(context, messageIdHex, attachmentIndex, reference)
-
-private fun videoAttachmentExtension(reference: MediaAttachmentReferenceFfi): String =
-    when {
-        reference.mediaType.contains("quicktime", ignoreCase = true) -> "mov"
-        reference.mediaType.contains("webm", ignoreCase = true) -> "webm"
-        else -> "mp4"
-    }

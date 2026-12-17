@@ -63,11 +63,9 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController.PlaybackStartRes
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
-import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KeyedMutexPool
@@ -416,38 +414,41 @@ internal fun MediaVoiceBubble(
             AttachmentMaterializationIntent.Idle.withPolicyAllowed(retryAllowedByPolicy)
     }
 
-    /**
-     * Plays a materialized voice file after validating the cache entry. A file evicted since it was downloaded is
-     * downloaded again in place, and a later tap plays it.
-     */
+    val materializationRequest =
+        VoiceAttachmentMaterializationRequest(
+            context = context,
+            controller = controller,
+            presentationOwner = presentationOwner,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            priority = AttachmentDownloadPriority.Interactive,
+        )
+
+    /** Plays a materialized voice file after validating it, re-materializing retained local clips when retired. */
     suspend fun playReadyVoice(file: java.io.File) {
-        // Held until the player has opened the file, so another publication in the voice cache cannot delete it
-        // between this check and the player's open.
-        holdCacheFileInUse(file)
-        try {
-            val playableFile =
-                withContext(Dispatchers.IO) {
-                    if (AttachmentPlaintextCache.isHeldFilePresent(file)) validatedAttachmentCacheFile(file) else null
-                }
-            if (playableFile == null) {
+        playOrRevalidateVoiceFile(
+            file = file,
+            request = materializationRequest,
+            runtime = presentationRuntime,
+            retainedPlaintextOnEntry = retainedPlaintextOnEntry,
+            validate = { validatedAttachmentCacheFile(file) },
+            onMissing = {
                 localFile = null
                 totalDurationMs = 0
-                // The intent may already be interactive, so the token restarts the materialization this file ended.
                 reloadToken++
                 controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                return
-            }
-            localFile = playableFile
-            val source =
-                controller.voicePlaybackSource(appState, messageIdHex, playbackTitleCopy, focusPlaybackMessage)
-                    ?: return
-            val playbackResult = presentationRuntime.play(pillKey, playableFile, controller.group.groupIdHex, source)
-            if (shouldInvalidateVoiceAttachmentCache(playbackResult)) {
-                clearBadVoiceCache("playback start failed")
-            }
-        } finally {
-            releaseCacheFileInUse(file)
-        }
+            },
+            onPlay = { playable ->
+                localFile = playable
+                val source =
+                    controller.voicePlaybackSource(appState, messageIdHex, playbackTitleCopy, focusPlaybackMessage)
+                        ?: return@playOrRevalidateVoiceFile
+                val result = presentationRuntime.play(pillKey, playable, controller.group.groupIdHex, source)
+                if (shouldInvalidateVoiceAttachmentCache(result)) clearBadVoiceCache("playback start failed")
+            },
+        )
     }
 
     LaunchedEffect(pillKey, epoch, reference.mediaType, presentationRuntime) {
@@ -474,18 +475,7 @@ internal fun MediaVoiceBubble(
         val instant = retainedPlaintextOnEntry || controller.hasCachedAttachment(messageIdHex, attachmentIndex)
         if (!instant) loading = true
         runCatching {
-            presentationRuntime.materialize(
-                VoiceAttachmentMaterializationRequest(
-                    context = context,
-                    controller = controller,
-                    presentationOwner = presentationOwner,
-                    messageIdHex = messageIdHex,
-                    attachmentIndex = attachmentIndex,
-                    reference = reference,
-                    mine = mine,
-                    priority = materializationIntent.priority,
-                ),
-            )
+            presentationRuntime.materialize(materializationRequest.copy(priority = materializationIntent.priority))
         }.onSuccess { file ->
             localFile = file
             failed = false
@@ -921,8 +911,8 @@ internal suspend fun materializeVoiceAttachment(
     )
 
 /**
- * Publishes one closeable voice source behind a path-wide recheck. Replacement owners reuse a
- * completed file, but resolve independently after a preceding owner fails.
+ * Publishes one closeable voice source into a randomized ephemeral playback file behind a slot-wide recheck.
+ * Replacement owners reuse a live file, but resolve independently after a preceding owner fails.
  */
 @VisibleForTesting
 internal suspend fun materializeVoiceAttachmentSource(
@@ -933,24 +923,18 @@ internal suspend fun materializeVoiceAttachmentSource(
     materializationOwner: Any? = null,
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
-    val file = voiceAttachmentCacheFile(context, messageIdHex, attachmentIndex, reference)
+    val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val attachmentKey = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    return voiceMaterializations.run(VoiceMaterializationFlightKey(file.absolutePath, materializationOwner)) {
-        voiceMaterializationPathLocks.withLock(file.absolutePath) {
-            withContext(Dispatchers.IO) {
-                file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
-            } ?: run {
-                val published =
-                    AttachmentCachePublication.publishSourceAfterLoad(
-                        attachmentKey,
-                        file,
-                        ciphertextSha256 = reference.ciphertextSha256,
-                        previewMediaType = "audio/*",
-                        loadSource = resolveSource,
-                    )
-                if (!published) throw java.io.IOException("attachment cache publication aborted for ${file.name}")
-                file
-            }
+    return voiceMaterializations.run(VoiceMaterializationFlightKey(slot.coordinationKey, materializationOwner)) {
+        voiceMaterializationPathLocks.withLock(slot.coordinationKey) {
+            withContext(Dispatchers.IO) { EphemeralPlaybackStore.lookup(slot) }
+                ?: publishEphemeralPlaybackSource(
+                    slot = slot,
+                    attachmentKey = attachmentKey,
+                    ciphertextSha256 = reference.ciphertextSha256,
+                    previewMediaType = "audio/*",
+                    loadSource = resolveSource,
+                )
         }
     }
 }
@@ -960,15 +944,7 @@ internal fun cachedVoiceAttachmentFile(
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): java.io.File? =
-    validatedAttachmentCacheFile(
-        voiceAttachmentCacheFile(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-        ),
-    )
+): java.io.File? = EphemeralPlaybackStore.lookup(voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference))
 
 @Composable
 private fun rememberCachedVoiceAttachmentFileState(
@@ -993,6 +969,7 @@ private fun rememberCachedVoiceAttachmentFileState(
         if (file.value == null) file.value = loaded
         resolved.value = true
     }
+    RetireEphemeralPlaybackFileOnDispose(file.value)
     return VoiceCachedFileState(file, resolved)
 }
 
@@ -1030,13 +1007,10 @@ internal suspend fun clearVoiceAttachmentCacheAfterPlaybackFailure(
             attachmentIndex = attachmentIndex,
             sourceEpoch = reference.sourceEpoch,
         )
+    val slot = voiceEphemeralSlot(context, messageIdHex, attachmentIndex, reference)
     val cacheFile =
-        voiceAttachmentCacheFile(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-        )
+        EphemeralPlaybackStore.detachForInvalidation(slot)
+            ?: EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VOICE)
     withContext(NonCancellable) {
         AttachmentCachePublication.invalidateAttachmentCache(
             attachmentKey = attachmentKey,
@@ -1046,34 +1020,21 @@ internal suspend fun clearVoiceAttachmentCacheAfterPlaybackFailure(
     }
 }
 
-/** The stable playback copy path of one voice attachment, named so a purge can find it by message or ciphertext. */
-private fun voiceAttachmentCacheFile(
+/** In-memory ephemeral slot for one voice attachment; never serialized into a filename. */
+private fun voiceEphemeralSlot(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
-): java.io.File {
-    val cacheDir = java.io.File(context.cacheDir, MediaCacheDirs.VOICE)
-    return java.io.File(
-        cacheDir,
-        playbackPlaintextFileName(
-            messageIdHex,
-            attachmentIndex,
-            reference.sourceEpoch,
-            voiceAttachmentExtension(reference),
-            reference.ciphertextSha256,
-        ),
+): EphemeralPlaybackSlot =
+    EphemeralPlaybackSlot(
+        cacheRoot = context.cacheDir,
+        directoryName = MediaCacheDirs.VOICE,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        sourceEpoch = reference.sourceEpoch,
+        ciphertextSha256 = reference.ciphertextSha256,
     )
-}
-
-private fun voiceAttachmentExtension(reference: MediaAttachmentReferenceFfi): String =
-    when {
-        reference.mediaType.contains("mp4", ignoreCase = true) -> "m4a"
-        reference.mediaType.contains("aac", ignoreCase = true) -> "aac"
-        reference.mediaType.contains("ogg", ignoreCase = true) -> "ogg"
-        reference.mediaType.contains("wav", ignoreCase = true) -> "wav"
-        else -> "bin"
-    }
 
 /** mm:ss formatter; durations cap below an hour for voice notes. */
 internal fun formatVoiceTime(ms: Int): String {

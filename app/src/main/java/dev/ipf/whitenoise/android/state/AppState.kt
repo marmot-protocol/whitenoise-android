@@ -4213,7 +4213,7 @@ class WhiteNoiseAppState private constructor(
         stopSpeaking()
         VoicePlaybackController.stop()
         VoicePlaybackController.clearDurationCache()
-        mutationsScope.launch { draftWriter.flush() }
+        scheduleBackgroundDraftFlushAndSharedMediaSweep()
     }
 
     /** Holds automatic reads while an inbound route resolves over the conversation left on screen (#4186). */

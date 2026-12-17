@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
@@ -215,15 +217,25 @@ class AttachmentCacheHoldTest {
     @Test
     fun defaultProbeFindsTheCachedVideoFile() {
         val reference = videoReference(1uL)
-        val cached =
-            videoAttachmentCacheFileForTests(context, MESSAGE, 0, reference).apply {
-                parentFile!!.mkdirs()
-                writeBytes(byteArrayOf(7, 8, 9))
-            }
+        val slot =
+            EphemeralPlaybackSlot(
+                context.cacheDir,
+                MediaCacheDirs.VIDEO,
+                MESSAGE,
+                0,
+                reference.sourceEpoch,
+                reference.ciphertextSha256,
+            )
+        val entry = EphemeralPlaybackStore.beginPublication(slot)
+        entry.file.parentFile!!.mkdirs()
+        entry.file.writeBytes(byteArrayOf(7, 8, 9))
+        assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+        val cached = entry.file
         lateinit var availability: VideoCacheAvailability
         composeRule.setContent { availability = rememberCachedVideoAttachmentFileState(context, MESSAGE, 0, reference) }
         awaitProbe { availability.resolved.value }
         composeRule.runOnIdle { assertEquals(cached, availability.file.value) }
+        EphemeralPlaybackStore.forgetFile(cached)
         cached.delete()
     }
 

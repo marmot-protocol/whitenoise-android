@@ -3,16 +3,21 @@ package dev.ipf.whitenoise.android.media
 import java.io.File
 
 /**
- * Directories holding decrypted per-message playback copies, each named by [playbackPlaintextFileName]. A message
- * that disappears or is deleted for everyone must not leave its copy here (#674).
+ * Directories holding ephemeral decrypted playback copies. Live playback files use randomized CSPRNG names tracked
+ * in memory by [EphemeralPlaybackStore]; legacy metadata-named files from older builds are still recognized by
+ * [parsePlaybackPlaintextName] for upgrade cleanup and message removal (#674, #5397).
  */
 internal val PlaybackPlaintextDirectories: List<String> = listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO)
 
 private val CiphertextSha256Pattern = Regex("^[0-9a-fA-F]{64}$")
+private val EphemeralPlaybackFileNamePattern = Regex("""^ephemeral-[0-9a-f]{32}\.bin$""")
+
+/** True when [fileName] is a randomized, metadata-free ephemeral playback filename from [EphemeralPlaybackStore]. */
+internal fun isEphemeralPlaybackFileName(fileName: String): Boolean = EphemeralPlaybackFileNamePattern.matches(fileName)
 
 /**
- * Only v2 playback copies passed the native preview checks. Purge also recognizes legacy copies by message id or, when
- * it knows only an expired attachment, by [ciphertextSha256] (written lowercase; ignored unless 64 hex digits).
+ * Legacy metadata-bearing playback filename format kept only so tests and upgrade purges can recognize files written
+ * by older builds. Production writers must allocate randomized filenames through [EphemeralPlaybackStore] instead.
  */
 internal fun playbackPlaintextFileName(
     messageIdHex: String,
@@ -70,8 +75,33 @@ internal fun purgeMessagePlaybackPlaintext(
     val wantedIds = messageIdsHex.mapTo(HashSet()) { it.lowercase() }
     val wantedHashes = ciphertextSha256.mapTo(HashSet()) { it.lowercase() }
     AttachmentCachePublication.fenceMessagePublications(wantedIds, wantedHashes)
-    return deletePlaybackPlaintext(cacheRoot) { name ->
-        name.messageIdHex.lowercase() in wantedIds || name.ciphertextSha256 in wantedHashes
+    val purgedEphemeral = EphemeralPlaybackStore.purgeMessages(cacheRoot, wantedIds, wantedHashes)
+    val purgedLegacy =
+        deletePlaybackPlaintext(cacheRoot) { name ->
+            name.messageIdHex.lowercase() in wantedIds || name.ciphertextSha256 in wantedHashes
+        }
+    return purgedEphemeral + purgedLegacy
+}
+
+/**
+ * Sweeps every regular file inside `voice_attachments/` and `video_attachments/` under [cacheRoot] regardless of age —
+ * removing ephemeral playback copies, abandoned publication temps, voice-draft playback temps, and any legacy
+ * metadata-named copies from older builds — while respecting active holds and collection draft sources. When
+ * [retireHeld] is true (as on app backgrounding), held files are also marked to delete as soon as their last hold
+ * releases and forgotten from [EphemeralPlaybackStore]. Call off the main thread.
+ */
+internal fun sweepEphemeralPlaybackPlaintext(
+    cacheRoot: File,
+    retireHeld: Boolean = false,
+) {
+    PlaybackPlaintextDirectories.forEach { name ->
+        runCatching {
+            AttachmentPlaintextCache.clearUnheldFiles(
+                directory = File(cacheRoot, name),
+                retireHeld = retireHeld,
+                preserveDrafts = true,
+            )
+        }
     }
 }
 

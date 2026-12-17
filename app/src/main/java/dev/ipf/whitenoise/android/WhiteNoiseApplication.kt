@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
@@ -159,6 +160,11 @@ open class WhiteNoiseApplication :
                 if (!foreground && !activity.isChangingConfigurations) {
                     dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
                         .trim(hidden = true)
+                    if (initializedAppState() == null) {
+                        applicationScope.launch(Dispatchers.IO) {
+                            sweepEphemeralPlaybackPlaintext(cacheDir, retireHeld = true)
+                        }
+                    }
                 }
                 initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
                     if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
@@ -235,6 +241,11 @@ open class WhiteNoiseApplication :
                 reconcileSharedFileExpiry(this@WhiteNoiseApplication)
             }.onFailure {
                 Log.w("WhiteNoiseApplication", "shared file expiry will retry on next startup")
+            }
+            runCatchingCancellable {
+                sweepEphemeralPlaybackPlaintext(cacheDir)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "ephemeral playback sweep will retry on next startup")
             }
         }
         pushWakeRecoveryStart.attach(this)

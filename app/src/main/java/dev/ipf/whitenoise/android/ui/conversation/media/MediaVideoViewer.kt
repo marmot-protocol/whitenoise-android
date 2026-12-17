@@ -257,8 +257,8 @@ internal fun VideoViewerPage(
             lifecycle.removeObserver(observer)
         }
     }
-    // The player reopens its file to seek or replay, so the cache holds it for as long as this page plays it.
-    HoldCacheFileWhileComposed(file)
+    // The player reopens its file to seek or replay, so the cache holds it while started and retires it on stop/exit.
+    HoldCacheFileWhileComposed(file) { localFile = null }
     // Only the current page owns a decoder or audio focus. HorizontalPager
     // pre-composes neighbours, so preparing in remember would hold multiple
     // MediaCodec instances and could invalidate healthy cache entries when a

@@ -105,8 +105,9 @@ object VoicePlaybackController {
     // Voice seeks complete asynchronously, so currentPosition can still
     // report the old playhead. Relative banner seeks build on the last
     // requested target until this player confirms it.
-    private var pendingSeek: PendingSeek? = null
+    private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
+    private val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers so
     // only one prepared player can ever reach start()/assignment.
@@ -248,7 +249,10 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
-    ): PlaybackStartResult = playSerializer.withSerializedPlayback { playLocked(key, file, ownerKey, source) }
+    ): PlaybackStartResult =
+        playSerializer.withSerializedPlayback {
+            ephemeralHold.withPreparedFile(file, { player != null }) { playLocked(key, file, ownerKey, source) }
+        }
 
     /** Prepares one player and publishes it only while this request remains newest. */
     private suspend fun playLocked(
@@ -707,7 +711,7 @@ object VoicePlaybackController {
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess
         if (seeked) {
-            pendingSeek = PendingSeek(mp, clamped, SystemClock.uptimeMillis())
+            pendingSeek = VoicePendingSeek(mp, clamped, SystemClock.uptimeMillis())
             _state.value = _state.value.copy(positionMs = clamped, durationMs = duration)
         }
         return seeked
@@ -731,6 +735,7 @@ object VoicePlaybackController {
             runCatching { mp.release() }
         }
         player = null
+        ephemeralHold.releaseActive()
         pendingSeek = null
         currentKey = null
         currentOwnerKey = null
@@ -767,13 +772,6 @@ object VoicePlaybackController {
         val position = runCatching { completed.currentPosition }.getOrNull()
         if (position == null || abs(position - pending.targetMs) <= SEEK_SETTLE_TOLERANCE_MS) pendingSeek = null
     }
-
-    /** The target of a seek [player] accepted at [requestedAtMs] but has not yet reported complete. */
-    private class PendingSeek(
-        val player: VoicePlaybackPlayer,
-        val targetMs: Int,
-        val requestedAtMs: Long,
-    )
 
     private fun stopTicker() {
         tickerJob?.cancel()

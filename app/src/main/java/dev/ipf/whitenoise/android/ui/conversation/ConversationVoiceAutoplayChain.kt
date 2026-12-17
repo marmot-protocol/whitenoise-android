@@ -6,6 +6,7 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -54,17 +55,18 @@ internal fun ConversationVoiceAutoplayChainEffect(
                                 mine = mine,
                             )
                         }.getOrNull() ?: return@launch
+                    val source =
+                        controller.voicePlaybackSource(appState, nextMsg.record.messageIdHex, groupTitleCopy)
+                            ?: run {
+                                EphemeralPlaybackStore.retireIfTracked(file)
+                                return@launch
+                            }
                     dev.ipf.whitenoise.android.audio.VoicePlaybackController
                         .play(
                             voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
                             file,
                             ownerKey = ownerKey,
-                            source =
-                                controller.voicePlaybackSource(
-                                    appState,
-                                    nextMsg.record.messageIdHex,
-                                    groupTitleCopy,
-                                ) ?: return@launch,
+                            source = source,
                         )
                 }
             }

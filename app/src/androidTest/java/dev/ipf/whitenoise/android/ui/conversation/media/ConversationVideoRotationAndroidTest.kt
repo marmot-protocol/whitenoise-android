@@ -40,6 +40,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
+import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -51,6 +53,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -58,7 +61,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
 
@@ -70,7 +72,6 @@ class ConversationVideoRotationAndroidTest {
 
     private val targetContext = ApplicationProvider.getApplicationContext<Context>()
     private val reference = videoReference()
-    private lateinit var cacheFile: File
     private lateinit var fixtureBytes: ByteArray
     private lateinit var appState: WhiteNoiseAppState
     private lateinit var controller: ConversationController
@@ -98,14 +99,7 @@ class ConversationVideoRotationAndroidTest {
                 appState = appState,
                 initialGroup = group(),
             )
-        cacheFile =
-            videoAttachmentCacheFileForTests(
-                context = targetContext,
-                messageIdHex = MESSAGE_ID,
-                attachmentIndex = ATTACHMENT_INDEX,
-                reference = reference,
-            )
-        cacheFile.delete()
+        purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
         fixtureBytes = readVerifiedVideoFixture()
     }
 
@@ -118,7 +112,7 @@ class ConversationVideoRotationAndroidTest {
             try {
                 if (::controller.isInitialized) controller.onCleared()
             } finally {
-                if (::cacheFile.isInitialized) cacheFile.delete()
+                purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
             }
         }
     }
@@ -171,19 +165,21 @@ class ConversationVideoRotationAndroidTest {
         assertBackAndClosePreserveAnchor()
     }
 
-    /** Re-entering a synthetic video bubble reuses its private file and opens with one tap. */
+    /** Leaving a video bubble deletes its ephemeral plaintext file, and re-entering rematerializes a fresh one. */
     @Test
-    fun locallyMaterializedVideoReturnsWithoutSourceFetch() {
+    fun ephemeralVideoIsDeletedOnScreenExitAndRematerializedOnReturn() {
         var sourceCalls = 0
         var viewerOpens = 0
         var showBubble by mutableStateOf(true)
-        runBlocking {
-            materializeVideoAttachment(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference) {
-                sourceCalls++
-                fixtureBytes
+        val firstFile =
+            runBlocking {
+                materializeVideoAttachment(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference) {
+                    sourceCalls++
+                    fixtureBytes
+                }
             }
-        }
         assertEquals(1, sourceCalls)
+        assertTrue(isEphemeralPlaybackFileName(firstFile.name))
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 if (showBubble) {
@@ -214,7 +210,7 @@ class ConversationVideoRotationAndroidTest {
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerOpens == 1 }
         assertEquals(1, viewerOpens)
         composeRule.runOnIdle { showBubble = false }
-        composeRule.waitForIdle()
+        composeRule.waitUntil(PLAYER_TIMEOUT_MS) { !firstFile.exists() }
         composeRule.runOnIdle { showBubble = true }
         awaitLocalPlayAffordance()
         composeRule
@@ -222,8 +218,11 @@ class ConversationVideoRotationAndroidTest {
             .performClick()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerOpens == 2 }
         assertEquals(2, viewerOpens)
-        assertEquals("local return invoked the source supplier", 1, sourceCalls)
-        assertTrue(cacheFile.isFile)
+        assertEquals("re-entering after ephemeral retirement must rematerialize", 2, sourceCalls)
+        val secondFile = cachedVideoAttachmentFile(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference)
+        assertNotNull(secondFile)
+        assertTrue(isEphemeralPlaybackFileName(requireNotNull(secondFile).name))
+        assertTrue(secondFile.name != firstFile.name)
     }
 
     /** Waits for the production bubble's play affordance after local file probing. */
@@ -340,7 +339,10 @@ class ConversationVideoRotationAndroidTest {
         assertNull("a download tap opened the viewer", activeSessionId)
         materializationGate.complete(Unit)
         awaitLocalPlayAffordance()
-        assertTrue("the in-place download did not publish the clip", cacheFile.isFile)
+        assertNotNull(
+            "the in-place download did not publish the clip",
+            cachedVideoAttachmentFile(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference),
+        )
         assertNull("a completed download opened the viewer", activeSessionId)
         composeRule
             .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)

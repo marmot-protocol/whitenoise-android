@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
 import dev.ipf.whitenoise.android.media.rebindSharedMediaMessageId
 import dev.ipf.whitenoise.android.media.recordPendingSharedMediaRebind
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -138,11 +139,14 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     }
 }
 
-/** Flushes pending drafts and reaps aged `shared_media/` copies when the app leaves the foreground. */
+/** Flushes drafts, reaps aged `shared_media/` copies, and sweeps ephemeral playback files on app background. */
 internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
     mutationsScope.launch {
         draftWriter.flush()
-        withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
+        withContext(Dispatchers.IO) {
+            sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS)
+            sweepEphemeralPlaybackPlaintext(appContext.cacheDir, retireHeld = true)
+        }
     }
 }
 

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
 import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.sharedMediaReaderStart
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -206,17 +207,9 @@ internal fun sweepStaleSharedMedia(
     sweepAgedSharedMedia(context, maxAgeMillis)
     runCatching {
         val cutoff = System.currentTimeMillis() - maxAgeMillis
-        // Same age-based reaper covers the decrypted voice cache too —
-        // those bytes are plaintext E2EE-decrypted audio and shouldn't
-        // linger past the last MediaPlayer that opened them.
-        listOf(
-            MediaCacheDirs.VOICE,
-            MediaCacheDirs.VIDEO,
-            MediaCacheDirs.COMPOSER_PASTE,
-        ).forEach { name ->
-            val dir = java.io.File(context.cacheDir, name)
-            if (!dir.isDirectory) return@forEach
-            dir.listFiles()?.forEach { entry ->
+        val pasteDir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE)
+        if (pasteDir.isDirectory) {
+            pasteDir.listFiles()?.forEach { entry ->
                 if (entry.isFile && entry.lastModified() < cutoff && !isCollectionDraftSource(entry.name)) {
                     runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
                 }
@@ -224,6 +217,8 @@ internal fun sweepStaleSharedMedia(
         }
         AttachmentPlaintextCache.trimKnownDirectories(context.cacheDir)
     }
+    // Voice and video playback copies are strictly ephemeral; sweep any orphaned or legacy files at any age (#5397).
+    runCatching { sweepEphemeralPlaybackPlaintext(context.cacheDir) }
     // Large-send snapshots belong to one process's retry state; an earlier process's are orphans at any age.
     // Run on its own so a failure above cannot leave hundreds of MiB of plaintext behind.
     runCatching { sweepOrphanedUploadSources(context.cacheDir) }
