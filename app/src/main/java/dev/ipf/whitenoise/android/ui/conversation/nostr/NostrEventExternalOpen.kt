@@ -53,14 +53,16 @@ internal fun rememberNostrEventExternalOpen(): NostrEventExternalOpen {
 internal fun nostrEventUri(authoredReference: String): String =
     if (authoredReference.startsWith("nostr:", ignoreCase = true)) authoredReference else "nostr:$authoredReference"
 
-/** Sends an event reference to an installed Nostr handler without failing the in-app reader. */
+/** Sends an event reference to an installed browsable Nostr handler without failing the in-app reader. */
 private fun openNostrEvent(
     context: Context,
     eventUri: String,
 ) {
     runCatching {
         context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(eventUri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Intent.ACTION_VIEW, Uri.parse(eventUri))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 }

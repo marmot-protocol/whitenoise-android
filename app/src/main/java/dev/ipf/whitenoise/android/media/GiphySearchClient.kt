@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.whitenoise.android.core.DEFAULT_SAFE_HTTPS_USER_AGENT
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
@@ -22,7 +23,7 @@ private const val MAX_RESPONSE_BYTES = 1024 * 1024
 private const val GIPHY_PREFERRED_MEDIA_BYTES = 2 * 1024 * 1024
 internal const val GIPHY_MAX_MEDIA_BYTES = 5 * 1024 * 1024
 internal const val GIPHY_QUERY_MAX_LENGTH = 50
-internal const val GIPHY_USER_AGENT = "WhiteNoise/Android"
+internal const val GIPHY_USER_AGENT = DEFAULT_SAFE_HTTPS_USER_AGENT
 private const val GIPHY_DOWNSAMPLED_FRAMES = 6
 
 /** The title, bounded send rendition, and compact preview rendition used for picker tiles. */

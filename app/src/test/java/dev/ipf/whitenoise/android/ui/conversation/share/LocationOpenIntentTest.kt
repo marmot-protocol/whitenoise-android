@@ -53,6 +53,8 @@ class LocationOpenIntentTest {
         val intent = buildLocationWebFallbackIntent(location)
         assertNotNull(intent)
         assertEquals(Intent.ACTION_VIEW, intent!!.action)
+        assertTrue("HTTPS fallback must declare CATEGORY_BROWSABLE", intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         val url = requireNotNull(intent.dataString)
         assertEquals(
             "https://www.openstreetmap.org/?mlat=-33.868820&mlon=151.209290#map=16/-33.868820/151.209290",
