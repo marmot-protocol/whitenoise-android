@@ -166,16 +166,10 @@ internal class ConversationDictationAudioRequestLedger(
         replacedSpanId: Long?,
         normalized: String,
     ): ConversationDictationAudioSettlement {
-        val previous = anchor
-        previous?.parts?.forEach { it.pcm.fill(0) }
-        previous?.leading?.fill(0)
+        val previousBytes = anchor?.bytes ?: 0
+        discard()
         chunk.pcm.fill(0)
-        pendingLeading?.fill(0)
-        pendingLeading = null
-        activeRequest = null
-        anchor = null
-        contextChunkId = null
-        buffer.bufferedBytes -= (previous?.bytes ?: 0) + chunk.pcm.size
+        buffer.bufferedBytes -= previousBytes + chunk.pcm.size
         return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
     }
 

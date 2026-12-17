@@ -3,7 +3,7 @@ name: presentation-group-ui-successor-empty
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Transfer administration
+    text: Choose an admin
 - assertVisible:
     id: sole-admin-delete-picker-empty
 - back

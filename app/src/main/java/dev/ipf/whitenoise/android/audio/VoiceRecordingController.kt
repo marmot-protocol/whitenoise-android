@@ -218,28 +218,26 @@ class VoiceRecordingController internal constructor(
             startTick(r, baseElapsedMs = 0L)
             true
         } catch (c: CancellationException) {
-            releaseRecorderAfterStartFailure(r)
-            recorder = null
-            if (isRecording) {
-                isRecording = false
-                resetRecordingUiState()
-                abandonRecordingFocus()
-            }
-            releaseMicrophoneLease()
+            cleanupFailedStart(r)
             throw c
         } catch (t: Throwable) {
-            releaseRecorderAfterStartFailure(r)
-            recorder = null
             val reportError = isRecording
-            if (isRecording) {
-                abandonRecordingFocus()
-                isRecording = false
-                resetRecordingUiState()
-            }
-            releaseMicrophoneLease()
+            cleanupFailedStart(r)
             if (reportError) onError(t)
             false
         }
+    }
+
+    /** Releases the recorder, focus and microphone lease after a take fails to start. */
+    private suspend fun cleanupFailedStart(r: VoiceRecordingSession) {
+        releaseRecorderAfterStartFailure(r)
+        recorder = null
+        if (isRecording) {
+            abandonRecordingFocus()
+            isRecording = false
+            resetRecordingUiState()
+        }
+        releaseMicrophoneLease()
     }
 
     /** Publishes captured time from [baseElapsedMs] and stops the take at its limit or interruption. */
@@ -362,23 +360,10 @@ class VoiceRecordingController internal constructor(
         if (abortPendingRestart()) return
         val r =
             recorder ?: run {
-                if (isRecording) {
-                    invalidatePendingStart()
-                    isRecording = false
-                    resetRecordingUiState()
-                    abandonRecordingFocus()
-                    val pendingStart = startJob
-                    if (pendingStart == null) releaseMicrophoneLease() else pendingStart.cancel()
-                }
+                if (isRecording) cancelPendingStart(::releaseMicrophoneLease)
                 return
             }
-        recorder = null
-        tickJob?.cancel()
-        tickJob = null
-        isRecording = false
-        locked = false
-        isPaused = false
-        hold.reset()
+        detachActiveCapture()
         // MediaRecorder.stop flushes the container on IO before delivery on Main (#372).
         val cut = CompletableDeferred<Unit>()
         tailCut = cut
@@ -449,21 +434,10 @@ class VoiceRecordingController internal constructor(
         if (abortPendingRestart()) return
         val r = recorder
         if (r == null && isRecording) {
-            invalidatePendingStart()
-            isRecording = false
-            resetRecordingUiState()
-            abandonRecordingFocus()
-            val pendingStart = startJob
-            if (pendingStart == null) releaseMicrophoneLeaseUnlessDiscarding() else pendingStart.cancel()
+            cancelPendingStart(::releaseMicrophoneLeaseUnlessDiscarding)
             return
         }
-        recorder = null
-        tickJob?.cancel()
-        tickJob = null
-        isRecording = false
-        locked = false
-        isPaused = false
-        hold.reset()
+        detachActiveCapture()
         // Abandon focus unconditionally: during a restart the previous recorder
         // is already null while the reused focus is still held, so a teardown
         // here (e.g. composition disposal mid-restart) must release the focus
@@ -576,6 +550,27 @@ class VoiceRecordingController internal constructor(
         hold.update(deltaX, deltaY, cancelThresholdPx, lockThresholdPx)
     }
 
+    /** Cancels a start still in flight and releases the lease directly when no start job owns it. */
+    private fun cancelPendingStart(releaseLease: () -> Unit) {
+        invalidatePendingStart()
+        isRecording = false
+        resetRecordingUiState()
+        abandonRecordingFocus()
+        val pendingStart = startJob
+        if (pendingStart == null) releaseLease() else pendingStart.cancel()
+    }
+
+    /** Clears the active take and its ticker without touching focus or the lease. */
+    private fun detachActiveCapture() {
+        recorder = null
+        tickJob?.cancel()
+        tickJob = null
+        isRecording = false
+        locked = false
+        isPaused = false
+        hold.reset()
+    }
+
     /** Revokes future starts and suppresses any take still closing during a restart. */
     fun release() {
         released = true
@@ -583,3 +578,11 @@ class VoiceRecordingController internal constructor(
         finalizeJob?.cancel()
     }
 }
+
+internal enum class VoiceRecordingStopReason {
+    LimitReached,
+    Interrupted,
+}
+
+/** Encoder failure after an automatic stop must not be presented as a short take. */
+internal class VoiceRecordingSaveException : IllegalStateException("Interrupted recording could not be saved")

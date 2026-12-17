@@ -933,7 +933,8 @@
     <string name="sole_admin_transfer_hint">你是唯一的管理员。请先转让管理员才能退出或卸任。</string>
     <string name="sole_admin_leave_blocked_title">请先转让管理员</string>
     <string name="sole_admin_leave_blocked_message">你是该群组的唯一管理员。退出前请先把管理员转让给其他成员。</string>
-    <string name="transfer_admin_picker_subtitle">选择一名成员设为管理员。你将立即卸任。</string>
+    <string name="transfer_admin_picker_title">选择管理员</string>
+    <string name="transfer_admin_picker_subtitle">确认后，你将卸任管理员。</string>
     <string name="transfer_admin_no_candidates">没有其他成员可以转让管理员。</string>
     <string name="toast_couldnt_load_mls_state">无法加载 MLS 状态</string>
     <string name="toast_couldnt_load_push_debug_info">无法加载推送送达信息</string>

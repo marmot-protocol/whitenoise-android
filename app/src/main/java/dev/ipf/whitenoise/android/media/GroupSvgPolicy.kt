@@ -16,64 +16,15 @@ internal object GroupSvgPolicy {
     private const val MAX_TEXT_CHARACTERS = 8192
     private const val SVG_NAMESPACE = "http://www.w3.org/2000/svg"
     private val elements =
-        setOf(
-            "svg",
-            "g",
-            "defs",
-            "title",
-            "desc",
-            "path",
-            "rect",
-            "circle",
-            "ellipse",
-            "line",
-            "polygon",
-            "polyline",
-            "linearGradient",
-            "radialGradient",
-            "stop",
-        )
+        setOf("svg", "g", "defs", "title", "desc", "path", "rect", "circle", "ellipse", "line") +
+            setOf("polygon", "polyline", "linearGradient", "radialGradient", "stop")
     private val geometry =
-        setOf(
-            "d",
-            "points",
-            "transform",
-            "gradientTransform",
-            "viewBox",
-            "width",
-            "height",
-            "x",
-            "y",
-            "x1",
-            "x2",
-            "y1",
-            "y2",
-            "cx",
-            "cy",
-            "r",
-            "rx",
-            "ry",
-            "fx",
-            "fy",
-            "dx",
-            "dy",
-            "stroke-width",
-            "stroke-dasharray",
-            "stroke-dashoffset",
-            "font-size",
-        )
+        setOf("d", "points", "transform", "gradientTransform", "viewBox", "width", "height", "x", "y") +
+            setOf("x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "dx", "dy") +
+            setOf("stroke-width", "stroke-dasharray", "stroke-dashoffset", "font-size")
     private val forbidden =
-        setOf(
-            "href",
-            "src",
-            "filter",
-            "mask",
-            "clip-path",
-            "marker-start",
-            "marker-mid",
-            "marker-end",
-            "stroke-dasharray",
-        )
+        setOf("href", "src", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end") +
+            setOf("stroke-dasharray")
     private val number = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
     private val localUrl = Regex("url\\(\\s*['\"]?#([A-Za-z_][A-Za-z0-9_.-]*)['\"]?\\s*\\)", RegexOption.IGNORE_CASE)
     private val identifier = Regex("[A-Za-z_][A-Za-z0-9_.-]{0,127}")
@@ -123,13 +74,9 @@ internal object GroupSvgPolicy {
                     require(geometryNumbers <= MAX_GEOMETRY_NUMBERS)
                     registerGradientId(parser, ids, gradients)
                 }
-                XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                    textCharacters += parser.text.length
-                    require(textCharacters <= MAX_TEXT_CHARACTERS)
-                }
-                XmlPullParser.ENTITY_REF -> {
+                XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
                     // DTDs are refused before parsing; only built-in/numeric text references remain.
-                    require(parser.text != null)
+                    if (parser.eventType == XmlPullParser.ENTITY_REF) require(parser.text != null)
                     textCharacters += parser.text.length
                     require(textCharacters <= MAX_TEXT_CHARACTERS)
                 }
@@ -244,3 +191,26 @@ internal object GroupSvgPolicy {
         return numbers.size
     }
 }
+
+/** Both parsers receive the same strict UTF-8 characters with no byte-decoder declaration left to reinterpret. */
+internal fun canonicalSvgXml(xml: String): String {
+    val canonical =
+        if (xml.startsWith("<?xml")) {
+            val end = xml.indexOf("?>")
+            require(end >= 0 && SVG_XML_DECLARATION.matches(xml.substring(0, end + 2)))
+            xml.substring(end + 2)
+        } else {
+            xml
+        }
+    // Reject malformed/duplicate declarations and every alternate '<?xm' autodetection prefix, even in comments.
+    require(!canonical.contains("<?xm", ignoreCase = true))
+    return canonical
+}
+
+private val SVG_XML_DECLARATION =
+    Regex(
+        """<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"1\.[01]"|'1\.[01]')(?:[ """ +
+            """\t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"(?i:UTF-8)"|'(?i:UTF-8)'))?(?:[""" +
+            """ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[""" +
+            """ \t\r\n]*\?>""",
+    )

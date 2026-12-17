@@ -3,8 +3,10 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Rotate raw RGBA pixels only; no compressed format is parsed in the parent process. */
+@Suppress("MagicNumber") // Packed RGBA byte offsets and orthogonal rotation arithmetic.
 internal object NativeMediaPixels {
     /**
      * Copies packed RGBA pixels by an orthogonal rotation without parsing compressed bytes.
@@ -24,8 +26,8 @@ internal object NativeMediaPixels {
                 MediaDecodePolicy.pixelBytes(width, height, MediaDecodePolicy.MAX_EDGE, source.capacity()),
             )
         require(target.capacity() >= count && source !== target)
-        val input = source.duplicate().order(java.nio.ByteOrder.BIG_ENDIAN)
-        val output = target.duplicate().order(java.nio.ByteOrder.BIG_ENDIAN)
+        val input = source.duplicate().order(ByteOrder.BIG_ENDIAN)
+        val output = target.duplicate().order(ByteOrder.BIG_ENDIAN)
         val outputWidth = if (degrees == 180) width else height
         for (y in 0 until height) {
             for (x in 0 until width) {

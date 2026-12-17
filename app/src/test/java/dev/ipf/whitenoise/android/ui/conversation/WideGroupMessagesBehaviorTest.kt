@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -22,6 +21,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +42,7 @@ import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitSavedSettingUi
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.settingForDevice
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
@@ -109,9 +111,10 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff().performClick()
         awaitWrite { appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
-        composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOn().performClick()
+        composeRule.awaitSavedSettingUi(hasTestTag("settings.chats.wide_group_messages") and isOn())
+        composeRule.onNodeWithTag("settings.chats.wide_group_messages").performClick()
         awaitWrite { !appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
-        composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff()
+        composeRule.awaitSavedSettingUi(hasTestTag("settings.chats.wide_group_messages") and isOff())
 
         val eligibility =
             SettingsSearchEligibility(
@@ -180,7 +183,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
         assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
-        composeRule.onNodeWithTag(row).assert(hasText("Off")).assert(hasContentDescription("This chat"))
+        composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("Off") and hasContentDescription("This chat"))
         composeRule.onNodeWithTag(row).performClick()
         composeRule.onNode(hasText("Default · On") and hasAnyAncestor(isDialog())).performClick()
         awaitWrite {

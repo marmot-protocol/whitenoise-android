@@ -26,60 +26,37 @@ internal object CodeBlockLexer {
             "ocaml",
         )
     private val languageLabels =
-        mapOf(
-            "kt" to "Kotlin",
-            "kotlin" to "Kotlin",
-            "py" to "Python",
-            "python" to "Python",
-            "python3" to "Python",
-            "js" to "JavaScript",
-            "javascript" to "JavaScript",
-            "jsx" to "JavaScript",
-            "ts" to "TypeScript",
-            "typescript" to "TypeScript",
-            "tsx" to "TypeScript",
-            "rs" to "Rust",
-            "rust" to "Rust",
-            "go" to "Go",
-            "golang" to "Go",
-            "sh" to "Shell",
-            "bash" to "Bash",
-            "zsh" to "Shell",
-            "fish" to "Shell",
-            "shell" to "Shell",
-            "sql" to "SQL",
-            "postgres" to "SQL",
-            "postgresql" to "SQL",
-            "sqlite" to "SQL",
-            "mysql" to "SQL",
-            "java" to "Java",
-            "c" to "C",
-            "cpp" to "C plus plus",
-            "c++" to "C plus plus",
-            "cc" to "C plus plus",
-            "cxx" to "C plus plus",
-            "cs" to "C sharp",
-            "csharp" to "C sharp",
-            "c#" to "C sharp",
-            "rb" to "Ruby",
-            "ruby" to "Ruby",
-            "swift" to "Swift",
-            "json" to "JSON",
-            "yaml" to "YAML",
-            "yml" to "YAML",
-            "toml" to "TOML",
-            "xml" to "XML",
-            "html" to "HTML",
-            "css" to "CSS",
-            "scss" to "CSS",
-            "diff" to "Diff",
-            "patch" to "Diff",
-            "lua" to "Lua",
-            "hs" to "Haskell",
-            "haskell" to "Haskell",
-            "md" to "Markdown",
-            "markdown" to "Markdown",
-        )
+        buildMap {
+            fun add(
+                label: String,
+                vararg tags: String,
+            ) = tags.forEach { put(it, label) }
+            add("Kotlin", "kt", "kotlin")
+            add("Python", "py", "python", "python3")
+            add("JavaScript", "js", "javascript", "jsx")
+            add("TypeScript", "ts", "typescript", "tsx")
+            add("Rust", "rs", "rust")
+            add("Go", "go", "golang")
+            add("Shell", "sh", "zsh", "fish", "shell")
+            add("Bash", "bash")
+            add("SQL", "sql", "postgres", "postgresql", "sqlite", "mysql")
+            add("Java", "java")
+            add("C", "c")
+            add("C plus plus", "cpp", "c++", "cc", "cxx")
+            add("C sharp", "cs", "csharp", "c#")
+            add("Ruby", "rb", "ruby")
+            add("Swift", "swift")
+            add("JSON", "json")
+            add("YAML", "yaml", "yml")
+            add("TOML", "toml")
+            add("XML", "xml")
+            add("HTML", "html")
+            add("CSS", "css", "scss")
+            add("Diff", "diff", "patch")
+            add("Lua", "lua")
+            add("Haskell", "hs", "haskell")
+            add("Markdown", "md", "markdown")
+        }
     private val simpleLanguageTag = Regex("^[a-zA-Z][a-zA-Z0-9_-]{0,19}$")
     private val proseLiteralAllowed = Regex("^[\\p{L}\\p{N} ,.!?;:'\"\\-()]+$")
     private val digitHyphenDigit = Regex("[0-9]-[0-9]")
@@ -103,13 +80,8 @@ internal object CodeBlockLexer {
     /** Returns a spoken language label for [languageTag], or null when untagged or non-verbal. */
     fun languageLabel(languageTag: String?): String? {
         val trimmed = languageTag?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val lower = trimmed.lowercase(Locale.ROOT)
-        return languageLabels[lower]
-            ?: if (simpleLanguageTag.matches(trimmed)) {
-                trimmed.replaceFirstChar { it.uppercaseChar() }
-            } else {
-                null
-            }
+        return languageLabels[trimmed.lowercase(Locale.ROOT)]
+            ?: trimmed.takeIf(simpleLanguageTag::matches)?.replaceFirstChar(Char::uppercaseChar)
     }
 
     /** Returns true when indentation deltas convey structure (indent-significant or brace-free blocks). */
@@ -447,25 +419,19 @@ private fun appendOpenedBlockComment(
     segments: MutableList<CodeSegment>,
 ): Int {
     val isDocOpen = line.startsWith("/**", index) && (close < 0 || close >= index + BLOCK_DOC_OPEN_LEN)
-    val markerLen = if (isDocOpen) BLOCK_DOC_OPEN_LEN else BLOCK_CLOSE_LEN
-    val bodyStart = index + markerLen
-    return if (close >= 0) {
-        segments +=
-            CodeSegment(
-                CodeSegmentKind.CommentMarker,
-                index,
-                bodyStart,
-                label = "comment",
-                closeStart = close,
-                closeEnd = close + BLOCK_CLOSE_LEN,
-            )
-        if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, close)
-        close + BLOCK_CLOSE_LEN
-    } else {
-        segments += CodeSegment(CodeSegmentKind.CommentMarker, index, bodyStart, label = "comment")
-        if (bodyStart < line.length) segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, line.length)
-        line.length
-    }
+    val bodyStart = index + if (isDocOpen) BLOCK_DOC_OPEN_LEN else BLOCK_CLOSE_LEN
+    appendOpenedDelimited(
+        line,
+        index,
+        bodyStart,
+        close,
+        BLOCK_CLOSE_LEN,
+        CodeSegmentKind.CommentMarker,
+        CodeSegmentKind.CommentBody,
+        "comment",
+        segments,
+    )
+    return if (close >= 0) close + BLOCK_CLOSE_LEN else line.length
 }
 
 /** Skips leading whitespace and one optional decorative `*` margin inside a block comment line. */
@@ -514,20 +480,36 @@ private fun appendOpenedDocstring(
     if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
     val bodyStart = index + DOCSTRING_QUOTE_LEN
     val close = line.indexOf(delim, bodyStart)
-    if (close >= 0) {
-        segments +=
-            CodeSegment(
-                CodeSegmentKind.DocstringMarker,
-                index,
-                bodyStart,
-                label = "docstring",
-                closeStart = close,
-                closeEnd = close + DOCSTRING_QUOTE_LEN,
-            )
-        if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, close)
-    } else {
-        segments += CodeSegment(CodeSegmentKind.DocstringMarker, index, bodyStart, label = "docstring")
-        if (bodyStart < line.length) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, line.length)
-    }
+    appendOpenedDelimited(
+        line,
+        index,
+        bodyStart,
+        close,
+        DOCSTRING_QUOTE_LEN,
+        CodeSegmentKind.DocstringMarker,
+        CodeSegmentKind.DocstringBody,
+        "docstring",
+        segments,
+    )
     return close
+}
+
+/** Appends a delimited token's marker segment and its body, which runs to the line end when unclosed. */
+@Suppress("LongParameterList")
+private fun appendOpenedDelimited(
+    line: String,
+    index: Int,
+    bodyStart: Int,
+    close: Int,
+    closeLen: Int,
+    markerKind: CodeSegmentKind,
+    bodyKind: CodeSegmentKind,
+    label: String,
+    segments: MutableList<CodeSegment>,
+) {
+    val bodyEnd = if (close >= 0) close else line.length
+    val closeStart = if (close >= 0) close else bodyStart
+    val closeEnd = if (close >= 0) close + closeLen else bodyStart
+    segments += CodeSegment(markerKind, index, bodyStart, label, closeStart, closeEnd)
+    if (bodyStart < bodyEnd) segments += CodeSegment(bodyKind, bodyStart, bodyEnd)
 }

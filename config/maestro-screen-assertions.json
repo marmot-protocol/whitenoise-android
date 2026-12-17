@@ -2801,15 +2801,45 @@
         {
           "case": "groups-transfer-admin-cancel",
           "selector": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "scope": "native owner/member group opens administration handover sheet and cancels without changing administrators.",
           "entry_assertion": {
-            "text": "Transfer administration"
+            "text": "Choose an admin"
           },
           "opened_by": {
             "id": "chat_info.transfer_admin"
           }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
+      "symbol": "WhiteNoiseAppState.showTransferAdminPicker",
+      "bindings": [
+        {
+          "case": "groups-transfer-admin-cancel",
+          "selector": {
+            "text": "Maestro Bob"
+          },
+          "scope": "Group management shows an eligible member in the shared picker before cancellation.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "opened_by": {
+            "id": "chat_info.transfer_admin"
+          }
+        },
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Maestro Carol"
+          },
+          "scope": "The departure picker shows a second eligible successor before the first selection.",
+          "entry_assertion": {
+            "text": "Choose an admin"
+          },
+          "visible_on_entry": true
         }
       ]
     },
@@ -5873,6 +5903,19 @@
             "text": "Open chat in"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatDepartureBatchDialog.kt",
+      "symbol": "ChatDeparturePicker",
+      "bindings": [
+        {
+          "case": "presentation-modal-departure-successor",
+          "selector": {
+            "text": "Fixture successor group"
+          },
+          "scope": "The picker identifies the group before a successor is selected."
         }
       ]
     },

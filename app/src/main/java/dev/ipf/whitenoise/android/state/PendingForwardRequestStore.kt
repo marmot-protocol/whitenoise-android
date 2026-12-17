@@ -92,9 +92,7 @@ internal class SerializedPendingForwardRequestStore(
     suspend fun load(): PendingForwardRequest? = withContext(ioDispatcher) { delegate.load() }
 
     /** Serializes one id-matched removal on the process lane. */
-    suspend fun remove(requestId: String) {
-        withContext(ioDispatcher) { delegate.remove(requestId) }
-    }
+    suspend fun remove(requestId: String) = withContext(ioDispatcher) { delegate.remove(requestId) }
 
     /** Removes the still-current entry on the process lane only after its owner predicate authorizes deletion. */
     suspend fun removeIf(shouldRemove: (PendingForwardRequest) -> Boolean): Boolean =
@@ -105,9 +103,7 @@ internal class SerializedPendingForwardRequestStore(
         }
 
     /** Serializes an unconditional clear on the process lane. */
-    suspend fun clear() {
-        withContext(ioDispatcher) { delegate.clear() }
-    }
+    suspend fun clear() = withContext(ioDispatcher) { delegate.clear() }
 
     private companion object {
         /** Shared across Activity recreation because old cancelled I/O can outlive its wrapper. */
@@ -384,9 +380,8 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
             ForwardMessagePayload.Media(
                 sourceGroupIdHex = json.getString(KEY_SOURCE_GROUP),
                 sourceMessageIdHex = json.getString(KEY_SOURCE_MESSAGE),
-                caption = if (json.isNull(KEY_CAPTION)) null else json.getString(KEY_CAPTION),
-                expiresAtSeconds =
-                    if (json.isNull(KEY_EXPIRES_AT)) null else json.getString(KEY_EXPIRES_AT).toULong(),
+                caption = json.optNullableString(KEY_CAPTION),
+                expiresAtSeconds = json.optNullableString(KEY_EXPIRES_AT)?.toULong(),
                 attachments =
                     List(attachments.length()) { index ->
                         val attachment = attachments.getJSONObject(index)
@@ -445,15 +440,17 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
         version = EncryptedMediaVersionFfi.valueOf(json.getString(KEY_MEDIA_VERSION)),
         sourceEpoch = json.getString(KEY_SOURCE_EPOCH).toULong(),
         // Requests stored before MarmotKit carried upload branch identity omit the key.
-        sourceEpochIdentity =
-            if (json.isNull(KEY_SOURCE_EPOCH_IDENTITY)) null else json.getString(KEY_SOURCE_EPOCH_IDENTITY),
-        dim = if (json.isNull(KEY_DIM)) null else json.getString(KEY_DIM),
-        thumbhash = if (json.isNull(KEY_THUMBHASH)) null else json.getString(KEY_THUMBHASH),
+        sourceEpochIdentity = json.optNullableString(KEY_SOURCE_EPOCH_IDENTITY),
+        dim = json.optNullableString(KEY_DIM),
+        thumbhash = json.optNullableString(KEY_THUMBHASH),
     )
 }
 
+/** The string at [key], or null when the value is JSON null. */
+private fun JSONObject.optNullableString(key: String): String? = if (isNull(key)) null else getString(key)
+
 /** True while [accountRef] can still own one side of a forwarding operation. */
 internal fun WhiteNoiseAppState.isForwardOwnerSignedIn(accountRef: String): Boolean =
-    accounts.any { account ->
-        account.label == accountRef && account.isSignedInSigningAccount()
+    accounts.any {
+        it.label == accountRef && it.isSignedInSigningAccount()
     }

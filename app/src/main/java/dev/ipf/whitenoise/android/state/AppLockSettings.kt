@@ -220,20 +220,17 @@ internal data class AppUnlockSessionState(
             )
         }
 
+    /** Completes the unlock session without a foreground-return window. */
     fun terminate(
         sessionId: Long,
         hostId: Long,
-    ): AppUnlockSessionState? =
-        if (!owns(sessionId, hostId)) {
-            null
-        } else {
-            copy(activeSessionId = null, activeHostId = null, foregroundReturnExpiresAtElapsedRealtime = null)
-        }
+    ): AppUnlockSessionState? = complete(sessionId, hostId, foregroundReturnExpiresAtElapsedRealtime = null)
 
-    fun foregroundReturnIsValid(nowElapsedRealtime: Long): Boolean {
-        val expiresAt = foregroundReturnExpiresAtElapsedRealtime ?: return false
-        return nowElapsedRealtime <= expiresAt
-    }
+    /** Whether the foreground-return window is still open at [nowElapsedRealtime]. */
+    fun foregroundReturnIsValid(nowElapsedRealtime: Long): Boolean =
+        foregroundReturnExpiresAtElapsedRealtime?.let {
+            nowElapsedRealtime <= it
+        } == true
 
     fun clearForegroundReturn(): AppUnlockSessionState = copy(foregroundReturnExpiresAtElapsedRealtime = null)
 
