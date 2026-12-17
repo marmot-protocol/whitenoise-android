@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -45,6 +46,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -68,6 +70,7 @@ class ConversationVideoRotationAndroidTest {
 
     private val targetContext = ApplicationProvider.getApplicationContext<Context>()
     private val reference = videoReference()
+    private val cacheKey = mediaCacheKey(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, ATTACHMENT_INDEX)
     private lateinit var fixtureBytes: ByteArray
     private lateinit var appState: WhiteNoiseAppState
     private lateinit var controller: ConversationController
@@ -107,6 +110,7 @@ class ConversationVideoRotationAndroidTest {
             runOnMain { composeRule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         } finally {
             try {
+                if (::appState.isInitialized) runOnMain { appState.removeMediaMemoryCacheEntry(cacheKey) }
                 if (::controller.isInitialized) controller.onCleared()
             } finally {
                 purgeMessagePlaybackPlaintext(targetContext.cacheDir, setOf(MESSAGE_ID))
@@ -160,6 +164,12 @@ class ConversationVideoRotationAndroidTest {
         assertEndedStateSurvivesRotation(opened.player, paused.durationMs)
         assertPlaybackResumesAfterEndedRotation(opened.player)
         assertBackAndClosePreserveAnchor()
+    }
+
+    /** Finds the original attachment even while its download control changes. */
+    private fun videoBubble(): SemanticsNodeInteraction {
+        val tag = videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX)
+        return composeRule.onNodeWithTag(tag, useUnmergedTree = true)
     }
 
     /** Waits for the production bubble's play affordance after local file probing. */
@@ -269,11 +279,11 @@ class ConversationVideoRotationAndroidTest {
      * second tap and disposes its source row.
      */
     private fun openViewerAfterInPlaceDownload(materializationGate: CompletableDeferred<Unit>): OwnerChainOpenResult {
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .performClick()
+        videoBubble().performClick()
         composeRule.waitForIdle()
         assertNull("a download tap opened the viewer", activeSessionId)
+        // The downloaded bytes stay local after playback releases its temporary file.
+        runOnMain { appState.cacheMediaPlaintext(cacheKey, fixtureBytes) }
         materializationGate.complete(Unit)
         awaitLocalPlayAffordance()
         assertNotNull(
@@ -281,9 +291,7 @@ class ConversationVideoRotationAndroidTest {
             cachedVideoAttachmentFile(targetContext, MESSAGE_ID, ATTACHMENT_INDEX, reference),
         )
         assertNull("a completed download opened the viewer", activeSessionId)
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .performClick()
+        videoBubble().performClick()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) { activeSessionId != null }
         val originalSession = requireNotNull(activeSessionId)
         assertEquals(
@@ -292,9 +300,7 @@ class ConversationVideoRotationAndroidTest {
         )
         runOnMain { timelineState.requestScrollToItem(LONG_TIMELINE_ROWS) }
         composeRule.waitForIdle()
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .assertDoesNotExist()
+        videoBubble().assertDoesNotExist()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) { activePlayer != null }
 
         val original = requireNotNull(firstPlayer)
@@ -381,29 +387,24 @@ class ConversationVideoRotationAndroidTest {
         )
     }
 
-    /** Verifies the same ended player can resume without a rotation-time release. */
+    /** Rotation keeps the player. Tapping Play after completion reloads the retired temporary file. */
     private fun assertPlaybackResumesAfterEndedRotation(original: Player) {
-        composeRule.runOnIdle {
-            original.seekTo(RESUME_SEEK_MS)
-            original.play()
-        }
-        awaitSnapshot("playback resumes after rotating at end-of-stream") {
-            it.playWhenReady &&
-                it.playbackState == Player.STATE_READY &&
-                it.currentPosition >= RESUME_OBSERVATION_MS
-        }
         assertEquals("a rotation disposed the player", 0, releaseCallbacks)
         assertSame(original, activePlayer)
+        composeRule.onNodeWithTag(VIDEO_VIEWER_PLAY_PAUSE_TAG).performClick()
+        awaitPlayer("playback resumes after rotating at end-of-stream") {
+            it !== original && it.isPlaying && it.currentPosition >= RESUME_OBSERVATION_MS
+        }
+        assertEquals("replay must replace the ended player once", 1, releaseCallbacks)
     }
 
     /** Exercises Back and Close independently and preserves both underlying anchors. */
     private fun assertBackAndClosePreserveAnchor() {
         assertDismissalReturnsToExactAnchor { Espresso.pressBack() }
         runOnMain { timelineState.requestScrollToItem(0) }
-        composeRule.waitForIdle()
-        composeRule
-            .onNodeWithTag(videoAttachmentOpenTestTag(MESSAGE_ID, ATTACHMENT_INDEX), useUnmergedTree = true)
-            .performClick()
+        awaitLocalPlayAffordance()
+        videoBubble().performClick()
+        composeRule.waitUntil(PLAYER_TIMEOUT_MS) { viewerSessionState.active != null }
         composeRule.onNodeWithContentDescription(targetContext.getString(R.string.close)).assertIsDisplayed()
         runOnMain { timelineState.requestScrollToItem(LONG_TIMELINE_ROWS) }
         composeRule.waitForIdle()
@@ -551,7 +552,7 @@ class ConversationVideoRotationAndroidTest {
             draftStore = DraftStore(EmptyDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
-            activeAccountRef = "",
+            activeAccountRef = ACCOUNT_REF,
         )
 
     /** Creates the cache identity expected by the deterministic local MP4. */
@@ -659,7 +660,6 @@ class ConversationVideoRotationAndroidTest {
         const val MID_PLAYBACK_OBSERVATION_MS = 2_250L
         const val PAUSED_SEEK_MS = 5_000L
         const val NEAR_END_OFFSET_MS = 350L
-        const val RESUME_SEEK_MS = 1_000L
         const val RESUME_OBSERVATION_MS = 1_250L
         const val POSITION_TOLERANCE_MS = 750L
         const val POLL_INTERVAL_MS = 50L
