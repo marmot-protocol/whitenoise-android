@@ -284,7 +284,6 @@ class AttachmentUserInitiatedDownloadService internal constructor(
     private val performDownloadOverride: PerformDurableAttachmentDownload?,
     private val postNotificationOverride: ((JobParameters, Int, Notification, Int) -> Unit)?,
     private val finishJobOverride: ((JobParameters, Boolean) -> Unit)?,
-    private val rescheduleRearmedOverride: ((AttachmentTransferRequest) -> Unit)? = null,
 ) : JobService() {
     /** Android platform entry point for user-initiated attachment transfers. */
     constructor() : this(
@@ -292,7 +291,6 @@ class AttachmentUserInitiatedDownloadService internal constructor(
         performDownloadOverride = null,
         postNotificationOverride = null,
         finishJobOverride = null,
-        rescheduleRearmedOverride = null,
     )
 
     private val runs = AttachmentDownloadJobRuns(scope)
@@ -326,7 +324,7 @@ class AttachmentUserInitiatedDownloadService internal constructor(
         return true
     }
 
-    /** Commits durable state, finishes the Android job, and re-schedules if a fresh tap raced completion. */
+    /** Commits durable state, updates the transfer ledger, and finishes the Android job. */
     private fun finishRun(
         request: AttachmentTransferRequest,
         params: JobParameters,
@@ -344,9 +342,6 @@ class AttachmentUserInitiatedDownloadService internal constructor(
             )
         AttachmentDownloadJobEvents.changed()
         completeJob(params, settlement.wantsReschedule)
-        if (!settlement.wantsReschedule && store.isInteractive(request)) {
-            rescheduleRearmed(request, store)
-        }
     }
 
     /** Downloads the request while the reader still wants it, updating the quiet notification with real progress. */
@@ -435,27 +430,6 @@ class AttachmentUserInitiatedDownloadService internal constructor(
         } else {
             jobFinished(params, wantsReschedule)
         }
-    }
-
-    /** Re-schedules a fresh interactive tap that raced in between settlement and [jobFinished]. */
-    private fun rescheduleRearmed(
-        request: AttachmentTransferRequest,
-        store: AttachmentDownloadIntentStore,
-    ) {
-        val override = rescheduleRearmedOverride
-        if (override != null) {
-            override(request)
-            return
-        }
-        val appContext = applicationContext
-        if (AttachmentUserInitiatedDownloads.schedule(appContext, request)) {
-            if (!store.isInteractive(request)) {
-                AttachmentUserInitiatedDownloads.cancel(appContext, request)
-            }
-            return
-        }
-        val work = AttachmentDownloadWorker.buildRequest(request, AttachmentDownloadPriority.Interactive)
-        AttachmentDownloadWorker.enqueueExplicit(appContext, request, work, store)
     }
 
     /** Ends the job's run as stopped and keeps retry ownership with the scheduler when the reader still wants it. */

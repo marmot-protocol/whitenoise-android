@@ -32,6 +32,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLog
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * End-to-end invariant gate for Android 14+ user-initiated attachment download retries (#5385).
@@ -444,37 +447,6 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertFalse("re-armed skip must not burn retry budget", store.hasSpentTransientRetry(request))
         }
 
-    /** A fresh tap arriving after settlement decided wantsReschedule=false and before jobFinished is re-scheduled. */
-    @Test
-    fun freshTapRacingBetweenSettlementAndJobFinishedIsRescheduledInsteadOfStranded() =
-        runTest {
-            val store = attachmentIntentStore(appContext)
-            store.armInteractive(request)
-            val finished = mutableListOf<Boolean>()
-            val rescheduled = mutableListOf<AttachmentTransferRequest>()
-            val service =
-                buildServiceWithHooks(
-                    scope = backgroundScope,
-                    onCompleteJob = { _, wantsReschedule ->
-                        finished += wantsReschedule
-                        // Simulate a fresh user tap arriving after settlement cleared interactive=false
-                        // and right before JobScheduler removes this finishing job.
-                        store.armInteractive(request)
-                    },
-                    onRescheduleRearmed = { rescheduled += it },
-                ) { _, _, _ ->
-                    throw IllegalStateException("terminal failure")
-                }
-
-            assertTrue(service.onStartJob(jobParameters(request)))
-            runCurrent()
-
-            assertEquals(listOf(false), finished)
-            assertEquals("raced fresh tap must be re-scheduled after jobFinished(false)", listOf(request), rescheduled)
-            assertTrue(store.isInteractive(request))
-            assertFalse(store.hasSpentTransientRetry(request))
-        }
-
     /** A cancelled shared fetch while the job itself stays active ends terminally without rescheduling. */
     @Test
     fun cancelledSharedFetchFinishesJobTerminallyAndClearsInteractiveIntent() =
@@ -544,29 +516,49 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             assertEquals(listOf("completed"), ledgerLines.endOutcomes())
         }
 
-    /** Completion callbacks run outside AttachmentDownloadJobRuns' monitor lock so scheduler calls never block. */
+    /** Completion callbacks run outside AttachmentDownloadJobRuns' monitor lock so competing threads never block. */
     @Test
     fun jobRunsInvokesCompletionCallbackOutsideItsMonitorLock() =
         runTest {
             val runs = AttachmentDownloadJobRuns(backgroundScope)
-            var restartedFromCallback = false
-            runs.start(
-                jobId = 7,
-                download = { "done" },
-                onCancelledFetch = { "cancelled" },
-                onFinished = {
-                    val replacement =
-                        runs.start(
-                            jobId = 8,
-                            download = { awaitCancellation() },
-                            onCancelledFetch = { },
-                            onFinished = {},
+            val callbackEntered = CountDownLatch(1)
+            val competingFinished = CountDownLatch(1)
+            val competingSucceeded = AtomicBoolean(false)
+            val competing =
+                Thread(
+                    {
+                        assertTrue(callbackEntered.await(LOCK_PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                        val other =
+                            runs.start(
+                                jobId = 8,
+                                download = { awaitCancellation() },
+                                onCancelledFetch = { },
+                                onFinished = {},
+                            )
+                        competingSucceeded.set(runs.stop(8) && other.isCancelled)
+                        competingFinished.countDown()
+                    },
+                    "job-runs-lock-probe",
+                )
+            competing.start()
+            try {
+                runs.start(
+                    jobId = 7,
+                    download = { "done" },
+                    onCancelledFetch = { "cancelled" },
+                    onFinished = {
+                        callbackEntered.countDown()
+                        assertTrue(
+                            "competing thread must acquire registry lock while onFinished is running",
+                            competingFinished.await(LOCK_PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS),
                         )
-                    restartedFromCallback = runs.stop(8) && replacement.isCancelled
-                },
-            )
-            runCurrent()
-            assertTrue(restartedFromCallback)
+                    },
+                )
+                runCurrent()
+                assertTrue(competingSucceeded.get())
+            } finally {
+                competing.join(TimeUnit.SECONDS.toMillis(LOCK_PROBE_TIMEOUT_SECONDS))
+            }
         }
 
     /** Real WhiteNoiseAppState.enqueueAttachmentDownload resets stale automatic retry marks on fresh taps only. */
@@ -598,7 +590,7 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         )
     }
 
-    /** Production service and app entry points wire atomic retry settlement, re-arm recovery, and jobFinished. */
+    /** Production service and app entry points wire atomic retry settlement and jobFinished rescheduling. */
     @Test
     fun productionServiceWiresSharedRetryPolicyIntoJobFinished() {
         val serviceSource =
@@ -631,10 +623,6 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
             "finishRun must pass settlement.wantsReschedule into completeJob",
             finishRunBody.contains("completeJob(params, settlement.wantsReschedule)"),
         )
-        assertTrue(
-            "finishRun must re-schedule a fresh tap that raced jobFinished(false)",
-            finishRunBody.contains("rescheduleRearmed(request, store)"),
-        )
         assertFalse(
             "onStartJob must not hardcode jobFinished(params, false)",
             onStartBody.contains("jobFinished(params, false)"),
@@ -659,29 +647,13 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         finished: MutableList<Boolean>,
         notifications: MutableList<Int> = mutableListOf(),
         download: PerformDurableAttachmentDownload,
-    ): AttachmentUserInitiatedDownloadService =
-        buildServiceWithHooks(
-            scope = scope,
-            notifications = notifications,
-            onCompleteJob = { _, wantsReschedule -> finished += wantsReschedule },
-            download = download,
-        )
-
-    /** Creates an attached Robolectric [AttachmentUserInitiatedDownloadService] with custom completion hooks. */
-    private fun buildServiceWithHooks(
-        scope: CoroutineScope,
-        notifications: MutableList<Int> = mutableListOf(),
-        onCompleteJob: (JobParameters, Boolean) -> Unit,
-        onRescheduleRearmed: ((AttachmentTransferRequest) -> Unit)? = null,
-        download: PerformDurableAttachmentDownload,
     ): AttachmentUserInitiatedDownloadService {
         val service =
             AttachmentUserInitiatedDownloadService(
                 scope = scope,
                 performDownloadOverride = download,
                 postNotificationOverride = { _, notificationId, _, _ -> notifications += notificationId },
-                finishJobOverride = onCompleteJob,
-                rescheduleRearmedOverride = onRescheduleRearmed,
+                finishJobOverride = { _, wantsReschedule -> finished += wantsReschedule },
             )
         return ServiceController.of(service, null).create().get()
     }
@@ -704,3 +676,5 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         return params
     }
 }
+
+private const val LOCK_PROBE_TIMEOUT_SECONDS = 5L
