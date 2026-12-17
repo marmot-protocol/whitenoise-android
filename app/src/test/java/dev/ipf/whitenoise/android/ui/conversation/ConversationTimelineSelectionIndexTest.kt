@@ -12,7 +12,7 @@ class ConversationTimelineSelectionIndexTest {
     @Test
     fun anIndexReadsTheTimelineOnlyWhenASelectionReadsIt() {
         val timeline = CountingTimeline(rows(ROW_COUNT))
-        val index = ConversationTimelineSelectionIndex(timeline, selectable(timeline.rows))
+        val index = ConversationTimelineSelectionIndex(timeline, lazyOf(selectable(timeline.rows)))
 
         assertEquals("making the index must not read a row", 0, timeline.reads)
 
@@ -31,7 +31,7 @@ class ConversationTimelineSelectionIndexTest {
         val selectable = selectable(rows) - rows[1].record.messageIdHex
         val blank = ConversationCoreRecords.receivedRow("").copy(presentationId = "blank-row")
         val timeline = rows + blank
-        val index = ConversationTimelineSelectionIndex(timeline, selectable)
+        val index = ConversationTimelineSelectionIndex(timeline, lazyOf(selectable))
 
         val orderedIds = timeline.map { it.presentationId }
         assertEquals(orderedIds, index.orderedTimelineIds)
