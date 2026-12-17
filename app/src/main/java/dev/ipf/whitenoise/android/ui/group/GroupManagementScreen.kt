@@ -148,6 +148,7 @@ private fun GroupPolicySectionGroup(
     }
 }
 
+/** The chat's timer row: editable for admins, read-only for members, with the offline notice while a timer is on. */
 private fun SettingsGroupScope.groupDisappearingPolicyRow(
     disappearingSecs: ULong,
     canEdit: Boolean,

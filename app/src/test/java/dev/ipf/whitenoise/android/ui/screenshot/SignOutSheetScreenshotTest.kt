@@ -21,6 +21,7 @@ class SignOutSheetScreenshotTest : ShotsRobolectricTest() {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** The sheet says text drafts stay and unsent voice messages are deleted. */
     @Test fun signOutSheetLight() {
         render(darkTheme = false)
         composeRule.onNodeWithText(context.getString(R.string.sign_out_sheet_stays_body)).assertIsDisplayed()
@@ -34,6 +35,7 @@ class SignOutSheetScreenshotTest : ShotsRobolectricTest() {
         captureScreenRoboImage("src/test/snapshots/settings_sign_out_sheet_dark_large_rtl.png")
     }
 
+    /** Shows the sign-out sheet open in the requested theme, direction and font scale. */
     private fun render(
         darkTheme: Boolean,
         rtl: Boolean = false,

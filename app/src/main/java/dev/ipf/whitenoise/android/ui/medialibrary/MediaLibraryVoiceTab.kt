@@ -258,8 +258,8 @@ internal fun VoiceLibraryRow(
                     row = row,
                     onStartLoadOrPlay = {
                         val probedOnDevice = onDevice == true
-                        // Undispatched, a clip not yet loaded marks loading within this tap, so a second tap cannot
-                        // start a second load before the first one's coroutine is dispatched.
+                        // Undispatched, loading is marked within this tap, so a second tap cannot start a second
+                        // load before the first one's coroutine is dispatched.
                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
                             val nextFile =
                                 loadOrPlayVoiceLibraryClip(
@@ -396,11 +396,14 @@ private suspend fun loadOrPlayVoiceLibraryClip(
     probedOnDevice: Boolean,
     onLoadingChanged: (Boolean) -> Unit,
 ): java.io.File? {
-    val (current, downloaded) = libraryClipAtTap(currentFile, probedOnDevice)
+    // Loading covers the cache check too, so a second tap on an evicted clip cannot start a second load.
+    onLoadingChanged(true)
+    var downloaded = false
     val file =
-        current ?: try {
-            onLoadingChanged(true)
-            runCatching {
+        try {
+            val (current, onDevice) = libraryClipAtTap(currentFile, probedOnDevice)
+            downloaded = onDevice
+            current ?: runCatching {
                 materializeVoiceAttachment(
                     context = context,
                     controller = controller,
