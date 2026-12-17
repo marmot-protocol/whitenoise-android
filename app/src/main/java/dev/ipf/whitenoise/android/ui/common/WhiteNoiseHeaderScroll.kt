@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,22 +9,29 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 
-/** Sync restored/programmatic list position as well as native nested scroll without replacing the list state. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Track restored and programmatic positions as well as native nested scrolling. */
 fun Modifier.trackWhiteNoiseHeader(state: LazyListState): Modifier =
+    trackHeaderPosition(state) {
+        Triple(state.layoutInfo.totalItemsCount, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+    }
+
+internal fun Modifier.trackWhiteNoiseHeader(state: LazyGridState): Modifier =
+    trackHeaderPosition(state) {
+        Triple(state.layoutInfo.totalItemsCount, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun Modifier.trackHeaderPosition(
+    state: Any,
+    position: () -> Triple<Int, Int, Int>,
+): Modifier =
     composed {
         val behavior = LocalWhiteNoiseHeaderScroll.current
         DisposableEffect(behavior) { onDispose { behavior?.state?.contentOffset = 0f } }
         LaunchedEffect(state, behavior) {
             if (behavior == null) return@LaunchedEffect
-            snapshotFlow {
-                Triple(
-                    state.layoutInfo.totalItemsCount,
-                    state.firstVisibleItemIndex,
-                    state.firstVisibleItemScrollOffset,
-                ) to behavior.state.heightOffsetLimit
-            }.collect { (position, heightOffsetLimit) ->
-                val (count, index, offset) = position
+            snapshotFlow { position() to behavior.state.heightOffsetLimit }.collect { (current, heightOffsetLimit) ->
+                val (count, index, offset) = current
                 behavior.state.contentOffset =
                     when {
                         count == 0 -> 0f

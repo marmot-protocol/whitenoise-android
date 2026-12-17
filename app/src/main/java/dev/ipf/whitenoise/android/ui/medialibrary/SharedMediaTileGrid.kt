@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
+import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaImageGridTile
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoGridTile
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
@@ -55,7 +56,7 @@ internal fun MediaTileGrid(
         contentPadding = PaddingValues(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxSize().trackSharedContentHeader(gridState).testTag("shared.media.grid"),
+        modifier = Modifier.fillMaxSize().trackWhiteNoiseHeader(gridState).testTag("shared.media.grid"),
     ) {
         sections.forEach { section ->
             item(key = "header-${section.sectionKey}", span = { GridItemSpan(maxLineSpan) }) {
