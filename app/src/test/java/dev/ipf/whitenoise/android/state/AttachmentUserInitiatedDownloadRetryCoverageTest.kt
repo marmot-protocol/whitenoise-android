@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CancellationException
@@ -43,9 +44,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [AttachmentDownloadJobRuns], and [AttachmentTransfers] ledger.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class AttachmentUserInitiatedDownloadRetryCoverageTest {
+    private lateinit var application: WhiteNoiseApplication
     private lateinit var appContext: Context
     private val ledgerLines = mutableListOf<String>()
     private val ledger = AttachmentTransferLedger(log = { ledgerLines += it })
@@ -61,8 +63,9 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
     /** Initializes test WorkManager and installs a recording transfer ledger for each run. */
     @Before
     fun setUp() {
-        appContext = ApplicationProvider.getApplicationContext()
-        WorkManagerTestInitHelper.initializeTestWorkManager(appContext)
+        application = ApplicationProvider.getApplicationContext()
+        appContext = application.applicationContext
+        WorkManagerTestInitHelper.initializeTestWorkManager(application)
         AttachmentTransfers.installForTest(ledger)
         ShadowLog.clear()
     }
@@ -566,16 +569,12 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         store.spendTransientRetry(request)
         assertTrue(store.hasSpentTransientRetry(request))
 
-        // The application singleton starts a real Zapstore check that can outlive this test.
-        val state =
-            WhiteNoiseAppState(
-                context = appContext,
-                draftStore = DraftStore(NoOpDraftPersistence),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = null,
-            )
-        state.enqueueAttachmentDownload(request, AttachmentDownloadPriority.Interactive)
+        val state = application.appState
+        assertFalse("Attachment fixtures must not start live platform services", state.startPlatformServices)
+        state.enqueueAttachmentDownload(
+            request = request,
+            priority = AttachmentDownloadPriority.Interactive,
+        )
         assertTrue(store.isInteractive(request))
         assertFalse(
             "fresh production tap through AppState must reset stale automatic retry budget",
@@ -583,7 +582,10 @@ class AttachmentUserInitiatedDownloadRetryCoverageTest {
         )
 
         store.spendTransientRetry(request)
-        state.enqueueAttachmentDownload(request, AttachmentDownloadPriority.Interactive)
+        state.enqueueAttachmentDownload(
+            request = request,
+            priority = AttachmentDownloadPriority.Interactive,
+        )
         assertTrue(
             "duplicate interactive tap through AppState must preserve spent retry budget",
             store.hasSpentTransientRetry(request),
