@@ -123,14 +123,18 @@ class AppStateImpersonationTest {
     /** A dismissed first-name match must not hide a later copy of a distinct published username. */
     @Test
     fun dismissedFirstNameDoesNotHideCopiedUsernameOfAcceptedDmPeer() {
-        val index = buildTrustedContactIndex(setOf(ownHex), emptyMap(), setOf(aliceHex), emptySet()) {
-            if (it == aliceHex) CachedPeerProfile(displayName = "Alice", name = "LightningAlice") else null
-        }
+        val index =
+            buildTrustedContactIndex(setOf(ownHex), emptyMap(), setOf(aliceHex), emptySet()) {
+                if (it == aliceHex) CachedPeerProfile(displayName = "Alice", name = "LightningAlice") else null
+            }
         val firstName = LookalikeCandidate(bobHex, listOf("Alice"))
         val copiedUsername = firstName.copy(labels = listOf("lightningalice"))
         val dismissedPairs = setOf(bobHex to aliceHex)
 
-        assertEquals(LookalikeSeverity.Caution, ImpersonationDetector.detect(firstName, index.references, index.accountIds)?.severity)
+        assertEquals(
+            LookalikeSeverity.Caution,
+            ImpersonationDetector.detect(firstName, index.references, index.accountIds)?.severity,
+        )
         assertNull(ImpersonationDetector.detect(firstName, index.references, index.accountIds, dismissedPairs))
         val match = ImpersonationDetector.detect(copiedUsername, index.references, index.accountIds, dismissedPairs)
         assertEquals(aliceHex, match?.matchedAccountIdHex)
@@ -141,9 +145,10 @@ class AppStateImpersonationTest {
     /** A differently styled display name and username can still represent the same first name. */
     @Test
     fun equivalentDisplayNameAndUsernameKeepAPlainFirstNameAtCaution() {
-        val index = buildTrustedContactIndex(setOf(ownHex), emptyMap(), setOf(aliceHex), emptySet()) {
-            if (it == aliceHex) CachedPeerProfile(displayName = "\uFF21lice", name = "Alice") else null
-        }
+        val index =
+            buildTrustedContactIndex(setOf(ownHex), emptyMap(), setOf(aliceHex), emptySet()) {
+                if (it == aliceHex) CachedPeerProfile(displayName = "\uFF21lice", name = "Alice") else null
+            }
         val candidate = LookalikeCandidate(bobHex, listOf("Alice"))
         val match = ImpersonationDetector.detect(candidate, index.references, index.accountIds)
 
