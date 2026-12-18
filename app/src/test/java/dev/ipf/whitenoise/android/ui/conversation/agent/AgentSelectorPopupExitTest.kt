@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -220,7 +222,7 @@ class AgentSelectorPopupExitTest {
         }
     }
 
-    /** Clearing the mention updates the composer immediately and keeps the outgoing menu rows in place. */
+    /** Clearing the mention from an agent page updates immediately and keeps the outgoing row through exit only. */
     @Test fun clearingMentionKeepsTheCheckedRowThroughExitOnly() {
         val expanded = mutableStateOf(true)
         val targeted = mutableStateOf(true)
@@ -231,17 +233,23 @@ class AgentSelectorPopupExitTest {
             onChoose = {},
             targeted = targeted,
         )
-        val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
         val menu = rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true)
-        val height = menu.fetchSemanticsNode().size.height
+        val targetedRootHeight = menu.fetchSemanticsNode().size.height
+        val nova = "b".repeat(64)
+        val row = rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.$nova")
+        row.assertIsOn()
+        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$nova").performClick()
+        rule.waitForIdle()
+        val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
+        val pageHeight = menu.fetchSemanticsNode().size.height
         rule.mainClock.autoAdvance = false
         try {
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOn().performClick()
             rule.mainClock.advanceTimeBy(80)
             assertEquals(false, targeted.value)
             assertEquals(false, expanded.value)
-            target.assertExists()
-            assertEquals(height, menu.fetchSemanticsNode().size.height)
+            target.assertIsOn()
+            assertEquals(pageHeight, menu.fetchSemanticsNode().size.height)
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
             rule.mainClock.advanceTimeBy(360)
             target.assertDoesNotExist()
@@ -252,7 +260,8 @@ class AgentSelectorPopupExitTest {
         rule.waitForIdle()
         menu.assertIsDisplayed()
         target.assertDoesNotExist()
-        assertTrue(menu.fetchSemanticsNode().size.height < height)
+        row.assertIsOff()
+        assertTrue(menu.fetchSemanticsNode().size.height < targetedRootHeight)
     }
 
     /** Multi-agent drill-in guards the intermediate agent page's mention row and clears departing options on Back. */
@@ -267,7 +276,8 @@ class AgentSelectorPopupExitTest {
             onDetails = { detailsClicks++ },
             onChoose = { value -> chosen = value },
         )
-        rule.onNodeWithText("Atlas").performClick()
+        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${"a".repeat(64)}").performClick()
+        assertEquals("the open arrow must not change the target", null, targetedAgent)
         rule.waitForIdle()
         rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
         val popup = rule.onAllNodes(isPopup()).onLast()

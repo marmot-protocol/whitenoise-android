@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.devices.DeviceLinkConsentPage
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkConsentProfile
 import dev.ipf.whitenoise.android.ui.devices.fixtureCode
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -64,7 +65,9 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Comparison").assertIsDisplayed()
     }
 
+    /** Both reasons reject the request without starting authentication or showing the emoji. */
     @Test fun beforeCredential() {
+        var reports = 0
         composeRule.setContent {
             WhiteNoiseTheme {
                 DeviceLinkConsentPage(
@@ -73,13 +76,17 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
                     onCall = false,
                     canContinue = true,
                     error = null,
-                    onContinue = {},
+                    onContinue = { error("Rejecting a link must not continue") },
                     onClose = {},
-                    onReport = {},
+                    onReport = { reports++ },
                 )
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_light.png")
+        composeRule.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, reports) }
+        composeRule.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(2, reports) }
     }
 
     @Test

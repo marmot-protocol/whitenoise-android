@@ -5,6 +5,31 @@ Normal builds never regenerate bindings from a local MDK checkout. Maintainers
 update the reviewed pin in `app/src/main/marmotkit/MARMOT_VERSION` only after
 MDK has published the corresponding release.
 
+### Staging candidate 0.24.0-rc.5
+
+[MDK publishing run 50079908477](https://github.com/marmot-protocol/mdk/actions/runs/50079908477)
+built source `1a8faa788863f5126be9c54984cfcb9bc1b9d4d4` with
+[`bindings.yaml`](https://github.com/marmot-protocol/mdk/blob/c3ed61928f9c4408fcb8971bcb54fbcbb6098e10/.github/workflows/bindings.yaml).
+The manifest records builder `c3ed61928f9c4408fcb8971bcb54fbcbb6098e10` and the source above. The Android ZIP SHA-256 is
+`22e3e2966bc94d634def8455ebfe63ea810fb4b82725c5c56cfd78bf74b8e5d4`.
+Its manifest omits the feature field, so the field itself remains unverified.
+These are the effective environment entries from each build job.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/50079908477/job/154505557676) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/50079908477/job/154505557801) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/50079908477/job/154505557844) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/50079908477/job/154505558134) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/50079908477/job/154505558043) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+[RC4 to RC5](https://github.com/marmot-protocol/mdk/compare/fb539402371754e689f7c68ce8a9632dc8a1f063...1a8faa788863f5126be9c54984cfcb9bc1b9d4d4)
+keeps account schema 264 and the Android API signatures unchanged. Only the artifact and
+source identifiers differ in the signature files. No Android call-site changes are required.
+The [integration notes](https://github.com/marmot-protocol/mdk/blob/7226ae1fff38e5d2fd4bb65ab72cf0ca182d4bea/rc/integration-notes.md)
+cover the full release since 0.23.0. Retain the White Noise push defaults. Follow
+[INT-010](manual-release-testing/cases/INT-010.md) for the populated upgrade and recovery checks.
+
 ### Staging candidate 0.24.0-rc.4
 
 [MDK publishing run 49986510361](https://github.com/marmot-protocol/mdk/actions/runs/49986510361)

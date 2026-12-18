@@ -619,6 +619,8 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                 motion.capture(sentDraft) != null,
             )
         }
+        val peer = composeRule.onNodeWithTag(messageBubbleRowTestTag(peerRecord.messageIdHex), useUnmergedTree = true)
+        val peerPositions = mutableListOf(peer.fetchSemanticsNode().boundsInWindow.top)
         val expandedHeight = productionComposerPillContentHeight()
         if (expanded) assertTrue("Fixture starts manually expanded", expandedHeight > 180f)
         val frames =
@@ -652,7 +654,14 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
             }
             acceptedSource = checkNotNull(observedMotion).flight?.source
             val captured = checkNotNull(acceptedSource)
-            assertEquals("The traveling patch is exactly the measured editor", captured.editor, captured.surface)
+            val usedText = composerSendTextBounds(captured.layout, captured.editor)
+            assertEquals("Only the used text lines fly", usedText, captured.surface)
+            if (expanded) {
+                assertTrue(
+                    "The expanded editor's empty area stays behind",
+                    captured.surface.height < captured.editor.height / 2,
+                )
+            }
             assertEquals("Controls do not acquire a traveling outline", 0f, captured.strokeWidth, 0f)
             assertEquals(0f, captured.topRadius, 0f)
             assertEquals(0f, captured.bottomRadius, 0f)
@@ -689,11 +698,13 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                 )
             }
             heights += productionComposerPillContentHeight()
+            peerPositions += peer.fetchSemanticsNode().boundsInWindow.top
             captureTrajectoryFrame(frames, "frame-001.png")
             repeat(36) { index ->
                 composeRule.mainClock.advanceTimeByFrame()
                 composeRule.waitForIdle()
                 heights += productionComposerPillContentHeight()
+                peerPositions += peer.fetchSemanticsNode().boundsInWindow.top
                 traceAcceptedGeometry(
                     checkNotNull(observedMotion),
                     acceptedPresentationId,
@@ -725,11 +736,11 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
             }
             if (expanded) assertExpandedTrajectoryCollapse(heights, expandedHeight)
             assertTrue("Actual overlay must draw through several measured frames", trajectory.size >= 8)
-            assertTrue(
-                "Accepted object's bottom must travel upward without reversal: $trajectory",
-                trajectory.zipWithNext().all { (before, after) ->
-                    after.bounds.bottom <= before.bounds.bottom + 1f
-                },
+            assertContinuousSendTravel(
+                expanded,
+                peerPositions,
+                trajectory,
+                captured.editor.top + captured.layout.firstBaseline,
             )
             val owner = checkNotNull(observedMotion)
             val occupied = checkNotNull(owner.composerCoordinates).boundsInWindow(clipBounds = false)
@@ -953,7 +964,8 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                 .onRoot()
                 .fetchSemanticsNode()
                 .boundsInWindow.topLeft
-        val x = (fillSampleWindowX(source, geometry) - rootOrigin.x).toInt()
+        frames += geometry
+        val x = ((fillSampleWindowX(source, geometry) ?: return) - rootOrigin.x).toInt()
         val y = (geometry.bounds.center.y - rootOrigin.y).toInt()
         assertTrue(
             "Paint sample must remain inside the captured native frame",
@@ -970,17 +982,16 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                 ) <= 2,
             )
         }
-        frames += geometry
     }
 
     /**
      * Returns the window x, just inside the moving bubble's trailing edge, that lies clear of both the
-     * source and destination text layouts.
+     * source and destination text layouts; null while the text-tight copy has no such column yet.
      */
     private fun fillSampleWindowX(
         source: ComposerSendSource,
         geometry: ComposerSendFlightGeometry,
-    ): Float {
+    ): Float? {
         val rtl = source.paragraphDirection == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
         val edge = if (rtl) geometry.bounds.left + 4f else geometry.bounds.right - 4f
         val anchorFrom = if (rtl) source.editor.right else source.editor.left
@@ -994,11 +1005,8 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
                 anchor + lines.maxOf(source.layout::getLineRight)
             }
         val targetEdge = if (rtl) anchor - geometry.textTarget.width else anchor + geometry.textTarget.width
-        assertTrue(
-            "Fill sample excludes both text layouts",
-            if (rtl) edge <= minOf(sourceEdge, targetEdge) - 2f else edge >= maxOf(sourceEdge, targetEdge) + 2f,
-        )
-        return edge
+        val clear = if (rtl) edge <= minOf(sourceEdge, targetEdge) - 2f else edge >= maxOf(sourceEdge, targetEdge) + 2f
+        return edge.takeIf { clear }
     }
 
     /** Asserts each edge of [actual] is within one pixel of [expected], reporting [message] on failure. */

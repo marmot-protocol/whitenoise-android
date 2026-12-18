@@ -61,6 +61,12 @@ internal class ChatFolderPillGlideState(
     internal var fromRect: Rect? = null
     internal var targetKey: String? = null
     internal var pendingGlide: Boolean = false
+
+    /** Starting slope for the next glide's easing, so a retarget keeps the capsule's current speed. */
+    internal var pendingSlope: Float = 0f
+
+    /** Fill strength when a glide was retargeted; the new glide fades out from here instead of from zero. */
+    internal var envelopeFrom: Float = 0f
     internal var isGliding by mutableStateOf(false)
     internal var glideGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
@@ -95,8 +101,11 @@ internal class ChatFolderPillGlideState(
             clear()
             return
         }
-        val origin = currentRenderedRect() ?: itemBounds[selectedKey]
+        val rendered = currentRenderedRect()
+        val origin = rendered ?: itemBounds[selectedKey]
         val target = itemBounds[nextKey]
+        val leftVelocity = glideLeftVelocity()
+        envelopeFrom = if (rendered != null) glideEnvelope(currentProgress()) else 0f
         selectedKey = nextKey
         val canGlide =
             origin != null &&
@@ -108,6 +117,7 @@ internal class ChatFolderPillGlideState(
         if (canGlide) {
             fromRect = origin
             targetKey = nextKey
+            pendingSlope = chatFolderRetargetSlope(leftVelocity, target.left - origin.left).coerceAtLeast(0f)
             pendingGlide = true
             isGliding = true
             glideGeneration += 1
@@ -132,6 +142,22 @@ internal class ChatFolderPillGlideState(
         return if (active) chatFolderPillGlideRect(requireNotNull(start), requireNotNull(target), p) else null
     }
 
+    /** Keeps the carried speed until the new tween has produced a nonzero sample. */
+    private fun glideLeftVelocity(): Float {
+        val start = fromRect
+        val target = targetKey?.let(itemBounds::get)
+        if (!isGliding || start == null || target == null) return 0f
+        val progressPerSecond =
+            if (currentProgress() == 0f) pendingSlope * 1000f / CHAT_FOLDER_TRANSITION_MILLIS else progress.velocity
+        return progressPerSecond * (target.left - start.left)
+    }
+
+    /** Light-theme fill strength: a bell over a fresh glide, or a fade from [envelopeFrom] after a retarget. */
+    internal fun glideEnvelope(progress: Float): Float {
+        val bell = sin(PI * progress.toDouble()).toFloat()
+        return maxOf(bell, envelopeFrom * (1f - progress)).coerceIn(0f, 1f)
+    }
+
     /** Returns live progress (`0f..1f`) for the active glide. */
     internal fun currentProgress(): Float = (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
 
@@ -141,6 +167,8 @@ internal class ChatFolderPillGlideState(
         targetKey = null
         pendingGlide = false
         isGliding = false
+        pendingSlope = 0f
+        envelopeFrom = 0f
     }
 }
 
@@ -152,19 +180,21 @@ internal fun rememberChatFolderPillGlide(
 ): ChatFolderPillGlideState {
     val state = remember { ChatFolderPillGlideState(selectedKey) }
     state.onSelectionChanged(selectedKey, animationsEnabled)
-    LaunchedEffect(state.glideGeneration, animationsEnabled) {
+    val generation = state.glideGeneration
+    LaunchedEffect(generation, animationsEnabled) {
         if (!animationsEnabled) {
             state.clear()
             state.progress.snapTo(1f)
             return@LaunchedEffect
         }
         if (!state.pendingGlide) return@LaunchedEffect
-        state.pendingGlide = false
         state.progress.snapTo(0f)
+        state.pendingGlide = false
         try {
-            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = ChatFolderTransitionEasing))
+            val easing = chatFolderRetargetEasing(state.pendingSlope)
+            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = easing))
         } finally {
-            if (!state.pendingGlide) state.clear()
+            if (state.glideGeneration == generation) state.clear()
         }
     }
     return state
@@ -220,7 +250,7 @@ internal fun Modifier.chatFolderPillGlide(
                 style = Stroke(width = stroke),
             )
         } else {
-            val bellEnvelope = sin(PI * p.toDouble()).toFloat().coerceIn(0f, 1f)
+            val bellEnvelope = glide.glideEnvelope(p)
             drawRoundRect(
                 color = tonalContainerColor.copy(alpha = GLIDE_LIGHT_FILL_ALPHA * bellEnvelope),
                 topLeft = Offset(rect.left, top),

@@ -214,7 +214,7 @@
     <string name="device_detail_remove_stolen">Jos tämä laite katosi tai varastettiin, sen haltijalla voi yhä olla avaimesi.</string>
     <string name="link_request_expired_attempt">Laite yritti linkittyä %1$s.</string>
     <string name="link_consent_requested_at">Pyydetty %1$s</string>
-    <string name="link_consent_access">Linkitetty laite voi lukea keskustelujasi, hakea keskusteluhistoriasi ja lähettää viestejä sinun nimissäsi.</string>
+    <string name="link_consent_access">Uusi laite voi lukea myös aiemmat viestisi ja lähettää viestejä nimissäsi.</string>
     <string name="link_consent_scam">White Noise ei koskaan ota sinuun yhteyttä pyytääkseen sinua linkittämään laitteen tai tarkistamaan emojeja. Jos joku pyysi sinua tekemään näin, kyse on huijauksesta.</string>
     <string name="link_consent_on_call">Olet puhelussa. Huijarit opastavat usein ihmisiä laitteen linkittämisessä puhelimitse.</string>
     <string name="link_consent_with_me">Uusi laite on minulla</string>

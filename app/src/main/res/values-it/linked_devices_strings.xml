@@ -215,7 +215,7 @@
     </plurals>
     <string name="link_request_expired_attempt">Un dispositivo ha tentato di collegarsi il %1$s.</string>
     <string name="link_consent_requested_at">Richiesta alle %1$s</string>
-    <string name="link_consent_access">Un dispositivo collegato può leggere le tue chat, riceverne la cronologia e inviare messaggi a tuo nome.</string>
+    <string name="link_consent_access">Il nuovo dispositivo può leggere anche i messaggi passati e inviarne a tuo nome.</string>
     <string name="link_consent_scam">White Noise non ti contatterà mai per chiederti di collegare un dispositivo o controllare le emoji. Se qualcuno te lo ha chiesto, è una truffa.</string>
     <string name="link_consent_on_call">Sei in chiamata. I truffatori spesso guidano le vittime al telefono per far collegare un dispositivo.</string>
     <string name="link_consent_with_me">Ho il nuovo dispositivo con me</string>

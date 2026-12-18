@@ -74,6 +74,18 @@ class NotificationChannelBadgePolicyTest {
         }
     }
 
+    /** Agent completions starts at default importance with no sound, vibration or badge; the user picks a sound. */
+    @Test
+    fun agentCompletionsAllowSoundWithoutEnablingItByDefault() {
+        deleteOrdinaryChannels()
+        NotificationChannels.ensureChannels(context)
+        val completion = manager.getNotificationChannel("agent_completions_v1")
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, completion.importance)
+        assertEquals(null, completion.sound)
+        assertFalse(completion.shouldVibrate())
+        assertFalse(completion.canShowBadge())
+    }
+
     @Test
     fun conversationChildrenInheritTheirParentBadgePolicy() {
         deleteOrdinaryChannels()

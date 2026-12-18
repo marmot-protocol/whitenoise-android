@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.core.agent
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
 import org.json.JSONObject
 
 private const val CHAT_MESSAGE_KIND = 9uL
+
+private val COMMENTARY_TAG = listOf("phase", "commentary")
 
 /**
  * Reads the agent item MDK projected onto a timeline row.
@@ -24,9 +27,12 @@ internal object AgentItemReader {
 
     /** True for chat messages tagged as the agent's `phase: commentary`, its narration between tool steps. */
     fun isCommentary(record: AppMessageRecordFfi): Boolean {
-        val commentary = listOf("phase", "commentary")
-        return record.kind == CHAT_MESSAGE_KIND && record.tags.any { it.values == commentary }
+        val chatMessage = record.kind == CHAT_MESSAGE_KIND
+        return chatMessage && isCommentary(record.tags)
     }
+
+    /** True when [tags] hold exactly `["phase", "commentary"]`, the tag an agent puts on a remark while it works. */
+    fun isCommentary(tags: List<MessageTagFfi>): Boolean = tags.any { it.values == COMMENTARY_TAG }
 
     /** The item on [projected], or null when the row holds none or its fields cannot be read. */
     fun read(

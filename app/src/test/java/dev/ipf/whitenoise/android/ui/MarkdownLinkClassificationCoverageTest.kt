@@ -99,6 +99,7 @@ class MarkdownLinkClassificationCoverageTest {
                     "checks sibling-window elision on child labels",
                 "ui/conversation/nostr/NostrEventReaderBlocks.kt" to "splits inlines for layout, keeping each label",
                 "core/NostrEventReferenceRepeats.kt" to "hides prose a card already represents",
+                "core/NostrEventReferenceTokens.kt" to "collects candidate event-reference tokens for off-main warming",
             )
 
         val LINK_INLINE_BRANCH = Regex("""\bis\s+MarkdownInlineFfi\.(?:Link|Image|Autolink)\b""")

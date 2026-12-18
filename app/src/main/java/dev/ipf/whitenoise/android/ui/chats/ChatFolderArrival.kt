@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -28,12 +29,33 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal const val CHAT_FOLDER_TRANSITION_MILLIS = APP_MOTION_OPEN_MILLIS
 internal val ChatFolderTransitionEasing: Easing = FastOutSlowInEasing
 private val CHAT_FOLDER_FALLBACK_SLIDE = 36.dp
 private val CHAT_FOLDER_PAGE_GUTTER = 16.dp
+private const val FAST_OUT_SLOW_IN_X1 = 0.4f
+private const val FAST_OUT_SLOW_IN_X2 = 0.2f
+private const val MILLIS_PER_SECOND = 1000f
+
+/**
+ * [ChatFolderTransitionEasing] with its start tilted to [initialSlope], the starting speed as a multiple of the
+ * average speed. A retarget that keeps moving the same way therefore continues at its current speed instead of
+ * restarting from rest. Slopes above 2.5 are capped so the curve never overshoots.
+ */
+internal fun chatFolderRetargetEasing(initialSlope: Float): Easing =
+    if (initialSlope <= 0f) {
+        ChatFolderTransitionEasing
+    } else {
+        val startY = (FAST_OUT_SLOW_IN_X1 * initialSlope).coerceAtMost(1f)
+        CubicBezierEasing(FAST_OUT_SLOW_IN_X1, startY, FAST_OUT_SLOW_IN_X2, 1f)
+    }
+
+/** Starting slope for [chatFolderRetargetEasing] when [velocity] units per second must cover [distance] units. */
+internal fun chatFolderRetargetSlope(
+    velocity: Float,
+    distance: Float,
+): Float = if (distance == 0f) 0f else velocity * CHAT_FOLDER_TRANSITION_MILLIS / MILLIS_PER_SECOND / distance
 
 /**
  * Resolves the display index of [selectedFolderId] in [chips], matching [ChatFolderPills] order so
@@ -142,6 +164,10 @@ internal class ChatFolderTransitionState(
     internal var ownerDrawn: Boolean = false
     internal var logicalDirection: Int = 1
     internal var pendingStartProgress: Float? = null
+
+    /** Speed carried into the next run, as progress per second of the new travel. */
+    internal var pendingStartVelocity: Float = 0f
+    internal var drawEnabled by mutableStateOf(true)
     internal var transitionGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
 
@@ -163,8 +189,7 @@ internal class ChatFolderTransitionState(
             committedIndex = folderIndex
             return
         }
-        retarget(folderKey, folderIndex)
-        hasRecordedActive = false
+        hasRecordedActive = retarget(folderKey, folderIndex)
         committedFolderKey = folderKey
         committedIndex = folderIndex
         switching = true
@@ -175,11 +200,15 @@ internal class ChatFolderTransitionState(
      * At most two pages intersect the viewport. Keep both at their current offsets, even if a
      * third folder is selected. Reuse an on-screen target or place a new one just beyond the
      * leading page. Offscreen slots are immediately recyclable, including on repeated taps.
+     * Returns true when the target is a page already drawn on screen, so its layer stays valid.
      */
     private fun retarget(
         folderKey: String?,
         folderIndex: Int,
-    ) {
+    ): Boolean {
+        // Preserve the last visible velocity even if another tap arrived before the retarget was drawn.
+        val pageVelocity = (if (pendingStartProgress == null) progress.velocity else pendingStartVelocity) * travelPages
+        val previousDirection = logicalDirection
         val distance = (1f - currentProgress()) * pages.lastIndex
         val visible =
             pages.mapIndexedNotNull { index, page ->
@@ -195,6 +224,8 @@ internal class ChatFolderTransitionState(
         val remaining = returning?.let { abs(it.offset) } ?: (1f + leadingOffset * logicalDirection)
         pages = listOf(target) + departing.map { it.page }
         pendingStartProgress = (1f - remaining / travelPages).coerceIn(0f, 1f)
+        pendingStartVelocity = (pageVelocity * previousDirection * logicalDirection / travelPages).coerceAtLeast(0f)
+        return returning != null
     }
 
     /** Returns the live transition progress (`0f..1f`), including synchronous Frame 0 before effects run. */
@@ -215,18 +246,19 @@ internal class ChatFolderTransitionState(
     internal fun finishTransition() {
         pages = listOf(Page(activeSlot, committedFolderKey))
         pendingStartProgress = null
+        pendingStartVelocity = 0f
         switching = false
     }
 }
 
 /** Convenience overload deriving the unlocked account owner boundary from [appState]. */
 @Composable
-internal fun rememberChatFolderTransition(
+internal fun rememberChatFolderTransitionState(
     appState: WhiteNoiseAppState,
     folderId: String?,
     chips: List<ChatFolderChipModel>,
-): Modifier =
-    rememberChatFolderTransition(
+): ChatFolderTransitionState =
+    rememberChatFolderTransitionState(
         owner = appState.activeAccountRef to appState.runtimeGeneration,
         folderId = folderId,
         chips = chips,
@@ -236,6 +268,45 @@ internal fun rememberChatFolderTransition(
                 !appState.signOutInProgress &&
                 !appState.wipeInProgress,
     )
+
+/**
+ * Syncs and drives the folder switch for [owner]. Call it before anything that reads
+ * [ChatFolderTransitionState.switching] in the same pass, so the first frame of a switch already sees it.
+ */
+@Composable
+internal fun rememberChatFolderTransitionState(
+    owner: Any,
+    folderId: String?,
+    chips: List<ChatFolderChipModel>,
+    allowed: Boolean = true,
+): ChatFolderTransitionState {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val folderKey = chatFolderTransitionKey(chips, folderId)
+    val folderIndex = chatFolderSelectedIndex(chips, folderId)
+    val state = remember(owner) { ChatFolderTransitionState(folderKey, folderIndex) }
+    state.drawEnabled = animationsEnabled && allowed
+    state.syncFolder(folderKey, folderIndex, animationsEnabled, allowed)
+
+    val generation = state.transitionGeneration
+    LaunchedEffect(state, generation, animationsEnabled, allowed) {
+        if (!animationsEnabled || !allowed) {
+            state.clear(folderKey, folderIndex)
+            state.progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        val start = state.pendingStartProgress ?: return@LaunchedEffect
+        val slope = chatFolderRetargetSlope(state.pendingStartVelocity, 1f - start)
+        state.progress.snapTo(start)
+        state.pendingStartProgress = null
+        // One fixed duration keeps the list landing with the pill ring, which glides for the same time.
+        try {
+            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = chatFolderRetargetEasing(slope)))
+        } finally {
+            if (state.transitionGeneration == generation) state.finishTransition()
+        }
+    }
+    return state
+}
 
 /**
  * Returns a draw-phase modifier that animates switching between chat folders (populated or empty)
@@ -249,49 +320,28 @@ internal fun rememberChatFolderTransition(
     folderId: String?,
     chips: List<ChatFolderChipModel>,
     allowed: Boolean = true,
-): Modifier {
-    val animationsEnabled = rememberSystemAnimationsEnabled()
+): Modifier = rememberChatFolderTransitionModifier(rememberChatFolderTransitionState(owner, folderId, chips, allowed))
+
+/** Draw and input modifier for [state]; see [rememberChatFolderTransition]. */
+@Composable
+internal fun rememberChatFolderTransitionModifier(state: ChatFolderTransitionState): Modifier {
     val layoutDirection = LocalLayoutDirection.current
     val fallbackSlidePx = with(LocalDensity.current) { CHAT_FOLDER_FALLBACK_SLIDE.toPx() }
     val pageGutterPx = with(LocalDensity.current) { CHAT_FOLDER_PAGE_GUTTER.toPx() }
-    val folderKey = chatFolderTransitionKey(chips, folderId)
-    val folderIndex = chatFolderSelectedIndex(chips, folderId)
-    val state = remember(owner) { ChatFolderTransitionState(folderKey, folderIndex) }
     val layers =
-        key(owner) {
+        key(state) {
             val first = rememberGraphicsLayer()
             val second = rememberGraphicsLayer()
             val third = rememberGraphicsLayer()
             remember { listOf(first, second, third) }
         }
-    state.syncFolder(folderKey, folderIndex, animationsEnabled, allowed)
-
-    val generation = state.transitionGeneration
-    LaunchedEffect(owner, generation, animationsEnabled, allowed) {
-        if (!animationsEnabled || !allowed) {
-            state.clear(folderKey, folderIndex)
-            state.progress.snapTo(1f)
-            return@LaunchedEffect
-        }
-        val start = state.pendingStartProgress ?: return@LaunchedEffect
-        state.pendingStartProgress = null
-        state.progress.snapTo(start)
-        val remaining = (1f - start) * state.travelPages
-        val duration = (CHAT_FOLDER_TRANSITION_MILLIS * remaining).roundToInt().coerceAtLeast(1)
-        try {
-            state.progress.animateTo(1f, tween(duration, easing = ChatFolderTransitionEasing))
-        } finally {
-            if (state.transitionGeneration == generation) state.finishTransition()
-        }
-    }
-
     // Keep the new folder's semantics current, but do not hit-test rows at their future positions.
     return Modifier
         .cancelPointersAcrossChatListMotion(!state.switching)
         .chatFolderTransitionDraw(
             state = state,
             layers = layers,
-            enabled = animationsEnabled && allowed,
+            enabled = state.drawEnabled,
             layoutDirection = layoutDirection,
             fallbackSlidePx = fallbackSlidePx,
             pageGutterPx = pageGutterPx,
@@ -316,9 +366,12 @@ private fun Modifier.chatFolderTransitionDraw(
         }
         val activeLayer = layers[state.activeSlot]
         val departingLayer = state.departingSlot?.let(layers::get)
-        activeLayer.record { this@drawWithContent.drawContent() }
-        state.hasRecordedActive = true
         val p = state.currentProgress()
+        // Render each folder once during travel. Late query results become visible when the page settles.
+        if (!state.hasRecordedActive || p >= 1f) {
+            activeLayer.record { this@drawWithContent.drawContent() }
+            state.hasRecordedActive = true
+        }
         if (p >= 1f) {
             drawLayer(activeLayer)
             return@drawWithContent

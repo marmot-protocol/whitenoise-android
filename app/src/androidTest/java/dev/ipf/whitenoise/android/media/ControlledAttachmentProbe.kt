@@ -216,8 +216,11 @@ internal object ControlledAttachmentProbe {
                     return@withTimeout
                 }
                 state.mutationsScope.cancel()
-                marmot.shutdownAndClose()
+                val previous = marmot
+                previous.shutdownAndClose()
                 marmot = FixtureSession.openMarmot(root, relays, blobPort)
+                // The first state still holds the UniFFI handle. Release it before starting the new workers.
+                previous.close()
                 marmot.start()
                 val reopenedState =
                     withContext(Dispatchers.Main.immediate) {
@@ -274,7 +277,7 @@ internal object ControlledAttachmentProbe {
                 }
             },
             {
-                marmot.shutdownAndClose()
+                marmot.use { it.shutdownAndClose() }
                 checkpoint("fixture-native-closed")
             },
             {

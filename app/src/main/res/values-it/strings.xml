@@ -821,6 +821,8 @@
     <string name="notification_channel_agent_replies">Risposte degli agenti</string>
     <string name="notification_channel_agent_replies_default">Risposte degli agenti · Predefinito per tutte le chat</string>
     <string name="notification_channel_agent_replies_default_description">Comportamento predefinito degli avvisi Android per le risposte degli agenti IA nelle chat</string>
+    <string name="notification_channel_agent_completions">Attività completate dagli agenti</string>
+    <string name="notification_channel_agent_completions_description">Risposte finali degli agenti alle tue richieste</string>
     <string name="notification_channel_invites_default">Inviti · Predefinito per tutte le chat</string>
     <string name="notification_channel_invites_default_description">Comportamento predefinito degli avvisi Android per inviti e messaggi di benvenuto</string>
     <string name="notification_channel_group_membership">Modifiche all’appartenenza ai gruppi</string>

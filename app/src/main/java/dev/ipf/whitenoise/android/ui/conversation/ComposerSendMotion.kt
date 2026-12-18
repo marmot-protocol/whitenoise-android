@@ -3,9 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,9 +16,7 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -40,15 +35,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
-import kotlin.math.ceil
 
 internal const val COMPOSER_SEND_MOTION_MILLIS = 280
 private const val MAX_COMPOSER_MOTION_CHARACTERS = 4096
-private const val DESTINATION_MEASURE_WAIT_MILLIS = 80L
 private const val TEXT_REFLOW_BLEND_START = 0.65f
 private const val TEXT_REFLOW_BLEND_INTERVAL = 0.35f
 
@@ -92,6 +82,7 @@ internal data class ComposerSendFlight(
             source.viewport,
             source.wholePill.bottom,
         )
+    val progress = Animatable(0f)
     var admitted = false
     var retired = false
 }
@@ -112,7 +103,6 @@ internal class ComposerSendMotion {
         private set
     val activePresentationId: String? get() = flight?.presentationId
     private var ownerGeneration = 0L
-    private var readProgress: () -> Float = { 0f }
 
     // An actual Canvas fallback decision retires only this flight, even if eligibility recovers before timing.
     private var fallbackDecisionFlight: ComposerSendFlight? = null
@@ -172,9 +162,10 @@ internal class ComposerSendMotion {
                 "landingMeasured=${landingMeasurement != null} painted=${lastRenderedGeometry != null}"
 
     /**
-     * Snapshots the measured editor ink for [text] as a flight source tied to the current owner generation. Null
-     * when motion is off, an endpoint is clipped or detached, or the draft is not plain unclipped ink with one
-     * paragraph direction. Every attempt is counted for diagnostics.
+     * Snapshots the measured editor ink for [text] as a flight source tied to the current owner generation. Only
+     * the used text lines fly; an expanded editor's empty space stays behind. Null when motion is off, an endpoint
+     * is clipped or detached, or the draft is not plain unclipped ink with one paragraph direction. Every attempt is
+     * counted for diagnostics.
      */
     fun capture(text: String): ComposerSendSource? =
         sourceLayout
@@ -191,7 +182,7 @@ internal class ComposerSendMotion {
                                     text.trimEnd(' '),
                                     ownerGeneration,
                                     layout,
-                                    editor,
+                                    composerSendTextBounds(layout, editor),
                                     editor,
                                     sourceFill,
                                     Color.Transparent,
@@ -326,7 +317,7 @@ internal class ComposerSendMotion {
                 ?.takeUnless { fallbackDecisionFlight === it }
                 ?: return ComposerSendDrawDecision()
         val layout = destinationLayout
-        val progress = readProgress()
+        val progress = active.progress.value
         // Only destinationLayout() publishes validated ink; clear() retires it with its flight.
         val geometry =
             if (layout != null) {
@@ -391,13 +382,11 @@ internal class ComposerSendMotion {
         SideEffect { ownerObserver?.invoke(this) }
         val active = flight
         val geometryObserver = LocalComposerSendGeometryObserver.current
-        val progress = remember(active) { Animatable(0f) }
-        SideEffect { readProgress = { progress.value } }
         var origin by remember { mutableStateOf<LayoutCoordinates?>(null) }
         LaunchedEffect(active) {
             if (active == null) return@LaunchedEffect
             try {
-                ComposerSendFlightTiming.run(progress, ::canRender) { hasPaintedLanding }
+                ComposerSendFlightTiming.run(active.progress, ::canRender) { hasPaintedLanding }
             } finally {
                 if (flight === active) clear("overlay-finished")
             }
@@ -452,7 +441,6 @@ internal class ComposerSendMotion {
             }
         translate(-windowOrigin.x, -windowOrigin.y) {
             val fill = geometry.fill
-            lastRenderedGeometry = geometry
             drawPath(path, fill)
             drawFlightBorder(
                 RoundRect(bounds, topLeft, topRight, bottomRight, bottomLeft),
@@ -461,57 +449,14 @@ internal class ComposerSendMotion {
                 destinationBorder,
                 destinationStrokeWidth,
             )
-            clipPath(path) { drawFlightText(source, layout, textTarget, p, fill) }
-            geometryObserver?.invoke(geometry)
+            val sourceBaseline = source.editor.top + source.layout.firstBaseline
+            val targetBaseline = textTarget.top + layout.firstBaseline
+            val baseline = mix(sourceBaseline, targetBaseline, p)
+            clipPath(path) { drawFlightText(source, layout, textTarget, p, fill, baseline) }
+            val painted = geometry.copy(paintedTextBaseline = baseline)
+            lastRenderedGeometry = painted
+            geometryObserver?.invoke(painted)
         }
-    }
-}
-
-internal object ComposerSendFlightTiming {
-    /** Invalid or impractically slow custom scales use the normal presentation without retaining draft ink. */
-    fun timeoutMillis(scale: Float): Long? {
-        val animationMillis = COMPOSER_SEND_MOTION_MILLIS.toDouble() * scale
-        if (!scale.isFinite() || scale < 0f || animationMillis > MAX_SCALED_SEND_MOTION_MILLIS) return null
-        return ceil(animationMillis).toLong() + DESTINATION_MEASURE_WAIT_MILLIS
-    }
-
-    private const val MAX_SCALED_SEND_MOTION_MILLIS = 10_000L
-
-    /** The animation allowance scales with Compose; the missing-target wait remains at most 80 ms. */
-    suspend fun run(
-        progress: Animatable<Float, AnimationVector1D>,
-        canRender: () -> Boolean,
-        hasPaintedLanding: () -> Boolean,
-    ) {
-        val motionScale = coroutineContext[MotionDurationScale]
-        val initialScale = motionScale?.scaleFactor ?: 1f
-        val deadline = timeoutMillis(initialScale) ?: return
-        val current = { canRender() && (motionScale?.scaleFactor ?: 1f) == initialScale }
-        // Admission and final native settlement still share one unscaled 80 ms overhead.
-        withTimeoutOrNull(deadline) flightWork@{
-            val measured =
-                withTimeoutOrNull(DESTINATION_MEASURE_WAIT_MILLIS) {
-                    while (!current()) withFrameNanos { }
-                    true
-                } == true
-            if (!measured) return@flightWork
-            progress.animateTo(1f, tween(COMPOSER_SEND_MOTION_MILLIS, easing = FastOutSlowInEasing)) {
-                if (!current()) throw CancellationException("Send presentation invalidated")
-                if (hasPaintedLanding()) throw CancellationException("Accepted copy handed off")
-            }
-            awaitComposerSendLanding(current, hasPaintedLanding)
-        }
-    }
-}
-
-/** One bounded native-frame settlement wait; no new animation or resettable deadline. */
-private suspend fun awaitComposerSendLanding(
-    canRender: () -> Boolean,
-    hasPaintedLanding: () -> Boolean,
-) {
-    while (!hasPaintedLanding()) {
-        if (!canRender()) throw CancellationException("Send settlement invalidated")
-        withFrameNanos { }
     }
 }
 
@@ -667,6 +612,7 @@ private fun DrawScope.drawFlightText(
     textTarget: Rect,
     p: Float,
     fill: Color,
+    baseline: Float = source.editor.top + source.layout.firstBaseline,
 ) {
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val anchorX =
@@ -675,9 +621,12 @@ private fun DrawScope.drawFlightText(
         } else {
             mix(source.editor.left, textTarget.left, p)
         }
-    val textY = mix(source.editor.top, textTarget.top, p)
-    val sourceOrigin = Offset(anchorX - if (rightAnchored) source.layout.size.width else 0, textY)
-    val targetOrigin = Offset(anchorX - if (rightAnchored) layout.size.width else 0, textY)
+    val sourceOrigin =
+        Offset(
+            anchorX - if (rightAnchored) source.layout.size.width else 0,
+            baseline - source.layout.firstBaseline,
+        )
+    val targetOrigin = Offset(anchorX - if (rightAnchored) layout.size.width else 0, baseline - layout.firstBaseline)
     // Preserve font size. Reflowed multiline layouts crossfade without scaling letters.
     val blend = ((p - TEXT_REFLOW_BLEND_START) / TEXT_REFLOW_BLEND_INTERVAL).coerceIn(0f, 1f)
     val sourceColor = source.layout.layoutInput.style.color

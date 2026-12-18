@@ -34,6 +34,7 @@ class NotificationPreviewChannelNamesTest {
                 NotificationChannelSpec.MENTIONS to R.string.notification_channel_mentions,
                 NotificationChannelSpec.REACTIONS to R.string.notification_channel_reactions,
                 NotificationChannelSpec.AGENT_REPLIES to R.string.notification_channel_agent_replies,
+                NotificationChannelSpec.AGENT_COMPLETIONS to R.string.notification_channel_agent_completions,
                 NotificationChannelSpec.INVITES to R.string.notification_channel_invites,
                 NotificationChannelSpec.GROUP_MEMBERSHIP to R.string.notification_channel_group_membership,
                 NotificationChannelSpec.APP_UPDATES to R.string.notification_channel_app_updates,

@@ -1075,6 +1075,8 @@
     <string name="notification_channel_agent_replies">Agenttien vastaukset</string>
     <string name="notification_channel_agent_replies_default">Agenttien vastaukset · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_agent_replies_default_description">Androidin oletusilmoitustapa tekoälyagenttien vastauksille keskusteluissa</string>
+    <string name="notification_channel_agent_completions">Agenttien valmistuneet tehtävät</string>
+    <string name="notification_channel_agent_completions_description">Agenttien lopulliset vastaukset pyyntöihisi</string>
     <string name="notification_channel_invites">Kutsut</string>
     <string name="notification_channel_invites_default">Kutsut · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_invites_default_description">Androidin oletusilmoitustapa ryhmäkutsuille ja tervetuloviesteille</string>

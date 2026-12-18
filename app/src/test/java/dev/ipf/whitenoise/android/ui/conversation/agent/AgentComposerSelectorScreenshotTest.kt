@@ -403,7 +403,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
         fun openSecond() {
             composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-            composeRule.onNodeWithText("Claude Code").performClick()
+            composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.pubkeyHex}").performClick()
         }
 
         openSecond()

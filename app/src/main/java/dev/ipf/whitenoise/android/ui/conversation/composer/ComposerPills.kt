@@ -8,7 +8,6 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -122,6 +121,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.ComposerShortcut
@@ -675,33 +675,26 @@ internal fun ComposerPill(
     // The crossover is decided by the width the draft is leaving, even when the height targets the
     // width it is arriving at: the destination's own count can be lower and would suppress the change.
     val compactLineCount = compactDraftMeasurement?.crossoverLineCount
-    // The prototype animates the measured text row independently of discrete full-screen resizing.
     // Read frames in measurement so the field and its selection owner are never replaced.
     //
-    // The height shares the editing row's clock deliberately. On its own shorter one it settled first,
-    // and for the ~60ms the insets kept animating it asserted a height the narrower editor could not
-    // honour yet — a draft that wraps to three compact lines but two editing ones sat in a two-line box
-    // with a third still in it. Finishing together, the height only claims to be final once the width is.
+    // The editor height and width settle together so wrapped lines stay visible.
     // Tween the visible destination, not the overflowing draft: clamping an unbounded tween only
     // after interpolation reaches the ceiling early while the controls are still moving.
-    val naturalHeight = compactTextLayout?.size?.height ?: 0
-    val renderedTextHeightTarget = naturalHeight.coerceAtMost(automaticTextHeightCeilingPx ?: Int.MAX_VALUE)
+    val renderedTextHeightTarget =
+        (compactTextLayout?.size?.height ?: 0).coerceAtMost(automaticTextHeightCeilingPx ?: Int.MAX_VALUE)
     // Without a flight, even snap() updates too late. Start at the measured edit bounds.
     val editGeometryKey: Any? = if (animationsEnabled) LocalComposerEditMotion.current?.flight else editingMessageId
-    val forceSendGeometrySnap = collapsedBySend && !animatedSendCollapse
+    val collapseFlight = sendMotion?.flight?.takeIf { animatedSendCollapse }
+    val forceSendGeometrySnap = collapsedBySend && collapseFlight == null
     val animatedTextHeight =
         key(forceSendGeometrySnap, editGeometryKey) {
-            animateIntAsState(
-                targetValue = renderedTextHeightTarget,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer text height",
-            )
+            val normal =
+                animateIntAsState(
+                    targetValue = renderedTextHeightTarget,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer text height",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, renderedTextHeightTarget, ::lerp)
         }
     // While the row tweens toward a height that holds the whole draft, the scroll viewport is briefly
     // shorter than the text. Following the caret there scrolls the first line away and flashes the
@@ -768,17 +761,13 @@ internal fun ComposerPill(
             (editingRequested || expandedLayout)
     val editingProgress =
         key(forceSendGeometrySnap, editGeometryKey) {
-            animateFloatAsState(
-                targetValue = if (editingLayout) 1f else 0f,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer editing row",
-            )
+            val normal =
+                animateFloatAsState(
+                    targetValue = if (editingLayout) 1f else 0f,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer editing row",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, if (editingLayout) 1f else 0f, ::lerp)
         }
     SideEffect { onEditingProgress(editingProgress) }
     // The resting one-line row centers its inline actions with the text, whatever the font scale; as the
@@ -797,17 +786,13 @@ internal fun ComposerPill(
         }
     val expansionProgress =
         key(forceSendGeometrySnap, editGeometryKey) {
-            animateFloatAsState(
-                targetValue = if (expandedLayout) 1f else 0f,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer layout progress",
-            )
+            val normal =
+                animateFloatAsState(
+                    targetValue = if (expandedLayout) 1f else 0f,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer layout progress",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, if (expandedLayout) 1f else 0f, ::lerp)
         }
     // Release the one-shot send collapse once every piece of geometry has
     // reached its target, so a later dismiss or refocus of the
@@ -934,10 +919,11 @@ internal fun ComposerPill(
             firstLineHeightPx = firstLineHeightPx,
             onHeightBounds = { textHeightBounds.value = it },
         )
-    LaunchedEffect(collapsedBySend, forceSendGeometrySnap) {
+    LaunchedEffect(collapsedBySend, forceSendGeometrySnap, collapseFlight) {
         if (!collapsedBySend) return@LaunchedEffect
         snapshotFlow {
-            animatedTextHeight.value == textHeightTarget &&
+            (collapseFlight == null || collapseFlight.progress.value == 1f) &&
+                animatedTextHeight.value == textHeightTarget &&
                 editingProgress.value == editingTarget &&
                 expansionProgress.value == expansionTarget
         }.first { settled -> settled }
