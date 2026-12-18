@@ -9,7 +9,8 @@
         "anchor": "fun AgentFaceMarks(",
         "test_ids": [
           "CON-072",
-          "CON-100"
+          "CON-100",
+          "CON-108"
         ]
       },
       {
