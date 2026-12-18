@@ -32,6 +32,7 @@ internal class ChatListRowProjector(
     private val avatars: Map<String, AvatarAssetFfi>,
     private val previews: Map<String, SelectedChatPreviewFfi>,
     private val actions: Map<String, ChatListRowActionsFfi>,
+    private val projectReadRow: (ChatListRowFfi) -> ChatListRowFfi = { it },
 ) {
     /** Uses the retained window's selected values and its optimistic send overlay. */
     fun retained(authoritativeRow: ChatListRowFfi): ChatListItem {
@@ -66,7 +67,7 @@ internal class ChatListRowProjector(
         actions: ChatListRowActionsFfi?,
         optimistic: OptimisticChatListPreviewState?,
     ): ChatListItem {
-        val row = archiveActions.projectRow(authoritativeRow)
+        val row = projectReadRow(archiveActions.projectRow(authoritativeRow))
         return chatListItemFromProjection(
             row = row,
             selectedPresentation = presentation,

@@ -14,6 +14,9 @@ internal class AttachedChatList(
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
 
+    /** Presentation-only read overlay while visible conversation mark-read commits are in flight. */
+    val optimisticReads = ChatListOptimisticReadOverlay()
+
     /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
     fun attach(controller: ChatsController?) {
         this.controller = controller

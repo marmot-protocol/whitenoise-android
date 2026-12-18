@@ -64,6 +64,9 @@ internal suspend fun ChatsController.resolveChatListActionRow(
 
 /** Updates retained native rows without inserting an off-window command result into the bounded list. */
 internal fun ChatsController.applyChatListActionRow(row: ChatListRowFfi?) {
+    if (row != null && row.manuallyMarkedUnread) {
+        appState.attachedChatList.suppressOptimisticManualUnreadClear(accountRef, row.groupIdHex)
+    }
     if (row != null && containsGroup(row.groupIdHex)) applyChatListRow(row) else scheduleRecompute()
 }
 

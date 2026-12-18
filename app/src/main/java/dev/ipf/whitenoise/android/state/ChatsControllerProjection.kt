@@ -248,8 +248,10 @@ internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? =
 }
 
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */
-internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector =
-    ChatListRowProjector(
+internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector {
+    val ownerAccountRef = accountRef
+    val runtimeGeneration = appState.runtimeGeneration
+    return ChatListRowProjector(
         activeAccountIdHex = activeAccountIdHex,
         groups = groupRecordsById,
         members = memberCacheByGroup,
@@ -265,7 +267,15 @@ internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatList
         avatars = selectedAvatarAssetsByGroup,
         previews = selectedPreviewsByGroup,
         actions = selectedActionsByGroup,
+        projectReadRow = { row ->
+            if (ownerAccountRef == null) {
+                row
+            } else {
+                appState.attachedChatList.projectOptimisticReadRow(ownerAccountRef, runtimeGeneration, row)
+            }
+        },
     )
+}
 
 /** Projects an off-window MDK row without materializing it into the retained window. */
 internal fun ChatsController.projectPresentedRow(

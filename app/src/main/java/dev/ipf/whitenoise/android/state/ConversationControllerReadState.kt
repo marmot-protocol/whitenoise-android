@@ -9,9 +9,14 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.coroutineContext
 
 /** The native read cursor and its timestamp that a visit's send-time deferral is fixed to. */
 internal data class VisitStartRead(
@@ -94,6 +99,10 @@ private const val VISIT_START_WAIT_MILLIS = 5_000L
  * Send-time deferral keeps the visit's opening cursor, so only the anchors written after success end it. A chat
  * opened without its row waits for that cursor before its first read, so the read cannot be mistaken for it, and
  * submits only if the conversation is still this account's visible chat once the wait ends.
+ *
+ * Once admitted, the native commit runs on [WhiteNoiseAppState.mutationsScope] with a presentation-only
+ * chat-list overlay so backing out of the chat while MDK is still committing neither cancels the read nor
+ * leaves the chat list showing stale unread state. Genuine failures retire the overlay and restore state.
  */
 internal suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
@@ -107,20 +116,84 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
     pendingReadRequestIds += requestId
     lastReadMessageId = trimmed
     lastSubmittedReadMessageId = trimmed
-    val markReadResult =
-        runCatching {
-            appState.marmotIo { markTimelineMessageRead(account, group.groupIdHex, trimmed) }
+    val runtimeGeneration = appState.runtimeGeneration
+    val readTimelineAt =
+        timelineRecords[trimmed]?.timelineAt
+            ?: latestChatListRow?.lastMessage?.takeIf { it.messageIdHex.equals(trimmed, ignoreCase = true) }?.timelineAt
+    val optimisticIntent =
+        appState.attachedChatList.beginVisibleReadIntent(
+            accountRef = account,
+            runtimeGeneration = runtimeGeneration,
+            groupIdHex = group.groupIdHex,
+            readMessageIdHex = trimmed,
+            readTimelineAt = readTimelineAt,
+            clearsManualUnread = true,
+        )
+    val commitContext = coroutineContext[ContinuationInterceptor] ?: EmptyCoroutineContext
+    val commit =
+        appState.mutationsScope.async(commitContext, start = CoroutineStart.UNDISPATCHED) {
+            val settled =
+                try {
+                    val markReadResult =
+                        runCatching {
+                            appState.marmotIo { markTimelineMessageRead(account, group.groupIdHex, trimmed) }
+                        }
+                    settleVisibleReadCommit(
+                        account = account,
+                        runtimeGeneration = runtimeGeneration,
+                        trimmed = trimmed,
+                        requestId = requestId,
+                        readWasAlreadyConfirmed = readWasAlreadyConfirmed,
+                        consumeManualReminder = consumeManualReminder,
+                        preserveManualUnread = !optimisticIntent.clearsManualUnread,
+                        markReadResult = markReadResult,
+                    )
+                } finally {
+                    appState.attachedChatList.finishVisibleReadIntent(optimisticIntent)
+                }
+            if (settled && appState.runtimeGeneration == runtimeGeneration) {
+                runCatchingCancellable {
+                    appState.dismissConversationNotifications(account, group.groupIdHex)
+                }.onFailure {
+                    if (BuildConfig.DEBUG) Log.w("DMConversation", "dismiss read notifications failed", it)
+                }
+            }
         }
-    appState.retentionWakes.invalidate()
+    commit.await()
+}
+
+/** Applies the synchronous state outcome of one visible read commit, fenced by [runtimeGeneration]. */
+@Suppress("LongParameterList", "ReturnCount")
+private fun ConversationController.settleVisibleReadCommit(
+    account: String,
+    runtimeGeneration: Int,
+    trimmed: String,
+    requestId: Long,
+    readWasAlreadyConfirmed: Boolean,
+    consumeManualReminder: Boolean,
+    preserveManualUnread: Boolean,
+    markReadResult: Result<ChatListRowFfi?>,
+): Boolean {
     pendingReadRequestIds -= requestId
+    val runtimeCurrent = appState.runtimeGeneration == runtimeGeneration
+    if (runtimeCurrent) appState.retentionWakes.invalidate()
     val markReadFailure = markReadResult.exceptionOrNull()
     if (markReadFailure != null) {
         restoreFailedReadRequest(requestId)
         if (markReadFailure is CancellationException) throw markReadFailure
         if (BuildConfig.DEBUG) Log.w("DMConversation", "mark read failed", markReadFailure)
-        return
+        return false
     }
-    markReadResult.getOrNull()?.let { row -> foldVisibleReadRow(account, row) }
+    if (!runtimeCurrent) return false
+    markReadResult.getOrNull()?.let { row ->
+        val reconciled =
+            if (preserveManualUnread && !row.manuallyMarkedUnread) {
+                row.copy(manuallyMarkedUnread = true, hasUnread = true)
+            } else {
+                row
+            }
+        foldVisibleReadRow(account, reconciled)
+    }
     if (requestId > lastSuccessfulReadRequestId) {
         lastSuccessfulReadRequestId = requestId
         successfulReadWithoutRow = if (markReadResult.getOrNull() == null) latestChatListRow to trimmed else null
@@ -136,11 +209,7 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
         val anchoredAtSeconds = (clockMillis() / 1_000L).toULong()
         anchorReadExpiryUpTo(trimmed, anchoredAtSeconds)
     }
-    runCatchingCancellable {
-        appState.dismissConversationNotifications(account, group.groupIdHex)
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "dismiss read notifications failed", it)
-    }
+    return true
 }
 
 /** Restores only the latest failed request; finished requests never regain ownership or suppress retries. */

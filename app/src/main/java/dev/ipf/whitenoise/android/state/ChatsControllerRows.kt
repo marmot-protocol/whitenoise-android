@@ -170,6 +170,7 @@ internal fun ChatsController.foldChatRow(
     trigger: ChatListUpdateTriggerFfi? = null,
 ) {
     val row = localGroupNames.reconciled(incoming)
+    appState.attachedChatList.noteIncomingManualUnread(accountRef, row, trigger)
     if (trigger == ChatListUpdateTriggerFfi.MUTE_CHANGED || trigger == ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH) {
         appState.acceptAuthoritativeMuteProjection(accountRef, row.groupIdHex, row.muted, row.mutedUntilMs)
     }
