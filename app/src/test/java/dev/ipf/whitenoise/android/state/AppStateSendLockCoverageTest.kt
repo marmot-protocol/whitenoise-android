@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
-import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeyView
+import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -550,9 +550,10 @@ class AppStateSendLockCoverageTest {
             )
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
-            "val renderedTimelineAnchorKeys = remember(renderedTimeline)" in source &&
-                "timelineAnchorKeyView(renderedTimeline)" in source &&
-                "row.presentationId to row.record.messageIdHex" in views &&
+            "val renderedTimelineAnchorKeys = remember(renderedTimeline, controller.publishedTimelineAnchorKeys)" in
+                source &&
+                "timelineAnchorKeys(renderedTimeline, controller)" in source &&
+                "it.presentationId to it.record.messageIdHex" in views &&
                 "ConversationViewportRestorationEffects(" in source &&
                 "ConversationViewportStructureEffect(" in source &&
                 "coordinator.commitInitialAnchor(" in owner &&
@@ -566,9 +567,9 @@ class AppStateSendLockCoverageTest {
         )
     }
 
-    /** Verifies `timelineAnchorKeyView` emits `presentationId` before `messageIdHex` (not reversed). */
+    /** Verifies `timelineAnchorKeys` emits detached `presentationId` before `messageIdHex` (not reversed). */
     @Test
-    fun timelineAnchorKeyViewEmitsPresentationIdBeforeMessageId() {
+    fun timelineAnchorKeysEmitPresentationIdBeforeMessageId() {
         val messageId = "ab".repeat(32)
         val record = timelineRecord(messageId, 10uL, "hello")
         val row =
@@ -581,7 +582,7 @@ class AppStateSendLockCoverageTest {
                 authoritativeOrder = 1uL,
                 projected = record,
             )
-        val keys = timelineAnchorKeyView(listOf(row))
+        val keys = timelineAnchorKeys(listOf(row), emptyList(), mayContainHiddenRows = true)
         assertEquals(listOf("optimistic-alias-1" to messageId), keys)
     }
 

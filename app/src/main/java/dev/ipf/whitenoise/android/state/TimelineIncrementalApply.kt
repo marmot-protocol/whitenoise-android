@@ -129,14 +129,21 @@ internal fun ConversationController.tryPublishTailAppend(
     appendedRowIds: Set<String>,
     previousRecordCount: Int?,
 ): Boolean {
-    val appendedItems = resolveTailAppendItems(appendedRowIds, previousRecordCount) ?: return false
-    val nextTimeline = ArrayList<TimelineMessage>(timeline.size + appendedItems.size)
-    nextTimeline.addAll(timeline)
-    nextTimeline.addAll(appendedItems)
+    val currentTimeline = timeline as? UniqueTimelineList
+    val appendedItems =
+        currentTimeline?.let { resolveTailAppendItems(appendedRowIds, previousRecordCount) }
+            ?: return false
+    val nextTimeline = currentTimeline.appendAll(appendedItems)
+    val nextAnchorKeys =
+        publishedTimelineAnchorKeys.appendAll(
+            appendedItems.map { it.presentationId to it.record.messageIdHex },
+        )
     publishTimelineSnapshot(
         nextTimeline = nextTimeline,
         mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
         mayHaveRetentionExpiries = false,
+        anchorKeys = nextAnchorKeys,
+        publishMode = TimelinePublishMode.TAIL_APPEND,
     )
     if (loggedTimelineOrderingInversionPairs.isNotEmpty()) {
         loggedTimelineOrderingInversionPairs = emptySet()
@@ -147,15 +154,22 @@ internal fun ConversationController.tryPublishTailAppend(
     return true
 }
 
-/** Publishes [nextTimeline] together with its publication-coupled scan guards. */
+/** Publishes [nextTimeline] together with its detached anchor keys and publication-coupled scan guards. */
 internal fun ConversationController.publishTimelineSnapshot(
     nextTimeline: List<TimelineMessage>,
     mayContainHiddenRows: Boolean,
     mayHaveRetentionExpiries: Boolean,
+    anchorKeys: PersistentTimelineList<Pair<String, String>>? = null,
+    publishMode: TimelinePublishMode = TimelinePublishMode.FULL,
 ) {
+    val published = UniqueTimelineList.from(nextTimeline)
     publishedTimelineMayContainHiddenRows = mayContainHiddenRows
     publishedTimelineMayHaveRetentionExpiries = mayHaveRetentionExpiries
-    timeline = nextTimeline
+    publishedTimelineAnchorKeys =
+        anchorKeys
+            ?: PersistentTimelineList.from(published.map { it.presentationId to it.record.messageIdHex })
+    lastTimelinePublishMode = publishMode
+    timeline = published
 }
 
 /** Validates post-commit invariants and returns ordered new tail items, or null to fall back. */

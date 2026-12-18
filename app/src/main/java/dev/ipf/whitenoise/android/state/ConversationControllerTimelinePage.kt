@@ -354,62 +354,31 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
     return hydrated
 }
 
-private fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
+internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
     assertMainThread { "applyHydratedTimelineMarkdown" }
-    val hydratedIds = linkedSetOf<String>()
+    val baseSnapshot = cachedWindowIndexSnapshot?.takeIf { it.revision == timelineIndexRevision.value }
+    val previousOrderSize = timelineOrder.size
+    val previousRecordCount = timelineRecords.size
+    val hydratedById = linkedMapOf<String, TimelineMessageRecordFfi>()
     records.forEach { hydrated ->
         val document = hydrated.contentTokens.takeIf { it.blocks.isNotEmpty() } ?: return@forEach
         val current = timelineRecords[hydrated.messageIdHex] ?: return@forEach
         if (!needsTimelineMarkdownHydration(current) || current.plaintext != hydrated.plaintext) {
             return@forEach
         }
-        upsertProjectedRecord(current.withMarkdownTokens(document))
-        hydratedIds += hydrated.messageIdHex
+        val updated = current.withMarkdownTokens(document)
+        upsertProjectedRecord(updated)
+        hydratedById[hydrated.messageIdHex] = updated
     }
-    if (hydratedIds.isEmpty()) return
-    if (!tryPublishHydratedRowsInPlace(hydratedIds)) {
+    if (hydratedById.isEmpty()) return
+    if (timelineOrder.size == previousOrderSize && timelineRecords.size == previousRecordCount) {
+        advanceCachedIndexSnapshot(baseSnapshot, hydratedById, emptyMap())
+    } else {
+        cachedWindowIndexSnapshot = null
+    }
+    if (!tryPublishHydratedRowsInPlace(hydratedById.keys, previousOrderSize, previousRecordCount)) {
         publishTimelineFromIndexes()
     }
-}
-
-/** Replaces already-published rows in place after Markdown hydration, or returns false to fall back. */
-private fun ConversationController.tryPublishHydratedRowsInPlace(updatedRowIds: Set<String>): Boolean {
-    val canUpdate =
-        updatedRowIds.isNotEmpty() &&
-            hasSteadyAuthoritativeTailState() &&
-            appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
-    val replacements =
-        if (canUpdate) {
-            updatedRowIds.associateWith { id -> timelineItemsById["msg:$id"] }.takeIf { map ->
-                map.values.all { it != null }
-            }
-        } else {
-            null
-        }
-    val nextTimeline =
-        replacements?.let { byId ->
-            val copy = ArrayList<TimelineMessage>(timeline)
-            var matched = 0
-            var orderValid = true
-            var index = copy.lastIndex
-            while (index >= 0 && matched < byId.size && orderValid) {
-                val replacement = byId[copy[index].record.messageIdHex]
-                if (replacement != null) {
-                    orderValid = copy[index].authoritativeOrder == replacement.authoritativeOrder
-                    copy[index] = replacement
-                    matched += 1
-                }
-                index -= 1
-            }
-            copy.takeIf { orderValid && matched == byId.size }
-        }
-    if (nextTimeline == null) return false
-    publishTimelineSnapshot(
-        nextTimeline = nextTimeline,
-        mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
-        mayHaveRetentionExpiries = false,
-    )
-    return true
 }
 
 internal fun ConversationController.aggregateTimelineEdits(): Map<String, EditState> =

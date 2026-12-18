@@ -111,18 +111,12 @@ private suspend fun ConversationController.awaitForegroundDisappearingSweepSched
 internal fun ConversationController.foregroundSweepExpiryRows(): List<DisappearingMessageSweep.LocalExpiryRow> {
     if (!hasAnyLocalExpiryDeadline()) return emptyList()
     val projected = loadedProjectedRows()
-    val (candidates, messageOrder) =
-        if (optimisticMessages.values.none(::hasLocalExpiryDeadline) && projected.none(::hasLocalExpiryDeadline)) {
-            // No row can resolve an expiry, so skip the display sort on this main-thread path.
-            (optimisticMessages.values + projected) to emptyMap()
-        } else {
-            val ordered = loadedTimelineMessagesInDisplayOrder()
-            val optimisticIds = optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
-            // Projected twins of optimistic rows lose the display position but keep their own deadline.
-            val twins = projected.filter { it.record.messageIdHex in optimisticIds }
-            (ordered + twins) to firstMessageOrder(ordered.map { it.record.messageIdHex })
-        }
-    return candidates
+    val ordered = loadedTimelineMessagesInDisplayOrder()
+    val optimisticIds = optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
+    // Projected twins of optimistic rows lose the display position but keep their own deadline.
+    val twins = projected.filter { it.record.messageIdHex in optimisticIds }
+    val messageOrder = firstMessageOrder(ordered.map { it.record.messageIdHex })
+    return (ordered + twins)
         .filter { shouldApplyLocalDisappearingExpiry(it.record) }
         .map { localExpiryRow(it, messageOrder) }
 }

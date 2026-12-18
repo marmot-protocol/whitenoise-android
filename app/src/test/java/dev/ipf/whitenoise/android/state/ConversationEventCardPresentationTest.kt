@@ -4,6 +4,8 @@ import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.JvmTestMdkReferenceBackend
+import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferences
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.NOTE
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.READ_BLOCK_SECONDS
@@ -186,47 +188,79 @@ class ConversationEventCardPresentationTest {
     }
 
     /**
-     * A card-free row memoized by id skips rescanning while unchanged, but editing it to introduce
-     * a valid Nostr event reference invalidates the id entry and triggers parsing + cache warming.
+     * An already-installed edited row introducing a Nostr event reference (even when `shown` already
+     * holds the edited text from a newer installed window) still warms and re-warms after eviction,
+     * and candidate selection never invokes synchronous MDK reference decoding on Android's main thread.
      */
     @Test
-    fun editedCardFreeRowInvalidatesMemoAndWarmsEventCard() {
+    fun editedRowWarmsAndRewarmsAfterEvictionWithoutMainThreadSyncDecode() {
         val fixture = fixture {}
+        val delegate = JvmTestMdkReferenceBackend()
+        val mainViolations =
+            java.util.concurrent.atomic
+                .AtomicInteger(0)
         try {
-            val plain = timelineRecord(FIRST_ID, 1uL, plaintext = "plain text without references")
-            val shown = linkedMapOf(FIRST_ID to plain)
-            var installed = timelinePage(plain)
-            val owner =
-                ConversationEventCardPresentation(
-                    appState = fixture.appState,
-                    conversationAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
-                    currentScope = { scope },
-                    latestInstalledPage = { installed },
-                    shownRecords = { shown },
-                    initialPresentationReady = { true },
-                )
+            MdkReferenceDecoder.withBackendForTest({ ref, ctx ->
+                if (Thread.currentThread() === Looper.getMainLooper().thread) {
+                    mainViolations.incrementAndGet()
+                    throw AssertionError("decodeReference($ctx) invoked synchronously on Main thread")
+                }
+                delegate.decode(ref, ctx)
+            }) {
+                val plain = timelineRecord(FIRST_ID, 1uL, plaintext = "plain text without references")
+                val shown = linkedMapOf(FIRST_ID to plain)
+                var installed = timelinePage(plain)
+                val owner =
+                    ConversationEventCardPresentation(
+                        appState = fixture.appState,
+                        conversationAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                        currentScope = { scope },
+                        latestInstalledPage = { installed },
+                        shownRecords = { shown },
+                        initialPresentationReady = { true },
+                        eventCardSnapshots = NostrEventCardSnapshots(capacity = 1),
+                    )
 
-            fun warm(page: TimelinePageFfi): TimelinePageFfi {
-                installed = page
-                var result: TimelinePageFfi? = null
-                scope.launch { result = owner.warmLaterPageEventCards(page) }
-                fixture.awaitIdleCondition { result != null }
-                return checkNotNull(result)
+                fun warm(page: TimelinePageFfi): TimelinePageFfi {
+                    installed = page
+                    var result: TimelinePageFfi? = null
+                    scope.launch { result = owner.warmLaterPageEventCards(page) }
+                    fixture.awaitIdleCondition { result != null }
+                    return checkNotNull(result)
+                }
+
+                // Plain row does not parse or read cache.
+                assertSame(installed, warm(installed))
+                assertEquals(0, fixture.cardParses.get())
+                assertEquals(0, fixture.cacheReads.get())
+
+                // Simulate an unobserved commit installing the edited record directly into `shown`
+                // before candidate selection runs with matching incoming and shown text.
+                val editedWithCard = timelineRecord(FIRST_ID, 1uL, plaintext = "check nostr:$NOTE")
+                shown[FIRST_ID] = editedWithCard
+                val warmed = warm(timelinePage(editedWithCard))
+                val hydratedEdited = warmed.messages.single()
+                shown[FIRST_ID] = hydratedEdited
+                val noteRef =
+                    java.util.concurrent.CompletableFuture
+                        .supplyAsync { nostrEventReferences(hydratedEdited.contentTokens).single().reference.stableId }
+                        .join()
+                assertEquals(1, fixture.cardParses.get())
+                assertEquals(1, fixture.cacheReads.get())
+                assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
+
+                // Evict the capacity-1 snapshot cache with a second card, then revisit with a cold decoder cache.
+                val second = timelineRecord(SECOND_ID, 2uL, plaintext = "nostr:$SECOND_NOTE")
+                val warmedSecond = warm(timelinePage(second)).messages.single()
+                shown[SECOND_ID] = warmedSecond
+                assertFalse(owner.eventCardSnapshots.isKnown(noteRef))
+
+                MdkReferenceDecoder.clearCacheForTest()
+                warm(timelinePage(hydratedEdited))
+                assertEquals(3, fixture.cacheReads.get())
+                assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
+                assertEquals("zero synchronous Main-thread decodes allowed", 0, mainViolations.get())
             }
-
-            // First two passes record FIRST_ID as card-free without parsing or reading cache.
-            assertSame(installed, warm(installed))
-            assertSame(installed, warm(installed))
-            assertEquals(0, fixture.cardParses.get())
-            assertEquals(0, fixture.cacheReads.get())
-
-            // Editing FIRST_ID to introduce a valid Nostr note reference must bypass the id cache.
-            val editedWithCard = timelineRecord(FIRST_ID, 1uL, plaintext = "check nostr:$NOTE")
-            val warmed = warm(timelinePage(editedWithCard))
-            val noteRef = nostrEventReferences(warmed.messages.single().contentTokens).single().reference.stableId
-            assertEquals(1, fixture.cardParses.get())
-            assertEquals(1, fixture.cacheReads.get())
-            assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
         } finally {
             fixture.close()
         }

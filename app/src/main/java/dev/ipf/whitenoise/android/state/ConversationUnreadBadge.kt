@@ -181,18 +181,25 @@ private fun hasPreviousAnchor(
 
 /**
  * Returns the first index of [messageId] in [timeline] without allocating an iterator, or -1 when
- * [messageId] is null or absent. Preserves first-occurrence binding when duplicate ids exist.
+ * [messageId] is null or absent. Published [UniqueTimelineList] snapshots guarantee unique ids and
+ * scan from the live tail so recent read anchors resolve in O(delta); arbitrary lists scan forward
+ * to preserve first-occurrence binding when duplicate ids exist.
  */
 internal fun timelineIndexOfMessageId(
     timeline: List<TimelineMessage>,
     messageId: String?,
 ): Int {
+    var found = -1
     if (messageId != null) {
-        for (index in timeline.indices) {
-            if (timeline[index].record.messageIdHex == messageId) return index
+        val indices = if (timeline is UniqueTimelineList) timeline.lastIndex downTo 0 else timeline.indices
+        for (index in indices) {
+            if (timeline[index].record.messageIdHex == messageId) {
+                found = index
+                break
+            }
         }
     }
-    return -1
+    return found
 }
 
 /** Counts unread-eligible rows strictly after [anchorIdx] in [timeline] without allocating a slice. */

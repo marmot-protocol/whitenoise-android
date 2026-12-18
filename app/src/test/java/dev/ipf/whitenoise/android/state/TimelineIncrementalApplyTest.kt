@@ -1,14 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
+import dev.ipf.marmotkit.ConversationMessageReferencesFfi
+import dev.ipf.marmotkit.ConversationReactionFfi
+import dev.ipf.marmotkit.ConversationReactionsFfi
+import dev.ipf.marmotkit.HistoryImportSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
-import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeyView
-import dev.ipf.whitenoise.android.ui.conversation.timelinePresentationKeyView
+import dev.ipf.whitenoise.android.ui.conversation.reversedPresentationKeysFromAnchors
+import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import dev.ipf.whitenoise.android.ui.conversation.timelineRetentionExpiries
 import dev.ipf.whitenoise.android.ui.conversation.visibleConversationTimeline
 import kotlinx.coroutines.runBlocking
@@ -315,8 +319,8 @@ class TimelineIncrementalApplyTest {
     }
 
     /**
-     * Settled `timelinePresentationIds` after a confirmed send still allow O(delta) tail-append
-     * publication, and zero-deadline wakes short-circuit `foregroundSweepExpiryRows`.
+     * Settled `timelinePresentationIds` after a confirmed send still take the O(delta) tail-append
+     * publish branch, preserve row identity, and keep zero-deadline foreground sweeps empty.
      */
     @Test
     fun settledPresentationAliasKeepsTailAppendFastPathAndZeroDeadlineSweepEmpty() =
@@ -325,53 +329,217 @@ class TimelineIncrementalApplyTest {
             val second = hydratedRecord(hexId(2), 20uL, "later-arrival")
             withSeededController(listOf(first)) { controller ->
                 controller.timelinePresentationIds[first.messageIdHex] = "optimistic-alias-1"
+                controller.timelineItemsById.remove("msg:${first.messageIdHex}")
+                controller.upsertProjectedRecord(first)
+                controller.publishTimelineFromIndexes()
+                val firstRowBefore = controller.timeline.single()
+                assertEquals("optimistic-alias-1", firstRowBefore.presentationId)
+
                 controller.applyTimelinePage(
                     TimelinePageFfi(listOf(first, second), hasMoreBefore = false, hasMoreAfter = false),
                     replaceWindow = false,
                     updatePagination = true,
                 )
+                assertEquals(TimelinePublishMode.TAIL_APPEND, controller.lastTimelinePublishMode)
+                assertSame(firstRowBefore, controller.timeline[0])
                 assertEquals(
-                    listOf(first.messageIdHex, second.messageIdHex),
-                    controller.timeline.map { it.record.messageIdHex },
+                    listOf(
+                        "optimistic-alias-1" to first.messageIdHex,
+                        "msg:${second.messageIdHex}" to second.messageIdHex,
+                    ),
+                    controller.publishedTimelineAnchorKeys,
                 )
-                assertEquals("optimistic-alias-1", controller.timelinePresentationIds[first.messageIdHex])
                 assertTrue(controller.foregroundSweepExpiryRows().isEmpty())
                 assertFalse(controller.shouldRunForegroundSweepAfterWake(wakeSignalReceived = true))
             }
         }
 
     /**
-     * Metadata-only edits (such as an updated `TimelineEditSummaryFfi` with unchanged plaintext)
-     * trigger projection on `EXTEND` and match a full `REPLACE`.
+     * Metadata-only edits (such as updated edit summary or import provenance with unchanged
+     * plaintext) commit on `EXTEND` with exact timeline parity against a full `REPLACE`.
      */
     @Test
-    fun metadataOnlyEditTriggersProjectionOnExtend() {
-        val base = hydratedRecord(hexId(1), 10uL, "same text")
-        val edited =
-            base.copy(
-                edit =
-                    TimelineEditSummaryFfi(
-                        latestEditMessageIdHex = hexId(99),
-                        editedAt = 25uL,
-                        editCount = 2uL,
-                    ),
+    fun metadataOnlyEditAndImportMetadataMatchReplaceOnExtend() =
+        runBlocking {
+            val base = hydratedRecord(hexId(1), 10uL, "same text")
+            val importSource = HistoryImportSourceFfi("slot", "Mac")
+            val edited =
+                base.copy(
+                    edit =
+                        TimelineEditSummaryFfi(
+                            latestEditMessageIdHex = hexId(99),
+                            editedAt = 25uL,
+                            editCount = 2uL,
+                        ),
+                    importedFrom = importSource,
+                )
+            var extendedResult: TimelineMessage? = null
+            withSeededController(listOf(base)) { extendController ->
+                extendController.applyTimelinePage(
+                    TimelinePageFfi(listOf(edited), hasMoreBefore = false, hasMoreAfter = false),
+                    replaceWindow = false,
+                    updatePagination = true,
+                )
+                extendedResult = extendController.timeline.single()
+            }
+            var replacedResult: TimelineMessage? = null
+            withSeededController(listOf(base)) { replaceController ->
+                replaceController.applyTimelinePage(
+                    TimelinePageFfi(listOf(edited), hasMoreBefore = false, hasMoreAfter = false),
+                    replaceWindow = true,
+                    updatePagination = true,
+                )
+                replacedResult = replaceController.timeline.single()
+            }
+            assertEquals(replacedResult?.projected?.edit, extendedResult?.projected?.edit)
+            assertEquals(importSource, extendedResult?.projected?.importedFrom)
+            assertEquals(replacedResult?.projected?.importedFrom, extendedResult?.projected?.importedFrom)
+            assertEquals(replacedResult?.record, extendedResult?.record)
+        }
+
+    /**
+     * Markdown hydration falls back to full publication whenever `upsertProjectedRecord` removes an
+     * invalidated duplicate send, preventing a removed row from being republished.
+     */
+    @Test
+    fun markdownHydrationRemovesInvalidatedDuplicateAndFallsBackToFullPublish() =
+        runBlocking {
+            val valid =
+                timelineRecord(hexId(1), 10uL, "duplicate body").copy(
+                    direction = "sent",
+                    recipientConfirmed = false,
+                    invalidationStatus = null,
+                )
+            val invalidated =
+                timelineRecord(hexId(2), 20uL, "duplicate body").copy(
+                    direction = "sent",
+                    recipientConfirmed = false,
+                    invalidationStatus = "local_publish_failed",
+                )
+            withSeededController(listOf(valid, invalidated)) { controller ->
+                assertEquals(
+                    listOf(valid.messageIdHex, invalidated.messageIdHex),
+                    controller.timeline.map { it.record.messageIdHex },
+                )
+                val hydratedValid = hydratedRecord(valid.messageIdHex, 10uL, "duplicate body")
+                controller.applyHydratedTimelineMarkdown(listOf(hydratedValid))
+
+                assertEquals(TimelinePublishMode.FULL, controller.lastTimelinePublishMode)
+                assertEquals(
+                    listOf(valid.messageIdHex),
+                    controller.timeline.map { it.record.messageIdHex },
+                )
+                assertEquals(controller.timelineOrder.size, controller.timeline.size)
+            }
+        }
+
+    /**
+     * Steady-state Markdown hydration replaces only the hydrated row via structural sharing,
+     * preserving unchanged row instances and detached anchor keys.
+     */
+    @Test
+    fun markdownHydrationReplacesRowInPlaceViaStructuralSharing() =
+        runBlocking {
+            val first = hydratedRecord(hexId(1), 10uL, "already hydrated")
+            val second = timelineRecord(hexId(2), 20uL, "needs hydration")
+            withSeededController(listOf(first, second)) { controller ->
+                val row0Before = controller.timeline[0]
+                val anchorsBefore = controller.publishedTimelineAnchorKeys
+                val hydratedSecond = hydratedRecord(second.messageIdHex, 20uL, "needs hydration")
+
+                controller.applyHydratedTimelineMarkdown(listOf(hydratedSecond))
+
+                assertEquals(TimelinePublishMode.HYDRATED_IN_PLACE, controller.lastTimelinePublishMode)
+                assertSame(row0Before, controller.timeline[0])
+                assertSame(anchorsBefore, controller.publishedTimelineAnchorKeys)
+                assertTrue(
+                    controller.timeline[1]
+                        .projected
+                        ?.contentTokens
+                        ?.blocks
+                        ?.isNotEmpty() == true,
+                )
+            }
+        }
+
+    /**
+     * `PersistentTimelineList` and `PersistentOverlayMap` preserve exact semantics across chunk
+     * boundaries, structural replacements, and off-main overlay compaction.
+     */
+    @Test
+    fun persistentTimelineListAndOverlayMapHandleBoundariesAndCompaction() {
+        var list = PersistentTimelineList.empty<Int>()
+        for (i in 0 until 1030) {
+            list = list.append(i)
+        }
+        assertEquals(1030, list.size)
+        for (i in 0 until 1030) {
+            assertEquals(i, list[i])
+        }
+        val replaced = list.withReplaced(0, -1).withReplaced(32, -32).withReplaced(1024, -1024)
+        assertEquals(-1, replaced[0])
+        assertEquals(-32, replaced[32])
+        assertEquals(-1024, replaced[1024])
+        assertEquals(0, list[0])
+        assertEquals(32, list[32])
+        assertEquals(1024, list[1024])
+        assertEquals((0 until 1030).toList(), PersistentTimelineList.from((0 until 1030).toList()))
+
+        val base = (0 until 50).associate { "k$it" to it }
+        var map = PersistentOverlayMap.copyOf(base)
+        for (i in 50 until 76) {
+            map = map.withPutAll(mapOf("k$i" to i))
+        }
+        assertTrue(map.needsCompaction)
+        assertEquals(76, map.size)
+        assertEquals(75, map["k75"])
+        val compacted = map.compact()
+        assertFalse(compacted.needsCompaction)
+        assertEquals(76, compacted.size)
+        assertEquals(map.entries.associate { it.key to it.value }, compacted.entries.associate { it.key to it.value })
+    }
+
+    /**
+     * `prepareWindowFrameDelta` isolates changed reaction tallies, mention classifications, and
+     * reactors off the main thread so unchanged rows are untouched on steady-state arrivals.
+     */
+    @Test
+    fun prepareWindowFrameDeltaIsolatesChangedEntriesOnly() {
+        val emptyReaction = ConversationReactionsFfi(0uL, 0uL, emptyList(), 0uL)
+        val likedReaction =
+            ConversationReactionsFfi(
+                1uL,
+                1uL,
+                listOf(ConversationReactionFfi("👍", 1uL, listOf("reactor-1"), false, null)),
+                0uL,
             )
-        val snapshot =
-            currentWindowApplySnapshot(
-                heldRecords = listOf(base),
-                pendingProjectionIds = emptySet(),
-                heldOrder = mapOf(base.messageIdHex to 1uL),
+
+        fun ref(
+            id: String,
+            reactions: ConversationReactionsFfi,
+            mentionsViewer: Boolean,
+        ) = ConversationMessageReferencesFfi(
+            messageIdHex = id,
+            sender = "sender",
+            replyAuthor = null,
+            mentions = emptyList(),
+            mentionsTruncated = false,
+            mentionsViewer = mentionsViewer,
+            replyMentions = emptyList(),
+            replyMentionsTruncated = false,
+            system = null,
+            reactions = reactions,
+        )
+        val prevRefs = mapOf(hexId(1) to ref(hexId(1), emptyReaction, false))
+        val nextRefs =
+            mapOf(
+                hexId(1) to ref(hexId(1), emptyReaction, false),
+                hexId(2) to ref(hexId(2), likedReaction, true),
             )
-        val prepared =
-            prepareWindowApply(
-                page = TimelinePageFfi(listOf(edited), hasMoreBefore = false, hasMoreAfter = false),
-                snapshot = snapshot,
-                replaceWindow = false,
-            )
-        assertEquals(WindowApplyMode.EXTEND, prepared.mode)
-        assertEquals(setOf(base.messageIdHex), prepared.projectedRowIds)
-        val projectedRow = prepared.rowsNeedingProjection.single()
-        assertEquals(2uL, projectedRow.record.edit?.editCount)
+        val delta = prepareWindowReferenceDelta(prevRefs, nextRefs)
+        assertEquals(setOf(hexId(2)), delta.reactionReferenceChanges)
+        assertEquals(mapOf(hexId(2) to true), delta.changedMentionsViewer)
+        assertEquals(listOf("reactor-1"), delta.newReactors)
     }
 
     /**
@@ -423,10 +591,23 @@ class TimelineIncrementalApplyTest {
         val rows = listOf(plain, expiring, editRow)
         val clean = listOf(plain, expiring)
 
+        val publishedAnchors =
+            PersistentTimelineList.from(clean.map { it.presentationId to it.record.messageIdHex })
+
         assertSame(clean, visibleConversationTimeline(clean, mayContainHiddenRows = false))
         assertEquals(clean, visibleConversationTimeline(rows, mayContainHiddenRows = true))
-        assertEquals(clean.map { it.presentationId }, timelinePresentationKeyView(clean))
-        assertEquals(clean.map { it.presentationId to it.record.messageIdHex }, timelineAnchorKeyView(clean))
+        assertSame(
+            publishedAnchors,
+            timelineAnchorKeys(clean, publishedAnchors, mayContainHiddenRows = false),
+        )
+        assertEquals(
+            clean.map { it.presentationId to it.record.messageIdHex },
+            timelineAnchorKeys(clean, emptyList(), mayContainHiddenRows = true),
+        )
+        assertEquals(
+            clean.asReversed().map { it.presentationId },
+            reversedPresentationKeysFromAnchors(publishedAnchors),
+        )
         assertEquals(emptyList<ULong>(), timelineRetentionExpiries(listOf(plain), mayHaveExpiries = false))
         assertEquals(listOf(999uL), timelineRetentionExpiries(clean, mayHaveExpiries = true))
     }

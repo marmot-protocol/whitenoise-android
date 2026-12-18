@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
 
 /**
  * Returns the transcript-visible rows of [timeline], reusing [timeline] directly in O(1) when the
@@ -16,32 +20,56 @@ internal fun visibleConversationTimeline(
         timeline.filter(::conversationTimelineRowVisible)
     }
 
-/** Zero-copy [List] view of [TimelineMessage.presentationId] for the reading scroll indicator. */
-internal fun timelinePresentationKeyView(rows: List<TimelineMessage>): List<String> =
-    if (rows.isEmpty()) {
+/**
+ * Returns detached `(presentationId, messageIdHex)` anchor keys without retaining [TimelineMessage]
+ * bodies. Reuses [controller]'s structurally shared [ConversationController.publishedTimelineAnchorKeys]
+ * in O(1) when no rows were filtered out.
+ */
+internal fun timelineAnchorKeys(
+    rows: List<TimelineMessage>,
+    controller: ConversationController,
+): List<Pair<String, String>> =
+    timelineAnchorKeys(
+        rows = rows,
+        publishedAnchorKeys = controller.publishedTimelineAnchorKeys,
+        mayContainHiddenRows = controller.timelineMayContainHiddenRows,
+    )
+
+/**
+ * Returns detached `(presentationId, messageIdHex)` anchor keys without retaining [TimelineMessage]
+ * bodies. Reuses [publishedAnchorKeys] in O(1) when no rows were filtered out.
+ */
+internal fun timelineAnchorKeys(
+    rows: List<TimelineMessage>,
+    publishedAnchorKeys: List<Pair<String, String>>,
+    mayContainHiddenRows: Boolean,
+): List<Pair<String, String>> =
+    if (!mayContainHiddenRows && publishedAnchorKeys.size == rows.size) {
+        publishedAnchorKeys
+    } else if (rows.isEmpty()) {
+        emptyList()
+    } else {
+        rows.map { it.presentationId to it.record.messageIdHex }
+    }
+
+/** Remembers the newest-first presentation-id scroll-indicator view derived from [anchorKeys]. */
+@Composable
+internal fun rememberTimelineScrollIndicatorKeys(anchorKeys: List<Pair<String, String>>): List<String> =
+    remember(anchorKeys) { reversedPresentationKeysFromAnchors(anchorKeys) }
+
+/**
+ * Zero-copy newest-first [List] view of presentation ids derived from detached [anchorKeys],
+ * holding no reference to [TimelineMessage] bodies.
+ */
+internal fun reversedPresentationKeysFromAnchors(anchorKeys: List<Pair<String, String>>): List<String> =
+    if (anchorKeys.isEmpty()) {
         emptyList()
     } else {
         object : AbstractList<String>(), RandomAccess {
-            override val size: Int get() = rows.size
+            override val size: Int get() = anchorKeys.size
 
-            /** Returns the presentation id for the row at [index]. */
-            override fun get(index: Int): String = rows[index].presentationId
-        }
-    }
-
-/** Zero-copy [List] view of `(presentationId, messageIdHex)` anchor keys for viewport structure checks. */
-internal fun timelineAnchorKeyView(rows: List<TimelineMessage>): List<Pair<String, String>> =
-    if (rows.isEmpty()) {
-        emptyList()
-    } else {
-        object : AbstractList<Pair<String, String>>(), RandomAccess {
-            override val size: Int get() = rows.size
-
-            /** Returns the `(presentationId, messageIdHex)` anchor key pair for the row at [index]. */
-            override fun get(index: Int): Pair<String, String> {
-                val row = rows[index]
-                return row.presentationId to row.record.messageIdHex
-            }
+            /** Returns the newest-first presentation id at [index]. */
+            override fun get(index: Int): String = anchorKeys[anchorKeys.size - 1 - index].first
         }
     }
 

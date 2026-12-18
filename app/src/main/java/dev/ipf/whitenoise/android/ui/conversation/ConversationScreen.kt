@@ -450,15 +450,14 @@ internal fun ConversationScreen(
         onDispose { ConversationTranscriptDrawProbe.retire(controller) }
     }
 
-    // The transcript renders as a reversed lazy column so the newest message is
-    // the list's own layout origin. That keeps the bottom edge pinned while the
-    // keyboard resizes the viewport, with no compensating scroll writes. The
-    // chronological list stays authoritative everywhere else, so this is a view
-    // over it rather than a second copy.
+    // Reversed view so the newest message stays pinned to the bottom edge while the keyboard resizes.
     val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
     val collectionTimeline = rememberAttachmentCollectionTimeline(controller, renderedTimeline)
-    val scrollIndicatorKeys =
-        remember(renderedTimelineNewestFirst) { timelinePresentationKeyView(renderedTimelineNewestFirst) }
+    val renderedTimelineAnchorKeys =
+        remember(renderedTimeline, controller.publishedTimelineAnchorKeys) {
+            timelineAnchorKeys(renderedTimeline, controller)
+        }
+    val scrollIndicatorKeys = rememberTimelineScrollIndicatorKeys(renderedTimelineAnchorKeys)
     val navigationState =
         rememberConversationNavigationState(
             controller = controller,
@@ -647,8 +646,6 @@ internal fun ConversationScreen(
             appState = appState,
             myAccountId = conversationSelfAccountIdHex,
         )
-    val renderedTimelineAnchorKeys =
-        remember(renderedTimeline) { timelineAnchorKeyView(renderedTimeline) }
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {

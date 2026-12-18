@@ -39,11 +39,6 @@ internal class ConversationEventCardPresentation(
     private val initialPresentationReady: () -> Boolean,
     val eventCardSnapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
 ) {
-    // Main-thread set of retained message ids verified to name no event-card references.
-    // Never duplicates decrypted plaintext; hits require an unchanged non-deleted row in `shown`.
-    // Card-bearing rows are never memoized here because `eventCardSnapshots` and reference caches can evict.
-    private val verifiedCardFreeIds = HashSet<String>()
-
     /**
      * Holds the first page for its cached event cards (#2238) and records how long the read took, so a device run
      * can measure the cold encrypted-cache open. The line carries only a duration and a reference count.
@@ -143,72 +138,76 @@ internal class ConversationEventCardPresentation(
         page: TimelinePageFfi,
         read: Set<Pair<String, String>>,
         anchorMessageId: String?,
-    ): LaterPageCardCandidates =
-        withContext(Dispatchers.Main.immediate) {
-            val window = latestInstalledPage() ?: page
-            val candidates =
+    ): LaterPageCardCandidates {
+        val (window, ready, shown) =
+            withContext(Dispatchers.Main.immediate) {
+                val installed = latestInstalledPage() ?: page
                 if (!initialPresentationReady()) {
-                    emptyList()
+                    Triple(installed, false, emptyMap())
                 } else {
-                    val shown = shownRecords()
-                    if (shown.isEmpty()) {
-                        verifiedCardFreeIds.clear()
-                    } else if (verifiedCardFreeIds.size > shown.size) {
-                        verifiedCardFreeIds.retainAll(shown.keys)
-                    }
-                    window.messages.filter { record ->
-                        isLaterPageCardCandidate(record, shown, read)
-                    }
+                    val currentShown = shownRecords()
+                    val immutableShown: Map<String, TimelineMessageRecordFfi> =
+                        if (currentShown is PersistentOverlayMap<*, *>) {
+                            currentShown
+                        } else {
+                            HashMap(currentShown)
+                        }
+                    Triple(installed, true, immutableShown)
+                }
+            }
+        if (!ready) return LaterPageCardCandidates(window, emptyList(), NEWEST_FIRST)
+        return withContext(Dispatchers.Default) {
+            val candidates =
+                window.messages.filter { record ->
+                    isLaterPageCardCandidate(record, shown, read)
                 }
             if (candidates.isEmpty()) return@withContext LaterPageCardCandidates(window, emptyList(), NEWEST_FIRST)
             val anchor = anchorMessageId?.let { id -> window.messages.firstOrNull { it.messageIdHex == id } }
-            val order = anchor?.let { nearestTo(it.timelineAt, it.timelineAt) } ?: nearestToShownRows()
+            val order = anchor?.let { nearestTo(it.timelineAt, it.timelineAt) } ?: nearestToShownRows(shown)
             LaterPageCardCandidates(window, candidates, order)
         }
+    }
 
     /**
-     * True when [record] still needs a later-page event-card read. Only retained non-deleted rows
-     * naming no event-card references are memoized by id in [verifiedCardFreeIds] (never storing
-     * plaintext); card-bearing rows always recheck decoder and [eventCardSnapshots] presence so
-     * cache eviction cannot leave a retained row unwarmed.
+     * True when [record] still needs a later-page event-card read. Runs off the main thread over
+     * an immutable snapshot of shown rows, never caching plaintext or skipping edited records, and
+     * rechecking decoder and [eventCardSnapshots] presence so cache eviction always re-warms.
      */
     private fun isLaterPageCardCandidate(
         record: TimelineMessageRecordFfi,
         shown: Map<String, TimelineMessageRecordFfi>,
         read: Set<Pair<String, String>>,
-    ): Boolean {
-        val id = record.messageIdHex
-        val plaintext = record.plaintext
-        val shownMatch = shown[id]?.takeIf { !it.deleted && it.plaintext == plaintext }
-        return when {
-            shownMatch != null && id in verifiedCardFreeIds -> false
-            !mayRenderNostrEventCard(record) -> {
-                if (shownMatch != null) verifiedCardFreeIds.add(id) else verifiedCardFreeIds.remove(id)
-                false
-            }
+    ): Boolean =
+        when {
+            !mayRenderNostrEventCard(record) -> false
+            (record.messageIdHex to record.plaintext) in read -> false
             else -> {
-                verifiedCardFreeIds.remove(id)
-                if ((id to plaintext) in read) {
-                    false
-                } else {
-                    shownMatch == null ||
-                        hasUncachedNostrEventReference(shownMatch.contentTokens) ||
-                        nostrEventReferencesCached(shownMatch.contentTokens)
-                            .take(MAX_CARDS_PER_MESSAGE)
-                            .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
-                }
+                val shownMatch =
+                    shown[record.messageIdHex]?.takeIf { !it.deleted && it.plaintext == record.plaintext }
+                shownMatch == null ||
+                    needsTimelineMarkdownHydration(shownMatch) ||
+                    hasUncachedNostrEventReference(shownMatch.contentTokens) ||
+                    nostrEventReferencesCached(shownMatch.contentTokens)
+                        .take(MAX_CARDS_PER_MESSAGE)
+                        .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
             }
         }
-    }
 
     /**
      * Orders rows by their distance in time from the rows on screen, then newest first: an older page's newest rows and
      * a newer page's oldest rows border the reader's view. With nothing on screen it is simply newest first.
      */
-    private fun nearestToShownRows(): Comparator<TimelineMessageRecordFfi> {
-        val shown = shownRecords().values
-        if (shown.isEmpty()) return NEWEST_FIRST
-        return nearestTo(shown.minOf { it.timelineAt }, shown.maxOf { it.timelineAt })
+    private fun nearestToShownRows(shown: Map<String, TimelineMessageRecordFfi>): Comparator<TimelineMessageRecordFfi> {
+        val values = shown.values
+        if (values.isEmpty()) return NEWEST_FIRST
+        var oldest = ULong.MAX_VALUE
+        var newest = 0uL
+        for (record in values) {
+            val at = record.timelineAt
+            if (at < oldest) oldest = at
+            if (at > newest) newest = at
+        }
+        return nearestTo(oldest, newest)
     }
 
     /** Orders rows by their distance in time from the range [oldest]..[newest], then newest first. */

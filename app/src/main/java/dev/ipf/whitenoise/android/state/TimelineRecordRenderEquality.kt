@@ -44,12 +44,15 @@ private fun timelineRecordBodyEqual(
         a.poll == b.poll &&
         a.sticker == b.sticker
 
-/**
- * Compares projection-relevant status, edit, thread, agent, and retention metadata.
- * `importedFrom` and `historyImportProvenance` are left out because no bubble shows them yet;
- * add them here when one does.
- */
+/** Compares projection-relevant status, edit, thread, agent, import, and retention metadata. */
 private fun timelineRecordMetadataEqual(
+    a: TimelineMessageRecordFfi,
+    b: TimelineMessageRecordFfi,
+): Boolean =
+    timelineRecordStatusAndRetentionEqual(a, b) &&
+        timelineRecordAnnotationsEqual(a, b)
+
+private fun timelineRecordStatusAndRetentionEqual(
     a: TimelineMessageRecordFfi,
     b: TimelineMessageRecordFfi,
 ): Boolean =
@@ -59,13 +62,20 @@ private fun timelineRecordMetadataEqual(
         a.invalidationStatus == b.invalidationStatus &&
         a.retentionSeconds == b.retentionSeconds &&
         a.retentionExpiresAt == b.retentionExpiresAt &&
-        a.reactions == b.reactions &&
-        a.edit == b.edit &&
+        a.reactions == b.reactions
+
+private fun timelineRecordAnnotationsEqual(
+    a: TimelineMessageRecordFfi,
+    b: TimelineMessageRecordFfi,
+): Boolean =
+    a.edit == b.edit &&
         a.agentItem == b.agentItem &&
         a.agentItemFirstEventMissing == b.agentItemFirstEventMissing &&
         a.thread == b.thread &&
         a.groupSystem == b.groupSystem &&
-        a.hasReports == b.hasReports
+        a.hasReports == b.hasReports &&
+        a.importedFrom == b.importedFrom &&
+        a.historyImportProvenance == b.historyImportProvenance
 
 /** Compares parsed Markdown while preserving byte-array content semantics for blank-line metadata. */
 private fun markdownDocumentsRenderEqual(

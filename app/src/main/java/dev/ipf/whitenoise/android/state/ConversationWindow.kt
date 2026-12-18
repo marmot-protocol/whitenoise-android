@@ -117,6 +117,21 @@ internal class ConversationWindowState {
         frame?.references?.get(messageIdHex)?.mentionsViewer
             ?: retainedMentionsViewer[messageIdHex]
 
+    /** Installs a newer frame incrementally using a precomputed delta, avoiding O(N) scans on Main. */
+    fun installDelta(
+        frame: ConversationWindowFrame,
+        changedMentionsViewer: Map<String, Boolean>,
+        retainedMessageIds: Set<String>?,
+    ) {
+        if (changedMentionsViewer.isNotEmpty()) {
+            retainedMentionsViewer.putAll(changedMentionsViewer)
+        }
+        if (retainedMessageIds != null) {
+            retainedMentionsViewer.keys.retainAll { it in retainedMessageIds || it in frame.references }
+        }
+        this.frame = frame
+    }
+
     /** Installs a newer frame and retains mention classifications for rows still held in the timeline. */
     fun install(
         frame: ConversationWindowFrame,
@@ -492,14 +507,33 @@ internal fun reactionTalliesForWindow(
  * Returns the messages whose reaction references changed against the frame installed before, so the
  * caller can recompute exactly those tallies; empty when there is no frame to install.
  */
-internal fun ConversationController.installWindowFrame(frame: ConversationWindowFrame?): Set<String> {
-    if (frame == null) return emptySet()
-    val reactionChanges = window.reactionReferenceChanges(frame)
-    window.install(frame, retainedMessageIds = timelineRecords.keys)
-    val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
-    if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
-    return reactionChanges
-}
+internal fun ConversationController.installWindowFrame(
+    frame: ConversationWindowFrame?,
+    previousFrame: ConversationWindowFrame? = null,
+    preparedDelta: PreparedWindowFrameDelta? = null,
+    pruneRetained: Boolean = true,
+): Set<String> =
+    when {
+        frame == null -> emptySet()
+        preparedDelta != null && window.frame === previousFrame -> {
+            window.installDelta(
+                frame = frame,
+                changedMentionsViewer = preparedDelta.changedMentionsViewer,
+                retainedMessageIds = if (pruneRetained) timelineRecords.keys else null,
+            )
+            if (preparedDelta.newReactors.isNotEmpty()) {
+                appState.requestProfiles(preparedDelta.newReactors)
+            }
+            preparedDelta.reactionReferenceChanges
+        }
+        else -> {
+            val reactionChanges = window.reactionReferenceChanges(frame)
+            window.install(frame, retainedMessageIds = timelineRecords.keys)
+            val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
+            if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
+            reactionChanges
+        }
+    }
 
 /** Wakes retained screen observers after the first authoritative page of this subscription is installed. */
 internal fun ConversationController.publishReadyTimelineSubscription(handle: ConversationTimelineSubscriptionHandle) {
