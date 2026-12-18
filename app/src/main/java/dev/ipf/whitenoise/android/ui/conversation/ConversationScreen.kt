@@ -1001,9 +1001,7 @@ internal fun ConversationScreen(
     // installed rather than to chat.id.
     val composerFocus = remember(chat.id) { FocusRequester() }
     val composerFocusedState = remember(chat.id) { mutableStateOf(false) }
-    var composerFocused by composerFocusedState
     val composerDismissInProgressState = remember(chat.id) { mutableStateOf(false) }
-    var composerDismissInProgress by composerDismissInProgressState
     val imeTransitionBookmarkState = remember(chat.id) { mutableStateOf<ConversationScrollBookmark?>(null) }
     val suppressNextImeOpenReanchor = remember(chat.id) { AtomicBoolean(false) }
     val focusManager = LocalFocusManager.current
@@ -1499,53 +1497,27 @@ internal fun ConversationScreen(
             onStateChange = ::updateConversationSearch,
         )
 
-        fun currentBackAction() =
-            conversationBackAction(
-                textSelectionActive = textSelectionMessageId != null,
-                messageSelectionActive = selectionMode,
-                searchOpen = navigationState.searchOpen,
-                composerFocused = composerFocused,
-                imeIsOpen = imeIsOpen,
-                composerDismissInProgress = composerDismissInProgress,
-            )
-
-        BackHandler(
-            enabled =
-                !transcriptRoutedAway &&
-                    !conversationSearchState.filterSheetOpen &&
-                    (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP),
-        ) {
-            scrollCoordinator.cancelForegroundRestoreForUserIntent()
-            dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
-                dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
-            )
-            when (currentBackAction()) {
-                ConversationBackAction.CLEAR_TEXT_SELECTION -> clearTextSelection()
-                ConversationBackAction.CLEAR_MESSAGE_SELECTION -> {
-                    openActionMenuId = null
-                    selectedMessages.clear()
-                }
-                ConversationBackAction.CLOSE_SEARCH -> messageNavigator.closeSearch()
-                ConversationBackAction.DISMISS_COMPOSER -> {
-                    composerDismissInProgress = true
-                    keyboardController?.hide()
-                }
-                ConversationBackAction.NAVIGATE_UP -> exitConversation()
-            }
-        }
-
-        // Explicit Back must let the IME finish releasing its inset before focus
-        // is cleared. Clearing focus while the closing animation still owns a
-        // non-zero inset can detach the text input before the final zero-inset
-        // dispatch, leaving the Scaffold measured against the old keyboard height.
-        // A voice/dictation handoff never sets composerDismissInProgress, so its
-        // temporary inset collapse continues to preserve focus and selection.
-        LaunchedEffect(imeIsOpen, composerDismissInProgress) {
-            if (!imeIsOpen && composerDismissInProgress) {
-                focusManager.clearFocus(force = true)
-                composerDismissInProgress = false
-            }
-        }
+        ConversationBackHandler(
+            transcriptRoutedAway = transcriptRoutedAway,
+            filterSheetOpen = conversationSearchState.filterSheetOpen,
+            systemBackClosesConversation = systemBackClosesConversation,
+            textSelectionActive = textSelectionMessageId != null,
+            messageSelectionActive = selectionMode,
+            navigationState = navigationState,
+            composerFocusedState = composerFocusedState,
+            imeIsOpenState = imeIsOpenState,
+            composerDismissInProgressState = composerDismissInProgressState,
+            scrollCoordinator = scrollCoordinator,
+            focusManager = focusManager,
+            keyboardController = keyboardController,
+            clearTextSelection = ::clearTextSelection,
+            clearMessageSelection = {
+                openActionMenuId = null
+                selectedMessages.clear()
+            },
+            closeSearch = messageNavigator::closeSearch,
+            exitConversation = exitConversation,
+        )
 
         // Auto-focus the field on open; clear transient highlight on close.
         LaunchedEffect(navigationState.searchOpen) {
@@ -1641,7 +1613,7 @@ internal fun ConversationScreen(
             listState = listState,
             timelineViewport = timelineViewport,
             bottomChromeHeightObserver = bottomChromeHeightObserver,
-            composerFocused = composerFocused,
+            composerFocused = composerFocusedState.value,
             suppressComposerFocusRestore = { menuIme.policy.resumeRestoreCancelled },
             searchOpen = navigationState.searchOpen,
             hasActiveEditOrReplySession = controller.editingMessageId != null || controller.replyingTo != null,
