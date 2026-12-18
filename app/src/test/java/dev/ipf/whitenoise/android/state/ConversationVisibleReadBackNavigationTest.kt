@@ -4,10 +4,12 @@ import androidx.compose.runtime.MutableIntState
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleReadTestSupport() {
+    /** Backing out mid-read clears the chat list immediately while letting the native commit finish. */
     @Test
     fun backingOutWhileMarkReadIsInFlightClearsChatListImmediatelyAndCompletesNativeCommit() =
         runBlocking {
@@ -90,6 +93,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** A genuine native mark-read failure after Back retires the overlay and restores unread state. */
     @Test
     fun genuineMarkReadFailureAfterBackRollsBackOptimisticChatListReadState() =
         runBlocking {
@@ -143,6 +147,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Newer messages arriving mid-flight remain unread despite an older in-flight read overlay. */
     @Test
     fun newerIncomingMessageAndPartialReadAreNeverHiddenByOptimisticReadOverlay() =
         runBlocking {
@@ -212,6 +217,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Explicit Mark unread waits for an in-flight visible read so MDK persists manual unread last. */
     @Test
     fun explicitMarkUnreadWaitsForInFlightVisibleReadSoMdkPersistsManualUnreadLast() =
         runBlocking {
@@ -248,7 +254,13 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
                 assertFalse(chats.items.single().hasUnread)
 
                 // User taps Mark unread while the earlier Back-navigated read is still in flight.
-                val markUnreadJob = launch { assertTrue(chats.markUnread(chats.items.single())) }
+                val markUnreadJob =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        assertTrue(chats.markUnread(chats.items.single()))
+                    }
+                yield()
+                assertTrue(callOrder.isEmpty())
+                assertFalse(markUnreadJob.isCompleted)
                 release.countDown()
                 markUnreadJob.join()
                 awaitOptimisticReadsSettled(fixture.appState)
@@ -269,6 +281,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Reading an older message below the latest tail does not zero the unread count while in flight. */
     @Test
     fun partialReadBelowLatestMessageDoesNotZeroUnreadCountWhileInFlight() =
         runBlocking {
@@ -319,6 +332,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Runtime generation replacement fences both the optimistic overlay and late read fold. */
     @Test
     fun runtimeGenerationReplacementFencesOptimisticOverlayAndLateReadFold() =
         runBlocking {
@@ -374,6 +388,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Switching accounts isolates both the optimistic overlay and late read fold on shared groups. */
     @Test
     fun accountSwitchIsolatesOptimisticOverlayAndLateReadFold() =
         runBlocking {
@@ -436,6 +451,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Late mark-read completion does not reinsert a chat evicted or removed from the chat list. */
     @Test
     fun evictedOrRemovedChatIsNotReinsertedWhenLateMarkReadCompletes() =
         runBlocking {
@@ -481,6 +497,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             }
         }
 
+    /** Builds an unread chat-list row whose latest message matches [MESSAGE_ID]. */
     private fun unreadTailRow(unreadCount: ULong) =
         notificationChatListRow().copy(
             unreadCount = unreadCount,
@@ -491,6 +508,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             lastReadTimelineAt = 1uL,
         )
 
+    /** Simulates runtime replacement by incrementing [WhiteNoiseAppState.runtimeGeneration]. */
     private fun advanceRuntimeGeneration(state: WhiteNoiseAppState) {
         val field =
             WhiteNoiseAppState::class.java
@@ -499,6 +517,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
         (field.get(state) as MutableIntState).intValue++
     }
 
+    /** Polls until every detached optimistic read intent on [state] has retired. */
     private suspend fun awaitOptimisticReadsSettled(state: WhiteNoiseAppState) {
         withTimeout(5_000L) {
             while (state.attachedChatList.optimisticReads.hasActiveIntents()) {

@@ -138,7 +138,7 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
                                 appState.runtimeGeneration == runtimeGeneration &&
                                     (capturedRuntime == null || this === capturedRuntime)
                             if (runtimeCurrent) {
-                                markTimelineMessageRead(account, group.groupIdHex, trimmed)
+                                AdmittedChatListAction(markTimelineMessageRead(account, group.groupIdHex, trimmed))
                             } else {
                                 null
                             }
@@ -171,27 +171,28 @@ private fun ConversationController.settleVisibleReadCommit(
     requestId: Long,
     readWasAlreadyConfirmed: Boolean,
     consumeManualReminder: Boolean,
-    markReadResult: Result<ChatListRowFfi?>,
+    markReadResult: Result<AdmittedChatListAction<ChatListRowFfi?>?>,
 ): Boolean {
     pendingReadRequestIds -= requestId
     val runtimeCurrent = appState.runtimeGeneration == runtimeGeneration
     val markReadFailure = markReadResult.exceptionOrNull()
-    if (!runtimeCurrent) {
-        if (markReadFailure is CancellationException) throw markReadFailure
-        return false
-    }
-    appState.retentionWakes.invalidate()
     if (markReadFailure != null) {
-        if (!controllerCleared) restoreFailedReadRequest(requestId)
+        if (runtimeCurrent) {
+            appState.retentionWakes.invalidate()
+            restoreFailedReadRequest(requestId)
+            if (BuildConfig.DEBUG) Log.w("DMConversation", "mark read failed", markReadFailure)
+        }
         if (markReadFailure is CancellationException) throw markReadFailure
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "mark read failed", markReadFailure)
         return false
     }
-    markReadResult.getOrNull()?.let { row -> foldVisibleReadRow(account, row) }
+    if (!runtimeCurrent) return false
+    val admitted = markReadResult.getOrNull() ?: return false
+    appState.retentionWakes.invalidate()
+    admitted.value?.let { row -> foldVisibleReadRow(account, row) }
     if (controllerCleared) return true
     if (requestId > lastSuccessfulReadRequestId) {
         lastSuccessfulReadRequestId = requestId
-        successfulReadWithoutRow = if (markReadResult.getOrNull() == null) latestChatListRow to trimmed else null
+        successfulReadWithoutRow = if (admitted.value == null) latestChatListRow to trimmed else null
     }
     if (lastReadRequestId == requestId) {
         lastReadMessageId = confirmedReadMessageId()
@@ -209,7 +210,7 @@ private fun ConversationController.settleVisibleReadCommit(
 
 /** Restores only the latest failed request; finished requests never regain ownership or suppress retries. */
 private fun ConversationController.restoreFailedReadRequest(requestId: Long) {
-    if (lastReadRequestId != requestId) return
+    if (controllerCleared || lastReadRequestId != requestId) return
     lastReadMessageId = confirmedReadMessageId()
     manualUnreadReminderConsumed = false
     lastSubmittedReadMessageId = null

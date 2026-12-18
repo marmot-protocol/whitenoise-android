@@ -9,6 +9,7 @@ import org.junit.Test
 
 /** Pure unit coverage for presentation-only optimistic read projection on chat-list rows (#5602). */
 class ChatListOptimisticReadOverlayTest {
+    /** Exact tail message-ID match clears unread counts, mentions, and manual reminder while active. */
     @Test
     fun exactLastMessageMatchClearsUnreadAndMentions() {
         val overlay = ChatListOptimisticReadOverlay()
@@ -42,6 +43,7 @@ class ChatListOptimisticReadOverlayTest {
         assertSame(row, overlay.projectRow(ALICE, runtimeGeneration = 1, row = row))
     }
 
+    /** Non-matching tail IDs never clear unread state even when their timestamp is earlier. */
     @Test
     fun differentLastMessageIdNeverClearsEvenWhenTimestampIsEarlier() {
         val overlay = ChatListOptimisticReadOverlay()
@@ -70,6 +72,7 @@ class ChatListOptimisticReadOverlayTest {
         assertEquals(1uL, newer.unreadMentionCount)
     }
 
+    /** Retiring one overlapping intent by identity leaves remaining active intents intact. */
     @Test
     fun overlappingIntentsRetireByIdentityWithoutDroppingRemainingIntent() {
         val overlay = ChatListOptimisticReadOverlay()
@@ -98,6 +101,7 @@ class ChatListOptimisticReadOverlayTest {
         assertEquals(1uL, overlay.projectRow(ALICE, 1, row).unreadCount)
     }
 
+    /** Suppressing manual-unread clear retains manual attention even when the tail message matches. */
     @Test
     fun suppressingManualUnreadClearPreservesManualAttentionEvenWhenLastMessageIsCovered() {
         val overlay = ChatListOptimisticReadOverlay()
@@ -125,6 +129,7 @@ class ChatListOptimisticReadOverlayTest {
         assertTrue(projected.hasUnread)
     }
 
+    /** Overlay projection is isolated by both account reference and runtime generation. */
     @Test
     fun accountAndRuntimeGenerationIsolateProjection() {
         val overlay = ChatListOptimisticReadOverlay()
@@ -142,6 +147,7 @@ class ChatListOptimisticReadOverlayTest {
         assertEquals(0uL, overlay.projectRow(ALICE, runtimeGeneration = 1, row = row).unreadCount)
     }
 
+    /** Capability projection flips only eligible unremoved rows whose unread state cleared. */
     @Test
     fun projectOptimisticReadActionsFlipsEligibleReadCapabilitiesOnly() {
         val unread = unreadRow(lastId = MSG_B, lastAt = 200uL, unreadCount = 2uL)
@@ -158,6 +164,7 @@ class ChatListOptimisticReadOverlayTest {
         assertSame(eligible, projectOptimisticReadActions(read, read, eligible))
     }
 
+    /** Builds a baseline MDK action capability record for capability-projection assertions. */
     private fun baseActions(
         canMarkRead: Boolean,
         canMarkUnread: Boolean,
@@ -174,6 +181,7 @@ class ChatListOptimisticReadOverlayTest {
         canDeleteLocal = false,
     )
 
+    /** Builds an unread chat-list row fixture with configurable tail message, mentions, and reminder. */
     private fun unreadRow(
         lastId: String,
         lastAt: ULong,

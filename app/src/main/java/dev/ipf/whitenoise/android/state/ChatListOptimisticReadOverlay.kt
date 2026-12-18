@@ -153,6 +153,7 @@ internal class ChatListOptimisticReadOverlay {
         }
     }
 
+    /** Returns [row] with unread counts, mentions, and first-unread cursor cleared through its tail message. */
     private fun projectReadThroughLastMessage(
         row: ChatListRowFfi,
         nextManualUnread: Boolean,
@@ -175,6 +176,7 @@ internal class ChatListOptimisticReadOverlay {
         )
     }
 
+    /** Composite account and case-insensitive group key for overlay entries. */
     private fun key(
         accountRef: String,
         groupIdHex: String,
