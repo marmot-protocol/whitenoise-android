@@ -53,7 +53,7 @@ internal enum class ChatEncryptionStatus(
     QUANTUM_SAFE(
         titleRes = R.string.chat_encryption_quantum_safe_title,
         subtitleRes = R.string.chat_encryption_quantum_safe_subtitle,
-        iconRes = R.drawable.ic_verified_user,
+        iconRes = R.drawable.ic_quantum_safe_lock,
     ),
     UPGRADING(
         titleRes = R.string.chat_encryption_upgrading_title,

@@ -22,6 +22,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Green lock for device quantum-safe readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
+        "anchor": "R.drawable.ic_quantum_safe_lock",
+        "test_ids": [
+          "SET-102"
+        ]
+      },
+      {
         "surface": "R.string.quantum_safe_ready",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "R.string.quantum_safe_ready",
