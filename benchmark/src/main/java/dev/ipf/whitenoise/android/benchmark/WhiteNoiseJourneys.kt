@@ -246,7 +246,7 @@ internal class WhiteNoiseJourneys {
     fun openMembers(groupName: String) {
         openGroup(groupName)
         waitForTag(PerformanceTags.OPEN_GROUP_DETAILS).click()
-        waitForTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
+        waitForEnabledTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
         waitForTag(PerformanceTags.MEMBER_LIST, NETWORK_STATE_TIMEOUT_MS)
     }
 
