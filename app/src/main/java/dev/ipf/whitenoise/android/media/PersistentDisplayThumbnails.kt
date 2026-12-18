@@ -54,9 +54,7 @@ internal class DisplayThumbnailToken internal constructor(
  */
 internal class PersistentDisplayThumbnails(
     private val disk: DiskByteCache,
-    private val decodePixels: (ByteArray, Int, Int) -> Bitmap? = { bytes, offset, length ->
-        BitmapFactory.decodeByteArray(bytes, offset, length)
-    },
+    private val decodePixels: (ByteArray, Int, Int) -> Bitmap? = DisplayBitmaps::decodeDisplayByteArray,
 ) {
     private val removalsCompleted = MutableStateFlow(0L)
 
@@ -429,23 +427,24 @@ internal class PersistentDisplayThumbnails(
         source: DisplayThumbnailSource,
         entry: MediaThumbnail,
         sourceMessageIdHex: String?,
-    ): ByteArray? {
-        val output = ByteArrayOutputStream()
-        DataOutputStream(output).use { fields ->
-            fields.writeInt(MAGIC)
-            fields.writeUTF(source.attachmentKey)
-            fields.writeUTF(sourceMessageIdHex.orEmpty())
-            fields.writeLong(source.sourceEpoch.toLong())
-            fields.writeUTF(source.ciphertextTag)
-            fields.writeInt(entry.maxEdgePx)
-            fields.writeInt(entry.bitmap.width)
-            fields.writeInt(entry.bitmap.height)
-            fields.flush()
-            val format = displayThumbnailEncodingFormat(entry.bitmap)
-            if (!entry.bitmap.compress(format, QUALITY, output)) return null
+    ): ByteArray? =
+        DisplayBitmaps.withSoftwareCopy(entry.bitmap) { software ->
+            val output = ByteArrayOutputStream()
+            DataOutputStream(output).use { fields ->
+                fields.writeInt(MAGIC)
+                fields.writeUTF(source.attachmentKey)
+                fields.writeUTF(sourceMessageIdHex.orEmpty())
+                fields.writeLong(source.sourceEpoch.toLong())
+                fields.writeUTF(source.ciphertextTag)
+                fields.writeInt(entry.maxEdgePx)
+                fields.writeInt(software.width)
+                fields.writeInt(software.height)
+                fields.flush()
+                val format = displayThumbnailEncodingFormat(software)
+                if (!software.compress(format, QUALITY, output)) return@withSoftwareCopy null
+            }
+            output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
         }
-        return output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
-    }
 
     /** Authenticated provenance and verified codec dimensions of a stored derivative, plus its pixel payload span. */
     private data class Header(

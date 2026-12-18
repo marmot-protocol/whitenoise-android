@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
@@ -86,7 +87,9 @@ private fun stickerAssetCacheFor(
                 }.getOrThrow()
             val bitmap =
                 withContext(Dispatchers.IO) {
-                    MediaPipeline.decodeSampledBitmap(asset.bytes, StickerMetrics.DECODE_EDGE_PX, domain = domain)
+                    MediaPipeline
+                        .decodeSampledBitmap(asset.bytes, StickerMetrics.DECODE_EDGE_PX, domain = domain)
+                        ?.let(DisplayBitmaps::toHardwareForDisplay)
                 }
             if (bitmap == null) Log.w("StickerAssetCache", "sticker_decode_failed")
             bitmap?.let { LoadedSticker(it.asImageBitmap(), asset.sticker) }
@@ -105,7 +108,8 @@ internal class AccountStickerRegistry(
     private val appState: WhiteNoiseAppState,
 ) {
     private val accounts = HashMap<String?, AccountStickers>()
-    private val images = StickerImages<ImageBitmap>(STICKER_IMAGE_CACHE_BYTES) { it.asAndroidBitmap().byteCount }
+    private val images =
+        StickerImages<ImageBitmap>(STICKER_IMAGE_CACHE_BYTES) { DisplayBitmaps.byteCount(it.asAndroidBitmap()) }
 
     fun forAccount(account: String?) = accounts.getOrPut(account) { AccountStickers(account, appState, images) }
 

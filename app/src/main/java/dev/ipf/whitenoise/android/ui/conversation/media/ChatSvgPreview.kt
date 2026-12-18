@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.ViewerSvgDecoder
@@ -17,7 +18,8 @@ internal fun decodeChatAttachmentStill(
     ) {
         return null
     }
-    return MediaPipeline.decodeSampledBitmap(bytes, maxEdgePx) ?: decodeValidatedChatSvg(bytes, maxEdgePx)
+    val decoded = MediaPipeline.decodeSampledBitmap(bytes, maxEdgePx) ?: decodeValidatedChatSvg(bytes, maxEdgePx)
+    return decoded?.let(DisplayBitmaps::toHardwareForDisplay)
 }
 
 /** Uses positively inspected original vector bytes for a chat preview instead of trusting its advertised MIME. */

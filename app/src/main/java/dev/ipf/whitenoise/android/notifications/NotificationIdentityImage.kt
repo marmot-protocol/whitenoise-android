@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.Builder
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 
 /** Bundle holding the identity snapshot's monogram inputs and, for a direct chat, the contact that owns it. */
 internal const val EXTRA_IDENTITY_IMAGE = "dev.ipf.whitenoise.android.notify.identity_image"
@@ -141,7 +142,7 @@ internal fun Notification.recordedIdentityInputs(): Pair<String, String>? =
  * inherited. Android owns the small app attribution and the exact geometry.
  */
 internal fun Builder.setConversationIdentityImage(image: NotificationIdentityImage): Builder {
-    val builder = setLargeIcon(image.bitmap.takeUnless { image.groupCard })
+    val builder = setLargeIcon(image.bitmap.takeUnless { image.groupCard }?.let(DisplayBitmaps::ensureSoftware))
     return builder.recordIdentityImage(image)
 }
 
@@ -184,7 +185,7 @@ internal fun withCurrentIdentityContact(
             .Builder(context, notification)
             .setGroupAlertBehavior(notification.groupAlertBehavior)
             .keepingCustomViews(notification)
-            .setLargeIcon(pixels ?: notificationMonogramBitmap(title, seed))
+            .setLargeIcon(pixels?.let(DisplayBitmaps::ensureSoftware) ?: notificationMonogramBitmap(title, seed))
             .build()
     }
 }

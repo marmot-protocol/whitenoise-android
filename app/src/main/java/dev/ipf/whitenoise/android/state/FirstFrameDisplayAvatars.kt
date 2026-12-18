@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.media.DisplayAvatarGeneration
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.media.DisplayAvatarPixels
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -87,18 +88,19 @@ internal fun WhiteNoiseAppState.publishDisplayAvatar(
     generation: DisplayAvatarGeneration,
     lifetime: Long,
 ): Boolean {
+    val display = DisplayBitmaps.toHardwareForDisplay(pixels.bitmap)
     var installed = false
     displayAvatars.publishIfCurrent(generation) {
         installed =
             AvatarImageLoader.restoreStoredAvatar(
                 key.storedKey(),
-                pixels.bitmap.asImageBitmap(),
+                display.asImageBitmap(),
                 animatedSource = null,
                 animationClassification = pixels.animated,
                 expectedCacheLifetime = lifetime,
             )
     }
-    if (!installed) pixels.bitmap.recycle()
+    if (!installed) display.recycle()
     return installed
 }
 
