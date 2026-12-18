@@ -2557,7 +2557,8 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    private suspend fun completeStartupWithoutAccount() {
+    /** Publishes the saved-profile entry after receiver setup while this bootstrap owns selection. */
+    internal suspend fun completeStartupWithoutAccount() {
         val startupRuntime = marmotRuntime
         val startupEpoch = runtimeGeneration
         val startupSelection = accountSession.handoff.capture()
@@ -2918,9 +2919,6 @@ class WhiteNoiseAppState private constructor(
     /** Whether the saved account is blocked on explicit 0.9.20 checkpoint recovery. */
     internal fun onboardingRecoveryRequired(accountRef: String): Boolean = accountSetup.needsRecovery(accountRef)
 
-    /** Performs the consent-gated checkpoint replacement and refreshes the authoritative account list. */
-    internal suspend fun recoverSetup(ref: String): Boolean = accountSetup.recoverAndRefresh(ref, ::refreshAccounts)
-
     /** Rebuilds the account list after sign-out without allowing an earlier refresh to restore it. */
     private suspend fun accountsAfterSignOut(
         signedOutRef: String,
@@ -2978,32 +2976,6 @@ class WhiteNoiseAppState private constructor(
             }
         }
 
-    /** Diverts pending account selection before legacy sign-in or chat projection starts. */
-    private suspend fun routePendingAccountSetup(
-        label: String,
-        selectionGeneration: Long,
-    ): Boolean {
-        val runtime = marmotRuntime
-        val epoch = runtimeGeneration
-        val required =
-            runtime != null &&
-                accountSetup.routeIfPending(label) {
-                    accountSession.handoff.isCurrent(selectionGeneration)
-                }
-        if (required) {
-            withAccountLifetime {
-                val runtimeCurrent = marmotRuntime === runtime && runtimeGeneration == epoch
-                if (runtimeCurrent &&
-                    activeAccountRef == label &&
-                    accountSwitchHandoff.isCurrent(selectionGeneration)
-                ) {
-                    activeAccountRef = null
-                }
-            }
-        }
-        return required
-    }
-
     /** Keeps the screen-facing Boolean contract while the session owner retains a precise activation receipt. */
     suspend fun setActiveAccount(
         label: String,
@@ -3013,6 +2985,8 @@ class WhiteNoiseAppState private constructor(
         awaitPostActivationWork: suspend () -> Unit = {},
         expectedSelection: Long? = null,
         onWipeCleanupBlocked: ((Long) -> Unit)? = null,
+        onSetupUnavailable: ((Long) -> Unit)? = null,
+        openPendingSetup: Boolean = true,
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
@@ -3022,6 +2996,8 @@ class WhiteNoiseAppState private constructor(
                 shouldActivate,
                 preloadPolicy,
                 onWipeCleanupBlocked,
+                onSetupUnavailable,
+                openPendingSetup,
             ),
             awaitPostActivationWork,
             {
@@ -3056,7 +3032,9 @@ class WhiteNoiseAppState private constructor(
                     request,
                     awaitPostActivationWork,
                     onActivated,
-                    beforePrepare = { generation -> !routePendingAccountSetup(request.label, generation) },
+                    beforePrepare = { generation ->
+                        !routePendingAccountSetup(request, generation)
+                    },
                     expectedGeneration = expectedSelection,
                 )
             if (receipt != null) accountSwitchOutcome = HostPerformanceOutcomeFfi.SUCCESS
@@ -3450,10 +3428,11 @@ class WhiteNoiseAppState private constructor(
             withContext(NonCancellable) {
                 runCatching {
                     owned.successor?.let { next ->
+                        val request = AccountSessionActivationRequest(next, openPendingSetup = false)
                         accountSession.activateAfterSignOutIfCurrent(
                             owned.selectionGeneration,
-                            AccountSessionActivationRequest(next),
-                            beforePrepare = { generation -> !routePendingAccountSetup(next, generation) },
+                            request,
+                            beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
                             onActivated = { phase = AppPhase.Ready },
                             ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
@@ -3631,7 +3610,7 @@ class WhiteNoiseAppState private constructor(
         )
         clearContactPrivateDetailsForAccount(account)
         val refreshed = accountsAfterSignOut(account, knownSignedOut)
-        val next = signOutOutcome(refreshed, account).nextActiveRef
+        val next = signOutOutcome(refreshed, account, accountSetup::eligible).nextActiveRef
         // Do not advance handoff here: an explicit selection queued after admission must remain newer.
         activeAccountRef = null
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
@@ -3800,17 +3779,7 @@ class WhiteNoiseAppState private constructor(
                 }
             val refreshedAccounts = refreshedAccountsResult.getOrElse { accounts.filterNot { it.label == wipedRef } }
             val retainedAccountGeneration =
-                accountListLifetime.advance {
-                    publishRefreshedAccountList(refreshedAccountsResult)
-                    releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
-                    // An empty list here can mean "no accounts left" or "the read failed" -- retention
-                    // is an allow-list, so only prune member mutes on a genuine successful read. A
-                    // transient failure must not wipe every other account's mutes (#2782 follow-up).
-                    refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
-                        retainMemberMutesForAccounts(successfulAccounts.map(AccountSummaryFfi::label))
-                        if (retireSession) retainRemotePreviewConsent(successfulAccounts)
-                    }
-                }
+                publishAccountsAfterWipe(refreshedAccountsResult, refreshedAccounts, retireSession)
             val residueFailure =
                 refreshedAccountsResult.getOrNull()?.let { refreshed ->
                     retainPostWipeAccountState(refreshed, wipedRef, retainedAccountGeneration)
@@ -3842,6 +3811,25 @@ class WhiteNoiseAppState private constructor(
             // whatever throws above — a latched flag would silently disable
             // network-restore recovery until process death.
             if (retireSession) networkNotificationRecoverySuppressed = false
+        }
+    }
+
+    /** Publishes post-wipe setup eligibility with account inventory and prunes stores from confirmed reads. */
+    private suspend fun publishAccountsAfterWipe(
+        refreshedAccountsResult: Result<List<AccountSummaryFfi>>,
+        refreshedAccounts: List<AccountSummaryFfi>,
+        retireSession: Boolean,
+    ): Long {
+        val setupAccounts = if (retireSession) accountSetup.accountsState(refreshedAccounts) else null
+        return accountListLifetime.advance {
+            setupAccounts?.let(accountSetup::acceptAccounts)
+            publishRefreshedAccountList(refreshedAccountsResult)
+            releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
+            // Prune retained stores only after a successful read confirms the survivors (#2782).
+            refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
+                retainMemberMutesForAccounts(successfulAccounts.map(AccountSummaryFfi::label))
+                if (retireSession) retainRemotePreviewConsent(successfulAccounts)
+            }
         }
     }
 

@@ -6453,7 +6453,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
-      "symbol": "OnboardingSavedAccountActions",
+      "symbol": "SavedAccountConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-retained-recovery",
@@ -6468,7 +6468,8 @@
             "id": "onboarding-saved-account"
           }
         }
-      ]
+      ],
+      "remaining": "Open recovery from the profile switcher and change account copies while its consent is pending."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
